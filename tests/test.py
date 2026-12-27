@@ -380,7 +380,8 @@ def cut_short():
 def versions_that_are_refused():
     bad = {'without a SKILL.md': {'SKILL.md': None}, 'with a link': {'more': ('link', '../../../secret')}, 'with a submodule': {'sub': ('module', '1' * 40)},
            'with a Git LFS pointer': {'big.bin': 'version https://git-lfs.github.com/spec/v1\noid sha256:0\nsize 1\n'},
-           'with a backslash in a name': {'a\\b.txt': 'x'}, 'with a line break in a name': {'a\nb.txt': 'x'}}
+           'with a backslash in a name': {'a\\b.txt': 'x'}, 'with a line break in a name': {'a\ndays 0\nb.txt': 'x'},
+           'with a space at the start of a name': {' a.txt': 'x'}}
     if WINDOWS:
         bad.update({'with a name that Windows cannot have': {'what?.txt': 'x'}, 'with the name of a device': {'docs/nul.txt': 'x'}, 'with a point at the end': {'dir./x': 'x'}})
     if WINDOWS or MAC:
@@ -393,6 +394,7 @@ def versions_that_are_refused():
         h.daily()
         h.daily(3.1)
         check(f'a version {what} is not installed', h.has(AGENTS, {**V1, 'tool.sh': None}) and h.state()['refused'], h.state())
+        check('(the days are as they were)', h.state()['days'] == '3')
         world.asked.clear()
         h.daily()
         check('and is not asked for again', len([a for a in world.asked if NAME not in a]) == 1 and 'cannot be installed' in h.do('status'), h.out)
@@ -496,7 +498,7 @@ def links_and_clones():
     h.do('add', PAGE)
     check('behind links the real folder is updated, once', h.has('elsewhere', LATER) and len(h.state()['dir']) == 1, h.out)
     check('a link stays a link', h.path(CLAUDE, 'demo').resolve() == h.path('elsewhere/demo').resolve() and (h.path(CLAUDE, 'demo').is_symlink() or WINDOWS))
-    check('a checkout behind a link is left alone', h.has('work/repo', V1) and 'checkout' in h.out, h.out)
+    check('a checkout behind a link is left alone', h.has('work/repo', V1) and 'develops' in h.out, h.out)
 
     h = Home()
     r = world.repo('maker/demo', V1)
@@ -788,7 +790,7 @@ def add_all():
     for i in range(6):
         world.repo(f'maker/s{i}', {'SKILL.md': md(f's{i}', 'x')})
         h.put(AGENTS, {'SKILL.md': md(f's{i}', 'x')}, f's{i}')
-    world.left = 10
+    world.left = 7
     h.do('add-all')
     on = len(h.tasks())
     check('when the requests have run out it stops and says when to go on', h.code == 1 and 0 < on < 6 and re.search(r'until \d\d:\d\d', h.out), h.out)
