@@ -233,8 +233,9 @@ about() {   # about [KNOWN]: sets id, repo, its present name, and created; KNOWN
 renamed() { was=$repo; about && [ "$repo" != "$was" ]; }
 
 # The files of a folder with git's hash of each, "mode hash name" on a line. 1: no answer, 2: there is no such folder.
+# cut_short: GitHub had too many files to name them all, those in FILE are only a part; it returns 1 then.
 list() {   # list COMMIT FOLDER FILE
-    whole=$T/tree.$(printf %s "$host/$repo@$1" | tr / _)
+    cut_short= whole=$T/tree.$(printf %s "$host/$repo@$1" | tr / _)
     if [ -s "$whole" ]; then
         awk -v d="$2" '{ p = substr($0, 49) } d == "" { print; next } index(p, d "/") == 1 { print substr($0, 1, 48) substr(p, length(d) + 2) }' "$whole" > "$3"
         [ -s "$3" ] || return 2
@@ -253,9 +254,10 @@ list() {   # list COMMIT FOLDER FILE
         [ $per -gt 0 ] && [ "$(wc -l < "$T/part")" -ge $per ] || break
         page=$((page + 1)); [ $page -lt 40 ] || return 1
     done
-    ! grep -q '"truncated": *true' "$T/page" || [ $per = 1000 ] || return 1
+    [ "$host" != github.com ] || ! grep -q '"truncated": *true' "$T/page" || cut_short=1
     cut="$2/"; [ "$host" = gitlab.com ] && [ -n "$2" ] || cut=
     awk -F'\t' -v cut="${#cut}" '$2 != "tree" { print $1, $3, substr($4, cut + 1) }' "$T/rows" | sort -k3 > "$3"
+    [ -z "$cut_short" ] || return 1
     [ -s "$3" ] || return 2
     [ -n "$2" ] || cp "$3" "$whole"
 }
@@ -386,7 +388,7 @@ further() {   # further HASHES: reads one part more. 1: there is no more, 2: no 
         [ -z "$rest" ] || echo "more $rest $folder"
     elif [ -s "$past.first" ]; then   # where was it before its first change here?
         read -r oldest from _ folder < "$past.first"
-        list "$from%5E" '' "$T/then"; case $? in 1) return 2 ;; 2) : > "$past.first"; return 1 ;; esac
+        list "$from%5E" '' "$T/then"; case $? in 1) [ -n "$cut_short" ] || return 2 ;; 2) : > "$past.first"; return 1 ;; esac
         in=$(where "$T/then" "$1|$oldest" "$folder") || { : > "$past.first"; return 1; }
         : > "$past.first"; echo "- $from%5E ${in#/}"
     else return 1; fi > "$T/next"
@@ -430,9 +432,14 @@ where() {   # where LIST HASHES [NOT THIS FOLDER [THIS ONE FIRST]]
     case $r in [012]*) ;; '3 0 /') [ -z "$3" ] || return 1 ;; *) return 1 ;; esac
     printf '%s\n' "$r" | head -n 1 | cut -d' ' -f3-
 }
-locate() {   # locate HASHES [FOLDER]: sets path to where the skill is now. 1: no answer, 2: it is not there
-    moment '' "$T/all" || return $?
+locate() {   # locate HASHES [FOLDER]: sets path to where the skill is now. 1: no answer, 2: it is not there, 3: it was not found among too many files
+    moment '' "$T/all"; case $? in 0) ;; 1) [ -n "$cut_short" ] || return 1 ;; *) return 2 ;; esac
     if in=$(where "$T/all" "$1" '' "$2"); then path=${in#/}; return 0; fi
+    if [ -n "$cut_short" ]; then
+        [ -n "$2" ] || return 3
+        list HEAD "$2" "$T/then"; case $? in 0) grep -q ' SKILL\.md$' "$T/then" && path=$2 || return 3 ;; 1) return 1 ;; *) return 3 ;; esac
+        return 0
+    fi
     # The folder may have another name than the skill: look inside, but not into what is younger than the wait.
     before; [ -n "$old" ] || return 2
     grep -E '[ /]SKILL\.md$' "$T/all" | cut -c49- > "$T/names"
@@ -609,7 +616,11 @@ sift() {   # proves those of $T/maybe. 1: a limit of requests stopped it
         take "$row"
         p=$(R=$repo awk '$1 == ENVIRON["R"] { print "/" $2 }' "$T/places")
         if [ "$host" = github.com ] && [ -n "$p" ] && path=${p#/} && past=$(past_of) && in_past "$wanted"; then echo "$row $path" >> "$T/proved"; continue; fi
-        path=; locate "$wanted"; case $? in 1) [ -z "$limit" ] || return 1; mute; continue ;; 2) echo "$row" >> "$T/lost"; continue ;; esac
+        path=; locate "$wanted"; case $? in 1) [ -z "$limit" ] || return 1; mute; continue ;; 2) echo "$row" >> "$T/lost"; continue ;; 3) continue ;; esac
+        if [ "$born" -gt $((now - 2592000)) ]; then   # too young to be chosen, so its history is not worth counted requests: is the file there now?
+            P="${path:+$path/}SKILL.md" awk -v w="|$wanted|" 'substr($0, 49) == ENVIRON["P"] && index(w, "|" $2 "|") { yes = 1 } END { exit !yes }' "$T/all" && f=proved || f=similar
+            echo "$row $path" >> "$T/$f"; continue
+        fi
         proved "$wanted"; case $? in
             0) echo "$row $path" >> "$T/proved" ;;
             1) echo "$row $path" >> "$T/similar" ;;
@@ -686,6 +697,7 @@ settled() {   # settled FILE of rows: gives those without a birthday theirs, and
 claims() {   # claims version|folder: for each number read in, "number since until last", minutes ago, by the dates of commits; last: it is so from the first change on
     while read -r i; do
         take "$(sed -n "${i}p" "$T/pool")"; past=$(past_of); more=; [ ! -s "$past.next" ] || more=1
+        [ -f "$past" ] || { echo "$i $(((now - born) / 60)) 0 1"; continue; }   # too young to be read
         awk -v i="$i" -v w="|$wanted|" -v kind="$1" -v now="$now" -v born="$born" -v more="$more" '
             { t[NR] = $3; good[NR] = kind == "folder" || index(w, "|" $1 "|") }
             END {
@@ -700,9 +712,9 @@ claims() {   # claims version|folder: for each number read in, "number since unt
 # whether it is true: all are asked at a day after the oldest claim, then that day is narrowed down among those who had it.
 # "This version or a later one" is not enough, it can be forged: so a version is asked for while it was the present one.
 first_of() {   # first_of version|folder, among $T/month. 1: the log confirms nobody, or two are equal, 2: no answer
-    claims "$1" < "$T/month" > "$T/claims"; need=1; [ "$1" = folder ] || need=2
+    claims "$1" < "$T/month" > "$T/claims"; need=1 sure=44640; [ "$1" = folder ] || need=2 sure=0   # at the last they had it for certain
     held= hi= ; : > "$T/held"
-    for t in $(cut -d' ' -f2 "$T/claims" | sort -rnu); do
+    for t in $({ cut -d' ' -f2 "$T/claims"; echo $sure; } | sort -rnu); do
         lo=$((t - 1440)); [ $lo -gt 0 ] || lo=0; [ -z "$hi" ] || [ $lo -lt "$hi" ] || continue
         awk -v lo=$lo '{ print $1, (lo > $3 ? lo : $3), lo }' "$T/claims" > "$T/questions"; had_then || return 2
         awk -v need=$need '$3 >= need { print $1 }' "$T/told" > "$T/held"; [ ! -s "$T/held" ] || break
@@ -1274,7 +1286,7 @@ name_it() {   # finds out which of the installed skills the address is of; sets 
             *) die "this address is of another branch or of one commit, and only the main branch, $branch, is followed. Nothing was changed." ;; esac
         path=/$path; path=${path%/SKILL.md}; while [ "$path" != "${path#/}" ]; do path=${path#/}; done
     else
-        moment '' "$T/all" || die "$(why_not). Nothing was changed."
+        moment '' "$T/all" || { [ -z "$cut_short" ] || die "$(label) has too many files to look through. Give the address of the skill's own folder. Nothing was changed."; die "$(why_not). Nothing was changed."; }
         path=/none; [ -z "$skill" ] || { locate "$(hashes "$(copy_of "$skill")/SKILL.md" 2>/dev/null | paste -sd'|' -)"; }
         if [ "$path" = /none ]; then
             cut -c49- "$T/all" | grep -E '(^|/)SKILL\.md$' | sed 's/SKILL\.md$//; s,/$,,' > "$T/names"
@@ -1437,8 +1449,8 @@ choose_source() {
         if [ -s "$T/proved" ]; then cp "$T/proved" "$T/offer"; say "Where is $skill from?"
             [ -n "$first" ] || say "These have published this very version, but it is not certain which one is the author's."
         elif [ -s "$T/similar" ]; then cp "$T/similar" "$T/offer"
-            say "It is not certain where $skill is from. These are only similar: your copy is not among the versions" \
-                "they have published. Take one only if you know that it is the right one."
+            say "It is not certain where $skill is from. These are only similar: it is not proved that they have ever" \
+                "published your copy. Take one only if you know that it is the right one."
         else say "It was not found where $skill is from."; fi
     fi
     R=$first awk '{ print ((tolower($7 " " $8) == tolower(ENVIRON["R"])) ? 0 : 1), $0 }' "$T/offer" | sort -k1,1n -k3,3nr | cut -d' ' -f2- > "$T/part"; mv "$T/part" "$T/offer"

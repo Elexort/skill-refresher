@@ -959,31 +959,35 @@ def where_from():
     check('in a terminal a yes takes it', h.code == 0 and h.has(AGENTS, {**V2, 'gone/a.txt': 'leaves\n', 'gone/b.txt': 'leaves too\n'}), h.out)
 
 
+# ---- Who is the author, by the host's own log. Each world has the skill under the same name; the copy is at hand under .agents ----
+def world_of(copy=V1):
+    h = Home()
+    h.put(AGENTS, copy)
+    return h
+
+
+def picks(h, who, what, *more):
+    h.do('add', 'demo')
+    got = (h.state() or {}).get('repo')
+    check(what, got == who and all(m in h.out for m in more), f'{got} {h.out}')
+
+
+def author(age=100, name='maker/skills', folder='skills/demo', **more):
+    r = world.repo(name, under(folder, V1), age=age, stars=3, **more)
+    world.catalogue.append(('demo', name, 3))
+    return r
+
+
+def copies(n, age, version=None, **more):
+    for i in range(n):
+        c = world.repo(f'thief{i}/skills', {'README.md': 'x', **(under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}) if version else under('skills/demo', V1))}, age=age, stars=90000 + i, **more)
+        if version:
+            c.push(under('skills/demo', V1), ago=version)
+        world.catalogue.append(('demo', c.name, 100000 + i))
+
+
 @scenario
 def the_choice():
-    """Who is the author, by the host's own log. Each world has the skill under the same name; the copy is at hand under .agents."""
-    def world_of(copy=V1):
-        h = Home()
-        h.put(AGENTS, copy)
-        return h
-
-    def picks(h, who, what, *more):
-        h.do('add', 'demo')
-        got = (h.state() or {}).get('repo')
-        check(what, got == who and all(m in h.out for m in more), f'{got} {h.out}')
-
-    def author(age=100, name='maker/skills', folder='skills/demo', **more):
-        r = world.repo(name, under(folder, V1), age=age, stars=3, **more)
-        world.catalogue.append(('demo', name, 3))
-        return r
-
-    def copies(n, age, version=None, **more):
-        for i in range(n):
-            c = world.repo(f'thief{i}/skills', {'README.md': 'x', **(under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}) if version else under('skills/demo', V1))}, age=age, stars=90000 + i, **more)
-            if version:
-                c.push(under('skills/demo', V1), ago=version)
-            world.catalogue.append(('demo', c.name, 100000 + i))
-
     h = world_of(); author(); copies(3, 60)
     picks(h, 'maker/skills', 'three copies with the most installs and stars')
     h = world_of(); author(); copies(7, 60)
@@ -1000,6 +1004,10 @@ def the_choice():
     c.push(under('skills/demo', V1), ago=40, dated=290)
     world.catalogue.append(('demo', c.name, 10**6))
     picks(h, 'maker/skills', 'one whose commits claim to be older')
+
+
+@scenario
+def the_choice_leaves_it_to_a_person():
     h = world_of()
     r = world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=100)
     r.push(under('skills/demo', V1), ago=50)
@@ -1016,6 +1024,10 @@ def the_choice():
     check('the dialogue shows it as new', ', new' in out, out)
     h = world_of(); author(age=200); copies(2, 20)
     picks(h, 'maker/skills', 'young ones beside an old one')
+
+
+@scenario
+def the_choice_forks_and_links():
     h = world_of()
     r = author(name='real/author')
     world.catalogue.clear()
@@ -1039,6 +1051,10 @@ def the_choice():
     c.push(under('skills/demo', V1), ago=49.8)
     world.catalogue += [('demo', r.name, 3), ('demo', c.name, 9000)]
     picks(h, 'maker/skills', 'an older version, replaced on the same day')
+
+
+@scenario
+def the_choice_moves_and_branches():
     h = world_of()
     r = world.repo('maker/skills', under('old/demo', V1), age=200)
     r.push({**under('old/demo', {k: None for k in V1}), **under('skills/demo', V1)}, ago=35)
@@ -1063,6 +1079,33 @@ def the_choice():
     world.catalogue += [('demo', a.name, 3), ('demo', b.name, 90)]
     copies(1, 80)
     picks(h, 'one/first', 'two repositories of one owner: the first of them')
+
+
+@scenario
+def the_choice_and_too_many_files():
+    """GitHub does not name all the files of a very large repository."""
+    h = world_of(); author()
+    c = world.repo('huge/pile', {'a.txt': 'a', **under('x/deep/demo', V1)}, age=60, stars=90000)
+    c.shown = 1
+    world.catalogue.append(('demo', c.name, 9))
+    picks(h, 'maker/skills', 'one that cannot be looked through does not stop the choice')
+    h = world_of()
+    r = author(folder='.cursor/skills/demo')
+    r.shown = 7
+    picks(h, 'maker/skills', 'the skill is in the part that is shown')
+    h = world_of()
+    r = author(folder='x/deep/demo')
+    r.push({'a.txt': 'a'}, ago=90)
+    r.shown = 1
+    h.path('.agents/.skill-lock.json').write_text('{"skills": {"demo": {"sourceUrl": "https://github.com/maker/skills.git", "skillPath": "x/deep/demo/SKILL.md"}}}')
+    picks(h, 'maker/skills', 'the folder that was written down is looked at by itself')
+    h.do('remove', 'demo')
+    h.do('add', 'https://github.com/maker/skills')
+    check('an address without a folder: it asks for the folder', h.code and 'too many files' in h.out, h.out)
+
+
+@scenario
+def the_choice_no_answer():
     h = world_of(); author(); copies(2, 60)
 
     def hook(what):

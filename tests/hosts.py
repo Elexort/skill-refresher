@@ -25,6 +25,7 @@ class Repo:
 
     def __init__(self, world, host, name, number, age, stars, parent=None):
         self.world, self.host, self.name, self.id, self.stars, self.parent = world, host, name, number, stars, parent
+        self.shown = None   # so many files GitHub names of a whole repository that has too many
         self.created, self.files, self.log = world.now() - age * DAY, {}, []
         self.dir = world.root / f'{len(os.listdir(world.root))}.git'
         subprocess.run(['git', 'init', '-q', '--bare', '-b', 'main', str(self.dir)], check=True)
@@ -276,7 +277,8 @@ class World:
             rows = repo.tree(ref, folder)
             if rows is None:
                 return None
-            return self.json('api.github.com', dict(sha=ref, tree=[dict(path=p, mode=m, type=t, sha=s, url='https://x/y') for m, t, s, p in rows], truncated=False))
+            cut = not folder and repo.shown is not None
+            return self.json('api.github.com', dict(sha=ref, tree=[dict(path=p, mode=m, type=t, sha=s, url='https://x/y') for m, t, s, p in rows[:repo.shown if cut else None]], truncated=cut))
         if rest == 'activity':
             return self.json('api.github.com', [dict(id=1, before='0' * 40, after=repo.log[0][1], ref=q['ref'], timestamp=iso(repo.log[0][0]),
                                                      activity_type=q['activity_type'], actor=dict(id=2, login='x'))])

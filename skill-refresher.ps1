@@ -50,11 +50,13 @@ $EnvKey = 'HKCU:\Environment'
 $PathEntry = "%USERPROFILE%\.$Name"           # holds whatever the home folder's name has in it
 $Shell = "$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\powershell.exe"
 $Terminal = -not ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected)
-$Day = 86400
+$Day = 86400; $Month = 30 * $Day
+$Wait = 2                                     # days before a new version is installed, unless a person says another number
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Latin = [Text.Encoding]::GetEncoding(28591)  # a letter for a byte
 $Me = $MyInvocation.MyCommand.ScriptBlock.File # empty when it came from the web
-$G = @{ Limit = $null; Code = 0; Lock = $null; Exit = 0; T = $null; Asking = $false; Force = $false; Days = $null; Repos = @{}; Trees = @{}; TreeAt = @{}; Past = @{}; Before = @{} }
+$G = @{ Limit = $null; Code = 0; Lock = $null; Exit = 0; T = $null; Asking = $false; Force = $false; Days = $null; Repos = @{}; Trees = @{}; TreeAt = @{}; Past = @{}; Before = @{}
+    Big = @{}; Main = @{}; Pushes = @{}; Now = 0L; Silent = $null }
 $X = @{}                                      # the skill in hand: see "State"
 
 function Write-Out($Lines, [switch]$Bad) {    # a program that reads us gets UTF-8, a console what it has
@@ -247,7 +249,9 @@ function Get-About([switch]$Known) {   # sets id, repo, its present name, and Cr
 function Test-Renamed { $was = $X.repo; (Get-About) -and $X.repo -cne $was }
 
 # The files of a folder with git's hash of each: Mode, Hash, File. $null: no answer; an empty list: there is no such folder.
+# $G.Cut: GitHub had too many files to name them all, and these are a part; the answer is $null then.
 function Get-List($Commit, $Folder) {
+    $G.Cut = $null
     $key = "$($X.host)/$($X.repo)@$Commit"
     if ($G.Trees.ContainsKey($key)) {
         $all = $G.Trees[$key]
@@ -271,7 +275,7 @@ function Get-List($Commit, $Folder) {
             $file = $e['path']; if ($Folder -and $X.host -eq 'gitlab.com') { $file = $file.Substring($Folder.Length + 1) }
             [void]$rows.Add(@{ Mode = $e['mode']; Hash = $e[$hash]; File = $file })
         }
-        if (-not $per) { if ($j['truncated']) { return $null }; break }
+        if (-not $per) { if ($j['truncated']) { $G.Cut = @($rows); return $null }; break }
         if ($part.Count -lt $per) { break }
     }
     if ($page -ge 40) { return $null }
@@ -287,7 +291,10 @@ function Get-Moment($Folder) {   # answers as Get-List does
         if (-not (Get-Refs)) { if ($G.Code -in 401, 404) { return , @() } else { return $null } }
         $at = $X.Commit
         if ($G.Trees.ContainsKey($key) -and $G.TreeAt[$key] -eq $at) { return , (Get-List 'HEAD' $Folder) }
-        $G.Trees.Remove($key); $list = Get-List 'HEAD' $Folder
+        $G.Trees.Remove($key)
+        # For many skills at once the whole repository is asked for: one request serves all that it has.
+        if ($G.Patient -and $Folder -and $X.host -eq 'github.com' -and -not $G.Big[$key] -and $null -eq (Get-List 'HEAD' '')) { $G.Big[$key] = 1 }
+        $list = Get-List 'HEAD' $Folder
         if ($null -eq $list -or -not (Get-Refs)) { return $null }
         if ($X.Commit -eq $at) { $G.TreeAt[$key] = $at; return , $list }
     }
@@ -297,13 +304,22 @@ function Get-Moment($Folder) {   # answers as Get-List does
 function Get-Version($List) { Get-Sha $Utf8.GetBytes((@($List | ForEach-Object { "$($_.Mode) $($_.Hash) $($_.File)`n" }) -join '')) }
 
 # ---- Where a copy comes from: the history of its SKILL.md ----
-function Get-History($Commit, $File) {   # the commits that changed it, the newest first; $null: no answer
-    $f = ConvertTo-Address $File
-    if ($X.host -eq 'github.com') {   # the feed is not counted, but has only 20 changes
+function Get-Seconds($Date) {   # of 2026-12-27T10:00:00Z, or of the date in an answer's headers; 0: it is none
+    $d = [DateTimeOffset]::MinValue
+    if ([DateTimeOffset]::TryParse("$Date", [Globalization.CultureInfo]::InvariantCulture, 'AssumeUniversal', [ref]$d)) { $d.ToUnixTimeSeconds() } else { 0L }
+}
+function Read-Feed($Answer) {   # the commits of an Atom feed
+    foreach ($m in [regex]::Matches($Latin.GetString($Answer.Bytes), 'Commit/([0-9a-f]{40})[\s\S]*?<updated>([^<]*)')) { @{ Commit = $m.Groups[1].Value; At = Get-Seconds $m.Groups[2].Value } }
+}
+function Get-FileIn($Folder) { if ($Folder) { "$Folder/SKILL.md" } else { 'SKILL.md' } }
+function Get-History($Commit, $File, [switch]$More) {   # the commits that changed it, Commit and At, the newest first; sets $G.Rest, where to go on. $null: no answer
+    $f = ConvertTo-Address $File; $G.Rest = ''
+    if ($X.host -eq 'github.com' -and -not $More) {   # not counted, 20 changes
         $r = Send-One "github.com/$($X.repo)/commits/$Commit/$f.atom"
         if ($r) {
-            $found = @([regex]::Matches($Latin.GetString($r.Bytes), 'Commit/([0-9a-f]{40})') | ForEach-Object { $_.Groups[1].Value })
-            if ($found.Count -lt 20) { return , $found }
+            $found = @(Read-Feed $r)
+            if ($found.Count -ge 20) { $G.Rest = $found[-1].Commit }
+            return , $found
         }
     }
     $all = @()
@@ -315,18 +331,18 @@ function Get-History($Commit, $File) {   # the commits that changed it, the newe
         }
         $r = Send-One "$(Get-Api)/$url"
         if (-not $r) { return $null }
-        $part = @(Get-Json $r | ForEach-Object { $_[$hash] }); $all += $part
+        $part = @(Get-Json $r | ForEach-Object { @{ Commit = $_[$hash]; At = Get-Seconds $(if ($X.host -eq 'gitlab.com') { $_['committed_date'] } else { $_['commit']['committer']['date'] }) } }); $all += $part
         if ($part.Count -lt $per) { break }
     }
     , $all
 }
 function Get-Before {   # the latest commit that is as old as the wait, by the host's own log; '' if it does not tell, $null: no answer
-    $n = if ("$($X.days)") { $X.days } elseif ("$($G.Days)") { $G.Days } else { 3 }
+    $n = if ("$($X.days)") { $X.days } elseif ("$($G.Days)") { $G.Days } else { $Wait }
     $key = "$($X.host)/$($X.repo)@$n"
     if (-not $G.Before.ContainsKey($key)) {
         $old = Get-Logged $n
-        # A branch younger than that answers with its oldest state, like one that nobody has touched since.
-        if ($old) {
+        # A branch younger than that answers with its oldest state, like one that nobody has touched since. GitLab's log is a real list.
+        if ($old -and $X.host -ne 'gitlab.com') {
             $first = Get-Logged 9999
             if ($null -eq $first) { return $null }
             if ($first -eq $old) { $is = Test-BranchOld $n; if ($null -eq $is) { return $null }; if (-not $is) { $old = '' } }
@@ -338,39 +354,83 @@ function Get-Before {   # the latest commit that is as old as the wait, by the h
 }
 function Get-Logged($Days) {   # the commit of so many days ago
     $at = "HEAD%40%7B$Days.days.ago%7D"
-    if ($X.host -eq 'gitlab.com') { return '' }
+    if ($X.host -eq 'gitlab.com') {
+        if (-not $X.HostNow -and -not (Get-Refs)) { return $null }
+        return Get-Pushed ($X.HostNow - [int]$Days * $Day)
+    }
     $r = Send-One $(if ($X.host -eq 'github.com') { "github.com/$($X.repo)/commits/$at.atom" } else { "$(Get-Api)/commits?sha=$at&limit=1&stat=false&files=false&verification=false" })
     if (-not $r) { if ($G.Code -in 404, 422) { return '' } else { return $null } }
     if ($X.host -eq 'github.com') { [regex]::Match($Latin.GetString($r.Bytes), 'Commit/([0-9a-f]{40})').Groups[1].Value } else { "$(@(Get-Json $r)[0]['sha'])" }
 }
-function Test-BranchOld($Days) {   # was the main branch made before the last days? $false: no, or the host does not tell; $null: no answer
-    if ($X.host -ne 'github.com') { return $false }
+function Get-Pushed($At) {   # what GitLab's main branch had at that time, in seconds, by its list of pushes; '' if they do not tell, $null: no answer
+    if (-not $G.Main[$X.repo]) { if (-not (Get-Refs)) { return $null }; $G.Main[$X.repo] = $X.Branch }
+    foreach ($page in 1..3) {
+        $url = "events?action=pushed&per_page=100&before=$([DateTimeOffset]::FromUnixTimeSeconds($At + $Day).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture))&page=$page"; $key = "$($X.repo)/$url"
+        if (-not $G.Pushes.ContainsKey($key)) {
+            $r = Send-One "$(Get-Api)/$url"
+            if (-not $r) { if ($G.Code -eq 404) { return '' } else { return $null } }
+            $G.Pushes[$key] = @(Get-Json $r | ForEach-Object { @{ At = Get-Seconds $_['created_at']; Commit = $_['push_data']['commit_to']; Ref = $_['push_data']['ref'] } })
+        }
+        foreach ($p in $G.Pushes[$key]) { if ($p.At -le $At -and $p.Commit -and $p.Ref -ceq $G.Main[$X.repo]) { return $p.Commit } }
+        if (@($G.Pushes[$key]).Count -lt 100) { break }
+    }
+    ''
+}
+function Get-BranchBorn {   # when the main branch was made, in seconds; 0 if the host does not tell, $null: no answer
+    if ($X.host -ne 'github.com') { return 0L }
     if (-not $X.Branch -and -not (Get-Refs)) { return $null }
     $r = Send-One "$(Get-Api)/activity?ref=refs/heads/$(ConvertTo-Address $X.Branch)&activity_type=branch_creation"
-    if (-not $r) { if ($G.Code -in 404, 422) { return $false } else { return $null } }
-    Test-Older "$(@(Get-Json $r | ForEach-Object { $_['timestamp'] } | Sort-Object)[-1])" $Days
+    if (-not $r) { if ($G.Code -in 404, 422) { return 0L } else { return $null } }
+    [long](@(Get-Json $r | ForEach-Object { Get-Seconds $_['timestamp'] }) + 0L | Measure-Object -Maximum).Maximum
 }
-function Test-Older($Date, $Days) {   # 2026-12-27T10:00:00Z
-    $born = [DateTimeOffset]::MinValue
-    [DateTimeOffset]::TryParse($Date, [Globalization.CultureInfo]::InvariantCulture, 'AssumeUniversal', [ref]$born) -and $born.ToUnixTimeSeconds() -lt $X.HostNow - [int]$Days * $Day
+function Test-BranchOld($Days) {   # was the main branch made before the last days? $false: no, or the host does not tell; $null: no answer
+    $since = Get-BranchBorn
+    if ($null -eq $since) { return $null }
+    $since -and $since -lt $X.HostNow - [int]$Days * $Day
 }
-function Get-Versions($Commits, $Folder) {   # Hash, Commit, Folder of SKILL.md at each commit
-    $file = if ($Folder) { "$Folder/SKILL.md" } else { 'SKILL.md' }
-    $asked = @(foreach ($c in $Commits) {
-        if ($X.host -eq 'gitlab.com') { "$(Get-Api)/repository/files/$((ConvertTo-Address $file) -replace '/', '%2F')?ref=$c" } else { Get-Raw $c $file }
+function Test-Older($Date, $Days) { $born = Get-Seconds $Date; $born -and $born -lt $X.HostNow - [int]$Days * $Day }
+function Get-Versions($Changes, $Folder) {   # Hash, Commit, At, Folder of SKILL.md at each commit, "-" where there was none. $null: no answer
+    $file = Get-FileIn $Folder; $rows = @(); $i = 0
+    $asked = @(foreach ($c in $Changes) {
+        if ($X.host -eq 'gitlab.com') { "$(Get-Api)/repository/files/$((ConvertTo-Address $file) -replace '/', '%2F')?ref=$($c.Commit)" } else { Get-Raw $c.Commit $file }
     })
-    $answers = @(switch ($X.host) { 'github.com' { Send-Many $asked } 'gitlab.com' { Send-Many $asked -Method HEAD } default { Send-Many $asked 4 -Method HEAD } })   # these two tell the hash without the file
-    for ($i = 0; $i -lt $asked.Count; $i++) {
-        $a = $answers[$i]
-        if ($a.Code -ne 200) { continue }
-        $hash = switch ($X.host) { 'github.com' { Get-Blob $a.Bytes } 'gitlab.com' { $a.Headers['X-Gitlab-Blob-Id'] } default { "$($a.Headers['ETag'])".Trim('"') } }
-        @{ Hash = $hash; Commit = $Commits[$i]; Folder = $Folder }
+    $answers = @(if ($asked) { switch ($X.host) { 'github.com' { Send-Many $asked } 'gitlab.com' { Send-Many $asked -Method HEAD } default { Send-Many $asked 4 -Method HEAD } } })   # these two tell the hash without the file
+    foreach ($a in $answers) {
+        if ($a.Code -notin 200, 404) { return $null }
+        $hash = if ($a.Code -ne 200) { '-' } else { switch ($X.host) { 'github.com' { Get-Blob $a.Bytes } 'gitlab.com' { $a.Headers['X-Gitlab-Blob-Id'] } default { "$($a.Headers['ETag'])".Trim('"') } } }
+        $rows += @{ Hash = $hash; Commit = $Changes[$i].Commit; At = $Changes[$i].At; Folder = $Folder }; $i++
     }
+    , $rows
+}
+# What is known of the history of a SKILL.md is in $G.Past: All, its versions, the newest first, and what is still to be read: Next,
+# then First, the first change, before which the folder may have been elsewhere.
+function Get-PastKey { "$($X.host)/$($X.repo)/$($X.path)" }
+function Read-Further($Past, $Hashes) {   # reads one part more. $false: there is no more, $null: no answer
+    if ($Past.Next) {
+        $n = $Past.Next
+        $changes = Get-History $n.From (Get-FileIn $n.Folder) -More:([bool]$n.More); $rest = $G.Rest
+        if ($null -eq $changes) { return $null }
+        $rows = Get-Versions $changes $n.Folder
+        if ($null -eq $rows) { return $null }
+        $Past.All += $rows; if ($rows) { $Past.First = $rows[-1] }
+        $Past.Next = if ($rest) { @{ From = $rest; Folder = $n.Folder; More = $true } }
+        return $true
+    }
+    if (-not $Past.First) { return $false }
+    $n = $Past.First   # where was it before its first change here?
+    $then = Get-List "$($n.Commit)%5E" ''
+    if ($null -eq $then) { $then = $G.Cut }
+    if ($null -eq $then) { return $null }
+    $in = Find-Folder $then (@($Hashes) + $n.Hash) -Not $n.Folder
+    $Past.First = $null
+    if ($null -eq $in) { return $false }
+    $Past.Next = @{ From = "$($n.Commit)%5E"; Folder = $in }
+    $true
 }
 # Is one of these hashes a version that SKILL.md ever had in the source? Follows the folder where it moved. Returns
 # Commit and Folder, or $false, or $null: no answer. What was read stays for the next copy.
 function Find-Proof($Hashes) {
-    $key = "$($X.host)/$($X.repo)/$($X.path)"
+    $key = Get-PastKey
     if (-not $G.Past.ContainsKey($key)) {
         $old = Get-Before
         if ($null -eq $old) { return $null }
@@ -379,37 +439,23 @@ function Find-Proof($Hashes) {
         $G.Past[$key] = @{ All = @(); Next = $next; First = $null; Young = $false }
     }
     $past = $G.Past[$key]
-    $file = { param($d) if ($d) { "$d/SKILL.md" } else { 'SKILL.md' } }
     while ($true) {
         $hit = @($past.All | Where-Object { $_.Hash -in $Hashes })
         if ($hit) { return $hit[0] }
-        if ($past.Next) {
-            $n = $past.Next
-            $changes = Get-History $n.From (& $file $n.Folder)
-            if ($null -eq $changes) { return $null }
-            $more = @(Get-Versions $changes $n.Folder); $past.All += $more; $past.Next = $null
-            if ($more) { $past.First = $more[-1] }
-        } elseif ($past.First) {   # where was it before its first change here?
-            $n = $past.First
-            $then = Get-List "$($n.Commit)%5E" ''
-            if ($null -eq $then) { return $null }
-            $in = Find-Folder $then (@($Hashes) + $n.Hash) -Not $n.Folder
-            $past.First = $null
-            if ($null -eq $in) { break }
-            $past.Next = @{ From = "$($n.Commit)%5E"; Folder = $in }
-        } else { break }
+        $more = Read-Further $past $Hashes
+        if ($null -eq $more) { return $null } elseif (-not $more) { break }
     }
     # What came out within the days of the wait: ask for the hashes alone. Each costs one of the 60 requests.
     if ($X.host -ne 'github.com' -or $past.Young) { return $false }
-    $changes = Get-History 'HEAD' (& $file $X.path)
+    $changes = Get-History 'HEAD' (Get-FileIn $X.path)
     if ($null -eq $changes) { return $null }
-    $known = @($past.All | ForEach-Object { $_.Commit })
-    foreach ($c in @($changes | Where-Object { $_ -notin $known } | Select-Object -First 5)) {
-        $then = Get-List $c $X.path
+    $known = @($past.All | ForEach-Object { $_.Commit }); $young = @()
+    foreach ($c in @($changes | Where-Object { $_.Commit -notin $known } | Select-Object -First 5)) {
+        $then = Get-List $c.Commit $X.path
         if ($null -eq $then) { return $null }
-        $past.All += @($then | Where-Object { $_.File -ceq 'SKILL.md' } | ForEach-Object { @{ Hash = $_.Hash; Commit = $c; Folder = $X.path } })
+        $young += @($then | Where-Object { $_.File -ceq 'SKILL.md' } | ForEach-Object { @{ Hash = $_.Hash; Commit = $c.Commit; At = $c.At; Folder = $X.path } })
     }
-    $past.Young = $true
+    $past.All = @($young) + @($past.All); $past.Young = $true
     $hit = @($past.All | Where-Object { $_.Hash -in $Hashes })
     if ($hit) { $hit[0] } else { $false }
 }
@@ -425,8 +471,14 @@ function Find-Folder($List, $Hashes, $Not, $First) {
     $best = $rows | Sort-Object Rank, Length | Select-Object -First 1
     if ($best -and ($best.Rank -lt 3 -or ($best.Folder -eq '' -and $rows.Count -eq 1 -and -not $Not))) { $best.Folder }
 }
-function Find-Skill($Hashes, $First) {   # sets path to where the skill is now; $false: it is not there; $null: no answer
-    $all = Get-Moment ''
+function Find-Skill($Hashes, $First) {   # sets path to where the skill is now; $false: it is not there, $G.TooMany: or was not found among too many files; $null: no answer
+    $all = Get-Moment ''; $G.TooMany = $false
+    if ($null -eq $all -and $G.Cut) {
+        $in = Find-Folder $G.Cut $Hashes -First $First
+        if ($null -eq $in -and $First) { $then = Get-List 'HEAD' $First; if ($null -eq $then) { return $null }; if (@($then | Where-Object { $_.File -ceq 'SKILL.md' })) { $in = $First } }
+        if ($null -ne $in) { $X.path = $in; return $true }
+        $G.TooMany = $true; return $false
+    }
     if ($null -eq $all) { return $null }
     if (-not $all.Count) { $G.Missing = $true; return $false }
     $in = Find-Folder $all $Hashes -First $First
@@ -486,74 +538,322 @@ function Get-Record($Folder, $Key) {
     if ($head -match "(?m)^ *${Key}: *(.*?)\s*$") { $Matches[1].Trim("'", '"') }
 }
 
+# ---- The search ----
+$Usual = 'skills/N N . .claude/skills/N .agents/skills/N .agent/skills/N .openclaw/skills/N skills/engineering/N skills/.curated/N plugins/N/skills/N' -split ' '   # where skills mostly are
+
 # Asks everyone at once who may have the skill, keeps those that ever had this very file, and proves them by their
-# history. Leaves in $G: Proved, Similar (had it, not proved) and Lost (had it, but have no such skill now).
-function Search-Source($File, [switch]$First) {   # $false: a limit of requests stopped it
-    $wanted = @(Get-Hashes $File); $G.Proved = @(); $G.Similar = @(); $G.Lost = @(); $n = $X.Skill
-    $a = @(Send-Many "skills.sh/api/search?q=$n&limit=100", "api.github.com/search/repositories?q=$n+in:name&per_page=30", "gitlab.com/api/v4/projects?search=$n&per_page=30&order_by=star_count" -Seconds 20)
-    $G.Busy = @($a | Where-Object { $_.Code -in 403, 429 }).Count
-    $j = @($a | ForEach-Object { if ($_.Code -eq 200) { try { , (Get-Json $_) } catch { , $null } } else { , $null } })
-    $rows = @(
-        if ($j[0]) { $i = 0; $j[0]['skills'] | Where-Object { $_['name'] -eq $n } | Sort-Object { -[long]$_['installs'] } | ForEach-Object { New-Candidate 'github.com' $_['source'] $_['installs'] 0 '' ($i++ -ge 5) } }
-        if ($j[1]) { $i = 0; $j[1]['items'] | ForEach-Object { New-Candidate 'github.com' $_['full_name'] 0 $_['stargazers_count'] $_['created_at'] ($i++ -ge 5) } }
-        if ($j[2]) { $i = 0; $j[2] | ForEach-Object { New-Candidate 'gitlab.com' $_['path_with_namespace'] 0 $_['star_count'] $_['created_at'] ($i++ -ge 5) } }
-    )
-    # A repository read for another skill may have this very file: no search names it, but it is at hand.
-    $rows += @(foreach ($k in @($G.TreeAt.Keys)) { if (@($G.Trees[$k] | Where-Object { $_.Hash -in $wanted -and $_.File -cmatch '(^|/)SKILL\.md$' })) { $h, $n2 = ($k -replace '@HEAD$') -split '/', 2; New-Candidate $h $n2 0 0 '' } })
-    $all = @{}
-    foreach ($c in $rows) {
-        if ($c.repo -cnotmatch '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+$') { continue }
-        $k = "$($c.host)/$($c.repo)".ToLowerInvariant()
-        if ($all[$k]) { $all[$k].Installs += $c.Installs; $all[$k].Stars += $c.Stars; if ($c.Since) { $all[$k].Since = $c.Since }; if (-not $c.Later) { $all[$k].Later = $false } } else { $all[$k] = $c }
-    }
-    # The right one is nearly always among the first five of each place; the others are asked if it was not.
+# history. Leaves in $G: Proved, Similar (had it, not proved) and Lost (had it, but have no such skill now), and Silent, if somebody
+# gave no answer: no answer is not a no.
+function Search-Source($File) {   # $false: a limit of requests stopped it
+    $G.Wanted = @(Get-Hashes $File); $G.Proved = @(); $G.Similar = @(); $G.Lost = @(); $G.Silent = $null
+    $all = @(Get-Candidates $File)
     foreach ($later in $false, $true) {
-        $maybe = Get-Holders @(Get-Ranked @($all.Values | Where-Object { $_.Later -eq $later })) $wanted
-        if ($null -eq $maybe -or -not (Add-Proved $maybe $wanted $First)) { return $false }
+        if (-not (Add-Proved @($all | Where-Object { $_.Later -eq $later }))) { return $false }
         if ($G.Proved) { break }
     }
     $true
 }
-function Get-Holders($Found, $Wanted) {   # which of them have a file that is wanted? $null: refused
-    # The no is certain, the yes is not: GitHub keeps a repository's files together with those of its forks.
-    $maybe = @{}
-    foreach ($h in $Wanted) {
-        if (-not $Found) { break }
-        $a = @(Send-Many @($Found | ForEach-Object { "$($_.host)/$($_.repo).git/git-upload-pack" }) -Seconds 30 -Body ([Text.Encoding]::ASCII.GetBytes("0012command=fetch`n00010010no-progress`n0032want $h`n0009done`n0000")))
-        for ($i = 0; $i -lt $Found.Count; $i++) {
-            $c = $a[$i].Code
-            if ($c -eq 200 -and $Latin.GetString($a[$i].Bytes, 0, [Math]::Min(64, $a[$i].Bytes.Length)) -cmatch 'PACK') { $maybe[$i] = 1 }
-            elseif ($c -ge 400 -and $c -lt 500 -and ($c -eq 429 -or -not (Test-NoRepository "$($Found[$i].host)/$($Found[$i].repo)"))) { $X.host = $Found[$i].host; $G.Limit = 0L; return $null }
+function Set-Silent($On = $X.host, $Limit = $G.Limit) { if (-not $G.Silent) { $G.Silent = @{ host = $On; Limit = $Limit } } }
+# Born: the birthday in seconds, 0 if not known; Link: SKILL.md itself links to it; Later: it is asked only when nobody of the first is proved.
+function New-Candidate($On, $Repo) { [pscustomobject]@{ Later = $true; Installs = 0L; Stars = 0L; Born = 0L; Fork = $false; Link = $false; Listed = $false; host = $On; repo = "$Repo"; path = '' } }
+function Set-Details($C, $J) { $C.Stars = [long]$J[$(if ($C.host -eq 'gitlab.com') { 'star_count' } else { 'stargazers_count' })]; $C.Born = Get-Seconds $J['created_at']; $C.Fork = [bool]$J['fork'] }
+function Get-Candidates($File) {   # whoever may have it: three searches by name, the links in the file, the repositories at hand
+    $n = $X.Skill; $G.Now = 0L; $all = @{}
+    function Add($On, $Repo) {
+        if ($Repo -cnotmatch '^[A-Za-z0-9._-]+/[A-Za-z0-9._/-]*[A-Za-z0-9._-]$') { return }
+        $k = "$On/$Repo".ToLowerInvariant(); if (-not $all[$k]) { $all[$k] = New-Candidate $On $Repo }
+        $all[$k]
+    }
+    foreach ($try in 1, 2) {
+        $a = @(Send-Many "skills.sh/api/search?q=$n&limit=100", "api.github.com/search/repositories?q=$n+in:name&per_page=30", "gitlab.com/api/v4/projects?search=$n&per_page=30&order_by=star_count" -Seconds 20)
+        # GitHub takes ten searches a minute: a place that refused may know the skill.
+        if ($try -eq 2 -or -not $G.Patient -or -not @($a | Where-Object { $_.Code -in 403, 429 })) { break }
+        Start-Sleep -Seconds 61
+    }
+    $j = @($a | ForEach-Object { if ($_.Code -eq 200) { try { , (Get-Json $_) } catch { , $null } } else { , $null } })
+    foreach ($m in [regex]::Matches($Latin.GetString([IO.File]::ReadAllBytes($File)), 'https?://(?:www\.)?(github\.com|gitlab\.com|codeberg\.org)/([A-Za-z0-9._/-]+)')) {
+        $p = @($m.Groups[2].Value -replace '/-/.*$' -split '/' | Where-Object { $_ }); if ($p.Count -lt 2) { continue }
+        $c = Add $m.Groups[1].Value ((@(if ($m.Groups[1].Value -eq 'gitlab.com') { $p } else { $p[0..1] }) -join '/') -replace '\.+$' -replace '\.git$')
+        if ($c) { $c.Link = $true; $c.Later = $false }
+        if ($all.Count -ge 20) { break }
+    }
+    # A repository read for another skill may have this very file: no search names it, but it is at hand.
+    foreach ($k in @($G.TreeAt.Keys)) {
+        if (@($G.Trees[$k] | Where-Object { $_.Hash -in $G.Wanted -and $_.File -cmatch '(^|/)SKILL\.md$' })) { $h, $r = ($k -replace '@HEAD$') -split '/', 2; $c = Add $h $r; if ($c) { $c.Later = $false } }
+    }
+    if ($j[0]) {
+        foreach ($e in @($j[0]['skills'] | Where-Object { $_['name'] -eq $n } | Sort-Object { -[long]$_['installs'] })) { $c = Add 'github.com' $e['source']; if ($c) { $c.Installs += [long]$e['installs']; $c.Listed = $true } }
+    }
+    $i = 0; if ($j[1]) { foreach ($e in $j[1]['items']) { $c = Add 'github.com' $e['full_name']; if ($c) { Set-Details $c $e; if ($i -lt 5) { $c.Later = $false } }; $i++ } }
+    $i = 0; if ($j[2]) { foreach ($e in $j[2]) { $c = Add 'gitlab.com' $e['path_with_namespace']; if ($c) { Set-Details $c $e; if ($i -lt 5) { $c.Later = $false } }; $i++ } }
+    # The stars and the birthday of those that are not known yet, up to 40 with one request, which is not one of the 60.
+    $q = @($all.Values | Where-Object { $_.host -eq 'github.com' -and -not $_.Born -and $_.repo -cmatch '^[^/]+/[^/]+$' } | Sort-Object Listed, @{ e = 'Installs'; Descending = $true } | Select-Object -First 40 | ForEach-Object { "repo:$($_.repo)+" }) -join ''
+    foreach ($try in 1, 2) {
+        if (-not $q) { break }
+        $r = Send-One "api.github.com/search/repositories?q=$($q)fork:true&per_page=100"
+        if ($r) { $G.Now = Get-Seconds $r.Headers['Date']; foreach ($e in (Get-Json $r)['items']) { $c = $all["github.com/$($e['full_name'])".ToLowerInvariant()]; if ($c) { Set-Details $c $e } }; break }
+        if ($G.Code -eq 422) { break }
+        if ($null -eq $G.Limit -or -not $G.Patient -or $try -eq 2) { Set-Silent 'github.com'; break }
+        Start-Sleep -Seconds 61
+    }
+    # The first five of the catalogue by installs, by stars and by age: by installs alone, five copies with bought installs would push
+    # the author out before any comparison.
+    $listed = [string[]]@($all.Keys | Where-Object { $all[$_].Listed }); [Array]::Sort($listed, [StringComparer]::Ordinal)
+    foreach ($worth in { $args[0].Installs }, { $args[0].Stars }, { if ($args[0].Born) { 9999999999 - $args[0].Born } else { 0 } }) {
+        $left = @($listed)
+        foreach ($i in 1..5) {
+            $best = $null; $most = -1
+            foreach ($k in $left) { $w = & $worth $all[$k]; if ($w -gt $most) { $most = $w; $best = $k } }
+            if (-not $best) { break }
+            $all[$best].Later = $false; $left = @($left | Where-Object { $_ -cne $best })
         }
     }
-    , @($maybe.Keys | Sort-Object | ForEach-Object { $Found[$_] })
+    $order = [string[]]@($all.Keys | ForEach-Object { '{0:D15} {1}' -f (999999999999999 - $all[$_].Installs), $_ }); [Array]::Sort($order, [StringComparer]::Ordinal)
+    $order | ForEach-Object { $all[$_.Substring(16)] }
 }
-function Add-Proved($Maybe, $Wanted, $First) {   # proves them. $false: a limit of requests stopped it
-    foreach ($c in $Maybe) {
-        $X.host = $c.host; $X.repo = $c.repo; $X.id = ''; $X.path = ''
-        $there = Find-Skill $Wanted
-        if ($null -eq $there) { if ($null -ne $G.Limit) { return $false }; continue }
-        if (-not $there) { $G.Lost += $c; continue }
+function Get-Holders($Found) {   # which of them have a file that is wanted? $null: refused
+    # The no is certain, the yes is not: GitHub keeps a repository's files together with those of its forks.
+    $yes = @{}
+    foreach ($h in $G.Wanted) {
+        $left = @($Found)
+        foreach ($try in 1, 2) {
+            if (-not $left) { break }
+            $a = @(Send-Many @($left | ForEach-Object { "$($_.host)/$($_.repo).git/git-upload-pack" }) -Seconds 30 -Body ([Text.Encoding]::ASCII.GetBytes("0012command=fetch`n00010010no-progress`n0032want $h`n0009done`n0000")))
+            $still = @()
+            for ($i = 0; $i -lt $left.Count; $i++) {
+                $c = $a[$i].Code; $of = "$($left[$i].host)/$($left[$i].repo)"
+                if ($c -eq 200) { if ($Latin.GetString($a[$i].Bytes, 0, [Math]::Min(64, $a[$i].Bytes.Length)) -cmatch 'PACK') { $yes[$of] = 1 } }
+                elseif ($c -lt 400 -or $c -ge 500) { $still += $left[$i] }
+                elseif ($c -eq 429 -or -not (Test-NoRepository $of)) { $X.host = $left[$i].host; $G.Limit = 0L; return $null }
+            }
+            $left = $still
+        }
+        if ($left) { Set-Silent $left[0].host $null }
+    }
+    , @($Found | Where-Object { $yes["$($_.host)/$($_.repo)"] })
+}
+# Reads the first part of the history of all of them at once, where the skill is in a usual folder: so nothing of it is counted, and
+# it takes seconds. Whoever is left out here is asked one by one by Find-Skill and Find-Proof.
+function Read-Ahead($Maybe) {
+    $G.Places = @{}; $n = if ("$($G.Days)") { [int]$G.Days } else { $Wait }; $at = if ($n) { "HEAD%40%7B$n.days.ago%7D" } else { 'HEAD' }
+    if (-not (Set-Clock $Maybe)) { Set-Silent $X.host $null; return }
+    $ahead = @($Maybe | Where-Object { $_.host -eq 'github.com' -and $_.Born -and $_.Born -lt $G.Now - $n * $Day - 3600 })
+    $folders = @($Usual | ForEach-Object { if ($_ -eq '.') { '' } else { $_ -creplace 'N', $X.Skill } })
+    $a = @(Send-Many @(foreach ($c in $ahead) { foreach ($d in $folders) { "raw.githubusercontent.com/$($c.repo)/$at/$(ConvertTo-Address (Get-FileIn $d))" } })); $i = 0
+    # The very file, wherever it is, before a folder of the skill's name.
+    $there = @(foreach ($c in $ahead) {
+        $in = $null; $sure = $false
+        foreach ($d in $folders) { $r = $a[$i++]; if ($r.Code -eq 200 -and -not $sure) { $sure = (Get-Blob $r.Bytes) -in $G.Wanted; if ($sure -or ($d -and $null -eq $in)) { $in = $d } } }
+        if ($null -ne $in) { @{ repo = $c.repo; path = $in } }
+    })
+    $a = @(Send-Many @($there | ForEach-Object { "github.com/$($_.repo)/commits/$at/$(ConvertTo-Address (Get-FileIn $_.path)).atom" }) 10); $i = 0
+    foreach ($t in $there) { $t.Changes = @(if ($a[$i].Code -eq 200) { Read-Feed $a[$i] }); $i++ }
+    $a = @(Send-Many @(foreach ($t in $there) { foreach ($c in $t.Changes) { "raw.githubusercontent.com/$($t.repo)/$($c.Commit)/$(ConvertTo-Address (Get-FileIn $t.path))" } })); $i = 0
+    foreach ($t in $there) {
+        $ok = [bool]$t.Changes
+        $rows = @(foreach ($c in $t.Changes) {
+            $r = $a[$i++]; if ($r.Code -notin 200, 404) { $ok = $false }
+            @{ Hash = $(if ($r.Code -eq 200) { Get-Blob $r.Bytes } else { '-' }); Commit = $c.Commit; At = $c.At; Folder = $t.path }
+        })
+        if (-not $ok) { continue }
+        $G.Places[$t.repo] = $t.path; $key = "github.com/$($t.repo)/$($t.path)"
+        if (-not $G.Past.ContainsKey($key)) { $G.Past[$key] = @{ All = $rows; Next = $(if ($rows.Count -ge 20) { @{ From = $rows[-1].Commit; Folder = $t.path; More = $true } }); First = $rows[-1]; Young = $false } }
+    }
+}
+function Add-Proved($Found) {   # finds out which of them had the file, and proves them. $false: a limit of requests stopped it
+    $maybe = Get-Holders $Found
+    if ($null -eq $maybe) { return $false }
+    if (-not $maybe) { return $true }
+    Read-Ahead $maybe
+    foreach ($c in $maybe) {
+        Use-Source $c; $in = $G.Places[$c.repo]
+        if ($null -ne $in -and $c.host -eq 'github.com' -and @($G.Past["github.com/$($c.repo)/$in"].All | Where-Object { $_.Hash -in $G.Wanted })) { $c.path = $in; $G.Proved += $c; continue }
+        $there = Find-Skill $G.Wanted
+        if ($null -eq $there) { if ($null -ne $G.Limit) { return $false }; Set-Silent; continue }
+        if (-not $there) { if (-not $G.TooMany) { $G.Lost += $c }; continue }
         $c.path = $X.path
-        $proof = Find-Proof $Wanted
-        if ($null -eq $proof) { if ($null -ne $G.Limit) { return $false } }
-        elseif ($proof) { $G.Proved += $c; if ($First) { return $true } }
-        else { $G.Similar += $c }
+        if ($c.Born -gt $G.Now - $Month) {   # too young to be chosen, so its history is not worth counted requests: is the file there now?
+            if (@(Get-List 'HEAD' '' | ForEach-Object { $_ } | Where-Object { $_.File -ceq (Get-FileIn $c.path) -and $_.Hash -in $G.Wanted })) { $G.Proved += $c } else { $G.Similar += $c }
+            continue
+        }
+        $proof = Find-Proof $G.Wanted
+        if ($null -eq $proof) { if ($null -ne $G.Limit) { return $false }; Set-Silent }
+        elseif ($proof) { $G.Proved += $c } else { $G.Similar += $c }
     }
     $true
 }
-function New-Candidate($On, $Repo, $Installs, $Stars, $Since, $Later = $false) { [pscustomobject]@{ Later = $Later; Installs = [long]$Installs; Stars = [long]$Stars; Since = "$Since       ".Substring(0, 7).Trim(); host = $On; repo = "$Repo"; path = '' } }
-function Get-Ranked($Candidates) {   # which of several sources is the first: by installs, then by stars
-    $Candidates | Sort-Object @{ e = 'Installs'; Descending = $true }, @{ e = 'Stars'; Descending = $true }, repo
+function Set-Clock($Rows) {   # sets $G.Now by the clock of a host: this machine's may be wrong
+    if ($G.Now) { return $true }
+    Use-Source $Rows[0]; if (-not (Get-Refs)) { return $false }
+    $G.Now = $X.HostNow; $true
 }
-function Add-Details($Candidates) {   # the stars and the first month of those that only the catalogue named; one request, not one of the 60
-    $q = @($Candidates | Where-Object { -not $_.Since -and $_.host -eq 'github.com' } | ForEach-Object { "repo:$($_.repo)+" }) -join ''
-    if (-not $q) { return }
-    $r = Send-One "api.github.com/search/repositories?q=$($q)fork:true&per_page=100"
-    if (-not $r) { return }
-    foreach ($e in (Get-Json $r)['items']) { foreach ($c in $Candidates) { if (-not $c.Since -and $c.repo -eq $e['full_name']) { $c.Stars = [long]$e['stargazers_count']; $c.Since = "$($e['created_at'])".Substring(0, 7) } } }
+function Use-Source($C) { $X.host = $C.host; $X.repo = $C.repo; $X.path = "$($C.path)"; $X.id = ''; $X.Created = ''; $X.Branch = ''; $X.HostNow = 0L }
+
+# ---- The choice among the proved sources. Whoever was the first to show this very version of SKILL.md, if the same
+# owner has the oldest folder of the skill too and has had it for 30 days, all by the host's own log. Installs, stars and the
+# dates of commits decide nothing: they are bought or written at will. A source goes by its number in the list, $Pool. ----
+function Select-Proved {   # sets the source and $G.Reason. $false: nobody, a person has to choose, $null: no answer
+    $G.Reason = ''; $G.Untold = $false
+    $chosen = Select-ByLog
+    if ($null -eq $chosen -and $G.Untold) { return $false }
+    $chosen
 }
-function Use-Source($C) { $X.host = $C.host; $X.repo = $C.repo; $X.path = "$($C.path)"; $X.id = ''; $X.Created = '' }
+function Select-ByLog {
+    $pool = @($G.Proved | Where-Object { $_.Link })
+    if ($pool.Count -eq 1) { Use-Source $pool[0]; $G.Reason = 'your copy links to it'; return $true }
+    if ($G.Silent) { $X.host = $G.Silent.host; $G.Limit = $G.Silent.Limit; return $null }
+    if (-not $G.Proved) { return $false }
+    if ($pool) { $pool = Get-Settled $pool; if ($null -eq $pool) { return $null } }
+    else {
+        foreach ($try in 1..4) {
+            $all = Get-Settled $G.Proved
+            if ($null -eq $all) { return $null }
+            $G.Proved = $all; if (-not $all -or $try -eq 4) { break }
+            $more = Add-ParentOfFirstFork
+            if ($null -eq $more) { return $null } elseif (-not $more) { break }
+        }
+        $pool = @($G.Proved | Where-Object { -not $_.Fork }); if (-not $pool) { $pool = @($G.Proved) }   # a fork gives way to its parent
+    }
+    if (-not $pool) { return $false }
+    if (-not (Set-Clock $pool)) { return $null }
+    $pool = @($pool | Where-Object { $_.Born -lt $G.Now - $Month })
+    $G.Followed = @{}; $G.Branches = @{}
+    foreach ($try in 1..6) {
+        if (-not $pool) { return $false }
+        # Had they the folder 30 days ago, and is it in the first state that the log knows?
+        $told = Get-Then $pool @(for ($i = 0; $i -lt $pool.Count; $i++) { @{ Of = $i; Minutes = 43200; Point = 'month' }; @{ Of = $i; Minutes = 14398560; Point = 'start' } })
+        if ($null -eq $told) { return $null }
+        $had = @($told | Where-Object { $_.Point -eq 'month' -and $_.State } | ForEach-Object { $_.Of }); $G.Start = @{}; $told | Where-Object { $_.Point -eq 'start' } | ForEach-Object { $G.Start[$_.Of] = $_.State }
+        $a = $b = $null
+        if ($had.Count -eq 1 -and $pool.Count -eq 1) { $a = $b = @{ Of = 0; Since = 0 } }
+        elseif ($had) {
+            $a = Find-First $pool $had 'version'; if ($null -eq $a) { return $null }
+            $b = Find-First $pool $had 'folder'; if ($null -eq $b) { return $null }
+            if (-not $a -or -not $b) { return $false }
+        }
+        $more = Read-Moves $pool $a $b
+        if ($null -eq $more) { return $null } elseif ($more) { continue }
+        if (-not $a) { return $false }
+        $young = Get-YoungBranch $pool $a.Of 2; if (-not $young) { $young = Get-YoungBranch $pool $b.Of 1 }
+        if ($null -eq $young) { return $null }
+        if ($young) { $pool = @($pool | Where-Object { $_.Born -lt $G.Now - $Month }); continue }
+        if ((Get-Owner $pool[$a.Of]) -ne (Get-Owner $pool[$b.Of])) { return $false }
+        Use-Source $pool[$a.Of]; $G.Reason = 'the first to publish this version, and has had the skill the longest'; return $true
+    }
+    $false
+}
+function Get-Owner($C) { "$($C.host)/$(($C.repo -split '/')[0])".ToLowerInvariant() }
+function Get-Settled($Rows) {   # gives those without a birthday theirs, and each repository one row. $null: no answer
+    $seen = @{}
+    $rows = @(foreach ($c in $Rows) {
+        if (-not $c.Born) {
+            Use-Source $c
+            if (-not (Get-About -Known)) { if ($G.Code -eq 404) { continue }; return $null }
+            $past = $G.Past["$($c.host)/$($c.repo)/$($c.path)"]   # it may have another name now, and what was read of it stands under the old one
+            $c.repo = $X.repo; $c.Born = Get-Seconds $X.Created; if ($past) { $G.Past[(Get-PastKey)] = $past }
+        }
+        $k = "$($c.host)/$($c.repo)".ToLowerInvariant(); if (-not $seen[$k]) { $seen[$k] = 1; $c }
+    })
+    , $rows
+}
+function Get-Claims($Pool, $Numbers, $Kind) {   # Of, Since, Until, Last: minutes ago, by the dates of commits; Last: it is so from the first change on
+    foreach ($i in $Numbers) {
+        $c = $Pool[$i]; $past = $G.Past["$($c.host)/$($c.repo)/$($c.path)"]
+        if (-not $past) { @{ Of = $i; Since = [long][Math]::Truncate(($G.Now - $c.Born) / 60); Until = 0L; Last = $true }; continue }   # too young to be read
+        $v = @($past.All); $good = @($v | ForEach-Object { $Kind -eq 'folder' -or $_.Hash -in $G.Wanted })
+        for ($j = $v.Count - 1; $j -ge 0 -and -not $good[$j]; $j--) { }
+        if ($j -lt 0) { continue }
+        $s = $v[$j].At; $last = $j -eq $v.Count - 1; if (($last -and $past.Next) -or $s -lt $c.Born) { $s = $c.Born }   # nobody can have had it before
+        if ($Kind -eq 'folder') { $j = 0 } else { while ($j -gt 0 -and $good[$j - 1]) { $j-- } }
+        @{ Of = $i; Since = [long][Math]::Truncate(($G.Now - $s) / 60); Until = $(if ($j) { [long][Math]::Truncate(($G.Now - $v[$j - 1].At) / 60) + 2 } else { 0L }); Last = $last }
+    }
+}
+# The dates of commits say where to look, the log whether it is true: all are asked at a day after the oldest claim, then that day is
+# narrowed down among those who had it. "This version or a later one" is not enough, it can be forged: so a version is asked for while
+# it was the present one.
+function Find-First($Pool, $Numbers, $Kind) {   # Of, a number, and Since, for how many minutes it has had it at least. $false: the log confirms nobody, or two are equal, $null: no answer
+    $claims = @(Get-Claims $Pool $Numbers $Kind); $need, $sure = $(if ($Kind -eq 'folder') { 1, 44640 } else { 2, 0 })   # at the last they had it for certain
+    $held = @(); $hi = $null
+    $ask = { param($Of, $Points) , @(foreach ($c in $claims) { if ($c.Of -in $Of) { foreach ($p in $Points) { @{ Of = $c.Of; Minutes = [Math]::Max($p, $c.Until); Point = $p } } } }) }
+    foreach ($t in @(@($claims | ForEach-Object { $_.Since }) + $sure | Sort-Object -Unique -Descending)) {
+        $lo = [Math]::Max($t - 1440, 0); if ($null -ne $hi -and $lo -ge $hi) { continue }
+        $told = Get-Then $Pool (& $ask $Numbers $lo); if ($null -eq $told) { return $null }
+        $held = @($told | Where-Object { $_.State -ge $need } | ForEach-Object { $_.Of }); if ($held) { break }
+        $hi = $lo
+    }
+    if (-not $held) { return $false }
+    if ($null -eq $hi) { $hi = $t + 144 }
+    while (@($held | ForEach-Object { if ($Kind -eq 'folder') { Get-Owner $Pool[$_] } else { $_ } } | Sort-Object -Unique).Count -gt 1) {
+        # Two repositories of one owner may well get it at the same minute.
+        if ($hi - $lo -le 2) { if (@($held | ForEach-Object { Get-Owner $Pool[$_] } | Sort-Object -Unique).Count -eq 1) { break }; return $false }
+        $points = @(1..7 | ForEach-Object { $lo + [long][Math]::Floor(($hi - $lo) * $_ / 8) } | Where-Object { $_ -gt $lo } | Sort-Object -Unique)
+        $told = Get-Then $Pool (& $ask $held $points); if ($null -eq $told) { return $null }
+        $yes = @($told | Where-Object { $_.State -ge $need }); $best = [long]($yes | ForEach-Object { $_.Point } | Measure-Object -Maximum).Maximum
+        if ($yes) { $held = @($yes | Where-Object { $_.Point -eq $best } | ForEach-Object { $_.Of }) }
+        $next = @($points | Where-Object { $_ -gt $best }); if ($next) { $hi = $next[0] }
+        if ($yes) { $lo = $best }
+    }
+    @{ Of = $held[0]; Since = $lo }
+}
+function Get-Then($Pool, $Questions) {   # what had they so many Minutes ago? Adds State: 2, this very version, 1, another one, 0, none. $null: no answer
+    $wish = @(foreach ($q in $Questions) {
+        $q.State = 0; $c = $Pool[$q.Of]; $at = if ($q.Minutes -gt 0) { "HEAD%40%7B$($q.Minutes).minutes.ago%7D" } else { 'HEAD' }
+        # Before its birthday a repository answers with its first state.
+        if ($q.Point -ne 'start') { if ($G.Now - $q.Minutes * 60 -le $c.Born) { continue } } elseif ($c.host -eq 'gitlab.com') { continue }
+        Use-Source $c
+        if ($c.host -eq 'gitlab.com') {
+            if ($q.Point -eq 'month') { $at = Get-Pushed $G.Now; if ($null -eq $at) { return $null }; if (-not $at) { $G.Untold = $true; return $null } }   # its list of pushes tells nothing
+            $at = Get-Pushed ($G.Now - $q.Minutes * 60); if ($null -eq $at) { return $null }; if (-not $at) { continue }
+        }
+        foreach ($d in @($G.Past[(Get-PastKey)].All | ForEach-Object { $_.Folder } | Sort-Object -Unique -CaseSensitive)) { @{ Of = $q; host = $c.host; Url = Get-Raw $at (Get-FileIn $d) } }
+    })
+    foreach ($try in 1, 2) {
+        $a = @(if ($wish) { Send-Many @($wish | ForEach-Object { $_.Url }) -Seconds 60 }); $bad = $null; $still = @()
+        for ($i = 0; $i -lt $wish.Count; $i++) {
+            $q = $wish[$i].Of
+            if ($a[$i].Code -eq 200) { $q.State = [Math]::Max($q.State, $(if ((Get-Blob $a[$i].Bytes) -in $G.Wanted) { 2 } else { 1 })) }
+            elseif ($a[$i].Code -ne 404) { $still += $wish[$i]; if (-not $bad) { $bad = $a[$i].Code; $X.host = $wish[$i].host } }
+        }
+        if (-not $still) { return , @($Questions) }
+        $G.Limit = if ($bad -ge 400 -and $bad -lt 500) { 0L }; $wish = $still
+        if ($try -eq 1) { Start-Sleep -Seconds 3 }
+    }
+    $null
+}
+function Read-Moves($Pool, $A, $B) {   # looks where the folder was before, if that can matter: only a repository older than the first one's folder can have been earlier. $true: found something, $null: no answer
+    $found = $false
+    foreach ($v in @(Get-Claims $Pool (0..($Pool.Count - 1)) 'version')) {
+        $c = $Pool[$v.Of]; $k = "$($c.host)/$($c.repo)"; if ($G.Followed[$k]) { continue }
+        $age = [Math]::Truncate(($G.Now - $c.Born) / 60)
+        if ($B -and ((Get-Owner $c) -eq (Get-Owner $Pool[$B.Of]) -or -not ($age -gt $B.Since -or ($v.Last -and $age -gt $A.Since)))) { continue }
+        Use-Source $c; $G.Followed[$k] = 1; $past = $G.Past[(Get-PastKey)]; $count = $past.All.Count
+        do { $more = Read-Further $past $G.Wanted; if ($null -eq $more) { return $null } } while ($more)
+        if ($past.All.Count -ne $count) { $found = $true }
+    }
+    $found
+}
+function Get-YoungBranch($Pool, $Of, $State) {   # a branch made anew answers with its first state too: is it younger than it seems? $true: yes, its row says so now, $null: no answer
+    $c = $Pool[$Of]; $k = "$($c.host)/$($c.repo)"
+    if ($G.Start[$Of] -lt $State -or $G.Branches[$k]) { return $false }
+    if ($c.host -ne 'github.com') { $G.Untold = $true; return $null }   # Codeberg does not say when a branch was made
+    Use-Source $c; $since = Get-BranchBorn; if ($null -eq $since) { return $null }
+    $G.Branches[$k] = 1
+    if ($since -le $c.Born + 60) { return $false }
+    $c.Born = $since; $true
+}
+function Add-ParentOfFirstFork {   # if by the dates of commits a fork had this version before every proved source that is none: its parent, proved, comes to $G.Proved. $false: no, $null: no answer
+    $all = $G.Proved; if (-not (Set-Clock $all)) { return $null }
+    $claims = @(Get-Claims $all (0..($all.Count - 1)) 'version')
+    $fork = $claims | Where-Object { $all[$_.Of].Fork } | Sort-Object @{ e = { $_.Since }; Descending = $true }, @{ e = { $_.Of } } | Select-Object -First 1
+    if (-not $fork -or $all[$fork.Of].host -ne 'github.com' -or @($claims | Where-Object { -not $all[$_.Of].Fork -and $_.Since -ge $fork.Since })) { return $false }
+    Use-Source $all[$fork.Of]; $r = Send-One (Get-Api)
+    if (-not $r) { if ($G.Code -eq 404) { return $false } else { return $null } }
+    $j = (Get-Json $r)['parent']; if (-not $j -or @($all | Where-Object { $_.host -eq 'github.com' -and $_.repo -eq $j['full_name'] })) { return $false }
+    $c = New-Candidate 'github.com' $j['full_name']; Set-Details $c $j
+    if (-not (Add-Proved @($c))) { return $null }
+    if ($G.Silent) { $X.host = $G.Silent.host; $G.Limit = $G.Silent.Limit; return $null }
+    @($G.Proved | Where-Object { $_.repo -eq $c.repo }).Count -gt 0
+}
 
 # ---- Folders ----
 function Get-Shown($File) { $File -replace '[^ -~]+', '?' }   # a name from a repository, safe for the screen
@@ -739,7 +1039,9 @@ function Update-Knowledge {   # asks what is new. $false: no answer
     if ($X.dir) { $X.missing = '' } elseif (-not $X.missing) { $X.missing = $X.HostNow }
     $true
 }
-function Test-Due { $X.waiting -and -not $X.refused -and $X.HostNow - [long]"0$($X.seen)" -ge [int]$X.days * $Day }
+# Three hours short: with one check a day, a few minutes earlier than the day before, it would end a day late.
+function Get-WaitEnd { [long]"0$($X.seen)" + [int]$X.days * $Day - $(if ([int]$X.days) { 10800 } else { 0 }) }
+function Test-Due { $X.waiting -and -not $X.refused -and $X.HostNow -ge (Get-WaitEnd) }
 
 function Update-Copies {   # brings the folders to the version whose time has come. $false: no answer
     if ($X.dir -and $X.Now -and (Test-Due)) {
@@ -879,7 +1181,7 @@ function Update-Self($Today, $File) {   # the program itself, by the same steps.
     [void](Read-State $Itself)
     if ($X.day -eq $Today -or -not (Lock-Folder $Itself)) { return }
     try {
-        $X.host = 'github.com'; $X.repo = "$Owner/$Name"; $X.id = $Number; $X.path = ''; $X.days = 3
+        $X.host = 'github.com'; $X.repo = "$Owner/$Name"; $X.id = $Number; $X.path = ''; $X.days = $Wait
         if (-not (Get-Refs)) { if ($G.Code -in 401, 404) { $X.Commit = '' } else { return } }
         if ($X.Commit -ne $X.head -or (Test-Due)) {
             if (-not (Get-About -Known)) { return }
@@ -946,7 +1248,7 @@ function Invoke-Run($Skill) {   # what the scheduler calls
         try {
             if (-not (Read-State $folder) -or $X.day -eq $today) { $G.Exit = 0; return }
             if ($X.task -ne $Task) { Register-Task; $X.task = $Task; Save-State }
-            $G.Trees.Clear(); $G.Past.Clear(); $G.Before.Clear(); $G.Repos.Clear()   # what was read a while ago
+            $G.Trees.Clear(); $G.Past.Clear(); $G.Before.Clear(); $G.Repos.Clear(); $G.Pushes.Clear()   # what was read a while ago
             if ((Update-Knowledge) -and (Update-Copies) -and -not $X.Unasked) {
                 $G.Exit = 0
                 if ($X.missing -and $X.HostNow - [long]$X.missing -ge 30 * $Day) { [IO.File]::Delete($file); Unregister-Task $Skill; return }
@@ -976,7 +1278,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
             $earlier = $X.file
             [void](Read-State "$folder\none"); $X.Folder = $folder; $X.Skill = $to.Skill
             foreach ($k in 'host', 'repo', 'path', 'id') { $X[$k] = "$($to[$k])" }
-            $X.days = 3
+            $X.days = $Wait
         }
         $X.Adding = $true; $X.Created = $to.Created; $X.head = ''
         if ("$($G.Days)") { $X.days = $G.Days }
@@ -1029,7 +1331,7 @@ function Get-Outcome {   # what a person wants to know about a skill, in a line
     if ($X.gone) { "$($X.gone); your copies stay as they are" }
     elseif ($X.error) { "not finished, it will be tried again by itself: $($X.error)" }
     elseif ($X.waiting -and $X.refused) { "the latest version cannot be installed: $($X.refused); waiting for the next one" }
-    elseif ($X.waiting) { "a new version waits until $(Get-Text ([long]$X.seen + [int]$X.days * $Day) 'yyyy-MM-dd HH:mm')" }
+    elseif ($X.waiting) { "a new version waits until $(Get-Text (Get-WaitEnd) 'yyyy-MM-dd HH:mm')" }
     elseif ($X.missing) { 'it is in no folder now; after a month this turns itself off' }
     else { 'up to date' }
 }
@@ -1057,6 +1359,7 @@ function Resolve-Name {   # finds out which of the installed skills the address 
         $X.path = ($X.path.TrimEnd('/') -creplace '/SKILL\.md$').Trim('/')
     } else {
         $all = Get-Moment ''
+        if ($null -eq $all -and $G.Cut) { throw "$(Get-Label) has too many files to look through. Give the address of the skill's own folder. Nothing was changed." }
         if (-not $all) { throw "$(Get-WhyNot). Nothing was changed." }
         if (-not $X.Skill -or -not (Find-Skill @(Get-Hashes "$(Get-Copy $X.Skill)\SKILL.md"))) {
             $names = @($all | Where-Object { $_.File -cmatch '^(?:(.*)/)?SKILL\.md$' } | ForEach-Object { "$($Matches[1])" })
@@ -1102,15 +1405,22 @@ function Add-One($What) {   # an address or a name
         else {
             $found = Find-Source
             if ($null -eq $found) { throw "$(Get-WhyNot). Nothing was changed." }
-            if ($X.Elsewhere) { throw "$(Get-Foreign) Nothing was changed." }
-            if (-not $found) { throw "where $skill is from was not found. $(Get-Complete) Nothing was changed." }
+            if (-not $found) { throw "$(if ($X.Elsewhere) { Get-Foreign } else { (Get-Unknown) -join "`r`n" }) Nothing was changed." }
         }
     }
     $G.Asking = $Terminal
     if (Enable-Skill) { Write-Result; Write-Out "To see how it goes: $(Get-Called) status" }
 }
 function Get-Foreign { "it was installed from $($X.Elsewhere), which is not on GitHub, GitLab or Codeberg, so it cannot be kept up to date." }
-function Get-Complete { "If you know where it is from: $(Get-Called) add <address of its page>" }
+function Get-Unknown {   # what to do when no source was chosen
+    if (-not $G.Proved) { return "not found where it is from. If you know it: $(Get-Called) add <address of its page>" }
+    "not certain where it is from. These have published this very version; look which one is the author's:"
+    foreach ($c in $G.Proved) { "    $(Get-Called) add $(Get-Page $c)" }
+}
+function Get-Page($C) {   # the address of the skill's page
+    $tree = switch ($C.host) { 'gitlab.com' { '/-/tree/HEAD/' } 'codeberg.org' { '/src/branch/HEAD/' } default { '/tree/HEAD/' } }
+    "https://$($C.host)/$($C.repo)$(if ($C.path) { $tree + (ConvertTo-Address $C.path) })"
+}
 function Write-Result {
     Write-Out $(if ($G.Asking -or $G.Force) { "Done. $($X.Skill): $(Get-Outcome)." } else { "$($X.Skill) is kept up to date from $(Get-Label): $(Get-Outcome)." })
     Write-LeftAlone
@@ -1118,7 +1428,7 @@ function Write-Result {
 function Write-LeftAlone($Indent) {
     foreach ($o in $X.other) { Write-Out $(if ($o.Was -eq 'link') { "${Indent}Left alone: $($o.Path), a link to where somebody develops the skill." } else { "${Indent}Left alone: $($o.Path), another skill of the same name or one changed by hand." }) }
 }
-function Find-Source {   # the source without questions: what is written down, if the file is from there, else the first proved one. $false: none, $null: no answer
+function Find-Source {   # the source without questions: what is written down, if the file is from there, else the chosen one of those proved. $false: none, $null: no answer
     $c = Get-Copy $X.Skill; $all = @(Get-Hashes "$c\SKILL.md"); $G.GoneFrom = ''
     if (Get-Recorded $c) {
         if (Test-Path -LiteralPath "$c\.git") { return $true }
@@ -1127,17 +1437,13 @@ function Find-Source {   # the source without questions: what is written down, i
             if ($X.FromGh) { return $true }
             $proof = Find-Proof $all
             if ($null -eq $proof) { return $null } elseif ($proof) { return $true }
-        } elseif ($null -eq $there) { return $null } else { $G.GoneFrom = Get-Label }
+        } elseif ($null -eq $there) { return $null } elseif (-not $G.TooMany) { $G.GoneFrom = Get-Label }
     }
     if ($X.Elsewhere) { return $false }
-    foreach ($i in 1, 2) {
-        if (-not (Search-Source "$c\SKILL.md" -First)) { return $null }
-        if ($G.Proved) { Use-Source $G.Proved[0]; return $true }
-        # GitHub takes ten searches a minute: a place that refused may know the skill.
-        if (-not $G.Busy -or $i -eq 2 -or -not $G.Patient) { break }
-        Start-Sleep -Seconds 61
-    }
-    if ($G.Lost) { $G.GoneFrom = Get-Label $G.Lost[0] }
+    if (-not (Search-Source "$c\SKILL.md")) { return $null }
+    $chosen = Select-Proved
+    if ($null -eq $chosen) { return $null } elseif ($chosen) { return $true }
+    if (-not $G.Proved -and $G.Lost) { $G.GoneFrom = Get-Label $G.Lost[0] }
     $false
 }
 function Add-All {
@@ -1158,7 +1464,7 @@ function Add-All {
                 if ($null -eq $G.Limit) { Write-Out "$($s): $(Get-WhyNot). Try again later."; continue }
                 Write-Out "$($s): $(Get-WhyNot).", 'The same command will go on from here.'; $G.Exit = 1; return
             }
-            if (-not $found) { Write-Out $(if ($X.Elsewhere) { "$($s): $(Get-Foreign)" } elseif ($G.GoneFrom) { "$($s): $($G.GoneFrom) had it, but has no such skill now. Your copy stays as it is." } else { "$($s): not found where it is from. $(Get-Complete)" }); continue }
+            if (-not $found) { Write-Out $(if ($X.Elsewhere) { "$($s): $(Get-Foreign)" } elseif ($G.GoneFrom) { "$($s): $($G.GoneFrom) had it, but has no such skill now. Your copy stays as it is." } else { $lines = @(Get-Unknown); $lines[0] = "$($s): $($lines[0])"; $lines }); continue }
         }
         try { if (Enable-Skill) { Write-Out "$($s): from $(Get-Label): $(Get-Outcome)." } } catch { Write-Out -Bad "$($Name): $($_.Exception.Message)" }
     }
@@ -1231,27 +1537,37 @@ function Select-Source {   # $false: the person has left
         $there = (Test-Path -LiteralPath "$c\.git") -or (Find-Skill @(Get-Hashes "$c\SKILL.md") $X.path)
         if ($null -eq $there) { throw "$(Get-WhyNot). Nothing was changed." }
         if ($there) { Write-Out "$($X.Skill) is from $(Get-Label)."; return $true }
-        $G.GoneFrom = Get-Label
+        if (-not $G.TooMany) { $G.GoneFrom = Get-Label }
     }
-    $offer = @()
+    $offer = @(); $first = ''
     if ($X.Elsewhere) { Write-Out "$($X.Skill): $(Get-Foreign)" }
     else {
         Write-Out "Looking for where $($X.Skill) is from..."
         $G.Limit = $null
-        if (-not (Search-Source "$c\SKILL.md")) { Write-Out "$(Get-WhyNot)." }
-        if (-not $G.GoneFrom -and $G.Lost) { $G.GoneFrom = Get-Label $G.Lost[0] }
+        $chosen = if (Search-Source "$c\SKILL.md") { Select-Proved }
+        if ($chosen) { $first = "$($X.host)/$($X.repo)" } elseif ($null -eq $chosen) { Write-Out "$(Get-WhyNot)." }
+        if (-not $G.GoneFrom -and -not $G.Proved -and $G.Lost) { $G.GoneFrom = Get-Label $G.Lost[0] }
         if ($G.GoneFrom) { Write-Out "$($G.GoneFrom) had it, but has no such skill now." }
         $offer = @($G.Proved)
-        if ($offer) { Write-Out "Where is $($X.Skill) from?" }
+        if ($offer) {
+            Write-Out "Where is $($X.Skill) from?"
+            if (-not $first) { Write-Out "These have published this very version, but it is not certain which one is the author's." }
+        }
         elseif ($G.Similar) {
             $offer = @($G.Similar)
-            Write-Out "It is not certain where $($X.Skill) is from. These are only similar: your copy is not among the versions", 'they have published. Take one only if you know that it is the right one.'
+            Write-Out "It is not certain where $($X.Skill) is from. These are only similar: it is not proved that they have ever", 'published your copy. Take one only if you know that it is the right one.'
         } else { Write-Out "It was not found where $($X.Skill) is from." }
     }
-    Add-Details $offer
     $us = [Globalization.CultureInfo]::InvariantCulture
+    $offer = @($offer | Sort-Object @{ e = { "$($_.host)/$($_.repo)" -ne $first } }, @{ e = 'Installs'; Descending = $true }, repo)
     $rows = @($offer | ForEach-Object {
-        @{ Name = $_.repo; Remark = "$(if ($_.host -eq 'gitlab.com') { 'GitLab' } else { 'GitHub' })$(if ($_.Installs) { ", $($_.Installs.ToString('N0', $us)) installs" })$(if ($_.Since) { ", $($_.Stars.ToString('N0', $us)) stars, since $($_.Since)" })" }
+        $l = (Get-Label $_).Substring($_.repo.Length + 2)
+        if ($_.Installs) { $l += ", $($_.Installs.ToString('N0', $us)) installs" }
+        if ($_.Stars) { $l += ", $($_.Stars.ToString('N0', $us)) stars" }
+        if ($_.Born) { $l += ", since $(Get-Text $_.Born 'yyyy-MM')"; if ($_.Born -ge $G.Now - $Month) { $l += ', new' } }
+        if ($_.Fork) { $l += ', a fork' }
+        if ("$($_.host)/$($_.repo)" -eq $first) { $l += ": $($G.Reason)" }
+        @{ Name = $_.repo; Remark = $l }
     })
     Show-Rows $rows
     Write-Out $(if ($rows) { '  or paste an address; ? if you are not sure' } else { '  Paste the address of its page; ? if you do not know it' })
@@ -1271,8 +1587,8 @@ function Test-Days($N) { "$N" -match '^([0-9]|[12][0-9]|30)$' }
 function Read-Days {
     Write-Out '', 'A new version is not installed at once: if somebody has hacked the skill, it is mostly noticed within days.'
     while ($true) {
-        $a = (Read-Answer 'How many days to wait before a new version is installed? [3] >').Trim()
-        if (-not $a) { $a = 3 }
+        $a = (Read-Answer "How many days to wait before a new version is installed? [$Wait] >").Trim()
+        if (-not $a) { $a = $Wait }
         if (Test-Days $a) { $G.Days = $a; return }
         Write-Out 'Type a number from 0 to 30.'
     }
