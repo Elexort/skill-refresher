@@ -1,5 +1,8 @@
 name: test
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths-ignore: ['**.md', LICENSE, .gitignore]   # no test looks at these, and macOS time is dear
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
