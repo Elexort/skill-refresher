@@ -195,18 +195,29 @@ function Get-Skill($Commit) {
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead($zip)
     try {
+        $links = @{}
         $prefix = ($archive.Entries[0].FullName -split '/')[0] + '/'
         if ($SkillPath) { $prefix += "$SkillPath/" }
         foreach ($e in $archive.Entries) {
             if (-not $e.FullName.StartsWith($prefix, [StringComparison]::Ordinal) -or $e.FullName.EndsWith('/')) { continue }
-            # Links are refused: they lead to files that the version says nothing about.
-            if ((($e.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000) { return '' }
             $file = [IO.Path]::GetFullPath((Join-Path $new $e.FullName.Substring($prefix.Length)))
             if (-not $file.StartsWith("$new\", [StringComparison]::OrdinalIgnoreCase)) { throw 'a path leads outside' }
             [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
-            [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $file)
+            if ((($e.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000) {
+                $reader = New-Object IO.StreamReader($e.Open())
+                $links[$file] = $reader.ReadToEnd()
+                $reader.Dispose()
+            } else { [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $file) }
         }
     } finally { $archive.Dispose() }
+    # A plain Windows user may not make links, so each becomes a copy of what it leads to.
+    # It may not lead out of the skill: the version says nothing about what is there.
+    foreach ($link in $links.Keys | Sort-Object) {
+        $to = [IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetDirectoryName($link), $links[$link]))
+        if (-not $to.StartsWith("$new\", [StringComparison]::OrdinalIgnoreCase) -or
+            "$link\".StartsWith("$to\", [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $to)) { return '' }
+        Copy-Item -LiteralPath $to -Destination $link -Recurse
+    }
     $md = Get-Item -LiteralPath (Join-Path $new 'SKILL.md') -ErrorAction SilentlyContinue
     if ($md -and $md.Length) { $new } else { '' }
 }
@@ -223,6 +234,9 @@ function Test-InGit($Path) {   # is the folder inside a git checkout?
     $false
 }
 
+# By type, not by the reparse attribute: files kept in a cloud folder have that one too.
+function Test-Link($Item) { $Item.LinkType -in 'Junction', 'SymbolicLink' }
+
 function Resolve-RealPath($Path) {   # follows links anywhere in the path; the last part may be missing
     foreach ($i in 1..16) {
         $real = [IO.Path]::GetPathRoot($Path)
@@ -230,7 +244,7 @@ function Resolve-RealPath($Path) {   # follows links anywhere in the path; the l
         $link = $null
         for ($n = 0; $n -lt $parts.Count; $n++) {
             $item = Get-Item -LiteralPath (Join-Path $real $parts[$n]) -Force -ErrorAction SilentlyContinue
-            if ($item -and $item.LinkType -in 'Junction', 'SymbolicLink') { $link = @($item.Target)[0] }
+            if ($item -and (Test-Link $item)) { $link = @($item.Target)[0] }
             # A drive mounted as a folder is a junction too, but has no path to go to.
             if ($link -and $link -notmatch 'Volume\{') { break }
             $link = $null
@@ -252,30 +266,34 @@ function Get-Targets {   # real paths, without repeats
     $alsoPlaces = @($Also | ForEach-Object { Join-Path $UserHome (($_ -replace '/', '\') + "\$SkillName") })
     $sharedPlace = @(Get-Places)[0]
     $found = @(foreach ($t in Get-Places) {
-        if (Test-Path -LiteralPath (Join-Path $t 'SKILL.md') -PathType Leaf) {
-            $real = Resolve-RealPath $t
-            if (-not $real) { continue }
-            # A link into a checkout is somebody developing the skill: hands off.
-            if ($real -ne $realHome + $t.Substring($UserHome.Length) -and
-                -not (Test-Path -LiteralPath (Join-Path $real '.git')) -and (Test-InGit $real)) { continue }
-            $real
-        } elseif ($InstallAll -and $alsoPlaces -notcontains $t -and -not (Get-Item -LiteralPath $t -Force -ErrorAction SilentlyContinue)) {
+        if (-not (Test-Path -LiteralPath (Join-Path $t 'SKILL.md') -PathType Leaf)) {
+            if (-not $InstallAll -or $alsoPlaces -contains $t -or (Get-Item -LiteralPath $t -Force -ErrorAction SilentlyContinue)) { continue }
             $harness = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($t))
-            if ($t -eq $sharedPlace -or (Test-Path -LiteralPath $harness -PathType Container)) { Resolve-RealPath $t }
+            if ($t -ne $sharedPlace -and -not (Test-Path -LiteralPath $harness -PathType Container)) { continue }
         }
+        $real = Resolve-RealPath $t
+        if (-not $real) { continue }
+        # A link into a checkout is somebody developing skills: hands off.
+        if ($real -ne $realHome + $t.Substring($UserHome.Length) -and
+            -not (Test-Path -LiteralPath (Join-Path $real '.git')) -and (Test-InGit $real)) { continue }
+        $real
     })
     $found | Sort-Object -Unique
 }
 
+function Test-LostLink($Path) {   # is there a link on the way to it that leads nowhere, as to a drive not mounted yet?
+    $real = Resolve-RealPath $Path
+    if ($real -and [IO.Directory]::Exists([IO.Path]::GetDirectoryName($real))) { return $false }
+    for ($p = $Path; $p.Length -gt $UserHome.Length; $p = [IO.Path]::GetDirectoryName($p)) {
+        $item = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
+        if ($item -and (Test-Link $item) -and -not [IO.Directory]::Exists((Resolve-RealPath $p))) { return $true }
+    }
+    $false
+}
+
 function Test-SkillPresent {
     foreach ($t in Get-Places) {
-        if (Test-Path -LiteralPath (Join-Path $t 'SKILL.md')) { return $true }
-        # A link to nowhere may lead to a drive that is not mounted yet.
-        $item = Get-Item -LiteralPath $t -Force -ErrorAction SilentlyContinue
-        if ($item -and $item.LinkType) { return $true }
-        $skills = [IO.Path]::GetDirectoryName($t)
-        $item = Get-Item -LiteralPath $skills -Force -ErrorAction SilentlyContinue
-        if ($item -and $item.LinkType -and -not @(Get-ChildItem -LiteralPath $skills -Force -ErrorAction SilentlyContinue)) { return $true }
+        if ((Test-Path -LiteralPath (Join-Path $t 'SKILL.md')) -or (Test-LostLink $t)) { return $true }
     }
     $false
 }
@@ -285,9 +303,9 @@ function Remove-Folder($Path) {   # does not follow links, unlike Remove-Item in
     $folder = [IO.DirectoryInfo]$Path
     $folder.Attributes = 'Directory'
     foreach ($i in $folder.GetFileSystemInfos()) {
-        if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { $i.Delete() }
+        if (Test-Link $i) { $i.Delete() }
         elseif ($i -is [IO.DirectoryInfo]) { Remove-Folder $i.FullName }
-        else { $i.Attributes = 'Normal'; $i.Delete() }
+        else { try { $i.Attributes = 'Normal' } catch { }; $i.Delete() }
     }
     $folder.Delete()
 }
@@ -306,7 +324,7 @@ function Update-Clone($Target, $Version) {
 # The swap goes on next to the skill, so that both steps are renames within one drive
 # and the skill is never left half new. "out" is the old copy: it is deleted only when
 # the skill is in its place, and put back if the script was stopped in between.
-function Get-WorkFolder($Target) { Join-Path ([IO.Path]::GetDirectoryName($Target)) ".$SkillName.skilldir-refresh" }
+function Get-WorkFolder($Target) { Join-Path ([IO.Path]::GetDirectoryName($Target)) ".$([IO.Path]::GetFileName($Target)).skilldir-refresh" }
 
 function Complete-Swap($Target) {
     $work = Get-WorkFolder $Target
@@ -318,19 +336,27 @@ function Complete-Swap($Target) {
 }
 function Complete-Swaps { foreach ($t in Get-Places) { $real = Resolve-RealPath $t; if ($real) { Complete-Swap $real } } }
 
-function Get-Listing($Path) {   # every file with its hash, to see whether two folders are the same
-    $sha = [Security.Cryptography.SHA256]::Create()
-    $lines = foreach ($f in [IO.Directory]::GetFiles($Path, '*', 'AllDirectories')) {
-        $f.Substring($Path.Length) + ' ' + [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($f)))
+# Windows does not move a folder that is in use, so the harnesses may get a version on
+# different days: those that have it already must not be moved, and fail, again.
+function Test-Same($A, $B) {
+    $items = ([IO.DirectoryInfo]$A).GetFileSystemInfos()
+    if ($items.Count -ne ([IO.DirectoryInfo]$B).GetFileSystemInfos().Count) { return $false }
+    foreach ($i in $items) {
+        $other = Join-Path $B $i.Name
+        if (Test-Link $i) { return $false }
+        if ($i -is [IO.DirectoryInfo]) {
+            if (-not [IO.Directory]::Exists($other) -or -not (Test-Same $i.FullName $other)) { return $false }
+        } elseif (-not [IO.File]::Exists($other) -or $i.Length -ne ([IO.FileInfo]$other).Length -or
+            -not [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($i.FullName), [IO.File]::ReadAllBytes($other))) { return $false }
     }
-    ($lines | Sort-Object) -join "`n"
+    $true
 }
 
 function Update-Target($Target, $New, $Version) {   # $false: try again tomorrow
     if (Test-Path -LiteralPath (Join-Path $Target '.git')) { return Update-Clone $Target $Version }
+    $had = [IO.Directory]::Exists($Target)
+    try { if ($had -and (Test-Same $Target $New)) { return $true } } catch { }   # unreadable: not the same
     try {
-        $had = [IO.Directory]::Exists($Target)
-        if ($had -and (Get-Listing $Target) -ceq (Get-Listing $New)) { return $true }
         Complete-Swap $Target
         $work = Get-WorkFolder $Target
         if ([IO.Directory]::Exists($work)) { return $false }
@@ -344,6 +370,7 @@ function Update-Target($Target, $New, $Version) {   # $false: try again tomorrow
 }
 
 function Update-Self($New) {
+    if (-not (Test-Path -LiteralPath $Self)) { return }   # removed in the meantime
     foreach ($s in Get-ChildItem -LiteralPath $New -Recurse -File -Filter 'skilldir-refresh.ps1') {
         # Under another name it would look for a folder that is not there.
         if ([IO.File]::ReadAllText($s.FullName) -notmatch "(?m)^\`$SkillName = '([^']*)'" -or $Matches[1] -ne $SkillName) { continue }
@@ -379,12 +406,11 @@ function Unregister-Task {
     Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false
 }
 function Remove-Everything {   # by the user's command; a run may be going on
-    Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    Unregister-Task
+    Unregister-Task   # this does not end a run
     if (-not [IO.Directory]::Exists($Base)) { return }
-    [IO.File]::Delete($Self)   # a run that is still going stops when it sees this
+    [IO.File]::Delete($Self)   # but the run stops when it sees this
     foreach ($i in 1..10) { if ($script:LockFile -or (Lock-Base)) { break }; Start-Sleep -Seconds 1 }
-    if (-not $script:LockFile) { return }   # that run deletes the folder itself
+    if (-not $script:LockFile) { return }   # it is downloading, and deletes the folder itself afterwards
     Complete-Swaps
     try { Remove-Base } catch { [Console]::Error.WriteLine("skilldir-refresh: could not delete $Base, it is in use; delete it by hand") }
 }
@@ -403,7 +429,8 @@ function Invoke-Run {
 
     $latest = $null; $new = $null   # $new: the unpacked skill
     foreach ($pause in @(0) + $Pauses) {
-        Start-Sleep -Seconds $pause
+        # A second at a time, so that "remove" does not have to wait for the end of it.
+        for ($i = 0; $i -lt $pause -and (Test-Path -LiteralPath $Self); $i++) { Start-Sleep -Seconds 1 }
         if (-not (Test-Path -LiteralPath $Self)) { return }   # removed in the meantime
         try {
             $latest = Get-Latest
@@ -412,6 +439,7 @@ function Invoke-Run {
             break
         } catch { $latest = $null }
     }
+    if (-not (Test-Path -LiteralPath $Self)) { return }
     if (-not $latest) { Write-State $s; exit 1 }
 
     if ($new) {
@@ -461,10 +489,10 @@ function Install-Everything {
     try {
         Complete-Swaps
         try { $latest = Get-Latest } catch { throw "cannot find the skill at $Repo" }
-        if (-not $had) {
-            $next = if ($SafeMode) { (Get-Now) + $Week + 60 } else { 0 }
-            Write-State @{ Next = $next; Seen = $latest.HostNow; Installed = $false; Version = $latest.Version }
-        }
+        $s = Read-State
+        if ($s.Version -eq '-') { $s = @{ Next = (Get-Now) + $Week + 60; Seen = $latest.HostNow; Installed = $false; Version = $latest.Version } }
+        if (-not $SafeMode) { $s.Next = 0 }
+        Write-State $s
         if ($PSCommandPath -ne $Self) { Copy-Item -LiteralPath $PSCommandPath -Destination $Self -Force }
         Register-Task
     } catch {
@@ -476,6 +504,7 @@ function Install-Everything {
 }
 
 if ($SkillName -notmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*$') { Stop-WithMessage 'bad $SkillName' }
+if ($SkillPath -match '^/|/$|//') { Stop-WithMessage 'bad $SkillPath: no / at the start or the end' }
 if ("/$SkillPath/" -match '[^A-Za-z0-9._/-]|/\.\./') { Stop-WithMessage 'bad $SkillPath' }
 if ($Repo -match '(/|\.git)$|[^A-Za-z0-9._/:-]') { Stop-WithMessage 'bad $Repo: the page''s address, with no .git or / at the end' }
 if ($Repo -notmatch '^https://(github\.com|gitlab\.com|codeberg\.org)/[^/]+/.+') { Stop-WithMessage '$Repo must be on github.com, gitlab.com or codeberg.org' }

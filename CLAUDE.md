@@ -11,4 +11,5 @@ user's decision: no `ARCHITECTURE.md`, `ROADMAP.md` or `STATE.md`.
   the commit's date: its author can forge it. Releases do not exist everywhere.
 - A version under a week old must not be downloaded, not even to compare it.
 - Linux is systemd only: cron does not make up for missed starts.
-- Run the tests on every system before a push that changes behaviour; `.github/workflows` covers all three.
+- A push runs the tests on all three systems (`.github/workflows`): look at the result.
+- Do not start the tests in WSL from a folder on a Windows drive: WSL shows the user a warning.

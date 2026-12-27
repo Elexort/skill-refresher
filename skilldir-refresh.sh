@@ -196,10 +196,17 @@ download() {
     fetch -o "$TMP/archive" "$u" && tar -xzf "$TMP/archive" -C "$TMP/x" 2>/dev/null || return 1
     for d in "$TMP/x"/*/; do top=$(cd "$d" && pwd -P) || return 1; done
     new=$top${SKILL_PATH:+/$SKILL_PATH}
-    # Links are refused: they lead to files that the version says nothing about.
-    [ -s "$new/SKILL.md" ] && [ "$(cd "$new" && pwd -P)" = "$new" ] &&
-        [ -z "$(find "$new" ! -type f ! -type d | head -n 1)" ] && NEW=$new
+    # A link may not lead out of the skill: the version says nothing about what is there.
+    [ -s "$new/SKILL.md" ] && inside "$new" &&
+        [ -z "$(find "$new" -type l | while IFS= read -r f; do inside "$f" || echo out; done)" ] && NEW=$new
     return 0
+}
+
+inside() {  # is it still within $new once links are followed?
+    [ -e "$1" ] || return 1
+    if [ -d "$1" ]; then r=$(cd "$1" && pwd -P); else r=$(real_path "$1"); fi
+    case "$r/" in "$new"/*) return 0 ;; esac
+    return 1
 }
 
 due() {  # is it time to install what we have just seen?
@@ -232,28 +239,33 @@ find_targets() {  # sets targets: one real path a line, without repeats
     home=$(cd "$HOME" && pwd -P)
     for d in $SHARED $OWN $ALSO; do
         t="$HOME/$d/$SKILL_NAME"
-        if [ -f "$t/SKILL.md" ]; then
-            real=$(real_path "$t") || continue
-            # A link into a checkout is somebody developing the skill: hands off.
-            if [ "$real" != "$home/$d/$SKILL_NAME" ] && [ ! -e "$real/.git" ] && in_git "$real"; then continue; fi
-        elif [ "$INSTALL_ALL" = true ] && [ ! -e "$t" ] && [ ! -L "$t" ]; then
+        if [ ! -f "$t/SKILL.md" ]; then
+            [ "$INSTALL_ALL" = true ] && [ ! -e "$t" ] && [ ! -L "$t" ] || continue
             case "$ALSO" in *"$NL$d$NL"*) continue ;; esac
             [ "$d" = "$SHARED" ] || [ -d "$HOME/${d%/skills}" ] || continue
-            mkdir -p "$HOME/$d" 2>/dev/null && real=$(real_path "$t") || continue
-        else
-            continue
+            mkdir -p "$HOME/$d" 2>/dev/null || continue
         fi
+        real=$(real_path "$t") || continue
+        # A link into a checkout is somebody developing skills: hands off.
+        if [ "$real" != "$home/$d/$SKILL_NAME" ] && [ ! -e "$real/.git" ] && in_git "$real"; then continue; fi
         case "$NL$targets" in *"$NL$real$NL"*) ;; *) targets="$targets$real$NL" ;; esac
     done
+}
+
+lost_link() {  # is there a link on the way to it that leads nowhere, as to a drive not mounted yet?
+    real_path "$1" >/dev/null && return 1
+    p=$1
+    while [ -n "$p" ] && [ "$p" != "$HOME" ]; do
+        [ -L "$p" ] && [ ! -e "$p" ] && return 0
+        p=${p%/*}
+    done
+    return 1
 }
 
 skill_present() {
     for d in $SHARED $OWN $ALSO; do
         t="$HOME/$d/$SKILL_NAME"
-        [ -e "$t/SKILL.md" ] && return 0
-        # A link to nowhere may lead to a drive that is not mounted yet.
-        [ -L "$t" ] && return 0
-        [ -L "$HOME/$d" ] && [ ! -e "$HOME/$d" ] && return 0
+        if [ -e "$t/SKILL.md" ] || lost_link "$t"; then return 0; fi
     done
     return 1
 }
@@ -261,7 +273,7 @@ skill_present() {
 # The swap goes on next to the skill, so that both steps are renames within one drive
 # and the skill is never left half new. "out" is the old copy: it is deleted only when
 # the skill is in its place, and put back if the script was stopped in between.
-work_folder() { work="$(dirname "$1")/.$SKILL_NAME.skilldir-refresh"; }
+work_folder() { work="$(dirname "$1")/.$(basename "$1").skilldir-refresh"; }
 
 finish_swap() {
     work_folder "$1"
@@ -269,7 +281,8 @@ finish_swap() {
     [ -e "$1" ] || { [ -d "$work/out" ] && mv "$work/out" "$1" 2>/dev/null; }
     if [ -e "$1" ] || [ ! -e "$work/out" ]; then
         chmod -R u+w "$work" 2>/dev/null
-        rm -rf "${work:?}"
+        # What cannot be deleted, such as root's files, must not stop later updates.
+        rm -rf "${work:?}" 2>/dev/null || mv "$work" "$work.$(date +%s)" 2>/dev/null
     fi
     return 0
 }
@@ -289,13 +302,13 @@ replace() {  # 0: replaced or deliberately left alone; 1: try again tomorrow
         git -C "$1" merge -q --ff-only "$new_version" >/dev/null 2>&1
         return 0
     fi
-    diff -r "$NEW" "$1" >/dev/null 2>&1 && return 0
     # Somewhere we may never write, such as a read-only store: tomorrow will be no better.
     [ -w "$(dirname "$1")" ] || return 0
     finish_swap "$1"
     [ ! -e "$work" ] && mkdir "$work" 2>/dev/null || return 1
     done=1
     if cp -Rp "$NEW" "$work/in" 2>/dev/null; then
+        [ ! -e "$1" ] || chmod u+w "$1" 2>/dev/null   # a read-only folder cannot be moved
         if [ ! -e "$1" ] || mv "$1" "$work/out" 2>/dev/null; then
             mv "$work/in" "$1" 2>/dev/null && done=0
         fi
@@ -336,6 +349,8 @@ lock() {
     trap 'exit 1' HUP INT TERM
 }
 
+stop_if_removed() { [ -f "$SELF" ] || { clean; exit 0; }; }
+
 run() {
     [ -d "$BASE" ] && lock || exit 0
     finish_swaps
@@ -351,11 +366,12 @@ run() {
     ok=0
     for pause in 0 $PAUSES; do
         sleep "$pause"
-        [ -f "$SELF" ] || { clean; exit 0; }   # removed in the meantime
+        stop_if_removed
         ask || continue
         if [ "$new_version" != "$version" ]; then version=$new_version seen=$host_now installed=0; fi
         if ! due || download; then ok=1; break; fi
     done
+    stop_if_removed
     [ $ok = 1 ] || { write_state; exit 1; }
 
     if due && [ -z "$NEW" ]; then
@@ -454,6 +470,7 @@ remove() {  # by the user's command; a run may be going on
 
 check_settings() {
     case "$SKILL_NAME" in ''|[.-]*|*[!A-Za-z0-9._-]*) die "bad SKILL_NAME" ;; esac
+    case "$SKILL_PATH" in /*|*/|*//*) die "bad SKILL_PATH: no / at the start or the end" ;; esac
     case "/$SKILL_PATH/" in *[!A-Za-z0-9._/-]*|*/../*) die "bad SKILL_PATH" ;; esac
     case "$REPO" in
         *[!A-Za-z0-9._/:-]*|*/|*.git) die "bad REPO: the page's address, with no .git or / at the end" ;;
@@ -461,6 +478,8 @@ check_settings() {
         *) die "REPO must be on github.com, gitlab.com or codeberg.org" ;;
     esac
 }
+
+give_up() { [ $had = 1 ] || clean; die "$*"; }
 
 install() {
     [ -d "$HOME" ] || die "no home folder"
@@ -481,18 +500,13 @@ install() {
     mkdir -p "$BASE" || die "cannot write to $BASE"
     lock || die "an update is running; try again later"
     finish_swaps
-    if ! ask; then
-        [ $had = 1 ] || clean
-        die "cannot find the skill at $REPO; nothing was installed"
-    fi
-    if [ $had = 0 ]; then
-        now=$(date +%s)
-        next=$((now + WEEK + 60)) seen=$host_now installed=0 version=$new_version
-        [ "$SAFE_MODE" = true ] || next=0
-        write_state || { clean; die "cannot write to $BASE"; }
-    fi
+    ask || give_up "cannot find the skill at $REPO; nothing was installed"
+    read_state
+    if [ "$version" = - ]; then next=$(($(date +%s) + WEEK + 60)) seen=$host_now version=$new_version; fi
+    [ "$SAFE_MODE" = true ] || next=0
+    write_state || give_up "cannot write to $BASE"
     if [ ! "$0" -ef "$SELF" ]; then
-        cp "$0" "$SELF.new" && mv -f "$SELF.new" "$SELF" || die "cannot write to $BASE"
+        cp "$0" "$SELF.new" && mv -f "$SELF.new" "$SELF" || give_up "cannot write to $BASE"
     fi
     unlock   # launchd starts the first run at once
     if [ "$OS" = Darwin ]; then schedule_mac; else schedule_linux; fi || {

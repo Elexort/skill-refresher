@@ -12,6 +12,7 @@ There is nothing else to install. Where something it needs is missing, it says s
 
 1. Copy both files anywhere into the skill's folder.
 2. Edit the settings at the top of both: the repository, the skill's folder in it, the skill's name.
+   Links that lead out of that folder are not allowed in it: a version with one is never installed.
 3. Offer it as an option, off by default, for example `--setup-autoupdate`, which runs:
 
 ```
@@ -20,8 +21,8 @@ powershell -ExecutionPolicy Bypass -File skilldir-refresh.ps1 install
 ```
 
 `remove` in place of `install` unschedules it and deletes its files. The repository must be public,
-on GitHub, GitLab or Codeberg. Try your settings with `SAFE_MODE` off: with it on, the first
-download comes only after a week.
+on GitHub, GitLab or Codeberg. To try your settings, turn `SAFE_MODE` off, then `install` and `run`: the
+skill is replaced at once. With it on, the first download comes only after a week.
 
 ## What it does
 
@@ -32,7 +33,7 @@ download comes only after a week.
 - Replaces the skill's whole folder wherever a known harness has the skill. **Local changes in it are
   lost.** To keep yours, copy the skill under another name. A git clone is updated by git instead,
   which refuses if there are conflicting changes; a link into a git checkout is left alone.
-- Passes over a version that has no `SKILL.md` or has links inside the skill's folder.
+- Passes over a version that has no `SKILL.md` or has links that lead out of the skill's folder.
 - With `INSTALL_ALL` on, also adds the skill to the harnesses that lack it. One installed later gets it
   with the next version.
 - Works silently, for one user, without administrator rights. If the skill has been deleted

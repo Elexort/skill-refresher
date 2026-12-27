@@ -3,10 +3,26 @@ param([switch]$Schedule)
 $ErrorActionPreference = 'Continue'   # GitHub sets Stop, and then an expected refusal ends the test
 $here = Split-Path $PSScriptRoot
 $work = Join-Path ([IO.Path]::GetTempPath()) ('sr-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+[void](New-Item -ItemType Directory $work); Push-Location $work   # PowerShell leaves a cache where it runs with a made-up home
 $ps = "$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\powershell.exe"
 $script:fails = 0; $script:n = 0
 function Check($Name, $Ok) { if ($Ok) { "ok    $Name" } else { "FAIL  $Name"; $script:fails++ } }
 function Now { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+function Setup-Fixture($Target) {   # a skill with a link to $Target, zipped by git as the hosts do; see also Setup
+    $r = "$work\repo"; if (Test-Path $r) { & cmd.exe /c rd /s /q "$r" }
+    [void](New-Item -ItemType Directory -Force "$r\docs"); [IO.File]::WriteAllText("$r\SKILL.md", 'name: read-page'); [IO.File]::WriteAllText("$r\docs\guide.md", 'guide')
+    [IO.File]::WriteAllText("$work\target", $Target)
+    git init -q $r; git -C $r add -A
+    git -C $r update-index --add --cacheinfo "120000,$(git -C $r hash-object -w "$work\target"),README.md"
+    $env:FIXTURE = "$work\fixture.zip"; git -C $r archive --format=zip --prefix=repo-1/ -o $env:FIXTURE (git -C $r write-tree)
+    Setup false; Skill .agents\skills; Set-State "0 1000 0 $('1' * 40)"
+    $t = [IO.File]::ReadAllText("$B\skilldir-refresh.ps1").Replace('    Invoke-WebRequest -Uri', @'
+    if ($OutFile) { return [IO.File]::Copy($env:FIXTURE, $OutFile) }
+    return @{ Content = 'aaaa' + '1' * 40 + " HEAD`0caps"; Headers = @{ Date = [DateTime]::UtcNow.ToString('r') } }
+    Invoke-WebRequest -Uri
+'@.TrimEnd())
+    [IO.File]::WriteAllText("$B\skilldir-refresh.ps1", $t)
+}
 function Setup($All, $Repo = 'https://github.com/Elexort/read-page', $Path = '') {
     $script:n++; $script:H = "$work\home $script:n"; $script:B = "$script:H\.skilldir-refresh\test-skill"
     [void](New-Item -ItemType Directory -Force $script:B)
@@ -22,6 +38,7 @@ function IsNew($D) { (Text "$H\$D\test-skill\SKILL.md") -match 'name: read-page'
 function IsOld($D) { (Text "$H\$D\test-skill\SKILL.md") -eq 'old' }
 function State { (Text "$B\state").Trim() -split ' ' }
 function Set-State($S) { [IO.File]::WriteAllText("$B\state", "$S`n") }
+function Link($Path, $Target) { [void](New-Item -ItemType Directory -Force (Split-Path $Path), $Target); [void](New-Item -ItemType Junction $Path -Target $Target) }
 
 try {
     Setup false; Skill .agents\skills; Skill .codex\skills; [void](New-Item -ItemType Directory "$H\.claude")
@@ -50,6 +67,7 @@ try {
     foreach ($d in '.claude', '.codex', '.gemini\config', 'dev\skills\s', 'plain\s', '.cursor\skills', '.bob\skills', '.gemini\skills') { [void](New-Item -ItemType Directory -Force "$H\$d") }
     git init -q "$H\dev"; foreach ($d in 'dev\skills\s', 'plain\s') { [IO.File]::WriteAllText("$H\$d\SKILL.md", 'old') }
     [void](New-Item -ItemType Junction "$H\.cursor\skills\test-skill" -Target "$H\dev\skills\s"); [void](New-Item -ItemType Junction "$H\.bob\skills\test-skill" -Target "$H\plain\s")
+    [void](New-Item -ItemType Directory "$H\.kode"); Link "$H\.kode\skills" "$H\dev\more"
     $c = "$H\.gemini\skills\test-skill"; git clone -q https://github.com/Elexort/read-page $c
     git -C $c reset -q --hard HEAD~1; [IO.File]::WriteAllText("$c\README.md", 'mine')
     $k = "$H\.kiro\skills\test-skill"; git clone -q https://github.com/Elexort/read-page $k
@@ -60,6 +78,7 @@ try {
     Check 'but not where it would show up twice, nor to absent harnesses' (-not (Test-Path "$H\.codex\skills") -and -not (Test-Path "$H\.trae"))
     Check 'a link stays a link and its folder is updated' ((Get-Item "$H\.bob\skills\test-skill").LinkType -eq 'Junction' -and (IsNew .bob\skills))
     Check 'a link into a checkout is left alone' ((Text "$H\dev\skills\s\SKILL.md") -eq 'old')
+    Check 'and nothing is added to a checkout' (-not (Test-Path "$H\dev\more\test-skill"))
     Check 'local changes in a clone survive' ((Text "$c\README.md") -eq 'mine')
 
     Setup false; foreach ($d in 'dots\skills\test-skill', '.claude', '.agents\skills\test-skill\sub') { [void](New-Item -ItemType Directory -Force "$H\$d") }
@@ -67,19 +86,35 @@ try {
     [void](New-Item -ItemType Junction "$H\.claude\skills" -Target "$H\dots\skills")
     Skill .agents\skills; (Get-Item "$H\.agents\skills\test-skill\sub").Attributes = 'Directory, ReadOnly'
     [void](New-Item -ItemType Directory "$H\outside"); [IO.File]::WriteAllText("$H\outside\f", 'x'); (Get-Item "$H\outside\f").IsReadOnly = $true
-    [void](New-Item -ItemType Junction "$H\.agents\skills\test-skill\link" -Target "$H\outside")
+    Link "$H\.agents\skills\test-skill\link" "$H\outside"; Link "$H\.agents\skills\test-skill\loop" "$H\.agents\skills\test-skill"
+    Link "$H\.bob\skills\test-skill" "$H\plain\s"; Move-Item "$H\plain\s" "$H\plain\out"; [IO.File]::WriteAllText("$H\plain\out\SKILL.md", 'old')
+    [void](New-Item -ItemType Directory "$H\plain\.s.skilldir-refresh"); Move-Item "$H\plain\out" "$H\plain\.s.skilldir-refresh\out"
     Skill .codex\skills; $w = "$H\.codex\skills\.test-skill.skilldir-refresh"; [void](New-Item -ItemType Directory "$w\in"); Move-Item "$H\.codex\skills\test-skill" "$w\out"
     Set-State "$((Now) + 1000) 1000 0 $version"; Run
     Check 'a swap that was cut short is undone' ((IsOld .codex\skills) -and -not (Test-Path $w))
+    Check 'behind a link too' ((IsOld .bob\skills) -and "$(Get-ChildItem -Force "$H\plain")" -eq 's')
     Set-State "0 1000 0 $version"; Run
     Check 'a checkout behind a linked parent folder is left alone' (IsOld .claude\skills)
-    Check 'a read-only folder in the old skill is no obstacle' ((IsNew .agents\skills) -and -not (Test-Path "$H\.agents\skills\.test-skill.skilldir-refresh") -and (State)[2] -eq '1')
+    Check 'a read-only folder and a loop of links in the old skill are no obstacle' ((IsNew .agents\skills) -and -not (Test-Path "$H\.agents\skills\.test-skill.skilldir-refresh") -and (State)[2] -eq '1')
     Check 'files behind a link in the old skill are untouched' ((Get-Item "$H\outside\f").IsReadOnly)
     (Get-Item "$H\outside\f").IsReadOnly = $false
 
     Setup false 'https://github.com/exa-labs/agent-skills' '.github'; Skill .agents\skills; Run
     Set-State "0 1000 0 $((State)[3])"; Run
     Check 'a version without a SKILL.md is passed over' ((IsOld .agents\skills) -and (State)[2] -eq '1')
+
+    Setup-Fixture 'docs/guide.md'; Run
+    Check 'a link within the skill becomes a copy' ((IsNew .agents\skills) -and (Text "$H\.agents\skills\test-skill\README.md") -eq 'guide')
+    Setup-Fixture '../outside'; Run
+    Check 'a version with a link out of the skill is passed over' ((IsOld .agents\skills) -and (State)[2] -eq '1')
+
+    Setup false; Link "$H\.claude" "$work\not-mounted\claude"; & cmd.exe /c rd /s /q "$work\not-mounted"; Set-State "$((Now) + 1000) 1000 0 $version"; Run
+    Check 'a skill on a drive that is not mounted is waited for' (Test-Path "$B\state")
+    Setup false; Link "$H\.claude\skills\test-skill" "$H\.agents\skills\test-skill"; Remove-Item "$H\.agents\skills\test-skill"; Run
+    Check 'a link to a deleted skill is not' (-not (Test-Path $B))
+
+    Setup false; $keep = $env:USERPROFILE; $env:USERPROFILE = $H; & $ps -NoProfile -ExecutionPolicy Bypass -File "$B\skilldir-refresh.ps1" remove | Out-Null; $env:USERPROFILE = $keep
+    Check 'remove works from its own copy' (-not (Test-Path "$H\.skilldir-refresh"))
 
     Setup false 'https://github.com/exa-labs/agent-skills' 'skills/no-such'; Skill .agents\skills
     Set-State "0 1000 0 $version"; Run
@@ -106,9 +141,19 @@ try {
         Start-ScheduledTask -TaskName $task
         foreach ($i in 1..30) { Start-Sleep 1; if (-not (Test-Path $B)) { break } }; Start-Sleep 3
         Check 'with the skill gone it removes itself' (-not (Test-Path $B) -and -not (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue))
+
+        Skill .agents\skills; & $ps -NoProfile -ExecutionPolicy Bypass -File $file install | Out-Null
+        $t = [IO.File]::ReadAllText($file) -replace '(?m)^\$Repo = .*$', "`$Repo = 'https://github.com/Elexort/no-such-repository'" -replace '(?m)^\$Pauses = .*$', '$Pauses = 60, 60'
+        [IO.File]::WriteAllText("$B\skilldir-refresh.ps1", $t)
+        Set-State "0 1000 0 $version"; Start-ScheduledTask -TaskName $task
+        foreach ($i in 1..20) { Start-Sleep 1; if ((State)[0] -ne '0') { break } }; Start-Sleep 3
+        function Get-Runs { @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object CommandLine -like '*test-skill\skilldir-refresh.ps1*run*').Count }
+        Check 'a run is waiting for its next attempt' ((Get-Runs) -gt 0)
         & $ps -NoProfile -ExecutionPolicy Bypass -File $file remove | Out-Null
+        Check 'remove stops it and leaves nothing' (-not (Test-Path $B) -and (Get-Runs) -eq 0 -and (IsOld .agents\skills) -and -not (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue))
     }
 } finally {
+    Pop-Location
     if ($Schedule) { Remove-Item -Recurse -Force "$env:USERPROFILE\.agents\skills\test-skill" -ErrorAction SilentlyContinue }
     if (Test-Path $work) { & cmd.exe /c rd /s /q "$work" }
 }
