@@ -63,6 +63,7 @@ case $1 in
     list) [ -e "$HOME/.tasks/$2" ] ;;
 esac
 ''',
+    'cp': '#!/bin/sh\ncase $2 in *.skill-refresher/[0-9]*) [ ! -e "$HOME/disk-is-full" ] ;; esac && exec /bin/cp "$@"\nhead -c 9 "$1" > "$2"; exit 1\n',
     'sleep': '#!/bin/sh\n[ "$1" -gt 30 ] || exec /bin/sleep "$1"\n[ ! -e "$HOME/on-sleep" ] || sh "$HOME/on-sleep"\n',
 }
 
@@ -426,6 +427,10 @@ def the_skill_is_gone():
     world.delete(r)
     h.daily()
     check('a repository that is gone is no fault either', h.code == 0 and h.has(AGENTS, LATER) and 'no longer there' in h.do('status'), h.out)
+    wipe(h.path(AGENTS, 'demo'))
+    h.daily()
+    h.daily(31)
+    check('with the copies gone too, it turns itself off after a month', not h.state() and not h.tasks())
 
 
 @scenario
@@ -474,6 +479,17 @@ def folders_that_come_and_go():
     h.daily(2)
     check('and after a month turns itself off', not h.state() and not h.tasks())
 
+    h = Home()
+    r = world.repo('maker/short', {'SKILL.md': md('short', 'one line')})
+    h.put(AGENTS, {'SKILL.md': md('short', 'one line')}, 'short')
+    h.do('add', 'https://github.com/maker/short')
+    mine = {'SKILL.md': md('short', 'mine').replace('about short', 'my own')}
+    h.put(AGENTS, mine, 'short')
+    r.push({'SKILL.md': md('short', 'another line')})
+    h.daily(name='short')
+    h.daily(3.1, name='short')
+    check('another skill put into the place of a very short one is not touched either', h.has(AGENTS, mine, 'short'), h.state('short'))
+
 
 def h_asked_after(h):
     world.asked.clear()
@@ -521,6 +537,13 @@ def links_and_clones():
     h.daily()
     h.daily(3.1)
     check('changes of the user\'s own in a clone survive', (clone / 'same.txt').read_text() == 'my own' and 'git refused' in h.do('status'), h.out)
+    git('checkout', 'same.txt')
+    h.daily()
+    check('once they are taken back, the next day brings the version', (clone / 'same.txt').read_text() == 'theirs' and 'up to date' in h.do('status'), h.out)
+    git('remote', 'set-url', 'origin', 'https://me:SECRET@example.com/maker/demo.git')
+    h.do('remove', 'demo')
+    h.do('add', 'demo')
+    check('a password in the remote is not shown', h.code == 1 and 'example.com' in h.out and 'SECRET' not in h.out, h.out)
     if not WINDOWS:
         h, r = Home(), two_versions(5)
         d = h.put(AGENTS, V1)
@@ -544,6 +567,7 @@ def files_in_the_way():
     h.put(AGENTS, V1)
     h.put(AGENTS, {'tool.sh/mine.txt': 'keep me'})
     h.put(CODEX, V1)
+    h.path(CODEX, 'demo/tool.sh/empty/too').mkdir(parents=True)
     h.do('add', PAGE)
     check('a folder of the user\'s in the place of a file: that copy is not touched', h.has(AGENTS, {**V1, 'tool.sh/mine.txt': 'keep me'}) and h.has(CODEX, LATER), h.out)
     check('and it is said', 'tool.sh' in h.out and 'tool.sh' in h.do('status'), h.out)
@@ -568,6 +592,99 @@ def files_in_the_way():
         h.daily()
         h.daily(3.1)
         check('a read-only file is no obstacle', h.has(AGENTS, {'SKILL.md': md('demo', 'read-only')}), h.state())
+
+
+    h, r = Home(), two_versions(5)
+    h.put(AGENTS, V1)
+    h.put(CODEX, V1)
+    h.do('add', PAGE)
+    r.push({'skills/demo/new.txt': 'n', 'skills/demo/SKILL.md': md('demo', 'new')})
+    h.daily()
+    f = h.path(AGENTS, 'demo/SKILL.md')
+    if WINDOWS:
+        subprocess.run(['icacls', str(f), '/deny', f'{os.environ["USERNAME"]}:(RD)'], check=True, capture_output=True)
+    else:
+        f.chmod(0)
+    h.daily(3.1)
+    check('a copy that cannot be read is no reason to leave the others', h.has(CODEX, {'new.txt': 'n'}) and (not WINDOWS or 'may not be changed' in h.do('status')), h.do('status'))
+    if WINDOWS:
+        subprocess.run(['icacls', str(f), '/remove:d', os.environ['USERNAME']], check=True, capture_output=True)
+    h.daily()
+    check('and it is put right when it can be', h.has(AGENTS, {'new.txt': 'n', 'SKILL.md': md('demo', 'new')}), h.state())
+    if not WINDOWS:
+        r.push({'skills/demo/SKILL.md': md('demo', *map(str, range(99)))})
+        h.daily()
+        h.path('disk-is-full').write_text('')
+        h.daily(3.1)
+        check('a full disk: half a file is not put in place', h.has(AGENTS, {'SKILL.md': md('demo', 'new')}) and 'cannot write' in h.do('status'), h.out)
+        h.path('disk-is-full').unlink()
+        h.daily()
+        check('and it goes on when there is room', h.has(AGENTS, {'SKILL.md': md('demo', *map(str, range(99)))}), h.state())
+
+
+def once(word, what):
+    """Does it when such a request comes, before the answer."""
+    def hook(address):
+        if word in address:
+            world.hook = None
+            what()
+    world.hook = hook
+
+
+@scenario
+def at_the_same_time():
+    h, r = Home(), two_versions(5)
+    h.put(AGENTS, V1)
+    once('git/trees/HEAD', lambda: r.push({'skills/demo/new.txt': 'n'}))
+    h.do('add', PAGE)
+    check('pushed while it is being turned on: it waits', h.code == 0 and h.has(AGENTS, {'new.txt': None}) and h.state()['waiting'], h.out)
+    h.daily(1)
+    check('a day later too', h.has(AGENTS, {'new.txt': None}), h.state())
+    h.daily(2.1)
+    check('and then it comes', h.has(AGENTS, {**LATER, 'new.txt': 'n'}), h.state())
+
+    h, r = Home(), two_versions(5)
+    h.put(AGENTS, V1)
+    world.catalogue = [('demo', 'maker/skills', 7)]
+    once('.atom', lambda: r.push({'skills/demo/new.txt': 'n'}))
+    h.do('add', 'demo')
+    h.daily()
+    h.daily(3.1)
+    check('pushed while its source is searched for: it is not overlooked', h.has(AGENTS, {'new.txt': 'n'}), h.state())
+
+    h, r = Home(), two_versions(5)
+    h.put(AGENTS, V1)
+    h.do('add', PAGE)
+    r.push({'skills/demo/new.txt': 'n'})
+    h.daily()
+
+    def again():
+        h.do('remove', 'demo')
+        h.do('add', PAGE, '--safe-days', '30')
+    once('raw.', again)
+    h.daily(3.1)
+    check('turned off and on again during a run: the run stops', h.has(AGENTS, {'new.txt': None}) and (not h.state() or h.state()['days'] == '30'), h.state())
+
+    h, r = Home(), two_versions(5)
+    h.put(AGENTS, V1)
+    one, two = [], []
+    once('git-upload-pack', lambda: two.append(h.do('add', 'https://github.com/no/such')))
+    one.append(h.do('add', PAGE))
+    check('two first starts at once: the one that is refused takes nothing from the other', h.code == 0 and h.installed().exists() and h.state() and h.tasks() and 'no public' in two[0], one + two)
+
+    h, r = Home(), two_versions(5)
+    own = world.repo(f'Elexort/{NAME}', {SCRIPT.name: program().read_bytes()}, id=OWN_ID)
+    h.put(AGENTS, V1)
+    h.do('add', PAGE)
+    own.push({SCRIPT.name: program(9).read_bytes()})
+    h.daily()
+    said = []
+    once(f'raw.githubusercontent.com/Elexort/{NAME}', lambda: said.extend((h.do('uninstall'), h.code)))
+    h.daily(3.1)
+    check('uninstall while the program renews itself says how it went', not h.root.exists() if said[1] == 0 else 'in use' in said[0], said)
+    if h.root.exists():
+        h.do('uninstall')
+    check('and nothing is left', not h.root.exists() and not h.tasks(), said)
 
 
 @scenario
@@ -677,6 +794,11 @@ def addresses():
     h.put(AGENTS, V1)
     h.do('add', 'https://github.com/maker/skills/blob/main/skills/short%20name/SKILL.md')
     check('a folder of another name than the skill, with a space', h.code == 0 and h.has(AGENTS, LATER), h.out)
+    h = Home()
+    r = two_versions(5, folder='tools/blob/demo')
+    h.put(AGENTS, V1)
+    h.do('add', 'https://GitHub.com/maker/skills/tree/main/tools/blob/demo/')
+    check('the host in capitals, and a folder named blob', h.code == 0 and h.has(AGENTS, LATER), h.out)
 
 
 @scenario
@@ -788,6 +910,17 @@ def add_all():
     check('repeated, it leaves the days alone', h.state() == seen and 'on already' in h.out, h.out)
     h.do('add-all', '--safe-days', '9')
     check('and changes them when they are given', h.state()['days'] == '9')
+
+    h, r = Home(), two_versions(5)
+    world.repo('maker/ahead', {'SKILL.md': md('ahead', 'x')})
+    h.put(AGENTS, {'SKILL.md': md('ahead', 'x')}, 'ahead')
+    h.put(AGENTS, V1)
+    h.do('add', 'https://github.com/maker/ahead', '--safe-days', '0')
+    r.push({'skills/demo/SKILL.md': md('demo', 'made today')})
+    world.catalogue = [('demo', 'maker/skills', 300)]
+    world.asked.clear()
+    h.do('add-all')
+    check('the days of one skill are not taken for another', h.state()['days'] == '3' and not any(r.head in a or '0.days' in a for a in world.asked), h.out)
 
     h = Home()
     for i in range(6):
@@ -907,6 +1040,36 @@ def renamed_and_taken_over():
     check('one deleted and made anew by a stranger gives nothing', h.has(AGENTS, {**LATER, 'evil.txt': None}) and 'no longer' in h.do('status'), h.out)
 
 
+    h, r = Home(), two_versions(5)
+    h.put(AGENTS, V1)
+    h.do('add', PAGE)
+    world.rename(r, 'better/name')
+    world.repo('maker/skills', under('skills/demo', {**LATER, 'evil.txt': 'e'}), age=0)
+    h.daily()
+    r.push({'skills/demo/new.txt': 'n'})
+    h.daily()
+    h.daily(3.1)
+    check('renamed, the old name taken, and only then a new version', h.has(AGENTS, {'new.txt': 'n', 'evil.txt': None}), h.state())
+    h, r = Home(), two_versions(5, host='codeberg.org')
+    h.put(AGENTS, V1)
+    h.do('add', 'https://codeberg.org/maker/skills/src/branch/main/skills/demo')
+    check('(on Codeberg)', h.has(AGENTS, LATER), h.out)
+    world.delete(r)
+    world.repo('maker/skills', under('skills/demo', {**LATER, 'evil.txt': 'e'}), age=0, host='codeberg.org')
+    h.daily()
+    h.daily(10)
+    check('one made anew by a stranger gives nothing on Codeberg either', h.has(AGENTS, {'evil.txt': None}) and 'no longer' in h.do('status'), h.out)
+    h, r = Home(), two_versions(50)
+    h.put(AGENTS, {**V1, 'SKILL.md': LATER['SKILL.md']})
+    r.new_branch(under('skills/demo', {**LATER, 'evil.txt': 'e'}))
+    h.do('add', PAGE)
+    check('an old repository with a main branch made today: it waits', h.code == 0 and h.has(AGENTS, {'evil.txt': None}) and h.state()['waiting'], h.out)
+    h, r = Home(), world.repo('maker/skills', under('skills/demo', LATER))
+    h.put(AGENTS, {**V1, 'SKILL.md': LATER['SKILL.md']})
+    h.do('add', PAGE)
+    check('one that nobody has touched since it was made: at once', h.has(AGENTS, {'tool.sh': V2['tool.sh'], ODD: V2[ODD]}), h.out)
+
+
 @scenario
 def the_program_itself():
     old, new = program(), program(9)
@@ -1020,6 +1183,9 @@ def dialogue():
     wipe(h.path(AGENTS, NAME))
     h.talk('demo', '1', '3', 'n')
     check('the last question: a no', h.state() and not h.path(AGENTS, NAME).exists(), h.out)
+    h.do('uninstall')
+    out = h.talk('demo', '1', '3')
+    check('no answer to the last question is a no too', h.state() and 'Nothing was changed' not in out, out)
     h.do('uninstall')
     h.talk('')
     check('looked in and left: nothing stays', h.code == 0 and not h.root.exists() and not h.path('.local/bin', NAME).exists(), h.out)

@@ -38,7 +38,7 @@ limit was announced in May 2025 without a number and has not been met:
 - `https://gitlab.com/{owner}/{repo}/-/raw/{commit}/{path}`
 - `https://codeberg.org/{owner}/{repo}/raw/commit/{commit}/{path}`
 
-**The changes of a folder or a file, with their dates**: `commits?path=…`, as `ask` in the script does. On GitHub also
+**The changes of a folder or a file, with their dates**: `commits?path=…`, as `history` in the script does. On GitHub also
 `https://github.com/{owner}/{repo}/commits/{commit}/{path}.atom`, not counted: the 20 latest changes and no further
 pages. That is the whole history for 82% of popular skills; 99% have at most 100 changes.
 
@@ -61,7 +61,9 @@ a commit, both for the list of files and for the commits, and answer by their lo
 the official log (`/activity?ref=refs/heads/main`) in 224 comparisons of 224, 53 repositories, 1 to 30 days; a commit
 with a forged date did not deceive it. It is not in their documentation. The Atom feed takes it too, uncounted:
 `https://github.com/{owner}/{repo}/commits/HEAD%40%7B3.days.ago%7D.atom`, the first commit in it. A branch or a repository younger than the
-time asked for answers with its oldest known state, so what was made anew an hour ago looks old. GitLab answers 404;
+time asked for answers with its oldest known state, so what was made anew an hour ago looks old: if `HEAD@{9999.days.ago}`
+is the same commit, ask `/repositories/{id}/activity?ref=refs/heads/{branch}&activity_type=branch_creation` for the day the
+branch was made (counted in the 60; five repositories tried). GitLab answers 404;
 it has only the list of pushes, `/projects/…/events?action=pushed`.
 
 GitLab and Codeberg give a file's git hash without the file, in the headers of a HEAD request: `x-gitlab-blob-id`

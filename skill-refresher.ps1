@@ -50,7 +50,7 @@ $Day = 86400
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Latin = [Text.Encoding]::GetEncoding(28591)  # a letter for a byte
 $Me = $MyInvocation.MyCommand.ScriptBlock.File # empty when it came from the web
-$G = @{ Limit = $null; Code = 0; Lock = $null; Exit = 0; T = $null; Asking = $false; Force = $false; Days = $null; Repos = @{}; Trees = @{}; Past = @{}; Before = @{} }
+$G = @{ Limit = $null; Code = 0; Lock = $null; Exit = 0; T = $null; Asking = $false; Force = $false; Days = $null; Repos = @{}; Trees = @{}; TreeAt = @{}; Past = @{}; Before = @{} }
 $X = @{}                                      # the skill in hand: see "State"
 
 function Write-Out($Lines, [switch]$Bad) {    # a program that reads us gets UTF-8, a console what it has
@@ -63,7 +63,7 @@ function Write-Out($Lines, [switch]$Bad) {    # a program that reads us gets UTF
 function Read-Answer($Question) {
     [Console]::Out.Write("$Question "); [Console]::Out.Flush()
     $a = [Console]::In.ReadLine()
-    if ($null -eq $a) { Write-Out ''; throw 'no answer. Nothing was changed.' }
+    if ($null -eq $a) { Write-Out ''; throw 'left' }
     $a
 }
 function Get-Called {   # how to call the program from here
@@ -119,7 +119,7 @@ function Save-State([switch]$First) {
     # A name from a repository may hold a line break: it must not become a line of its own.
     $lines = @('1') + @(@($Keys | ForEach-Object { "$_ $($X[$_])" }) +
         @($X.dir | ForEach-Object { "dir $($_.Was) $($_.Path)" }) + @($X.other | ForEach-Object { "other $($_.Was) $($_.Path)" }) +
-        @($X.file | ForEach-Object { "file $($_.Mode) $($_.Hash) $($_.File)" }) + @($X.old | ForEach-Object { "old $($_.Hash) $($_.File)" }) | ForEach-Object { $_ -replace '[\x00-\x1f]', '?' })
+        @($X.file | ForEach-Object { "file $($_.Mode) $($_.Hash) $($_.File)" }) + @($X.old | ForEach-Object { "old $($_.Hash) $($_.File)" }) + 'end' | ForEach-Object { $_ -replace '[\x00-\x1f]', '?' })
     $file = Join-Path $X.Folder 'state'
     Write-Bytes "$file.new" $Utf8.GetBytes(($lines -join "`n") + "`n")
     Move-Over "$file.new" $file
@@ -155,6 +155,7 @@ function Send-Many($Addresses, $AtOnce = 20, $Seconds = 300, $Method = 'GET', [b
         [Net.ServicePointManager]::Expect100Continue = $false
         $G.Client = New-Object Net.Http.HttpClient
         $G.Client.Timeout = [TimeSpan]::FromSeconds(310)
+        $G.Client.MaxResponseContentBufferSize = 100000000
         [void]$G.Client.DefaultRequestHeaders.TryAddWithoutValidation('User-Agent', $Name)
     }
     $all = @($Addresses)
@@ -214,21 +215,25 @@ function Get-Raw($Commit, $File) {   # the address of one file
     }
 }
 function Get-Refs {   # sets Commit, the latest one, Branch, the main one, and HostNow; not limited
-    $r = Send-One "$($X.host)/$($X.repo).git/git-upload-pack" ([Text.Encoding]::ASCII.GetBytes("0014command=ls-refs`n00010009peel`n000csymrefs`n0014ref-prefix HEAD`n0000"))
-    if (-not $r -or $Latin.GetString($r.Bytes) -cnotmatch '(?m)^....([0-9a-f]{40}) HEAD(?: symref-target:refs/heads/(\S+))?' -or -not $r.Headers['Date']) { return $false }
+    $r = Send-Many "$($X.host)/$($X.repo).git/git-upload-pack" -Seconds 120 -Body ([Text.Encoding]::ASCII.GetBytes("0014command=ls-refs`n00010009peel`n000csymrefs`n0014ref-prefix HEAD`n0000"))
+    $G.Code = $r.Code; $G.Limit = if ($r.Code -in 403, 429) { 0L }
+    if ($r.Headers['Date']) { $X.HostNow = [DateTimeOffset]::Parse($r.Headers['Date'], [Globalization.CultureInfo]::InvariantCulture).ToUnixTimeSeconds() }
+    if ($r.Code -ne 200 -or $Latin.GetString($r.Bytes) -cnotmatch '(?m)^....([0-9a-f]{40}) HEAD(?: symref-target:refs/heads/(\S+))?' -or -not $r.Headers['Date']) { return $false }
     $X.Commit = $Matches[1]; $X.Branch = $Matches[2]
-    $X.HostNow = [DateTimeOffset]::Parse($r.Headers['Date'], [Globalization.CultureInfo]::InvariantCulture).ToUnixTimeSeconds()
     $true
 }
 function Get-About([switch]$Known) {   # sets id, repo, its present name, and Created; -Known: what was asked before will do
     $key = "$($X.host)/$($X.repo)"
-    if ($Known -and $G.Repos[$key]) { $X.id, $X.repo, $X.Created = $G.Repos[$key]; return $true }
-    $r = Send-One (Get-Api)
-    if (-not $r) { return $false }
-    $j = Get-Json $r
-    $X.id = "$($j['id'])"; $X.Created = "$($j['created_at'])"
-    $X.repo = if ($X.host -eq 'gitlab.com') { $j['path_with_namespace'] } else { $j['full_name'] }
-    $G.Repos[$key] = $X.id, $X.repo, $X.Created
+    if (-not $Known -or -not $G.Repos[$key]) {
+        $r = Send-One (Get-Api)
+        if (-not $r) { return $false }
+        $j = Get-Json $r
+        $G.Repos[$key] = "$($j['id'])", $(if ($X.host -eq 'gitlab.com') { $j['path_with_namespace'] } else { $j['full_name'] }), "$($j['created_at'])"
+    }
+    $now, $repo, $born = $G.Repos[$key]
+    # Codeberg cannot be asked by number: another repository may stand under the name by now.
+    if ($X.id -and $X.id -ne $now) { $G.Code = 404; return $false }
+    $X.id = $now; $X.repo = $repo; $X.Created = $born
     $true
 }
 function Test-Renamed { $was = $X.repo; (Get-About) -and $X.repo -cne $was }
@@ -267,6 +272,20 @@ function Get-List($Commit, $Folder) {
     if (-not $Folder -and $rows.Count) { $G.Trees[$key] = $rows }
     , $rows
 }
+# What the main branch has now, as one moment: the author may push between two requests. Sets Commit and HostNow.
+function Get-Moment($Folder) {   # answers as Get-List does
+    $key = "$($X.host)/$($X.repo)@HEAD"
+    foreach ($i in 1..3) {
+        if (-not (Get-Refs)) { if ($G.Code -in 401, 404) { return , @() } else { return $null } }
+        $at = $X.Commit
+        if ($G.Trees.ContainsKey($key) -and $G.TreeAt[$key] -eq $at) { return , (Get-List 'HEAD' $Folder) }
+        $G.Trees.Remove($key); $list = Get-List 'HEAD' $Folder
+        if ($null -eq $list -or -not (Get-Refs)) { return $null }
+        if ($X.Commit -eq $at) { $G.TreeAt[$key] = $at; return , $list }
+    }
+    $G.Trees.Remove($key)
+    $null
+}
 function Get-Version($List) { Get-Sha $Utf8.GetBytes((@($List | ForEach-Object { "$($_.Mode) $($_.Hash) $($_.File)`n" }) -join '')) }
 
 # ---- Where a copy comes from: the history of its SKILL.md ----
@@ -297,19 +316,35 @@ function Get-Before {   # the latest commit that is as old as the wait, by the h
     $n = if ("$($X.days)") { $X.days } elseif ("$($G.Days)") { $G.Days } else { 3 }
     $key = "$($X.host)/$($X.repo)@$n"
     if (-not $G.Before.ContainsKey($key)) {
-        $at = "HEAD%40%7B$n.days.ago%7D"
-        if ($X.host -eq 'gitlab.com') { $G.Before[$key] = '' }
-        elseif ($X.host -eq 'github.com') {
-            $r = Send-One "github.com/$($X.repo)/commits/$at.atom"
-            if (-not $r) { if ($G.Code -in 404, 422) { return '' } else { return $null } }
-            $G.Before[$key] = [regex]::Match($Latin.GetString($r.Bytes), 'Commit/([0-9a-f]{40})').Groups[1].Value
-        } else {
-            $r = Send-One "$(Get-Api)/commits?sha=$at&limit=1&stat=false&files=false&verification=false"
-            if (-not $r) { if ($G.Code -in 404, 422) { return '' } else { return $null } }
-            $G.Before[$key] = "$(@(Get-Json $r)[0]['sha'])"
+        $old = Get-Logged $n
+        # A branch younger than that answers with its oldest state, like one that nobody has touched since.
+        if ($old) {
+            $first = Get-Logged 9999
+            if ($null -eq $first) { return $null }
+            if ($first -eq $old) { $is = Test-BranchOld $n; if ($null -eq $is) { return $null }; if (-not $is) { $old = '' } }
         }
+        if ($null -eq $old) { return $null }
+        $G.Before[$key] = $old
     }
     $G.Before[$key]
+}
+function Get-Logged($Days) {   # the commit of so many days ago
+    $at = "HEAD%40%7B$Days.days.ago%7D"
+    if ($X.host -eq 'gitlab.com') { return '' }
+    $r = Send-One $(if ($X.host -eq 'github.com') { "github.com/$($X.repo)/commits/$at.atom" } else { "$(Get-Api)/commits?sha=$at&limit=1&stat=false&files=false&verification=false" })
+    if (-not $r) { if ($G.Code -in 404, 422) { return '' } else { return $null } }
+    if ($X.host -eq 'github.com') { [regex]::Match($Latin.GetString($r.Bytes), 'Commit/([0-9a-f]{40})').Groups[1].Value } else { "$(@(Get-Json $r)[0]['sha'])" }
+}
+function Test-BranchOld($Days) {   # was the main branch made before the last days? $false: no, or the host does not tell; $null: no answer
+    if ($X.host -ne 'github.com') { return $false }
+    if (-not $X.Branch -and -not (Get-Refs)) { return $null }
+    $r = Send-One "$(Get-Api)/activity?ref=refs/heads/$(ConvertTo-Address $X.Branch)&activity_type=branch_creation"
+    if (-not $r) { if ($G.Code -in 404, 422) { return $false } else { return $null } }
+    Test-Older "$(@(Get-Json $r | ForEach-Object { $_['timestamp'] } | Sort-Object)[-1])" $Days
+}
+function Test-Older($Date, $Days) {   # 2026-12-27T10:00:00Z
+    $born = [DateTimeOffset]::MinValue
+    [DateTimeOffset]::TryParse($Date, [Globalization.CultureInfo]::InvariantCulture, 'AssumeUniversal', [ref]$born) -and $born.ToUnixTimeSeconds() -lt $X.HostNow - [int]$Days * $Day
 }
 function Get-Versions($Commits, $Folder) {   # Hash, Commit, Folder of SKILL.md at each commit
     $file = if ($Folder) { "$Folder/SKILL.md" } else { 'SKILL.md' }
@@ -383,7 +418,7 @@ function Find-Folder($List, $Hashes, $Not, $First) {
     if ($best -and ($best.Rank -lt 3 -or ($best.Folder -eq '' -and $rows.Count -eq 1 -and -not $Not))) { $best.Folder }
 }
 function Find-Skill($Hashes, $First) {   # sets path to where the skill is now; $false: it is not there; $null: no answer
-    $all = Get-List 'HEAD' ''
+    $all = Get-Moment ''
     if ($null -eq $all) { return $null }
     if (-not $all.Count) { $G.Missing = $true; return $false }
     $in = Find-Folder $all $Hashes -First $First
@@ -404,7 +439,7 @@ function Get-InnerName([byte[]]$Bytes) {
 }
 
 function Read-Address($Address) {   # sets host, repo and Ref, "branch/folder"; says what is wrong with it
-    $a = ($Address -replace '[?#].*$' -replace '^http[^:]*://' -replace '^www\.').TrimEnd('/')
+    $a = ($Address -replace '[?#].*$' -replace '^\w+://' -replace '^[^/@]*@' -replace '^www\.').TrimEnd('/')
     $X.host, $a = $a -split '/', 2; $a = "$a"; $X.host = $X.host.ToLowerInvariant(); $X.Ref = ''; $X.id = ''; $X.Created = ''
     $cut = switch ($X.host) {
         'github.com' { '/(?:tree|blob)/' } 'gitlab.com' { '/-/(?:tree|blob)/' } 'codeberg.org' { '/src/branch/' }
@@ -435,7 +470,8 @@ function Get-Recorded($Folder) {
         } catch { }
     }
     if (-not $e) { return $false }
-    try { Read-Address ($e -replace '^git@([^:]*):', 'https://$1/' -replace '^ssh://git@', 'https://'); $true } catch { $X.Elsewhere = $e; $false }
+    $e = $e -replace '^(\w+://)[^/@]*@', '$1'   # there may be a password in it, and it is shown
+    try { Read-Address ($e -replace '^git@([^:]*):', 'https://$1/' -replace '^ssh://', 'https://'); $true } catch { $X.Elsewhere = $e; $false }
 }
 function Get-Record($Folder, $Key) {
     try { $head = ([IO.File]::ReadAllText("$Folder\SKILL.md") -split '(?m)^---\s*$', 3)[1] } catch { return }
@@ -495,6 +531,7 @@ function Add-Details($Candidates) {   # the stars and the first month of those t
 function Use-Source($C) { $X.host = $C.host; $X.repo = $C.repo; $X.path = "$($C.path)"; $X.id = ''; $X.Created = '' }
 
 # ---- Folders ----
+function Get-Shown($File) { $File -replace '[^ -~]+', '?' }   # a name from a repository, safe for the screen
 function Test-InGit($Path) {   # is it inside a git checkout?
     for ($p = $Path; $p; $p = [IO.Path]::GetDirectoryName($p)) { if (Test-Path -LiteralPath (Join-Path $p '.git')) { return $true } }
     $false
@@ -560,21 +597,22 @@ function Update-Folders {   # sets Unasked, if there was no answer about a new o
         $mine = Test-Ours $real $was
         if ($null -eq $mine) { $X.Unasked = $true; continue }
         if ($mine) { $dir += @{ Was = $(if ($was) { $was } else { 'new' }); Path = $real } }
-        else { $other += @{ Was = @(Get-Hashes "$real\SKILL.md")[0]; Path = $real } }
+        else { $other += @{ Was = $(try { @(Get-Hashes "$real\SKILL.md")[0] } catch { '-' }); Path = $real } }
     }
     $X.dir = $dir; $X.other = $other
 }
 function Add-Old($List) { $X.old += @($List | ForEach-Object { @{ Hash = $_.Hash; File = $_.File } }) }
 function Test-Ours($Folder, $Was) {   # is the skill in it the one from the source? $null: no answer
     if (-not (Test-File "$Folder\SKILL.md")) { return $true }
-    $all = @(Get-Hashes "$Folder\SKILL.md"); $hash = $all[0]
+    try { $all = @(Get-Hashes "$Folder\SKILL.md") } catch { return [bool]$Was }   # one that cannot be read is no reason to leave the others
+    $hash = $all[0]
     if (Test-Path -LiteralPath "$Folder\.git") {
         if ($X.path -or -not (Get-Command git.exe -ErrorAction SilentlyContinue)) { return $false }
         if ($Was) { return $true }
         $r = Invoke-Git $Folder 'rev-parse HEAD:SKILL.md'; if ($r.Code -eq 0) { $all = @($r.Out.Trim()) }
     }
     if (@(@($X.file) + $X.old + $X.Now | Where-Object { $_.File -ceq 'SKILL.md' -and $_.Hash -in $all })) { return $true }
-    # A person has edited it, or has put another skill in its place? It is the same one while half of its lines are there.
+    # A person has edited it, or has put another skill in its place? It is the same one while most of its lines are there.
     if ($Was -and (Test-Alike (Join-Path $X.Folder 'SKILL.md') "$Folder\SKILL.md")) { return $true }
     if (-not $X.Adding -and @($X.other | Where-Object { $_.Was -eq $hash -and $_.Path -eq $Folder })) { return $false }
     # gh writes lines of its own into the file, so its hash is in no history, but these lines tell where it is from.
@@ -590,9 +628,9 @@ function Test-Ours($Folder, $Was) {   # is the skill in it the one from the sour
     Write-Out '', "The copy in $Folder", "is no version of $($X.Skill) that was ever published at $(Get-Label).", 'It is another skill of the same name, or somebody has changed it by hand.'
     (Read-Answer 'Replace it with the published one and keep it up to date too? Files of your own stay. [y/N] >') -match '^y'
 }
-function Test-Alike($Ours, $File) {
-    try { $a = @([IO.File]::ReadAllLines($Ours) | Where-Object { $_.Trim() } | Select-Object -Unique); $b = @{}; [IO.File]::ReadAllLines($File) | ForEach-Object { $b[$_] = 1 } } catch { return $false }
-    $a.Count -and @($a | Where-Object { $b.ContainsKey($_) }).Count * 2 -ge $a.Count
+function Test-Alike($Ours, $File) {   # is more than half of it there? What every skill of the name has does not count
+    try { $a = @([IO.File]::ReadAllLines($Ours) | Where-Object { $_.Trim() -and $_ -cnotmatch '^(---$|name:)' } | Select-Object -Unique); $b = @{}; [IO.File]::ReadAllLines($File) | ForEach-Object { $b[$_] = 1 } } catch { return $false }
+    @($a | Where-Object { $b.ContainsKey($_) }).Count * 2 -gt $a.Count
 }
 function Add-Places {   # --force-install: the shared folder and every harness that does not read it, where there is nothing yet
     foreach ($p in Get-Places $X.Skill (@($Shared) + $Own)) {
@@ -617,7 +655,9 @@ function Remove-Folder($Path) {   # does not follow links, unlike Remove-Item in
 }
 
 # ---- An update ----
-function Get-Unfit($List) {   # why this version cannot be installed; nothing if it can
+function Get-Unfit($List) { Get-Shown (Get-Reason $List) }   # why this version cannot be installed; nothing if it can
+function Get-Reason($List) {
+    if ($List.Count -gt 2000) { return 'it has too many files' }
     $seen = @{}; $ok = $false
     foreach ($e in $List) {
         $f = $e.File
@@ -632,28 +672,29 @@ function Get-Unfit($List) {   # why this version cannot be installed; nothing if
 }
 function Update-Knowledge {   # asks what is new. $false: no answer
     $X.error = ''
-    if (-not (Get-Refs) -and -not ($G.Code -in 401, 404 -and (Test-Renamed) -and (Get-Refs))) {
-        if ($G.Code -ne 404) { return $false }
-        $X.gone = 'the repository is no longer there'; $X.waiting = ''; $X.head = ''; return $true
-    }
-    if ($X.Commit -ne $X.head -or (Test-Due)) {
-        $list = Get-List 'HEAD' $X.path
-        if ($null -ne $list -and -not $list.Count -and (Test-Renamed) -and (Get-Refs)) { $list = Get-List 'HEAD' $X.path }
-        if ($null -eq $list) { return $false }
-        if (-not $list.Count) {
-            if ($G.Code -eq 200) { $X.gone = 'its author has removed it from the repository' } elseif ($G.Code -eq 404) { $X.gone = 'the repository is no longer there' } else { return $false }
-            $X.waiting = ''; $X.head = $X.Commit
-            Update-Folders; return $true
-        }
-        $X.gone = ''; $X.head = $X.Commit; $X.Now = $list; $v = Get-Version $list
-        if ($v -eq $X.version) { $X.waiting = ''; $X.version_at = $X.Commit }
+    if (-not (Get-Refs)) { if ($G.Code -in 401, 404) { $X.Commit = '' } else { return $false } }
+    if (-not $X.Commit -or $X.Commit -ne $X.head -or (Test-Due)) {
+        # The commit was asked for by name, and the name may be a stranger's by now.
+        $X.gone = ''
+        if (Get-About -Known) {
+            $list = Get-Moment $X.path
+            if ($null -eq $list) { return $false }
+            if (-not $list.Count) { $X.gone = 'its author has removed it from the repository' }
+        } elseif ($G.Code -eq 404) { $X.gone = 'the repository is no longer there'; $X.Commit = '' } else { return $false }
+        $X.head = $X.Commit
+        if ($X.gone) { $X.waiting = '' }
         else {
-            if ($v -ne $X.waiting) { $X.waiting = $v; $X.seen = $X.HostNow; $X.refused = "$(Get-Unfit $list)" }
-            $X.waiting_at = $X.Commit
+            $X.Now = $list; $v = Get-Version $list
+            if ($v -eq $X.version) { $X.waiting = ''; $X.version_at = $X.Commit }
+            else {
+                if ($v -ne $X.waiting) { $X.waiting = $v; $X.seen = $X.HostNow; $X.refused = "$(Get-Unfit $list)" }
+                $X.waiting_at = $X.Commit
+            }
         }
     }
-    if ($G.Force) { Add-Places }
+    if ($G.Force -and -not $X.gone) { Add-Places }
     Update-Folders
+    if ($X.gone) { $X.Unasked = $false }   # nobody can answer
     if ($X.dir) { $X.missing = '' } elseif (-not $X.missing) { $X.missing = $X.HostNow }
     $true
 }
@@ -678,7 +719,7 @@ function Update-Copies {   # brings the folders to the version whose time has co
         if (Test-Gone) { throw 'removed' }
         $why = ''
         if ($d.Plan) { $why = Set-Files $d.Path $d.Plan $got; if (-not $why) { $d.Was = 'ok' } }
-        elseif ($d.Was -ne 'ok') { $why, $again = Update-Clone $d.Path; if (-not $again) { $d.Was = 'ok' } }
+        elseif ($d.Was -ne 'ok') { $why = Update-Clone $d.Path; if (-not $why) { $d.Was = 'ok' } }
         if ($why) { $X.error = "$($d.Path): $why" }
         if ($d.Was -eq 'ok' -and -not (Test-Path -LiteralPath "$($d.Path)\.git")) { try { [IO.File]::Copy("$($d.Path)\SKILL.md", (Join-Path $X.Folder 'SKILL.md'), $true) } catch { } }
     }
@@ -705,7 +746,7 @@ function Get-Files($List, $Commit, [switch]$New) {   # compares the folders with
             return $null
         }
         $b = $answers[$i].Bytes
-        if ($Latin.GetString($b, 0, [Math]::Min(42, $b.Length)) -like 'version https://git-lfs*') { $X.refused = "it has a Git LFS pointer in place of a file, $($need[$hashes[$i]])"; return $got }
+        if ($Latin.GetString($b, 0, [Math]::Min(42, $b.Length)) -like 'version https://git-lfs*') { $X.refused = "it has a Git LFS pointer in place of a file, $(Get-Shown $need[$hashes[$i]])"; return $got }
         $got[$hashes[$i]] = $b
     }
     $got
@@ -755,22 +796,24 @@ function Set-Files($Folder, $Plan, $Got) {   # first sees that everything can be
     } catch { "cannot write there: $($_.Exception.GetBaseException().Message)" } finally { try { Remove-Folder $stage } catch { } }
 }
 function Get-Obstacle($Folder, $File, $Drop) {   # why the file cannot be put there or taken away
-    if (Test-Behind $Folder $File) { return "$File is behind a link" }
+    $shown = Get-Shown $File
+    if (Test-Behind $Folder $File) { return "$shown is behind a link" }
     $leaves = @($Drop | ForEach-Object { Join-File $Folder $_.File }); $p = Join-File $Folder $File
+    if ($p.Length -ge 260 -and (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -ErrorAction SilentlyContinue).LongPathsEnabled -ne 1) { return "the path of $shown is too long for this Windows" }
     if (Test-Folder $p) {
-        if (Test-LinkAt $p) { return "$File is a link to a folder" }
-        if (@(Get-ChildItem -LiteralPath $p -Recurse -Force | Where-Object { (Test-Link $_) -or ($_ -isnot [IO.DirectoryInfo] -and $leaves -notcontains $_.FullName) })) { return "there is a folder in the place of $File" }
+        if (Test-LinkAt $p) { return "$shown is a link to a folder" }
+        if (@(Get-ChildItem -LiteralPath $p -Recurse -Force | Where-Object { (Test-Link $_) -or ($_ -isnot [IO.DirectoryInfo] -and $leaves -notcontains $_.FullName) })) { return "there is a folder in the place of $shown" }
     } elseif (Test-File $p) {
         try {
             if (([IO.File]::GetAttributes($p) -band [IO.FileAttributes]::ReadOnly) -and -not (Test-LinkAt $p)) { [IO.File]::SetAttributes($p, 'Normal') }
             [IO.File]::Open($p, 'Open', 'ReadWrite', 'None').Dispose()
-        } catch { return "$File is in use by another program, or may not be changed" }
+        } catch { return "$shown is in use by another program, or may not be changed" }
     }
     $up = $File
     while ($up.Contains('/')) {
         $up = $up.Substring(0, $up.LastIndexOf('/')); $p = Join-File $Folder $up
         if (Test-Folder $p) { break }
-        if ((Test-File $p) -and $leaves -notcontains $p) { return "there is a file in the place of the folder $up" }
+        if ((Test-File $p) -and $leaves -notcontains $p) { return "there is a file in the place of the folder $(Get-Shown $up)" }
     }
 }
 function Invoke-Git($Folder, $Arguments) {
@@ -781,24 +824,24 @@ function Invoke-Git($Folder, $Arguments) {
     $p.StandardInput.Close(); [void]$p.StandardError.ReadToEndAsync(); $out = $p.StandardOutput.ReadToEnd(); $p.WaitForExit()
     @{ Code = $p.ExitCode; Out = $out }
 }
-function Update-Clone($Folder) {   # a clone belongs to git: it refuses by itself where there are changes of the user's own. Returns why not, and whether to try again
-    if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { return 'git is not installed', $false }
-    if ((Invoke-Git $Folder "-c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 fetch -q $Web$($X.host)/$($X.repo).git HEAD").Code) { return 'git could not fetch the new version', $true }
+function Update-Clone($Folder) {   # a clone belongs to git: it refuses by itself where there are changes of the user's own. Returns why not
+    if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { return 'git is not installed' }
+    if ((Invoke-Git $Folder "-c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 fetch -q $Web$($X.host)/$($X.repo).git $($X.version_at)").Code) { return 'git could not fetch the new version' }
     $rows = @((Invoke-Git $Folder "ls-tree -r -z $($X.version_at)").Out -split "`0" | Where-Object { $_ -match '^(\d+) \w+ (\w+)\t([\s\S]*)$' } | ForEach-Object { @{ Mode = $Matches[1]; Hash = $Matches[2]; File = $Matches[3] } })
     [Array]::Sort([string[]]@($rows | ForEach-Object { $_.File }), $rows, [StringComparer]::Ordinal)
-    if ((Get-Version $rows) -ne $X.version) { return 'git has fetched something else than the version expected', $true }
-    if ((Invoke-Git $Folder "merge -q --ff-only $($X.version_at)").Code) { return 'git refused: there are changes of your own in it', $false }
-    '', $false
+    if ((Get-Version $rows) -ne $X.version) { return 'git has fetched something else than the version expected' }
+    if ((Invoke-Git $Folder "merge -q --ff-only $($X.version_at)").Code) { return 'git refused: there are changes of your own in it' }
 }
 
-function Update-Self($Today) {   # the program itself, by the same steps
+function Update-Self($Today, $File) {   # the program itself, by the same steps. File: the state of the skill whose run this is
     [void](Read-State $Itself)
     if ($X.day -eq $Today -or -not (Lock-Folder $Itself)) { return }
     try {
         $X.host = 'github.com'; $X.repo = "$Owner/$Name"; $X.id = $Number; $X.path = ''; $X.days = 3
-        if (-not (Get-Refs)) { return }
+        if (-not (Get-Refs)) { if ($G.Code -in 401, 404) { $X.Commit = '' } else { return } }
         if ($X.Commit -ne $X.head -or (Test-Due)) {
-            $list = Get-List 'HEAD' ''
+            if (-not (Get-About -Known)) { return }
+            $list = Get-Moment ''
             if ($null -eq $list) { return }
             $v = "$(@($list | Where-Object { $_.File -ceq "$Name.ps1" } | ForEach-Object { $_.Hash })[0])"
             $X.head = $X.Commit
@@ -808,9 +851,10 @@ function Update-Self($Today) {   # the program itself, by the same steps
         if (Test-Due) {
             $r = Send-One (Get-Raw $X.waiting_at "$Name.ps1")
             if (-not $r -or (Get-Blob $r.Bytes) -ne $X.waiting) { return }
+            if (-not (Test-File $File)) { return }   # turned off, and the program perhaps deleted
             if ((Get-Number $r.Bytes) -ge $Version) { Install-Program $r.Bytes; $X.waiting = '' } else { $X.refused = '1' }
         }
-        $X.day = $Today; Save-State -First
+        if (Test-File $File) { $X.day = $Today; Save-State -First }
     } finally { Unlock-Folder }
 }
 function Get-Number([byte[]]$Bytes) {   # the version of a program, 0 if it is none, or not a whole one
@@ -852,7 +896,7 @@ function Invoke-Run($Skill) {   # what the scheduler calls
     $folder = Join-Path $Root $Skill; $file = Join-Path $folder 'state'; $today = Get-Today
     if (-not (Test-File $file) -or [IO.File]::ReadAllLines($file) -ccontains "day $today") { return }
     $G.Exit = 1
-    try { Update-Self $today } catch { }
+    try { Update-Self $today $file } catch { }
     foreach ($pause in @(0) + $Pauses) {
         # Nothing is locked while it waits: a person may turn the skill off or change its settings.
         if ($pause) { Start-Sleep -Seconds $pause }
@@ -860,13 +904,16 @@ function Invoke-Run($Skill) {   # what the scheduler calls
         try {
             if (-not (Read-State $folder) -or $X.day -eq $today) { $G.Exit = 0; return }
             if ($X.task -ne $Task) { Register-Task; $X.task = $Task; Save-State }
-            $G.Trees.Clear(); $G.Past.Clear(); $G.Before.Clear()   # what was read a while ago
+            $G.Trees.Clear(); $G.Past.Clear(); $G.Before.Clear(); $G.Repos.Clear()   # what was read a while ago
             if ((Update-Knowledge) -and (Update-Copies) -and -not $X.Unasked) {
                 $G.Exit = 0
                 if ($X.missing -and $X.HostNow - [long]$X.missing -ge 30 * $Day) { [IO.File]::Delete($file); Unregister-Task $Skill; return }
                 $X.day = $today; Save-State; return
             }
             $X.error = Get-WhyNot; Save-State
+        } catch {
+            if (Test-Gone) { return }
+            $X.error = $_.Exception.GetBaseException().Message; Save-State
         } finally {
             Unlock-Folder
             if (-not (Test-File $file)) { Remove-Rest $folder }
@@ -915,6 +962,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         Add-Old $earlier   # of the source it had until now
         if ($X.waiting -and ($G.Force -or (-not $X.version -and (Test-OldEnough)))) { $X.seen = 0 }
         $X.task = $Task
+        if (-not (Test-File $Self)) { throw 'the program was deleted meanwhile. Nothing was changed.' }
         if (-not (Test-File "$folder\SKILL.md")) { try { [IO.File]::Copy("$($X.dir[0].Path)\SKILL.md", "$folder\SKILL.md") } catch { } }
         Save-State -First
         try { Register-Task } catch { [IO.File]::Delete("$folder\state"); Unregister-Task $X.Skill; throw "the scheduler refused the task. $($X.Skill) is not kept up to date." }
@@ -926,10 +974,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
 }
 function Test-OldEnough {   # by the host's own log, were the files the same when the wait would have begun?
     if ([int]$X.days -eq 0) { return $true }
-    # A repository younger than that answers with its oldest state.
-    $born = [DateTimeOffset]::MaxValue
-    [void][DateTimeOffset]::TryParse($X.Created, [Globalization.CultureInfo]::InvariantCulture, 'AssumeUniversal', [ref]$born)
-    if ($born.Year -lt 2000 -or $born.ToUnixTimeSeconds() -ge $X.HostNow - [int]$X.days * $Day) { return $false }
+    if (-not (Test-Older $X.Created $X.days)) { return $false }
     $old = Get-Before
     if (-not $old) { return $false }
     if ($old -eq $X.Commit) { return $true }
@@ -947,7 +992,7 @@ function Get-Outcome {   # what a person wants to know about a skill, in a line
     else { 'up to date' }
 }
 function Set-InPlace {   # the first skill is on: the program stays, and gets its name
-    [IO.File]::Delete("$Itself\fresh")
+    Remove-Folder "$Itself\fresh"
     # "(goto)" ends the file before the program starts, so it may be deleted meanwhile.
     if (-not (Test-File $Starter)) { [IO.File]::WriteAllText($Starter, "@(goto) 2>nul & `"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0.program\$Name.ps1`" %*`r`n") }
     $old = Get-UserPath
@@ -969,7 +1014,7 @@ function Resolve-Name {   # finds out which of the installed skills the address 
             else { throw "this address is of another branch or of one commit, and only the main branch, $($X.Branch), is followed. Nothing was changed." }
         $X.path = ($X.path.TrimEnd('/') -creplace '/SKILL\.md$').Trim('/')
     } else {
-        $all = Get-List 'HEAD' ''
+        $all = Get-Moment ''
         if (-not $all) { throw "$(Get-WhyNot). Nothing was changed." }
         if (-not $X.Skill -or -not (Find-Skill @(Get-Hashes "$(Get-Copy $X.Skill)\SKILL.md"))) {
             $names = @($all | Where-Object { $_.File -cmatch '^(?:(.*)/)?SKILL\.md$' } | ForEach-Object { "$($Matches[1])" })
@@ -1081,7 +1126,7 @@ function Show-Status {
     if (-not $on) { Write-Out "No skill is kept up to date yet. To begin: $(Get-Called)"; return }
     foreach ($s in $on) {
         if (-not (Read-State "$Root\$s")) { Write-Out "$($s): its state cannot be read. Turn it on again: $(Get-Called) add $s"; continue }
-        Write-Out "$s   $(Get-Label)$(if ($X.path) { ", folder $($X.path)" })", "    $(Get-Outcome); a new version waits $($X.days) days; last asked $(if ($X.day) { $X.day } else { 'never' })"
+        Write-Out "$s   $(Get-Label)$(if ($X.path) { ", folder $(Get-Shown $X.path)" })", "    $(Get-Outcome); a new version waits $($X.days) days; last asked $(if ($X.day) { $X.day } else { 'never' })"
         Write-LeftAlone '    '
     }
 }
@@ -1105,6 +1150,7 @@ function Uninstall-Program {
     $old = Get-UserPath; $new = @($old -split ';' | Where-Object { $_ -ne $PathEntry }) -join ';'
     if ($new -cne $old) { Set-UserPath $new }
     foreach ($i in 1..10) { try { Remove-Folder $Itself; break } catch { Start-Sleep -Seconds 1 } }
+    if (Test-Folder $Itself) { throw "$Itself is in use and could not be deleted. Repeat the command in a few minutes." }
     [IO.File]::Delete($Starter)
     Remove-Rest "$Root\.none"
     Write-Out 'The program is gone. The skills stay where they are.'
@@ -1233,17 +1279,25 @@ function Start-Talk {
 }
 
 # ---- The start ----
+# While nothing has been turned on yet, each start has its mark; the last one of them clears up, as if there was none.
+function Set-Mark { if (Test-Folder "$Itself\fresh") { try { [IO.File]::WriteAllText("$Itself\fresh\$PID", '') } catch { } } }
+function Remove-Mark {
+    if (-not (Test-Folder "$Itself\fresh")) { return }
+    [IO.File]::Delete("$Itself\fresh\$PID")
+    try { [IO.Directory]::Delete("$Itself\fresh") } catch { return }
+    if (-not @(Get-TurnedOn)) { Remove-Folder $Root }
+}
 function Install-Itself {   # the program goes into the shared folder, if there is none there or an older one
     $have = try { Get-Number ([IO.File]::ReadAllBytes($Self)) } catch { 0 }
-    if ($have -ge $Version) { return }
+    if ($have -ge $Version) { Set-Mark; return }
     if ($Me) { $b = [IO.File]::ReadAllBytes($Me) }
     else {   # it came through a pipe: there is no file to copy
         $r = Invoke-WebRequest "${Web}raw.githubusercontent.com/$Owner/$Name/main/$Name.ps1" -UseBasicParsing
         $b = if ($r.Content -is [byte[]]) { $r.Content } else { $Utf8.GetBytes($r.Content) }
         if (-not (Get-Number $b)) { throw 'the program could not be downloaded once more. Nothing was installed.' }
     }
-    [void][IO.Directory]::CreateDirectory($Itself)
-    if (-not (Test-File $Self)) { [IO.File]::WriteAllText("$Itself\fresh", '') }
+    if (-not (Test-File $Self)) { [void][IO.Directory]::CreateDirectory("$Itself\fresh") }
+    Set-Mark
     Install-Program $b
 }
 $usage = "usage: $Name                      asks what to do", "       $Name add <address of the skill's page> [--safe-days N] [--force-install]", "       $Name add-all [--safe-days N]", "       $Name status | remove <skill> | remove-all | uninstall"
@@ -1264,7 +1318,7 @@ try {
     if ($command -in 'add', 'add-all', '') {
         if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { throw 'PowerShell is restricted on this machine. Nothing was installed.' }
         if (-not $command -and -not $Terminal) { throw "it asks questions only in a terminal. Without one say what to do: $Name add <address of the skill's page>, or add-all." }
-        Test-Machine
+        Test-Machine; Set-Mark
     } elseif (-not (Test-File $Self)) { throw 'it is not installed.' }
     if ($Me -ne $Self) {
         if ($command -in 'add', 'add-all', '') { Install-Itself }
@@ -1272,22 +1326,17 @@ try {
         $G.Exit = $LASTEXITCODE; return
     }
     [Environment]::CurrentDirectory = $env:SystemRoot; Set-Location -LiteralPath $env:SystemRoot   # not to hold a folder that may have to go
-    try {
-        switch ($command) {
-            '' { Start-Talk }
-            'add' { Add-One $target }
-            'add-all' { Add-All }
-            'status' { Show-Status }
-            'remove' { Remove-One $target }
-            'remove-all' { Remove-All }
-            'uninstall' { Uninstall-Program }
-            'run' { try { Invoke-Run $target } catch { } }
-        }
-    } finally {
-        # Nothing was turned on at the first start: as if there was none.
-        if ((Test-File "$Itself\fresh") -and -not @(Get-TurnedOn)) { Remove-Folder $Root }
+    switch ($command) {
+        '' { Start-Talk }
+        'add' { Add-One $target }
+        'add-all' { Add-All }
+        'status' { Show-Status }
+        'remove' { Remove-One $target }
+        'remove-all' { Remove-All }
+        'uninstall' { Uninstall-Program }
+        'run' { try { Invoke-Run $target } catch { } }
     }
 } catch {
-    Write-Out -Bad "$($Name): $($_.Exception.Message)"; $G.Exit = 1
-} finally { $env:PSModulePath = $modules; if ($Me) { exit $G.Exit } }
+    if ("$_" -ne 'left') { Write-Out -Bad "$($Name): $($_.Exception.Message)" }; $G.Exit = 1
+} finally { if ($Itself) { try { Remove-Mark } catch { } }; $env:PSModulePath = $modules; if ($Me) { exit $G.Exit } }
 } @args

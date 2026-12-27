@@ -87,7 +87,8 @@ need no installer of your own: instead of a file give the user the command from 
 
 - Checks once a day: at 12:00 or after login. Days that were missed are made up by one start.
 - When you turn a skill on, it is updated at once if its latest version is more than three days old. Otherwise that
-  version waits its time. On GitLab the first update always waits: GitLab does not tell the age of a version.
+  version waits its time. On GitLab the first update always waits, and on Codeberg sometimes: they do not
+  tell how old a version is.
 - The days are counted by the clock of the site the skill is on. If another version comes out meanwhile, the count starts
   anew.
 - A version is what is in the skill's folder. Changes in the rest of the repository do not count.

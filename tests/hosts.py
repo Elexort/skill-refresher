@@ -53,6 +53,11 @@ class Repo:
         self.log.append((self.world.now() - ago * DAY, commit))
         return commit
 
+    def new_branch(self, files):
+        """Another main branch, made just now: the old one's log is not its own."""
+        self.push(files, new=True)
+        self.log = self.log[-1:]
+
     @property
     def head(self):
         return self.log[-1][1]
@@ -269,6 +274,9 @@ class World:
             if rows is None:
                 return None
             return self.json('api.github.com', dict(sha=ref, tree=[dict(path=p, mode=m, type=t, sha=s, url='https://x/y') for m, t, s, p in rows], truncated=False))
+        if rest == 'activity':
+            return self.json('api.github.com', [dict(id=1, before='0' * 40, after=repo.log[0][1], ref=q['ref'], timestamp=iso(repo.log[0][0]),
+                                                     activity_type=q['activity_type'], actor=dict(id=2, login='x'))])
         if rest == 'commits':
             commits = repo.changes(q['sha'], q['path'])
             n, k = int(q['per_page']), int(q.get('page', 1)) - 1
