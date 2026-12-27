@@ -59,26 +59,22 @@ Count the requests a skill (counted and not, average and most) and skills an hou
 Then the systems' tests (up to 5 more GitHub runs), the second review by the same reviewer (everything since the first; briefs: this
 message, `design.md`, `choice.md`), fixes, full report by `brief.md` with the four dialogues; clean up.
 
-**Where it stands.** Built into both scripts, tests and texts. The real-data check: `real/cases.py`, `real/run.py` (its head says how;
-`cases.json`, the kept answers and results in the scratch folder `sr2`). Both scripts: 202 cases, 193-194 as expected; differences from
-the expected: page-speed-score-simulator, an older version (no search names its repository, the study had it at hand); PowerShell also
-security-audit, older (gitlab.com answered 429 for a candidate: nobody). Counted requests a skill: 4.4 on average, 13 at most; the version
-before (`cbb7fd9`) 3.7 and 110. Tried and dropped: proving the one-by-one candidates only when they can still matter: no fewer requests,
-no faster. `add` of one skill, without a pass-through: on
-GitHub's machines 4-7 s (Linux, Windows), 6-13 s (macOS); here, behind a slow VPN, 16-23 s against 7-13 s of the version before: so not
-asked, only to be told. GitHub's runs used in this part: 3 of 5 (the first found that macOS's curl hangs over HTTP/2; the third measured
-it: 28 rounds of 28, none over HTTP/1.1). Left: the second review; push (two runs left; not pushed since the look at curl); clean up;
-report. Mention: GitHub's Windows machine was twice as slow once and hit the 20 minutes, now 30.
+**Where it stands.** Done; the report is given. The real-data check: `real/cases.py`, `real/run.py` (its head says how; the kept answers
+are deleted, with none a run takes some 900 counted requests). Both scripts, 202 cases: 193 right, 2 wrong, 7 to a person, the same owners
+case by case. Beside the expected: page-speed-score-simulator, an older version (no search names its repository, the study had it at
+hand), and browser-extension-builder, an older version (majiayu000/claude-skill-registry has it too and has too many files to look
+through, so a person chooses). Counted requests a skill: 4.5 on average, 13 at most; the version before (`cbb7fd9`) 3.7 and 110.
+Tried and dropped: proving the one-by-one candidates only when they can still matter: no fewer requests, no faster.
+`add` of one skill: on GitHub's machines 5-8 s for one with few copies, 7-16 s for one with dozens; here, behind a slow VPN, 16-23 s
+against 7-13 s of the version before. Over the lead's 10 s: told in the report.
 
-**The second review is done** (12 findings; its text is in the scratch folder, `sr2/review2.txt`), being built in now, sh then PowerShell:
-1 a fork goes only if its own parent is proved, looked up also when a fork wins by the log; 2 `cut_short` reset in `moment`;
-3 half an answer is no answer (`web`, `many` with one list of codes for all callers); 4 an author with a remade main branch and older
-commits than the winner's log: nobody; 5 numbers from 100000; 7 too many files: count how often it would ask before deciding;
-8 403 is "no" only if the body says disabled; 9 GitHub's log of activity begins on 2023-03-07 and does not name a fork's branches: empty
-for others is untold; 10 a silent linked source; 11 three full pages of pushes: untold; 12 the choice asks nothing younger than the wait
-unless the copy itself is; links in the order of the file; missing tests. Not taken: 12a (texts of a young branch are read, hashed,
-thrown away). To ask the lead: 6, a linked repository of any age wins (a freed name taken by a stranger): propose 30 days.
-Then the same reviewer looks at the fixes once more.
+**The second review is done**, 12 findings, then a look at the fixes, 5 more; all built in and tested but two:
+- not changed, to ask the lead: a repository that SKILL.md links to wins at any age, even a freed name that a stranger took an hour ago;
+  proposed: 30 days for it too, a younger one is offered to a person;
+- accepted: of a main branch made anew the reading ahead reads texts younger than the wait; they are hashed and thrown away.
+The last small fixes (a parent that has removed the skill, a young repository with too many files) were proposed by the reviewer and are
+tested, but not looked at once more. Real data after them: both scripts 193 right, 2 wrong, 7 to a person.
+GitHub's runs in this part: 4 of 5, the last one, on `06cfdfc`, without a failure.
 
 Decided by me in this part, to name in the report:
 - several linked sources: the same rule among them; a source younger than 30 days is left out before comparing, as `agree` does;
