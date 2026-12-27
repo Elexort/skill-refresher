@@ -23,16 +23,17 @@ def iso(t):
 class Repo:
     """files: {name: text or bytes}; ('link', target), ('run', text) and ('module', hash) are the special ones."""
 
-    def __init__(self, world, host, name, number, age, stars):
-        self.world, self.host, self.name, self.id, self.stars = world, host, name, number, stars
+    def __init__(self, world, host, name, number, age, stars, parent=None):
+        self.world, self.host, self.name, self.id, self.stars, self.parent = world, host, name, number, stars, parent
         self.created, self.files, self.log = world.now() - age * DAY, {}, []
         self.dir = world.root / f'{len(os.listdir(world.root))}.git'
         subprocess.run(['git', 'init', '-q', '--bare', '-b', 'main', str(self.dir)], check=True)
         git(self.dir, 'config', 'uploadpack.allowAnySHA1InWant', 'true')
         git(self.dir, 'config', 'core.protectNTFS', 'false')
 
-    def push(self, files, ago=0, new=False):
-        """A commit on main with these changes (None takes a file away), pushed so many days ago by the host's clock."""
+    def push(self, files, ago=0, new=False, dated=None):
+        """A commit on main with these changes (None takes a file away), pushed so many days ago by the host's clock.
+        dated: the commit says another day; anybody can write one there."""
         self.files = {**({} if new else self.files), **files}
         self.files = {k: v for k, v in self.files.items() if v is not None}
         rows = []
@@ -45,7 +46,7 @@ class Repo:
         (self.dir / 'index.new').unlink(missing_ok=True)
         git(self.dir, 'update-index', '-z', '--index-info', data=''.join(rows).encode(), env=index)
         tree = git(self.dir, 'write-tree', env=index).decode().strip()
-        t = f'{int(self.world.now() - ago * DAY)} +0000'
+        t = f'{int(self.world.now() - (ago if dated is None else dated) * DAY)} +0000'
         who = {f'GIT_{a}_{b}': v for a in ('AUTHOR', 'COMMITTER') for b, v in (('NAME', 'x'), ('EMAIL', 'x@x'), ('DATE', t))}
         parent = ['-p', self.head] if self.log and not new else []
         commit = git(self.dir, 'commit-tree', tree, *parent, '-m', 'change', env=who).decode().strip()
@@ -63,12 +64,12 @@ class Repo:
         return self.log[-1][1]
 
     def resolve(self, ref):
-        m = re.fullmatch(r'HEAD@\{(\d+)\.days\.ago\}(.*)', ref)
+        m = re.fullmatch(r'HEAD@\{(\d+)\.(days|minutes)\.ago\}(.*)', ref)
         if m:
             if self.host == 'gitlab.com':
                 return None
-            then = [c for t, c in self.log if t <= self.world.now() - int(m[1]) * DAY] or [self.log[0][1]]
-            ref = then[-1] + m[2]
+            then = [c for t, c in self.log if t <= self.world.now() - int(m[1]) * (DAY if m[2] == 'days' else 60)] or [self.log[0][1]]
+            ref = then[-1] + m[3]
         try:
             return git(self.dir, 'rev-parse', '--verify', '-q', ref + '^{commit}').decode().strip()
         except RuntimeError:
@@ -91,7 +92,7 @@ class Repo:
 
     def changes(self, ref, path):
         commit = self.resolve(ref)
-        return commit and git(self.dir, 'log', '--format=%H', commit, *(['--', path] if path else [])).decode().split()
+        return commit and [tuple(r.split()) for r in git(self.dir, 'log', '--format=%H %cI', commit, *(['--', path] if path else [])).decode().splitlines()]
 
     def file(self, ref, path):
         try:
@@ -137,9 +138,9 @@ class World:
     def later(self, days):
         self.shift += days * DAY
 
-    def repo(self, name, files=None, age=100, host='github.com', id=None, stars=5):
+    def repo(self, name, files=None, age=100, host='github.com', id=None, stars=5, parent=None):
         number = id or 1000 + len(os.listdir(self.root))
-        r = Repo(self, host, name, number, age, stars)
+        r = Repo(self, host, name, number, age, stars, parent)
         self.names[host, name.lower()] = self.ids[host, number] = r
         if files is not None:
             r.push(files, ago=age)
@@ -233,7 +234,7 @@ class World:
             commits = repo and repo.changes(un(m[2]), un(m[3] or ''))
             if commits is None or repo is None:
                 return None
-            return 200, ''.join(f'<entry><id>tag:github.com,2008:Grit::Commit/{c}</id></entry>\n' for c in commits[:20]).encode()
+            return 200, ('<updated>2000-01-01T00:00:00Z</updated>\n' + ''.join(f'<entry><id>tag:github.com,2008:Grit::Commit/{c}</id>\n<updated>{t.replace("+00:00", "Z")}</updated></entry>\n' for c, t in commits[:20])).encode()
         if host == 'gitlab.com':
             m = re.fullmatch(r'(.+)/-/raw/([^/]+)/(.+)', path)
             return self.raw(host, m[1], un(m[2]), un(m[3])) if m else self.gitlab(path, q, un)
@@ -252,7 +253,7 @@ class World:
         if path == 'search/repositories':
             word = q['q'].split(' ')[0].lower()
             asked = [w[5:] for w in q['q'].lower().split(' ') if w.startswith('repo:')]
-            return self.json('api.github.com', {'items': [dict(id=r.id, full_name=r.name, owner={'id': 1}, stargazers_count=r.stars, created_at=iso(r.created))
+            return self.json('api.github.com', {'items': [dict(id=r.id, full_name=r.name, owner={'id': 1}, stargazers_count=r.stars, created_at=iso(r.created), fork=bool(r.parent))
                                                           for r in self.ids.values() if r.host == 'github.com' and (r.name.lower() in asked if asked else word in r.name.split('/')[1].lower())]})
         if self.left <= 0:
             return 403, b'{"message": "API rate limit exceeded"}', {'x-ratelimit-reset': str(int(self.now()) + 1800), 'x-ratelimit-remaining': '0'}
@@ -267,7 +268,9 @@ class World:
         rest = m[3] or ''
         if not rest:
             return self.json('api.github.com', dict(id=repo.id, full_name=repo.name, owner=dict(id=7, login='x'), created_at=iso(repo.created),
-                                                    default_branch='main', parent=None))
+                                                    default_branch='main', fork=bool(repo.parent), stargazers_count=repo.stars,
+                                                    parent=repo.parent and dict(id=repo.parent.id, full_name=repo.parent.name, owner=dict(id=8, login='y'), stargazers_count=repo.parent.stars,
+                                                                                created_at=iso(repo.parent.created), fork=bool(repo.parent.parent))))
         if rest.startswith('git/trees/'):
             ref, _, folder = un(rest[10:]).partition(':')
             rows = repo.tree(ref, folder)
@@ -281,8 +284,8 @@ class World:
             commits = repo.changes(q['sha'], q['path'])
             n, k = int(q['per_page']), int(q.get('page', 1)) - 1
             return commits is not None and self.json('api.github.com', [
-                dict(sha=c, commit=dict(message='a "b" {c}, [d]\n\\', tree=dict(sha='0' * 40, url='u')), comments_url='u', author=None,
-                     parents=[dict(sha='1' * 40, url='u', html_url='h')]) for c in commits[k * n:k * n + n]]) or None
+                dict(sha=c, commit=dict(author=dict(name='x', date='2001-01-01T00:00:00Z'), committer=dict(name='x', date=t.replace('+00:00', 'Z')), message='a "b" {c}, [d]\n\\',
+                                        tree=dict(sha='0' * 40, url='u')), comments_url='u', author=None, parents=[dict(sha='1' * 40, url='u', html_url='h')]) for c, t in commits[k * n:k * n + n]]) or None
 
     def gitlab(self, path, q, un):
         if path == 'api/v4/projects':
@@ -298,6 +301,12 @@ class World:
         rest = m[2] or ''
         if not rest:
             return self.json('gitlab.com', dict(id=repo.id, description='x "y"', path_with_namespace=repo.name, created_at=iso(repo.created), namespace=dict(id=3)))
+        if rest == 'events':   # of all branches, the newest first; its own days are whole ones
+            events = [e for t, c in repo.log if iso(t)[:10] < q.get('before', '9') for e in ((t, c, 'main'), (t - 60, '3' * 40, 'other'))]
+            n, k = int(q['per_page']), int(q['page']) - 1
+            return self.json('gitlab.com', [] if repo.stars == 0 else [
+                dict(id=1, project_id=repo.id, action_name='pushed to', target_type=None, author=dict(id=3, username='x'), created_at=iso(t).replace('Z', '.123Z'),
+                     push_data=dict(commit_count=1, action='pushed', ref_type='branch', commit_from='1' * 40, commit_to=c, ref=b, commit_title='x {"')) for t, c, b in events[::-1][k * n:k * n + n]])
         if rest == 'repository/tree':
             rows = repo.tree(q['ref'], q.get('path', ''))
             if rows is None:
@@ -308,7 +317,7 @@ class World:
         if rest == 'repository/commits':
             commits = repo.changes(q['ref_name'], q['path'])
             n, k = int(q['per_page']), int(q['page']) - 1
-            return commits is not None and self.json('gitlab.com', [dict(id=c, short_id=c[:8], title='x {"', parent_ids=['1' * 40]) for c in commits[k * n:k * n + n]]) or None
+            return commits is not None and self.json('gitlab.com', [dict(id=c, short_id=c[:8], title='x {"', parent_ids=['1' * 40], committed_date=t.replace('+00:00', '.000+00:00')) for c, t in commits[k * n:k * n + n]]) or None
         m = re.fullmatch(r'repository/files/([^/]+)', rest)
         data = m and repo.file(q['ref'], un(m[1]))
         return data is not None and data is not False and m and (200, b'', {'x-gitlab-blob-id': git(repo.dir, 'hash-object', '--stdin', data=data).decode().strip(),
@@ -330,8 +339,8 @@ class World:
             commits = repo.changes(q['sha'], q.get('path', ''))
             n, k = int(q['limit']), int(q.get('page', 1)) - 1
             return commits is not None and self.json('codeberg.org', [
-                dict(url='u', sha=c, html_url='h', commit=dict(url='u', tree=dict(sha='0' * 40, url='u')), author=dict(html_url='x'),
-                     parents=[dict(url='u', sha='1' * 40)]) for c in commits[k * n:k * n + n]]) or None
+                dict(url='u', sha=c, html_url='h', commit=dict(url='u', author=dict(name='x', date='2001-01-01T00:00:00Z'), committer=dict(name='x', date=t), tree=dict(sha='0' * 40, url='u')),
+                     author=dict(html_url='x'), parents=[dict(url='u', sha='1' * 40)]) for c, t in commits[k * n:k * n + n]]) or None
 
 
 def wipe(folder):   # git makes its objects read-only, and Windows does not delete such files

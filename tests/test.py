@@ -263,10 +263,10 @@ def a_version_waits():
     world.asked.clear()
     h.do('run', 'demo')
     check('a second start on the same day asks nobody', not world.asked and h.state() == before)
-    h.daily(2.9)
-    check('it still waits before three days are over', h.has(AGENTS, {'tool.sh': None}) and not world.downloads(), world.downloads())
-    h.daily(0.2)
-    check('after three days by the host\'s clock it is installed everywhere', h.has(AGENTS, {k: v for k, v in LATER.items() if k != 'gone/b.txt'}) and h.has(CODEX, LATER), h.state())
+    h.daily(1.8)
+    check('it still waits before its days are over', h.has(AGENTS, {'tool.sh': None}) and not world.downloads(), world.downloads())
+    h.daily(0.19)
+    check('with one check a day, a few minutes earlier than the day before, two days are over at the second one: it is installed everywhere', h.has(AGENTS, {k: v for k, v in LATER.items() if k != 'gone/b.txt'}) and h.has(CODEX, LATER), h.state())
     check('files of the user\'s own stay', (own / 'config.json').read_text() == 'mine' and (own / 'data/notes.txt').read_text() == 'mine too')
     check('a leftover of the old version that was edited stays', (own / 'gone/b.txt').read_text() == 'changed by me')
     check('an emptied folder goes', not h.path(CODEX, 'demo/gone').exists())
@@ -283,18 +283,18 @@ def a_version_waits():
     check('a day without news costs one request', [a for a in world.asked if NAME not in a] == ['github.com/maker/skills.git/git-upload-pack'], world.asked)
     r.push({'skills/demo/new.txt': '3'})
     h.daily()
-    h.daily(2)
-    r.push({'skills/demo/new.txt': '4'})
     h.daily(1.5)
+    r.push({'skills/demo/new.txt': '4'})
+    h.daily(1)
     check('another version starts the wait anew', h.has(AGENTS, {'new.txt': None}))
-    h.daily(2)
-    check('and it is still waiting two days later', h.has(AGENTS, {'new.txt': None}))
-    h.daily(1.1)
+    h.daily(1.5)
+    check('and it is still waiting a day and a half later', h.has(AGENTS, {'new.txt': None}))
+    h.daily(0.4)
     check('then comes the later of the two', h.has(AGENTS, {'new.txt': '4'}))
     h.path(CODEX, 'demo/same.txt').write_text('damaged')
     r.push({'skills/demo/new.txt': '5'})
     h.daily()
-    h.daily(3.1)
+    h.daily(2.1)
     check('a damaged file is put right with the next version', h.has(CODEX, {'same.txt': 'same\n', 'new.txt': '5'}))
 
 
@@ -307,9 +307,21 @@ def the_first_update():
     h, r = Home(), two_versions(ago=5, host='gitlab.com', repo='group/sub/skills')
     h.put(AGENTS, V1)
     h.do('add', 'https://gitlab.com/group/sub/skills/-/tree/main/skills/demo')
-    check('on GitLab the first one waits', h.has(AGENTS, V1) and 'waits until' in h.out, h.out)
-    h.daily(3.1)
+    check('on GitLab too: its list of pushes tells it', h.has(AGENTS, LATER), h.out)
+    h = Home()
+    r = world.repo('group/skills', under('skills/demo', V1), host='gitlab.com', stars=0)
+    r.push(under('skills/demo', V2), ago=5)
+    h.put(AGENTS, V1)
+    h.do('add', 'https://gitlab.com/group/skills/-/tree/main/skills/demo')
+    check('if the list tells nothing, the first one waits', h.has(AGENTS, V1) and 'waits until' in h.out, h.out)
+    h.daily(2.1)
     check('and comes when its days are over', h.has(AGENTS, LATER), h.state())
+    h = Home()
+    r = two_versions(ago=5, host='gitlab.com')
+    r.push({'skills/demo/new.txt': 'n'}, ago=1, dated=50)
+    h.put(AGENTS, V1)
+    h.do('add', 'https://gitlab.com/maker/skills/-/tree/main/skills/demo')
+    check('a forged date in the commit does not help there', h.has(AGENTS, {'new.txt': None}) and 'waits until' in h.out, h.out)
     h, r = Home(), two_versions(ago=5, host='codeberg.org')
     h.put(AGENTS, V1)
     h.do('add', 'https://codeberg.org/maker/skills/src/branch/main/skills/demo/SKILL.md')
@@ -344,7 +356,7 @@ def cut_short():
     third = r.head
     s = h.root / 'demo/state'
     kept = s.read_bytes()
-    h.daily(3.1)
+    h.daily(2.1)
     done = h.state()
     check('(the version was installed)', h.has(AGENTS, {'a.txt': 'a', 'same.txt': None}))
     for d in (AGENTS, CODEX):
@@ -366,7 +378,7 @@ def cut_short():
     # A run that is really killed, while it downloads.
     r.push({f'skills/demo/many/{i}.txt': str(i) for i in range(5)})
     h.daily()
-    world.later(3.1)
+    world.later(2.1)
     h.edit(day='2000-01-01')
     killed = threading.Event()
     p = subprocess.Popen(h.cmd('run', 'demo'), env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -400,15 +412,15 @@ def versions_that_are_refused():
         h.do('add', PAGE)
         r.push(under('skills/demo', {**change, 'tool.sh': 'x'}))
         h.daily()
-        h.daily(3.1)
+        h.daily(2.1)
         check(f'a version {what} is not installed', h.has(AGENTS, {**V1, 'tool.sh': None}) and h.state()['refused'], h.state())
-        check('(the days are as they were)', h.state()['days'] == '3')
+        check('(the days are as they were)', h.state()['days'] == '2')
         world.asked.clear()
         h.daily()
         check('and is not asked for again', len([a for a in world.asked if NAME not in a]) == 1 and 'cannot be installed' in h.do('status'), h.out)
         r.push(under('skills/demo', {**{k: None for k in change if k != 'SKILL.md'}, 'SKILL.md': V2['SKILL.md'], 'tool.sh': 'x'}))
         h.daily()
-        h.daily(3.1)
+        h.daily(2.1)
         check('the next good one is', h.has(AGENTS, {'SKILL.md': V2['SKILL.md'], 'tool.sh': 'x'}), h.state())
 
 
@@ -426,7 +438,7 @@ def the_skill_is_gone():
     check('and it costs one request a day', len([a for a in world.asked if NAME not in a]) == 1, world.asked)
     r.push(under('skills/demo', {**LATER, 'back.txt': 'b'}))
     h.daily()
-    h.daily(3.1)
+    h.daily(2.1)
     check('if it comes back, it goes on', h.has(AGENTS, {'back.txt': 'b'}), h.state())
     world.delete(r)
     h.daily()
@@ -459,7 +471,7 @@ def folders_that_come_and_go():
     h.put(AGENTS, foreign)
     r.push({'skills/demo/new.txt': '2'})
     h.daily()
-    h.daily(3.1)
+    h.daily(2.1)
     check('another skill put into the place of ours is not touched', h.has(AGENTS, {**foreign, 'new.txt': None}), h.state())
     wipe(h.path(AGENTS, 'demo'))
     h.put(AGENTS, {**LATER, 'SKILL.md': LATER['SKILL.md'].replace('three', 'edited')})
@@ -473,7 +485,7 @@ def folders_that_come_and_go():
     h.put(AGENTS, {'SKILL.md': LATER['SKILL.md'].replace('three', 'edited')})
     r.push({'skills/demo/new.txt': '3'})
     h.daily()
-    h.daily(3.1)
+    h.daily(2.1)
     check('a SKILL.md that the user has edited is overwritten by the next version', h.has(AGENTS, {'new.txt': '3', 'SKILL.md': LATER['SKILL.md']}), h.state())
     wipe(h.path(AGENTS, 'demo'))
     wipe(h.path(CLAUDE, 'demo'))
@@ -491,7 +503,7 @@ def folders_that_come_and_go():
     h.put(AGENTS, mine, 'short')
     r.push({'SKILL.md': md('short', 'another line')})
     h.daily(name='short')
-    h.daily(3.1, name='short')
+    h.daily(2.1, name='short')
     check('another skill put into the place of a very short one is not touched either', h.has(AGENTS, mine, 'short'), h.state('short'))
 
 
@@ -507,7 +519,7 @@ def moved_by_a_variable():
     check('and written down, it alone, and once', len(noted()) == 1 and noted()[0].startswith('own ') and h.do('add', PAGE, env=there) and len(noted()) == 1, noted())
     r.push({'skills/demo/new.txt': 'n'})
     h.daily()
-    h.daily(3.1)
+    h.daily(2.1)
     check('a start without the variable goes on there', h.has('else where/skills', {'new.txt': 'n'}), h.state())
     wipe(h.path('else where/skills/demo'))
     h.do('add', PAGE, '--force-install')
@@ -555,12 +567,12 @@ def links_and_clones():
     check('add-all leaves a clone out', not h.state() and 'clone' in h.out, h.out)
     h.do('add', 'demo')
     check('a clone is turned on by its remote', bool(h.state()) and not h.has(AGENTS, {'tool.sh': V2['tool.sh']}), h.out)
-    h.daily(3.1)
+    h.daily(2.1)
     check('and is updated by git', git('rev-parse', 'HEAD') == r.head and git('status', '--porcelain') == '' and (clone / 'tool.sh').exists(), h.state())
     (clone / 'same.txt').write_text('my own')
     r.push({'same.txt': 'theirs'})
     h.daily()
-    h.daily(3.1)
+    h.daily(2.1)
     check('changes of the user\'s own in a clone survive', (clone / 'same.txt').read_text() == 'my own' and 'git refused' in h.do('status'), h.out)
     git('checkout', 'same.txt')
     h.daily()
@@ -601,7 +613,7 @@ def files_in_the_way():
     check('once it is out of the way, the next day brings the version', h.has(AGENTS, LATER), h.state())
     r.push({'skills/demo/same.txt': None, 'skills/demo/same.txt/inside': 'now a folder', 'skills/demo/data': 'now a file', f'skills/demo/{ODD}': None})
     h.daily()
-    h.daily(3.1)
+    h.daily(2.1)
     check('a file that becomes a folder, and the other way round', h.has(AGENTS, {'same.txt/inside': 'now a folder', 'data': 'now a file'}), h.state())
     if WINDOWS:
         h, r = Home(), two_versions(5)
@@ -615,7 +627,7 @@ def files_in_the_way():
         (d / 'SKILL.md').chmod(0o444)
         r.push({'skills/demo/SKILL.md': md('demo', 'read-only')})
         h.daily()
-        h.daily(3.1)
+        h.daily(2.1)
         check('a read-only file is no obstacle', h.has(AGENTS, {'SKILL.md': md('demo', 'read-only')}), h.state())
 
 
@@ -630,7 +642,7 @@ def files_in_the_way():
         subprocess.run(['icacls', str(f), '/deny', f'{os.environ["USERNAME"]}:(RD)'], check=True, capture_output=True)
     else:
         f.chmod(0)
-    h.daily(3.1)
+    h.daily(2.1)
     check('a copy that cannot be read is no reason to leave the others', h.has(CODEX, {'new.txt': 'n'}) and (not WINDOWS or 'may not be changed' in h.do('status')), h.do('status'))
     if WINDOWS:
         subprocess.run(['icacls', str(f), '/remove:d', os.environ['USERNAME']], check=True, capture_output=True)
@@ -640,7 +652,7 @@ def files_in_the_way():
         r.push({'skills/demo/SKILL.md': md('demo', *map(str, range(99)))})
         h.daily()
         h.path('disk-is-full').write_text('')
-        h.daily(3.1)
+        h.daily(2.1)
         check('a full disk: half a file is not put in place', h.has(AGENTS, {'SKILL.md': md('demo', 'new')}) and 'cannot write' in h.do('status'), h.out)
         h.path('disk-is-full').unlink()
         h.daily()
@@ -674,7 +686,7 @@ def at_the_same_time():
     once('.atom', lambda: r.push({'skills/demo/new.txt': 'n'}))
     h.do('add', 'demo')
     h.daily()
-    h.daily(3.1)
+    h.daily(2.1)
     check('pushed while its source is searched for: it is not overlooked', h.has(AGENTS, {'new.txt': 'n'}), h.state())
 
     h, r = Home(), two_versions(5)
@@ -687,7 +699,7 @@ def at_the_same_time():
         h.do('remove', 'demo')
         h.do('add', PAGE, '--safe-days', '30')
     once('raw.', again)
-    h.daily(3.1)
+    h.daily(2.1)
     check('turned off and on again during a run: the run stops', h.has(AGENTS, {'new.txt': None}) and (not h.state() or h.state()['days'] == '30'), h.state())
 
     h, r = Home(), two_versions(5)
@@ -705,7 +717,7 @@ def at_the_same_time():
     h.daily()
     said = []
     once(f'raw.githubusercontent.com/Elexort/{NAME}', lambda: said.extend((h.do('uninstall'), h.code)))
-    h.daily(3.1)
+    h.daily(2.1)
     check('uninstall while the program renews itself says how it went', not h.root.exists() if said[1] == 0 else 'in use' in said[0], said)
     if h.root.exists():
         h.do('uninstall')
@@ -731,7 +743,7 @@ def force_install():
     h.daily()
     check('from the next version on it waits', h.has(AGENTS, {'new.txt': None}) and h.state()['waiting'])
     wipe(h.path(CLAUDE, 'demo'))
-    h.daily(3.1)
+    h.daily(2.1)
     check('it acts once', not h.path(CLAUDE, 'demo').exists() and h.has(AGENTS, {'new.txt': 'n'}))
     h.path('.kode').mkdir()
     h.do('add', PAGE, '--force-install')
@@ -802,7 +814,7 @@ def addresses():
     check('a bare repository that is a skill: the copy is found by its file', h.code == 0 and h.state()['path'] == '' and h.state()['repo'].lower() == 'maker/one', h.out)
     r.push({'SKILL.md': V2['SKILL.md']})
     h.daily()
-    h.daily(3.1)
+    h.daily(2.1)
     check('and it is updated', h.has(AGENTS, {'SKILL.md': V2['SKILL.md'], 'docs/x': 'y'}), h.state())
     h = Home()
     r = two_versions(5)
@@ -830,7 +842,7 @@ def addresses():
 def where_from():
     h = Home()
     r = two_versions(5)
-    world.repo('thief/collection', under('demo', V1), stars=90000)
+    world.repo('thief/collection', under('demo', V1), stars=90000, age=90)
     fork = world.repo('big/collection', {'demo/SKILL.md': md('demo', 'not the same')}, stars=5)
     (fork.dir / 'objects/info/alternates').write_text(str(r.dir / 'objects') + '\n')
     world.catalogue = [('demo', 'big/collection', 5000), ('demo', 'maker/skills', 300), ('demo', 'thief/collection', 2), ('demo-more', 'x/y', 9), ('demo', 'gone/away', 10)]
@@ -838,12 +850,12 @@ def where_from():
     h.do('add', 'demo')
     old, new = r.log[0][1], r.head
     check('status links to what the last update changed', f'https://github.com/maker/skills/compare/{old}...{new}' in h.do('status').replace(world.web, 'https://'), h.out)
-    check('by name: the proved source with the most installs', h.code == 0 and h.state()['repo'] == 'maker/skills' and h.has(AGENTS, LATER), h.out)
+    check('by name: the first of the proved ones, not the one with the most stars', h.code == 0 and h.state()['repo'] == 'maker/skills' and h.has(AGENTS, LATER), h.out)
 
     asked = lambda who: [a for a in world.asked if who in a and 'fetch' in a]
     h = Home()
     r = two_versions(5)
-    world.repo('copy/cat', under('demo', V1))
+    world.repo('copy/cat', under('demo', V1), age=99)
     world.catalogue = [('demo', f'none/n{i}', 900 - i) for i in range(5)] + [('demo', 'maker/skills', 7), ('demo', 'copy/cat', 3)]
     h.put(AGENTS, V1)
     h.do('add', 'demo')
@@ -885,7 +897,7 @@ def where_from():
 
     h = Home()
     r = two_versions(None)
-    r.push({'skills/demo/SKILL.md': md('demo', 'middle')}, ago=2)
+    r.push({'skills/demo/SKILL.md': md('demo', 'middle')}, ago=1.5)
     r.push({'skills/demo/SKILL.md': md('demo', 'last')}, ago=1)
     h.put(AGENTS, {**V1, 'SKILL.md': md('demo', 'middle')})
     h.do('add', PAGE)
@@ -905,7 +917,7 @@ def where_from():
         h.put(CODEX, {'SKILL.md': md('demo', 'version 3')})
         h.do('add', f'https://{host}/maker/other{page}demo')
         check(f'an old version is recognised on {host}', h.code == 0 and h.state()['host'] == host, h.out)
-        check('without a download', not any('/raw/' in a and host == 'gitlab.com' for a in world.asked))
+        check('without a download', host != 'gitlab.com' or len([a for a in world.asked if '/raw/' in a]) == 1)
 
     h = Home()
     r = two_versions(5)
@@ -948,6 +960,133 @@ def where_from():
 
 
 @scenario
+def the_choice():
+    """Who is the author, by the host's own log. Each world has the skill under the same name; the copy is at hand under .agents."""
+    def world_of(copy=V1):
+        h = Home()
+        h.put(AGENTS, copy)
+        return h
+
+    def picks(h, who, what, *more):
+        h.do('add', 'demo')
+        got = (h.state() or {}).get('repo')
+        check(what, got == who and all(m in h.out for m in more), f'{got} {h.out}')
+
+    def author(age=100, name='maker/skills', folder='skills/demo', **more):
+        r = world.repo(name, under(folder, V1), age=age, stars=3, **more)
+        world.catalogue.append(('demo', name, 3))
+        return r
+
+    def copies(n, age, version=None, **more):
+        for i in range(n):
+            c = world.repo(f'thief{i}/skills', {'README.md': 'x', **(under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}) if version else under('skills/demo', V1))}, age=age, stars=90000 + i, **more)
+            if version:
+                c.push(under('skills/demo', V1), ago=version)
+            world.catalogue.append(('demo', c.name, 100000 + i))
+
+    h = world_of(); author(); copies(3, 60)
+    picks(h, 'maker/skills', 'three copies with the most installs and stars')
+    h = world_of(); author(); copies(7, 60)
+    picks(h, 'maker/skills', 'seven copies do not push the author out of those who are asked')
+    h = world_of()
+    r = world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=300)
+    r.push(under('skills/demo', V1), ago=50)
+    world.catalogue.append(('demo', r.name, 3))
+    copies(2, 250, version=49)
+    picks(h, 'maker/skills', 'a copy kept for more than half a year')
+    h = world_of(); author(); copies(1, 60)
+    world.names['github.com', 'thief0/skills'].push({'x': '1'}, ago=59, dated=3000)
+    c = world.repo('forger/skills', {'README.md': 'x'}, age=300, stars=99999)
+    c.push(under('skills/demo', V1), ago=40, dated=290)
+    world.catalogue.append(('demo', c.name, 10**6))
+    picks(h, 'maker/skills', 'one whose commits claim to be older')
+    h = world_of()
+    r = world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=100)
+    r.push(under('skills/demo', V1), ago=50)
+    c = world.repo('contributor/skills', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=60)
+    c.push(under('skills/demo', V1), ago=51)
+    world.catalogue += [('demo', r.name, 300), ('demo', c.name, 3)]
+    picks(h, None, 'a contributor had it a day before the author, in a younger folder: nobody is chosen', 'not certain', 'https://github.com/maker/skills/tree/HEAD/skills/demo', 'https://github.com/contributor/skills/tree/HEAD/skills/demo')
+    check('and nothing is left', not h.root.exists() or not h.tasks())
+    out = h.talk('demo', '')
+    check('the dialogue says so too', 'not certain' in out and '1) maker/skills' in out and '2) contributor/skills' in out, out)
+    h = world_of(); author(age=20)
+    picks(h, None, 'a source younger than 30 days: nobody', 'not certain')
+    out = h.talk('demo', '')
+    check('the dialogue shows it as new', ', new' in out, out)
+    h = world_of(); author(age=200); copies(2, 20)
+    picks(h, 'maker/skills', 'young ones beside an old one')
+    h = world_of()
+    r = author(name='real/author')
+    world.catalogue.clear()
+    f = world.repo('fan/fork', under('skills/demo', V1), age=60, parent=r)
+    f.log = [(world.now() - 60 * hosts.DAY, r.head)]
+    hosts.git(f.dir, 'fetch', '-q', str(r.dir), 'main:refs/heads/main', '-f')
+    copies(1, 50)
+    world.catalogue.append(('demo', f.name, 5))
+    picks(h, 'real/author', 'the parent of a fork, which no search names')
+    linked = {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://github.com/small/tools and https://github.com/no/such.\n'}
+    h = world_of(linked)
+    world.repo('small/tools', under('demo', linked), age=20)
+    c = world.repo('big/copy', under('demo', linked), age=300, stars=9000)
+    world.catalogue.append(('demo', c.name, 9000))
+    picks(h, 'small/tools', 'the one that SKILL.md links to')
+    h = world_of()
+    r = world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=100)
+    r.push(under('skills/demo', V1), ago=50)
+    r.push(under('skills/demo', V2), ago=49.6)
+    c = world.repo('copy/cat', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=99)
+    c.push(under('skills/demo', V1), ago=49.8)
+    world.catalogue += [('demo', r.name, 3), ('demo', c.name, 9000)]
+    picks(h, 'maker/skills', 'an older version, replaced on the same day')
+    h = world_of()
+    r = world.repo('maker/skills', under('old/demo', V1), age=200)
+    r.push({**under('old/demo', {k: None for k in V1}), **under('skills/demo', V1)}, ago=35)
+    world.catalogue.append(('demo', r.name, 3))
+    copies(1, 90)
+    picks(h, 'maker/skills', 'the folder has moved: it is as old as where it was before')
+    h = world_of()
+    r = world.repo('maker/skills', under('old/demo', V1), age=200)
+    r.push({**under('old/demo', {k: None for k in V1}), **under('skills/demo', V1)}, ago=10)
+    world.catalogue.append(('demo', r.name, 3))
+    copies(1, 90)
+    picks(h, 'maker/skills', 'also if it moved less than 30 days ago')
+    h = world_of(); author(age=60)
+    c = world.repo('thief/skills', {'README.md': 'x'}, age=300, stars=90000)
+    c.new_branch(under('skills/demo', V1))
+    c.log = [(world.now() - 40 * hosts.DAY, c.head)]
+    world.catalogue.append(('demo', c.name, 90000))
+    picks(h, 'maker/skills', 'an old repository with a young branch, which answers with its first state')
+    h = world_of()
+    a = world.repo('one/first', under('demo', V1), age=100)
+    b = world.repo('one/second', under('demo', V1), age=90)
+    world.catalogue += [('demo', a.name, 3), ('demo', b.name, 90)]
+    copies(1, 80)
+    picks(h, 'one/first', 'two repositories of one owner: the first of them')
+    h = world_of(); author(); copies(2, 60)
+
+    def hook(what):
+        if '.minutes.ago' in what and 'thief1' in what:
+            world.down.add('raw.githubusercontent.com')
+    world.hook = hook
+    picks(h, None, 'no answer in the middle: nobody is chosen, and it does not pass for a no', 'did not answer')
+    world.hook = None
+    world.down.clear()
+    h.do('add-all')
+    check('later it goes on', (h.state() or {}).get('repo') == 'maker/skills', h.out)
+    h = world_of()
+    r = author(host='gitlab.com')
+    world.catalogue.clear()
+    copies(2, 60)
+    r.name = 'maker/demo'
+    world.names['gitlab.com', 'maker/demo'] = r
+    picks(h, 'maker/demo', 'an author on GitLab, by its list of pushes')
+    r.stars = 0
+    h.do('uninstall')
+    picks(h, None, 'if that list tells nothing, a person chooses', 'not certain')
+
+
+@scenario
 def add_all():
     h = Home()
     r = two_versions(5)
@@ -972,7 +1111,7 @@ def add_all():
     check('and changes them when they are given', h.state()['days'] == '9')
 
     h, r = Home(), two_versions(5)
-    r.push({'other/SKILL.md': md('unnamed', 'by no search')}, ago=20)
+    r.push({'other/SKILL.md': md('unnamed', 'by no search')}, ago=60)
     world.catalogue = [('demo', 'maker/skills', 300)]
     h.put(AGENTS, V1)
     h.put(AGENTS, {'SKILL.md': md('unnamed', 'by no search')}, 'unnamed')
@@ -988,7 +1127,7 @@ def add_all():
     world.catalogue = [('demo', 'maker/skills', 300)]
     world.asked.clear()
     h.do('add-all')
-    check('the days of one skill are not taken for another', h.state()['days'] == '3' and not any(r.head in a or '0.days' in a for a in world.asked), h.out)
+    check('the days of one skill are not taken for another', h.state()['days'] == '2' and not any(r.head in a or '0.days' in a for a in world.asked), h.out)
 
     h = Home()
     for i in range(6):
@@ -1075,7 +1214,7 @@ def turning_off():
                     break
                 time.sleep(0.1)
     world.hook = hook
-    h.daily(3.1)
+    h.daily(2.1)
     world.hook = None
     started and started[0].wait()
     check('remove during a download: nothing is installed, nothing is left', started and h.has(AGENTS, {**V1, 'tool.sh': None}) and not (h.root / 'demo').exists() and not h.tasks(), h.out)
@@ -1089,12 +1228,12 @@ def renamed_and_taken_over():
     world.rename(r, 'better/name')
     r.push({'skills/demo/new.txt': 'n'})
     h.daily()
-    h.daily(3.1)
+    h.daily(2.1)
     check('a renamed repository goes on', h.has(AGENTS, {'new.txt': 'n'}), h.state())
     evil = world.repo('maker/skills', under('skills/demo', {**LATER, 'evil.txt': 'e'}), age=0)
     r.push({'skills/demo/new.txt': 'n2'})
     h.daily()
-    h.daily(3.1)
+    h.daily(2.1)
     check('a stranger under the old name gives nothing', h.has(AGENTS, {'evil.txt': None}))
     h.daily()
     check('and the true one goes on under its new name', h.has(AGENTS, {'new.txt': 'n2'}) and h.state()['repo'] == 'better/name', h.state())
@@ -1116,7 +1255,7 @@ def renamed_and_taken_over():
     h.daily()
     r.push({'skills/demo/new.txt': 'n'})
     h.daily()
-    h.daily(3.1)
+    h.daily(2.1)
     check('renamed, the old name taken, and only then a new version', h.has(AGENTS, {'new.txt': 'n', 'evil.txt': None}), h.state())
     h, r = Home(), two_versions(5, host='codeberg.org')
     h.put(AGENTS, V1)
@@ -1169,16 +1308,16 @@ def the_program_itself():
     h.daily()
     check('its new version waits too, and is not downloaded', h.installed().read_bytes() == old.read_bytes() and not [a for a in world.downloads() if NAME in a])
     check('a task of an older form is made anew', h.state()['task'] == '1' and (MAC or task.read_text() != 'old form'), h.state())
-    h.daily(3.1)
-    check('and after three days it renews itself', h.installed().read_bytes() == new.read_bytes())
+    h.daily(2.1)
+    check('and after two days it renews itself', h.installed().read_bytes() == new.read_bytes())
     check('the state of the skills is untouched', h.has(AGENTS, LATER) and h.code == 0 and h.state()['version'])
     own.push({SCRIPT.name: old.read_bytes()})
     h.daily()
-    h.daily(3.1)
+    h.daily(2.1)
     check('it does not go back to an older one', h.installed().read_bytes() == new.read_bytes())
     own.push({SCRIPT.name: new.read_text(encoding='utf-8').replace('9', '11', 1)[:-200]})
     h.daily()
-    h.daily(3.1)
+    h.daily(2.1)
     check('nor to half a file', h.installed().read_bytes() == new.read_bytes())
 
 
@@ -1221,7 +1360,7 @@ def dialogue():
     r = two_versions(5)
     own = world.repo(f'Elexort/{NAME}', {SCRIPT.name: program().read_bytes(), f'skills/{NAME}/SKILL.md': skill}, id=OWN_ID, age=0)
     world.catalogue = [('demo', 'maker/skills', 102078), ('demo', 'copy/cat', 43)]
-    world.repo('copy/cat', under('demo', V1))
+    world.repo('copy/cat', under('demo', V1), age=99, stars=70000)
     h.path('.agents').mkdir()
     h.path('.agents/.skill-lock.json').write_text('{"skills": {"noted": {"sourceUrl": "https://github.com/maker/noted.git", "skillPath": "SKILL.md"}}}')
     world.repo('maker/noted', {'SKILL.md': md('noted', 'x')})
@@ -1229,8 +1368,8 @@ def dialogue():
     h.put(AGENTS, {'SKILL.md': md('noted', 'x')}, 'noted')
     h.put(AGENTS, {'SKILL.md': md('own', 'x')}, 'own')
     out = SHOWN['several proved'] = h.talk('1', '1', '', '')
-    check('the dialogue from beginning to end', h.code == 0 and h.has(AGENTS, LATER) and h.state()['days'] == '3' and 'Done.' in out, out)
-    check('the sources with their installs, the greater first', re.search(r'1\) maker/skills +GitHub, 102,078 installs, 5 stars, since \d{4}-\d\d\n +2\) copy/cat +GitHub, 43 installs, 5 stars, since', out), out)
+    check('the dialogue from beginning to end', h.code == 0 and h.has(AGENTS, LATER) and h.state()['days'] == '2' and 'Done.' in out, out)
+    check('the sources with what is known of them, the first to have it on top, with the reason', re.search(r'1\) maker/skills +GitHub, 102,078 installs, 5 stars, since \d{4}-\d\d: the first to publish this version, and has had the skill the longest\n +2\) copy/cat +GitHub, 43 installs, 70,000 stars, since', out), out)
     check('the last question: plain Enter is a no', 'agents' in out and not h.path(AGENTS, NAME).exists() and len(h.tasks()) == 1, out)
     out = SHOWN['a recorded source'] = h.talk('  NOTED ', '5')
     check('a recorded source is not asked for', h.state('noted')['days'] == '5' and 'noted is from maker/noted, GitHub' in out, out)
