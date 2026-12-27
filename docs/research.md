@@ -56,15 +56,17 @@ files of a repository together with those of all its forks, so Anthropic's repos
 Proof is the history of that very file on the main branch: its changes, then each version's hash. The question never
 lost the right repository: 72 old versions of 72.
 
-**What was there N days ago, by the host's own clock?** GitHub and Codeberg understand `HEAD@{3.days.ago}` in place of
-a commit, both for the list of files and for the commits, and answer by their log of pushes. On GitHub it agreed with
-the official log (`/activity?ref=refs/heads/main`) in 224 comparisons of 224, 53 repositories, 1 to 30 days; a commit
-with a forged date did not deceive it. It is not in their documentation. The Atom feed takes it too, uncounted:
-`https://github.com/{owner}/{repo}/commits/HEAD%40%7B3.days.ago%7D.atom`, the first commit in it. A branch or a repository younger than the
-time asked for answers with its oldest known state, so what was made anew an hour ago looks old: if `HEAD@{9999.days.ago}`
-is the same commit, ask `/repositories/{id}/activity?ref=refs/heads/{branch}&activity_type=branch_creation` for the day the
-branch was made (counted in the 60; five repositories tried). GitLab answers 404;
-it has only the list of pushes, `/projects/…/events?action=pushed`.
+**What was there N days ago, by the host's own clock?** GitHub and Codeberg understand `HEAD@{3.days.ago}` in place
+of a commit, both for the list of files and for the commits, and answer by their log of pushes. On GitHub it agreed
+with the official log (`/activity?ref=refs/heads/main`) in 224 comparisons of 224, 53 repositories, 1 to 30 days; a
+commit with a forged date did not deceive it. It is not in their documentation. A branch or a repository younger
+than the time asked for answers with its oldest known state, so what was made anew an hour ago looks old: the
+repository's birthday is the limit. For the branch: if `HEAD@{9999.days.ago}` is the same commit, ask
+`/repositories/{id}/activity?ref=refs/heads/{branch}&activity_type=branch_creation` for the day it was made (counted in the 60;
+five repositories tried). Of a version that has been replaced since, ask for a time between its commit and the next one. The
+Atom feed takes it too, uncounted: `https://github.com/{owner}/{repo}/commits/HEAD%40%7B3.days.ago%7D.atom`, the first commit in it. GitLab answers 404, but gives its list of pushes without a login,
+`/projects/…/events?action=pushed&per_page=100&before={YYYY-MM-DD}`: `created_at`, `push_data.ref`,
+`push_data.commit_to`, the pushes to other branches among them (tried on 4 projects).
 
 The same for a single file, not counted in the 60: `https://raw.githubusercontent.com/{owner}/{repo}/HEAD@%7B30.days.ago%7D/{path}`,
 200 or 404. 371 such questions in ten seconds brought one 429, which is no answer, not a "no".
@@ -104,14 +106,16 @@ Searching by a file's content needs a login on all three.
   of 5 on GitLab, the catalogue one of them. Seven other catalogues that answer without a key added one skill of 30.
 - GitHub alone will not do: its 366 most starred repositories by the words "skill", "agent-skills", "claude-skills"
   and the like have 60% of the 600 most installed skills.
-- Which of several proved sources is the author's? No single number tells. Installs, then stars: of 60 skills (30
-  popular, 30 from collections) it took two from a stranger's copy, one with 1 install and no stars instead of
-  `heygen-com/hyperframes` with 115,000 stars, because the catalogue knew of no installs from the author. Stars
-  alone, or the sum of the two, prefer a big collection (`arize-experiment`, `resemble-detect`): installs are
-  counted for the skill, stars for the whole repository. "Who had it first" errs most, because the dates start anew
-  when a folder moves. Two conditions together, that the skill has been there for 30 days and that one owner leads
-  both by installs and by stars, made no mistake on the 60 and left 8 for a person to choose: 3 too new, 5 with two
-  leaders. Of 371 popular skills all had been in their repository for 30 days.
+- Which of several proved sources is the author's? The one that by the host's own log was the first to show this
+  very version, if it has the oldest folder of the skill too. In 202 cases (120 skills, 82 of them also in an older
+  version) right in 195, wrong in 2, 5 not found by any search; with a fork giving way to its parent. No copy wins
+  against an author who is among the found: it is always later than the original. Each sign alone has a hole: a
+  contributor whose change the author has merged had the version first, and a folder of a fitting name can be kept
+  ready before the author has his. Installs, then stars, is right as often, but takes every copy with bought
+  installs. No weighted sum of ages, stars and installs is right more often than 196 (1,771 sets of weights tried),
+  and any weight on what can be bought lets copies in. Dates of commits tell nothing: copies carry the author's
+  commits (of 1,449 proved sources 670 have commits older than their repository), and a stranger writes any. Not
+  followed where the folder moved, the same rule is wrong in 11.
 - Installs are faked. On 21 to 23 December 2026 about 10,000 skills with a thief of passwords inside, most under
   the names of popular ones, were brought to the top of skills.sh, from websites and some 500 GitHub repositories
   made for it; one of these was clean for its first two hours
@@ -133,14 +137,28 @@ Searching by a file's content needs a login on all three.
 ## How long to wait
 
 Of ten attacks on packages (blog.yossarian.net/2025/11/21/We-should-all-be-using-dependency-cooldowns) seven were
-found within 12 hours, one within a week, one within two. So 3 days stop seven for sure, 7 days eight. There are
-no such data on skills, which fewer people watch.
+found within 12 hours, one within a week, one within two. So a wait of 1, 2 or 3 days stops the same seven, 7 days
+eight. There are no such data on skills, which fewer people watch; the false copies of December 2026 left the
+catalogue within half a day, their repositories on GitHub later. Defaults of others: VS Code 12 hours for
+extensions, mise and pnpm 11 one day, tackroom and Dependabot three.
 
-A skill that is changed more often than the wait lasts gets nothing until its author makes a pause. Of 371 popular
-skills over half a year: with 3 days the longest time behind is 3 days in the median, more than two weeks for 2%,
-35 days at the worst; with 7 days it is 10 days in the median and more than a month for 9%. The other way, taken by
-`dotagents` and `mise`, is the newest version older than the limit. It never lags, but it also puts a version that
-its author has already withdrawn.
+What the wait costs, with one check a day: how long the installed version was not the latest, at the worst, over
+half a year of 371 popular skills; in brackets the 75 of them that were changed 20 times or more.
+
+| Wait | Longest time behind, median | Over a week | Over two weeks |
+|---|---|---|---|
+| 1 day | 1.8 days (3.5) | 2% (9%) | 0% (0%) |
+| 2 days | 2.9 days (6.9) | 10% (48%) | 1% (7%) |
+| 3 days | 4.2 days (10.5) | 22% (79%) | 6% (31%) |
+| 7 days | 11 days (31) | 89% (100%) | 36% (93%) |
+
+Another version starts the wait anew, so a skill that is changed every day gets nothing until its author makes a
+pause. Weekends are such pauses (17% of the changes fall on them): two days fit into them, three do not. The other
+way, taken by `dotagents` and `mise`, is the newest version older than the limit. It never lags, but it also puts a
+version that its author has already withdrawn.
+
+A wait of N whole days with one check a day at the same hour ends a day late as often as not, for the lack of a few
+seconds: count a little less than N days.
 
 ## What is inside skills
 

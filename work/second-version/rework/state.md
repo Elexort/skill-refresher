@@ -27,8 +27,37 @@ the full report, with the four dialogues (`tests/test.py dialogue --show`).
 6. `status`: for GitHub a link to what the last update changed.
 Also correct "no limit" of the quick question in `docs/research.md`.
 
-**Waiting for the next message:** the rule in `rank` / `Get-Ranked`, and what happens to a file that the user has edited. Only
-then the second review (same agent). If done before: end the turn with a few lines on what is ready.
+**The lead's third message (the user has decided), being done now.** Read: `design.md` ("Turning on" 3 and 5, "The daily run" 3),
+`mechanisms/choice.md`, `docs/research.md`.
+1. Source: installs and stars decide nothing. Of the proved: one that SKILL.md links to; else the first to show this very version,
+   if the same owner has the oldest folder of the skill, both by the host's log, for 30 days; else nobody, a person chooses. Of
+   two repositories of one owner the one that showed this version first.
+2. Asked: first five of the catalogue by installs, by stars, by birthday; first five of each host's search; links in SKILL.md;
+   repositories at hand. Stars and birthdays of up to 40 with one search request.
+3. A fork gives way to its parent. The parent is looked up only if, by dates of commits, a fork had this version earlier than every
+   proved source that is no fork.
+4. Wait: 2 days by default everywhere, counted three hours short (`due`, and the date in `status`); 0 stays 0.
+5. Edited files are overwritten as now, no copy; no outside auditors.
+6. Texts: README and draft a sentence or two (whoever published this very version first and has had the skill the longest; stars
+   and installs are bought); ARCHITECTURE the reason for both signs.
+Mine to decide: how to ask with the fewest requests; one function given the proved sources that names one or nobody, in place of
+`rank`. GitLab: its pushes as the log for the choice and the first update; if over some 15 lines a script, leave GitLab to a
+person unless linked, and tell. ASK BEFORE: changing the rule; a login; over two counted requests a skill on top of today's
+average; `add` noticeably over 10 s.
+Tricky: birthday of repository and of branch as the limit; a replaced version: ask between its commit and the next, never "this or a
+later one"; 401/403/429/none is never a no: then nobody is chosen, say when to go on; follow the folder where it moved, needed only
+for a repository older than the first one's folder; `HEAD@{N.minutes.ago}` works at raw. `measure/live.py`: idea only.
+Fake-host tests, at least: three copies with most installs and stars; a copy older than half a year; a contributor with the
+version before the author and a younger folder (nobody); a source under 30 days (nobody); a fork whose parent no search names; a
+link in SKILL.md; an older version replaced the same day; a moved folder; young repository and young branch answering with the
+first state; a refusal in the middle; the wait with a check a few minutes before two whole days.
+Real data, both scripts: the 202 cases (`measure/choose.py`, `formula.py`, data `local/measure/` of the main checkout; `agree` is
+the rule, `choose.run` the link). Expected 195 / 2 / 5 and the same case by case; explain every difference. A local pass-through
+adds the login for api.github.com only and keeps answers; token from `gh auth token` in memory only, never in a file, log or
+output; at most 1,500 counted an hour, 5 a second.
+Count the requests a skill (counted and not, average and most) and skills an hour without a login: promised to the user.
+Then the systems' tests (up to 5 more GitHub runs), the second review by the same reviewer (everything since the first; briefs: this
+message, `design.md`, `choice.md`), fixes, full report by `brief.md` with the four dialogues; clean up.
 
 To name in the report (differs from the design or was decided by me):
 - the new version is written down as the target before the files are placed, not after: what was cut short is finished;

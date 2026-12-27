@@ -53,16 +53,28 @@ gets the skill when the command is repeated.
 3. The search. `find.sh` beside this file is a trial of it in plain sh: 5 to 7 seconds.
    - Candidates come from three places asked at once: skills.sh, a skill of exactly this name; GitHub's and
      GitLab's own search by the name of a repository, which need not be equal (`shorts` is in `claude-shorts`). A
-     place that does not answer is left out.
+     place that does not answer is left out. To these come the repositories that SKILL.md itself links to and those
+     already read for other skills.
+   - Asked are the first five of the catalogue by installs, the first five by stars and the first five by the
+     repository's birthday, and the first five of each host's search; the others only if none of these is proved. By
+     installs alone, five copies with bought installs would push the author out before any comparison.
    - The quick question about the very SKILL.md drops those that never had it.
-   - The rest are taken by installs, then by stars. Not by the sum of the two: stars belong to a whole repository, and
-     a big collection of other people's skills would win over the author.
    - In each, find the skill: the same file; a folder of its name; the same `name:` inside; the only SKILL.md. Then
      go through all versions of the file, the newest first, following the folder where it moved: a match makes the
      source proved.
-   - `add-all` takes the first proved one, and so does `add <name>` without a terminal. In the dialogue a person
-     picks among the proved ones, seeing the owner and the installs; if there are none, those that passed the quick
-     question are shown under the word "similar", with a warning. `?` explains how to find the address.
+   - A fork gives way to its parent. If by the dates of commits a fork had this version earlier than every proved
+     source that is no fork, its parent is looked up and asked too: some authors are found only so.
+   - **The choice** (the reasons, the numbers and how to ask the log: `mechanisms/choice.md`):
+     1. a proved source that SKILL.md links to;
+     2. else the one that was the first to show this very version of SKILL.md, if its owner also has the oldest folder
+        of the skill, both by the host's own log, and has had it for 30 days;
+     3. else nobody: a person chooses.
+     Installs and stars play no part: they are bought. A host that gives no answer is no "no": then nobody is chosen.
+   - `add-all`, and `add <name>` without a terminal, take the chosen one; if there is none they leave the skill off,
+     name the proved sources and print the command to complete. In the dialogue the question stays: the chosen one
+     stands first, with the reason in plain words, the other proved ones after it with their owner and installs; if
+     none is proved, those that passed the quick question are shown under the word "similar", with a warning. `?`
+     explains how to find the address.
    - A version younger than the wait is not downloaded here either: its hash is in the list of files, and the walk
      starts from `HEAD@{N.days.ago}`.
    - GitHub's 60 requests an hour: ask for the list of a repository's files once for all its skills; take the
@@ -72,8 +84,8 @@ gets the skill when the command is repeated.
    ask, and without a terminal leave it and say so. The state keeps the folders that were taken, and of those left
    alone the hash of SKILL.md, so as not to go through the history for them every day.
 5. The first update. If by the host's own log the skill's files were the same N days ago, it comes at once,
-   otherwise the wait starts. GitLab does not tell this, so there it always starts with the wait. The date in a
-   commit is not used: its author writes it.
+   otherwise the wait starts. On GitLab the log is its list of pushes: the last one to the main branch before that
+   day; if the list does not tell, it starts with the wait. The date in a commit is not used: its author writes it.
 
 `add-all` prints each skill with its source, so that a wrong one can be removed, and those not found with the
 command to complete. A repository that had the very file but has no such skill now is named so. For skills that are
@@ -92,8 +104,9 @@ main branch is followed.
    gives both the version and what to compare. GitHub and GitLab are asked by the repository's number, written down
    when the skill was turned on (`/repositories/{id}/git/trees/HEAD:{path}`): a renamed repository goes on, and one
    that a stranger has made anew under the old name gives nothing, because every file is checked against this list.
-3. A new version: write down when we saw it first, by the host's clock. The wait is `--safe-days`, 0 to 30, 3 by
-   default; another version starts it anew. The host's log is not asked here: a repository that was deleted and
+3. A new version: write down when we saw it first, by the host's clock. The wait is `--safe-days`, 0 to 30, 2 by
+   default, so that it fits into a weekend, when authors rest (`docs/research.md`, "How long to wait"); three hours are
+   taken off it, or with one check a day it would end a day late as often as not. Another version starts it anew. The host's log is not asked here: a repository that was deleted and
    made anew has no past, and its present version would pass for an old one.
 4. Its time has come: refuse a version without SKILL.md, with links, with a Git LFS pointer in place of a file, or
    with a name that this system cannot have; compare with the files on disk; download the ones that differ into a
@@ -104,7 +117,8 @@ main branch is followed.
    and stays: settings, keys, data, `.venv`.
 6. Write down the new version and its list last. Whatever was cut short is therefore finished at the next start.
 
-A file of the skill that a person has edited is overwritten, a shipped settings file too. A clone goes by git, as
+A file of the skill that a person has edited is overwritten, a shipped settings file too, and no copy of it is kept: few
+complain of that in other tools. Marks of outside auditors are not asked for. A clone goes by git, as
 now. Attempts: three, after 1 and 10 minutes; a file that cannot be replaced is tried again the next day.
 
 A skill that its author has removed from the repository is no error: the copies stay as they are, nothing is tried
