@@ -6,28 +6,24 @@ on:
 permissions:
   contents: read
 jobs:
-  look:   # taken away again: how often does macOS's curl hang?
+  unix:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-latest]
+        os: [macos-15, macos-latest, ubuntu-latest]   # the oldest macOS that GitHub offers, and the newest
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 14
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          curl --version | head -n 1; W=$(mktemp -d); mkdir "$W/f"; cd "$W/f"
-          raw() { n=0; for x in $(seq 10); do for r in remotion-dev/skills/skills/remotion-render remotion-dev/skills/skills/remotion openai/skills/skills/.curated/pdf anthropics/skills/skills/pdf anthropics/skills/skills/xlsx larksuite/cli/skills/lark-wiki; do
-            n=$((n + 1)); o=$(echo $r | cut -d/ -f1-2) d=$(echo $r | cut -d/ -f3-); echo "url = \"https://raw.githubusercontent.com/$o/HEAD%40%7B$((x * 1500 + $1 * 37)).minutes.ago%7D/$d/SKILL.md\""; echo "output = \"o$n\""; done; done; }
-          curl -s 'https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/repository/commits?per_page=60' | grep -o '"id":"[0-9a-f]*"' | cut -d'"' -f4 > shas; wc -l < shas
-          lab() { while read -r c; do echo "url = \"https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/repository/files/README.md?ref=$c\""; echo "output = \"o$c\""; done < shas; }
-          round() {   # KIND HTTP OPTIONS
-            k=$1 v=$2; shift 2; curl -sfL -Z --parallel-max 20 --max-time 15 "--$v" "$@" -w '%{http_code} %{time_total} %{http_version} %{url_effective}\n' -K "$W/$k" 2>/dev/null > "$W/c" || :
-            awk -v k="$k $v" '$1 !~ /^[24]/ || $2 > 8 { bad++; if (bad < 4) print "BAD", k, $0 } { n++ } END { print n, k, bad + 0 > "/dev/stderr" }' "$W/c" 2>> "$W/sum"
-          }
-          start=$(date +%s); i=0
-          while [ $(($(date +%s) - start)) -lt 600 ]; do i=$((i + 1))
-            for v in http2 http1.1; do raw $i > "$W/raw"; round raw $v; done; sleep 2
-            if [ $((i % 4)) = 0 ]; then lab > "$W/lab"; for v in http2 http1.1; do round lab $v -I; done; sleep 12; fi
-          done
-          awk '{ n[$2 " " $3] += $1; b[$2 " " $3] += $4; r[$2 " " $3]++ } END { for (k in n) print "SUM", k, r[k], "rounds", n[k], "requests", b[k], "bad" }' "$W/sum"
+      - name: a user session for systemd
+        if: runner.os == 'Linux'
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - run: python3 tests/test.py --real --together 3
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -X utf8 tests/test.py --real --together 4

@@ -30,6 +30,8 @@ its minutes count tenfold.
 - For a question about a clean machine, push a temporary branch that holds only a workflow of its own, and delete the
   branch and its run afterwards. On the macOS machines `sudo sfltool dumpbtm` lists the background items, and
   `screencapture` works, System Settings included.
+- A request that hangs, on macOS only: its curl (8.7.1) does so over HTTP/2 when it asks for many files at once, and on one of
+  two of GitHub's machines each time. The script takes HTTP/1.1 there (`TOGETHER`).
 - In PowerShell compare with `-cmatch` when looking for `PACK` in a host's answer: a refusal holds the words `upload-pack`.
 
 ## Not covered

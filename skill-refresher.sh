@@ -50,6 +50,8 @@ STAMPS=${XDG_DATA_HOME:-$HOME/.local/share}/systemd/timers
 OS=$(uname)
 if command -v sha1sum >/dev/null; then SHA1=sha1sum; elif command -v openssl >/dev/null; then SHA1='openssl sha1 -r'; else SHA1=shasum; fi
 if curl -Z --version >/dev/null 2>&1; then TOGETHER='-Z --parallel-max'; else TOGETHER=; fi
+# The curl of macOS hangs over HTTP/2 when it asks for many files at once: on some machines every time.
+case $(curl --version) in 'curl 8.6.'*|'curl 8.7.'*) TOGETHER="--http1.1 $TOGETHER" ;; esac
 
 say() { printf '%s\n' "$@"; }
 die() { printf '%s: %s\n' "$NAME" "$*" >&2; exit 1; }
@@ -164,9 +166,8 @@ lock() {   # lock FOLDER; a link is made in one step together with what it says
 unlock() { [ "$(readlink "$S/lock")" != $$ ] || rm -f "${S:?}/lock"; }
 
 # ---- The hosts ----
-# HTTP/1.1, for the curl of macOS (8.7) lets a request over HTTP/2 hang now and then. One that is silent for half a minute is given up.
-fetch() {   # fetch OPTION…
-    curl -sL --http1.1 --proto "=${WEB%%:*}" --proto-redir "=${WEB%%:*}" --connect-timeout 20 --speed-limit 1 --speed-time 30 --max-filesize 100000000 -A "$NAME" "$@"
+fetch() {   # fetch OPTION…: what is silent for half a minute is given up
+    curl -sL --proto "=${WEB%%:*}" --proto-redir "=${WEB%%:*}" --connect-timeout 20 --speed-limit 1 --speed-time 30 --max-filesize 100000000 -A "$NAME" "$@"
 }
 web() {   # web FILE ADDRESS [OPTION…]: sets code; true if it is 200
     f=$1 u=$WEB$2; shift 2; : > "$f"

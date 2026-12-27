@@ -64,8 +64,11 @@ message, `design.md`, `choice.md`), fixes, full report by `brief.md` with the fo
 the expected: page-speed-score-simulator, an older version (no search names its repository, the study had it at hand); PowerShell also
 security-audit, older (gitlab.com answered 429 for a candidate: nobody). Counted requests a skill: 4.4 on average, 13 at most; the version
 before (`cbb7fd9`) 3.7 and 110. Tried and dropped: proving the one-by-one candidates only when they can still matter: no fewer requests,
-no faster. `add` of one skill takes 16-23 s here, over the lead's 10: compare with the version before without a pass-through, then ask
-the lead (before the second review). Left: that question; three awks; push and GitHub's runs; second review; clean up; report.
+no faster. `add` of one skill, without a pass-through: on
+GitHub's machines 4-7 s (Linux, Windows), 6-13 s (macOS); here, behind a slow VPN, 16-23 s against 7-13 s of the version before: so not
+asked, only to be told. GitHub's runs used in this part: 3 of 5 (the first found that macOS's curl hangs over HTTP/2; the third measured
+it: 28 rounds of 28, none over HTTP/1.1). Left: the second review; push (two runs left; not pushed since the look at curl); clean up;
+report. Mention: GitHub's Windows machine was twice as slow once and hit the 20 minutes, now 30.
 
 Decided by me in this part, to name in the report:
 - several linked sources: the same rule among them; a source younger than 30 days is left out before comparing, as `agree` does;
