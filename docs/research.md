@@ -5,7 +5,7 @@ gitlab.com and codeberg.org, asked without a login.
 
 ## What the hosts answer
 
-**The latest commit**, 54 bytes, no limit on the number of requests. The same for the three hosts; the plain
+**The latest commit**, 54 bytes, not counted in the 60, but see "Git's questions have a limit too" below. The same for the three hosts; the plain
 `info/refs` gives the same in 5 to 918 KB.
 
 ```
@@ -45,7 +45,7 @@ pages. That is the whole history for 82% of popular skills; 99% have at most 100
 **GitHub's limits without a login** belong to the internet address, not to the repository: 60 API requests an hour
 and, apart from them, 10 searches a minute. For git requests it advises at most 15 a second to one repository.
 
-**"Do you have exactly this file, now or ever?"**, 0.4 s, no limit:
+**"Do you have exactly this file, now or ever?"**, 0.4 s, not counted either:
 
 ```
 printf '0012command=fetch\n00010010no-progress\n0032want %s\n0009done\n0000' "$hash" | curl … as above
@@ -71,6 +71,12 @@ The same for a single file, not counted in the 60: `https://raw.githubuserconten
 
 **The stars and the birthday of many repositories at once**, one of the 10 searches a minute (40 asked, 40 answered):
 `https://api.github.com/search/repositories?q=repo:{a}/{b}+repo:{c}/{d}+fork:true&per_page=100`; `created_at` is GitHub's own.
+
+**Git's questions have a limit too.** After some 4,000 "do you have this file?" in three minutes GitHub answered 401
+"Repository not found" to every `POST …/git-upload-pack` for about nine minutes, for repositories that are there too, and the
+same to the question for the latest commit. `GET {repo}.git/info/refs?service=git-upload-pack` (191 bytes with `Git-Protocol:
+version=2`), raw addresses, Atom and the API went on. So a 401 to a POST means "no such repository" only if this GET says 401
+or 404 too (Codeberg says 404). Which number brings it is not known.
 
 GitLab and Codeberg give a file's git hash without the file, in the headers of a HEAD request: `x-gitlab-blob-id`
 at `/projects/…/repository/files/{path}?ref=`, `etag` at the raw address. GitHub's `etag` is something else.

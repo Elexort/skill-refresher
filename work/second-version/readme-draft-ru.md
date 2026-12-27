@@ -39,7 +39,8 @@ irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresh
 - `skill-refresher add <адрес>`: включить обновление скилла.
 - `skill-refresher add-all`: включить обновление всех найденных скиллов.
   - `--safe-days 3`: сколько дней выдерживать новую версию перед установкой, от 0 до 30. Подходит к обеим командам.
-- `skill-refresher status`: что обновляется, откуда и какая версия ждёт срока.
+- `skill-refresher status`: что обновляется, откуда, какая версия ждёт срока и, для GitHub, ссылка на то, что изменило
+  последнее обновление.
 - `skill-refresher remove <скилл>`: отключить обновление скилла.
 - `skill-refresher remove-all`: отключить обновление всех скиллов.
 - `skill-refresher uninstall`: удалить саму программу.

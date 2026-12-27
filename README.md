@@ -38,7 +38,8 @@ The program finds your skills and explains at every step what to do. From then o
 - `skill-refresher add <address>`: turn on updates of a skill.
 - `skill-refresher add-all`: turn on updates of all skills found.
   - `--safe-days 3`: how many days to hold a new version before installing it, from 0 to 30. Goes with both commands.
-- `skill-refresher status`: what is updated, from where, and which version is waiting.
+- `skill-refresher status`: what is updated, from where, which version is waiting, and for GitHub a link to what the last
+  update changed.
 - `skill-refresher remove <skill>`: turn off updates of a skill.
 - `skill-refresher remove-all`: turn off updates of all skills.
 - `skill-refresher uninstall`: delete the program itself.
@@ -98,6 +99,8 @@ need no installer of your own: instead of a file give the user the command from 
 - Does not add a skill where it is not. If you copy it into the folder of a new program, it is updated there too.
 - Works with public repositories on GitHub, GitLab and Codeberg.
 - Updates skills in the home folder, not inside separate projects.
+- If a variable such as `CLAUDE_CONFIG_DIR` or `CODEX_HOME` puts a program's folder elsewhere, it is noted when you turn a
+  skill on. If you set the variable later, repeat `add`.
 - A skill installed by `git clone` is updated by git. Working repositories behind links are not touched.
 - Looks for the source of a skill by its name in the open catalogue skills.sh, on GitHub and on GitLab. Only one that has
   your very copy in its history will do.

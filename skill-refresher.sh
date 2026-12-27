@@ -17,22 +17,26 @@ OWN="
 .codebuddy/skills .codemaker/skills .codewhale/skills .comate/skills .continue/skills .cuga/skills .dsh/skills
 .easyclaw/skills .gemini/config/skills .gitlab/duo/skills .hermes/skills .iflow/skills .inferencesh/skills
 .jcode/skills .kode/skills .letta/skills .lingma/skills .lmstudio/skills .moxby/skills .neovate/skills
-.omp/agent/skills .ona/skills .openclaude/skills .openclaw/skills .purecode/skills .qclaw/skills .qoderwork/skills
-.snowflake/cortex/skills .terramind/skills .tinycloud/skills .trae-cn/skills .trae/skills .verdent/skills
-.workbuddy/skills AppData/Local/hermes/skills
+.omp/agent/skills .ona/skills .openclaude/skills .openclaw-autoclaw/skills .openclaw/skills .purecode/skills
+.qclaw/skills .qoderwork/skills .snowflake/cortex/skills .studio/skills .terramind/skills .tinycloud/skills
+.tirion/user/skills .trae-cn/skills .trae/skills .verdent/skills .workbuddy-ai/skills .workbuddy/skills
+AppData/Local/hermes/skills
 "
 # These read the shared folder as well, or are older places: a skill put here too would show up twice.
 ALSO="
 .augment/skills .autohand/skills .clawdbot/skills .cline/skills .codeium/windsurf/skills .codestudio/skills
 .codex/skills .commandcode/skills .config/agents/skills .config/amp/skills .config/crush/skills .config/devin/skills
 .config/goose/skills .config/kimchi/harness/skills .config/opencode/skills .copilot/skills .cursor/skills
-.deepagents/agent/skills .factory/skills .firebender/skills .forge/skills .fx/skills .gemini/antigravity-cli/skills
+.deepagents/agent/skills .devin/skills .factory/skills .firebender/skills .forge/skills .fx/skills .gemini/antigravity-cli/skills
 .gemini/antigravity/skills .gemini/skills .grok/skills .jazz/skills .junie/skills .kilo/skills .kilocode/skills
 .kimi-code/skills .kimi/skills .kiro/skills .mcpjam/skills .minimax/skills .moltbot/skills .mux/skills
 .opencode/skills .openhands/skills .pi/agent/skills .pochi/skills .posit/assistant/skills .qoder-cn/skills
-.qoder/skills .qwen/skills .reasonix/skills .roo/skills .rovodev/skills .tabnine/agent/skills .vibe/skills
-.warp/skills .windsurf/skills .zcode/skills .zencoder/skills
+.qoder/skills .qwen/skills .reasonix/skills .roo/skills .rovo/skills .rovodev/skills .tabnine/agent/skills
+.vibe/skills .warp/skills .windsurf/skills .zcode/skills .zencoder/skills AppData/Roaming/reasonix/skills forge/skills
 "
+# A variable that puts the first part of the folder's path elsewhere.
+MOVED="CLAUDE_CONFIG_DIR=.claude CODEX_HOME=.codex XDG_CONFIG_HOME=.config AUTOHAND_HOME=.autohand GROK_HOME=.grok HERMES_HOME=.hermes
+OPENCLAW_STATE_DIR=.openclaw QWEN_HOME=.qwen REASONIX_HOME=.reasonix VIBE_HOME=.vibe"
 
 export LC_ALL=C   # names are bytes here: whatever letters they have, they come through as they are
 ROOT=$HOME/.$NAME
@@ -122,8 +126,8 @@ json() {
 # a commit is set by its author. day: when we last asked, by this machine's clock; it only decides when to ask.
 # dir: a folder that is kept up to date; "new" is one that does not have the version yet, "add" one still to be made.
 # other: a folder left alone, with the hash of its SKILL.md. file: the version's files. old: files of earlier
-# versions, which go if nobody has changed them.
-KEYS="host repo id path days task day head version version_at waiting waiting_at seen refused gone missing error"
+# versions, which go if nobody has changed them. changed: the commits before and after the last update, for people.
+KEYS="host repo id path days task day head version version_at waiting waiting_at seen refused gone missing error changed"
 load() {   # load FOLDER
     S=$1
     for k in $KEYS; do eval "$k="; done
@@ -136,7 +140,7 @@ load() {   # load FOLDER
     done < "$S/state"
     for k in dir other file old; do sed -n "s/^$k //p" "$S/state" > "$T/$k"; done
 }
-new_skill() { load /nowhere; skill=$1 created= gone_from= elsewhere= ref= branch=; }
+new_skill() { load /nowhere; skill=$1 created= gone_from= elsewhere= ref= branch= proof=; }
 still_ours() { [ -f "$S/state" ] && [ "$(readlink "$S/lock")" = $$ ]; }   # or was the skill removed meanwhile, and perhaps turned on anew?
 save() {
     still_ours || [ "$1" = first ] || exit 0
@@ -199,11 +203,16 @@ raw() {   # raw COMMIT FILE: the address of one file
         *) echo "codeberg.org/$repo/raw/commit/$1/$(encode "$2")" ;;
     esac
 }
+no_repository() {   # no_repository HOST/REPOSITORY: is it so? After too many questions GitHub says 401 to all of them, but not to this one
+    curl -s --connect-timeout 20 --max-time 60 -A "$NAME" -H 'Git-Protocol: version=2' -o /dev/null -w '%{http_code}' \
+        "$WEB$1.git/info/refs?service=git-upload-pack" | grep -qx -e 401 -e 403 -e 404 -e 451
+}
 refs() {   # sets commit, the latest one, branch, the main one, and host_now; not limited
     printf '0014command=ls-refs\n00010009peel\n000csymrefs\n0014ref-prefix HEAD\n0000' > "$T/ask"
     web "$T/refs" "$host/$repo.git/git-upload-pack" -H 'Git-Protocol: version=2' \
         -H 'Content-Type: application/x-git-upload-pack-request' --data-binary "@$T/ask"
-    host_now=$(seconds_of "$(header date)"); [ "$code" = 200 ] || return 1
+    host_now=$(seconds_of "$(header date)")
+    case $code in 200) ;; 401|404) no_repository "$host/$repo" || code=429 limit=0; return 1 ;; *) return 1 ;; esac
     commit=$(sed -n 's/^....\([0-9a-f]\{40\}\) HEAD.*/\1/p' "$T/refs" | tr -d '\0')
     branch=$(sed -n 's/.* HEAD symref-target:refs\/heads\/\([^ ]*\).*/\1/p' "$T/refs")
     [ -n "$commit" ] && [ -n "$host_now" ]
@@ -254,10 +263,10 @@ moment() {   # moment FOLDER FILE; answers as list does
     for try in 1 2 3; do
         refs || { case $code in 401|404) return 2 ;; esac; return 1; }
         at=$commit tree=$T/tree.$(printf %s "$host/$repo@HEAD" | tr / _)
-        if [ -s "$tree" ] && [ "$(cat "$tree.at" 2>/dev/null)" = "$at" ]; then list HEAD "$1" "$2"; return $?; fi
+        if [ -s "$tree" ] && [ "$(cut -d' ' -f1 "$tree.at" 2>/dev/null)" = "$at" ]; then list HEAD "$1" "$2"; return $?; fi
         rm -f "${tree:?}"; list HEAD "$1" "$2"; listed=$?
         [ $listed != 1 ] && refs || return 1
-        [ "$commit" != "$at" ] || { [ ! -s "$tree" ] || echo "$at" > "$tree.at"; return $listed; }
+        [ "$commit" != "$at" ] || { [ ! -s "$tree" ] || echo "$at $host $repo" > "$tree.at"; return $listed; }
     done
     rm -f "${tree:?}"; return 1
 }
@@ -439,23 +448,44 @@ gh api.github.com/search/repositories?q=$skill+in:name&per_page=30
 gl gitlab.com/api/v4/projects?search=$skill&per_page=30&order_by=star_count" > "$T/get"
     busy=$(many 3 -m 20 -w '%{http_code}\n' | grep -c -e 403 -e 429)
     for f in cat gh gl; do [ -f "$T/$f" ] || : > "$T/$f"; done
-    { json 'name installs source' < "$T/cat" | awk -F'\t' -v n="$skill" 'tolower($1) == tolower(n) { print $2 + 0, 0, "-", "github.com", $3 }'
-      json 'stargazers_count created_at full_name' < "$T/gh" | awk -F'\t' '{ print 0, $1 + 0, substr($2, 1, 7), "github.com", $3 }'
-      json 'star_count created_at path_with_namespace' < "$T/gl" | awk -F'\t' '{ print 0, $1 + 0, substr($2, 1, 7), "gitlab.com", $3 }'
-    } | grep -E '^[0-9]+ [0-9]+ [-0-9]+ [a-z.]+ [A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+$' |
-        awk '{ k = tolower($4 "/" $5); r[k] = $4 " " $5; i[k] += $1; s[k] += $2; if ($3 != "-" || !d[k]) d[k] = $3 } END { for (k in r) print i[k], s[k], d[k], r[k] }' | rank > "$T/found"
+    json 'name installs source' < "$T/cat" | awk -F'\t' -v n="$skill" 'tolower($1) == tolower(n) { print $2 + 0, 0, "-", "github.com", $3 }' | sort -k1,1nr > "$T/from.1"
+    json 'stargazers_count created_at full_name' < "$T/gh" | awk -F'\t' '{ print 0, $1 + 0, substr($2, 1, 7), "github.com", $3 }' > "$T/from.2"
+    json 'star_count created_at path_with_namespace' < "$T/gl" | awk -F'\t' '{ print 0, $1 + 0, substr($2, 1, 7), "gitlab.com", $3 }' > "$T/from.3"
+    # A repository read for another skill may have this very file: no search names it, but it is at hand.
+    for f in "$T"/tree.*.at; do [ ! -f "$f" ] || ! grep -qE "^[0-9]+ ($wanted) (.*/)?SKILL\.md$" "${f%.at}" || echo "0 0 - $(cut -d' ' -f2- "$f")"; done > "$T/from.4"
+    for f in 1 2 3 4; do awk -v from=$f '{ print (NR > 5 && from < 4), $0 }' "$T/from.$f"; done |
+        grep -E '^[01] [0-9]+ [0-9]+ [-0-9]+ [a-z.]+ [A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+$' |
+        awk '{ k = tolower($5 "/" $6); r[k] = $5 " " $6; i[k] += $2; s[k] += $3; if ($4 != "-" || !d[k]) d[k] = $4; if (!$1) first[k] = 1 }
+            END { for (k in r) print !(k in first), i[k], s[k], d[k], r[k] }' > "$T/named"
+    # The right one is nearly always among the first five of each place; the others are asked if it was not.
+    for later in 0 1; do
+        grep "^$later " "$T/named" | cut -d' ' -f2- | rank > "$T/found"
+        had_it && sift "$2" || return 1
+        [ ! -s "$T/proved" ] || break
+    done
+}
+had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 1: refused
     # The no is certain, the yes is not: GitHub keeps a repository's files together with those of its forks.
-    printf %s "$wanted" | tr '|' '\n' | while read -r h || [ -n "$h" ]; do
+    : > "$T/yes"
+    printf '%s\n' "$wanted" | tr '|' '\n' > "$T/hashes"
+    while read -r h <&6; do
         printf '0012command=fetch\n00010010no-progress\n0032want %s\n0009done\n0000' "$h" > "$T/ask"
-        n=1000; rm -f "$T"/v1*; while read -r _ _ _ host repo; do n=$((n + 1)); echo "v$n $host/$repo.git/git-upload-pack"; done < "$T/found" > "$T/get"
-        many 20 -m 30 -H 'Git-Protocol: version=2' -H 'Content-Type: application/x-git-upload-pack-request' --data-binary @ask
-        n=1000; while read -r row; do n=$((n + 1)); head -c 64 "$T/v$n" 2>/dev/null | grep -aq PACK && echo "$row"; done < "$T/found"
-    done | sort -u | rank > "$T/maybe"
+        n=1000; rm -f "${T:?}"/v1*; while read -r _ _ _ host repo; do n=$((n + 1)); echo "v$n $host/$repo.git/git-upload-pack"; done < "$T/found" > "$T/get"
+        many 20 -m 30 -w '%{http_code} %{url_effective}\n' -H 'Git-Protocol: version=2' -H 'Content-Type: application/x-git-upload-pack-request' --data-binary @ask > "$T/codes"
+        n=1000; while read -r row; do n=$((n + 1)); head -c 64 "$T/v$n" 2>/dev/null | grep -aq PACK && echo "$row"; done < "$T/found" >> "$T/yes"
+        grep '^4' "$T/codes" > "$T/refused"
+        while read -r code u; do
+            u=${u#"$WEB"}; [ "$code" != 429 ] && no_repository "${u%.git/*}" || { host=${u%%/*} limit=0; return 1; }
+        done < "$T/refused"
+    done 6< "$T/hashes"
+    sort -u "$T/yes" | rank > "$T/maybe"
+}
+sift() {   # proves those of $T/maybe
     while read -r installs stars since host repo <&3; do
         id= path=
         locate "$wanted"; case $? in 1) [ -z "$limit" ] || return 1; continue ;; 2) echo "$installs $stars $since $host $repo" >> "$T/lost"; continue ;; esac
         proved "$wanted"; case $? in
-            0) echo "$installs $stars $since $host $repo $path" >> "$T/proved"; [ -z "$2" ] || return 0 ;;
+            0) echo "$installs $stars $since $host $repo $path" >> "$T/proved"; [ -z "$1" ] || return 0 ;;
             1) echo "$installs $stars $since $host $repo $path" >> "$T/similar" ;;
             2) [ -z "$limit" ] || return 1 ;;
         esac
@@ -470,6 +500,22 @@ details() {   # details FILE: the stars and the first month of those that only t
 }
 
 # ---- Folders ----
+note_moved() {   # the scheduler's starts do not have a shell's variables, so the folders they name are written down
+    for m in $MOVED; do
+        eval "v=\$${m%%=*}"; v=${v%/}; m=${m#*=}
+        case $v in /*) ;; *) continue ;; esac
+        [ "$v" != "$HOME/$m" ] && [ -d "$v" ] && [ "$(printf %s "$v" | wc -l)" -eq 0 ] || continue
+        for d in $OWN; do case $d in "$m"/*) echo "own $v/${d#"$m/"}" ;; esac; done
+        for d in $ALSO; do case $d in "$m"/*) echo "also $v/${d#"$m/"}" ;; esac; done
+    done | while IFS= read -r line; do grep -qxF "$line" "$ITSELF/folders" 2>/dev/null || echo "$line" >> "$ITSELF/folders"; done
+}
+folders() {   # folders [own]: every folder that skills may be in; own: the shared one and those of the harnesses that do not read it
+    for d in $SHARED $OWN; do echo "$HOME/$d"; done
+    if [ -n "$1" ]; then sed -n 's/^own //p' "$ITSELF/folders" 2>/dev/null; return 0; fi
+    for d in $ALSO; do echo "$HOME/$d"; done
+    sed 's/^[a-z]* //' "$ITSELF/folders" 2>/dev/null
+}
+straight() { case $1 in "$HOME"/*) echo "$(cd "$HOME" && pwd -P)${1#"$HOME"}" ;; *) echo "$1" ;; esac; }   # the same place without the links above the home folder
 in_git() {   # is it inside a git checkout?
     p=$1
     while [ -n "$p" ] && [ "$p" != / ]; do [ ! -e "$p/.git" ] || return 0; p=$(dirname "$p"); done
@@ -487,39 +533,41 @@ by_link() {   # is it in a checkout behind a link, or is its SKILL.md a link? So
     [ -L "$1/SKILL.md" ] || { [ "$1" != "$2" ] && [ ! -e "$1/.git" ] && in_git "$1"; }
 }
 skills() {   # the names of all skills in the folders
-    for d in $SHARED $OWN $ALSO; do
-        for f in "$HOME/$d"/*/SKILL.md; do [ ! -f "$f" ] || { f=${f%/SKILL.md}; echo "${f##*/}"; }; done
+    folders | while IFS= read -r d; do
+        for f in "$d"/*/SKILL.md; do [ ! -f "$f" ] || { f=${f%/SKILL.md}; echo "${f##*/}"; }; done
     done | sort -fu
 }
 copy_of() {   # copy_of SKILL [own]: its first copy that nobody develops behind a link, else the first one
-    home=$(cd "$HOME" && pwd -P) c=
-    for d in $SHARED $OWN $ALSO; do
-        [ -f "$HOME/$d/$1/SKILL.md" ] || continue
-        r=$(real_path "$HOME/$d/$1"); c=${c:-$r}
-        by_link "$r" "$home/$d/$1" || { echo "$r"; return 0; }
-    done
-    [ -n "$c" ] && [ -z "$2" ] && echo "$c"
+    folders | {
+        c=
+        while IFS= read -r d; do
+            [ -f "$d/$1/SKILL.md" ] || continue
+            r=$(real_path "$d/$1"); c=${c:-$r}
+            by_link "$r" "$(straight "$d")/$1" || { echo "$r"; return 0; }
+        done
+        [ -n "$c" ] && [ -z "$2" ] && echo "$c"
+    }
 }
 shown() { printf %s "$1" | tr -cs ' -~' '?'; }   # a name from a repository, safe for the screen
 named() { case $1 in ''|[.-]*|*[!A-Za-z0-9._-]*) return 1 ;; esac; }
 
 # Goes over the folders: drops those that are gone, takes new ones with this very skill, leaves others alone.
 look() {   # sets unasked, if there was no answer about a new one: it is asked about the next time
-    unasked=; : > "$T/dir.new"; : > "$T/other.new"; home=$(cd "$HOME" && pwd -P)
-    for d in $SHARED $OWN $ALSO; do
-        t=$HOME/$d/$skill
+    unasked=; : > "$T/dir.new"; : > "$T/other.new"; folders > "$T/folders"
+    while IFS= read -r d <&5; do
+        t=$d/$skill
         [ -e "$t" ] || [ -L "$t" ] || grep -q '^add ' "$T/dir" || continue
         real=$(real_path "$t") || continue
         was=$(grep -xF -e "ok $real" -e "new $real" -e "add $real" "$T/dir" | cut -d' ' -f1)
         [ -f "$t/SKILL.md" ] || [ "$was" = add ] || { [ -n "$was" ] && [ -d "$real/.$NAME" ]; } || continue
         ! cut -d' ' -f2- "$T/dir.new" "$T/other.new" | grep -qxF "$real" || continue
-        if by_link "$real" "$home/$d/$skill"; then echo "link $real" >> "$T/other.new"; continue; fi
+        if by_link "$real" "$(straight "$d")/$skill"; then echo "link $real" >> "$T/other.new"; continue; fi
         ours "$real"; case $? in
             0) echo "${was:-new} $real" >> "$T/dir.new" ;;
             1) echo "${h:--} $real" >> "$T/other.new" ;;
             2) unasked=1 ;;
         esac
-    done
+    done 5< "$T/folders"
     mv "$T/dir.new" "$T/dir"; mv "$T/other.new" "$T/other"
 }
 ours() {   # ours FOLDER: is the skill in it the one from the source? 1: no, 2: no answer. Sets h, the hash of its SKILL.md
@@ -543,7 +591,7 @@ ours() {   # ours FOLDER: is the skill in it the one from the source? 1: no, 2: 
         [ $? != 1 ]; return $(($? * 2))
     fi
     proved "$all"; case $? in
-        0) list "${hit%% *}" "${hit#* }" "$T/then"; case $? in 0) cut -d' ' -f2- "$T/then" >> "$T/old" ;; 1) return 2 ;; esac; return 0 ;;
+        0) proof=${hit%% *}; list "$proof" "${hit#* }" "$T/then"; case $? in 0) cut -d' ' -f2- "$T/then" >> "$T/old" ;; 1) return 2 ;; esac; return 0 ;;
         2) return 2 ;;
     esac
     [ "$asking" = yes ] || return 1
@@ -558,15 +606,17 @@ alike() {   # alike OUR_LAST_SKILL.MD FILE: is more than half of it there? What 
     awk '{ sub(/\r$/, "") } !NF || /^---$/ || /^name:/ { next } FILENAME == ARGV[1] { if (!a[$0]++) n++; next } ($0 in a) && !b[$0]++ { c++ } END { exit !(n && c * 2 > n) }' "$1" "$2" 2>/dev/null
 }
 claim() {   # --force-install: the shared folder and every harness that does not read it, where there is nothing yet
-    for d in $SHARED $OWN; do
-        t=$HOME/$d/$skill
-        [ "$d" = "$SHARED" ] || [ -d "$HOME/${d%/skills}" ] || continue
+    folders own > "$T/folders"
+    while IFS= read -r d; do
+        t=$d/$skill
+        [ "$d" = "$HOME/$SHARED" ] || [ -d "${d%/skills}" ] || continue
         if [ -e "$t" ] || [ -L "$t" ]; then
             [ -e "$t/SKILL.md" ] || say "$t is there, but has no SKILL.md: left alone."
-        elif mkdir -p "$HOME/$d" 2>/dev/null; then
-            real=$(real_path "$t") && ! grep -qF " $real" "$T/dir" && echo "add $real" >> "$T/dir"
+        elif mkdir -p "$d" 2>/dev/null; then
+            real=$(real_path "$t") || continue   # it may be in the list still, though somebody has deleted it
+            R=$real awk '{ p = $0; sub(/^[a-z]+ /, "", p) } p != ENVIRON["R"]' "$T/dir" > "$T/dir.new"; echo "add $real" >> "$T/dir.new"; mv "$T/dir.new" "$T/dir"
         fi
-    done
+    done < "$T/folders"
 }
 
 # ---- An update ----
@@ -618,7 +668,8 @@ settle() {   # brings the folders to the version whose time has come. 1: no answ
         # Written down before the first file is replaced: whatever is cut short now is finished at the next start,
         # even if a newer version has come out by then.
         cp "$T/now" "$T/file" && [ "$(version_of "$T/file")" = "$waiting" ] || die "there is no room for temporary files."
-        version=$waiting version_at=$waiting_at waiting=
+        was_at=${version_at:-$proof} version=$waiting version_at=$waiting_at waiting=
+        changed=${was_at:+$was_at...$version_at}
         sed 's/^ok /new /' "$T/dir" > "$T/dir.new"; mv "$T/dir.new" "$T/dir"
         save
     elif [ -n "$version" ] && grep -q -e '^new ' -e '^add ' "$T/dir"; then
@@ -1027,6 +1078,7 @@ status() {
     while read -r skill; do
         load "$ROOT/$skill" || { say "$skill: its state cannot be read. Turn it on again: $(called) add $skill"; continue; }
         say "$skill   $(label)${path:+, folder $(shown "$path")}" "    $(outcome); a new version waits $days days; last asked ${day:-never}"
+        [ "$host" != github.com ] || [ -z "$changed" ] || say "    the last update: https://github.com/$repo/compare/$changed"
         left_alone "    "
     done < "$T/names" 
 }
@@ -1209,7 +1261,7 @@ parse "$@"
 [ "$command" != run ] || ! grep -qx "day $(date +%Y-%m-%d)" "$ROOT/$target/state" 2>/dev/null || exit 0
 T=$(mktemp -d) || die "there is no place for temporary files."
 trap leave EXIT; trap 'exit 1' HUP INT TERM
-case $command in add|add-all|'') able; mark ;; *) [ -f "$SELF" ] || die "it is not installed." ;; esac
+case $command in add|add-all|'') able; mark; [ ! "$0" -ef "$SELF" ] || note_moved ;; *) [ -f "$SELF" ] || die "it is not installed." ;; esac
 [ -n "$command" ] || terminal || die "it asks questions only in a terminal. Without one say what to do: $NAME add <address of the skill's page>, or add-all."
 if [ ! "$0" -ef "$SELF" ]; then
     case $command in add|add-all|'') bring_itself ;; esac

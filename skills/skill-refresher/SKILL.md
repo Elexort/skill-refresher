@@ -12,7 +12,7 @@ is installed and installs nothing by itself. A new version waits 3 days before i
 
 | Command | What it does |
 |---|---|
-| `skill-refresher status` | what is updated, from where, which version waits and until when, the last error |
+| `skill-refresher status` | what is updated, from where, which version waits and until when, a link to the last changes, the last error |
 | `skill-refresher add <address>` | turns updates of a skill on, or changes the settings if they are on |
 | `skill-refresher add-all` | turns them on for every skill found |
 | `skill-refresher remove <skill>` | turns them off for a skill; the skill stays |

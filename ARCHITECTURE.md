@@ -38,6 +38,9 @@ The scheduler starts `run <skill>` at login and at noon.
 - **Folder lists** (`SHARED`, `OWN`, `ALSO`): the only place where harnesses are named; a new one is a line in both
   scripts. `OWN` is not known to read the shared folder, so `--force-install` puts the skill there too; `ALSO` reads it,
   so a second copy there would show twice.
+- **Folders that a variable moves** (`MOVED`, `note_moved`, `folders`; `Save-Moved`, `Get-Folders`): a start by the scheduler has no
+  variables of a shell, so `add`, `add-all` and the dialogue write the folders down in `.program/folders`. Whatever goes over the
+  folders asks `folders`, not the lists.
 - **The name** (`NAME`) and **the hosts' address** (`WEB`) are one constant each. The tests replace `WEB`.
 - **State** (`load`, `save`): lines "key value" after the number of the format; the comment above them says what each key
   means. `save` writes nothing once the skill has been removed, even if it was turned on anew: this is how `remove` stops a
@@ -48,10 +51,14 @@ The scheduler starts `run <skill>` at login and at noon.
 - **One moment** (`moment`, `current`): the commit and the list come from different requests, and the author may push between
   them. Whatever needs both asks here, not `refs` and `list` by itself; otherwise a version passes for as old as the
   commit before it.
+- **Is there no such repository?** (`no_repository`): after too many questions GitHub says 401 to a POST of git for all of them.
+  So a 401 or 404 to a POST counts only if a GET says so too, else it is a refusal, like 429.
 - **How old is it** (`before`, `old_enough`): by the host's own log only. It answers with the oldest state for a repository
   or a branch younger than the time asked for, so the age of both is checked too.
 - **Proof** (`proved`): is this SKILL.md a version that the source ever had? Its history, then each version's hash. The
-  quick question of `search` ("do you have this file?") only drops candidates: GitHub answers yes for forks as well.
+  quick question of `had_it` ("do you have this file?") only drops candidates: GitHub answers yes for forks as well.
+- **Candidates** (`search`): the first five of each search place and the repositories already read for another skill; the rest
+  are asked only if none of these is proved, because the quick question has a limit too.
 - **The order of sources** (`rank`; `Get-Ranked`): which of several proved ones is taken. One function, because the rule is
   expected to change.
 - **Which copies are ours** (`ours`): a SKILL.md of a known version; one that a person has edited, if most of the lines

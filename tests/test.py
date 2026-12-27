@@ -102,6 +102,9 @@ if not WINDOWS:
         (WORK / 'bin/awk').symlink_to(shutil.which(os.environ['AWK']))
 
 
+MOVED = {'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'AUTOHAND_HOME', 'GROK_HOME', 'HERMES_HOME', 'OPENCLAW_STATE_DIR', 'QWEN_HOME', 'REASONIX_HOME', 'VIBE_HOME'}
+
+
 class Home:
     count = 0
 
@@ -130,7 +133,7 @@ class Home:
         return d
 
     def env(self, terminal=False):
-        e = {k: v for k, v in os.environ.items() if not k.startswith('XDG_') and k not in ('SUDO_USER',)}
+        e = {k: v for k, v in os.environ.items() if not k.startswith('XDG_') and k not in MOVED | {'SUDO_USER'}}
         if WINDOWS:
             seven = pathlib.Path(shutil.which('pwsh') or r'C:\Program Files\PowerShell\7\pwsh.exe').resolve().parent / 'Modules'
             e.update(USERPROFILE=str(self.dir), PSModulePath=str(seven), **({'TEST_TERMINAL': '1'} if terminal else {}))
@@ -492,6 +495,27 @@ def folders_that_come_and_go():
     check('another skill put into the place of a very short one is not touched either', h.has(AGENTS, mine, 'short'), h.state('short'))
 
 
+@scenario
+def moved_by_a_variable():
+    h, r = Home(), two_versions(5)
+    there = {'CLAUDE_CONFIG_DIR': str(h.path('else where')), 'CODEX_HOME': str(h.path('.codex')), 'QWEN_HOME': 'relative', 'VIBE_HOME': str(h.path('none'))}
+    h.put('else where/skills', V1)
+    h.path('.codex').mkdir()
+    h.do('add', PAGE, env=there)
+    check('a folder named by a variable is seen', h.code == 0 and h.has('else where/skills', LATER), h.out)
+    noted = lambda: (h.root / '.program/folders').read_text(encoding='utf-8').splitlines()
+    check('and written down, it alone, and once', len(noted()) == 1 and noted()[0].startswith('own ') and h.do('add', PAGE, env=there) and len(noted()) == 1, noted())
+    r.push({'skills/demo/new.txt': 'n'})
+    h.daily()
+    h.daily(3.1)
+    check('a start without the variable goes on there', h.has('else where/skills', {'new.txt': 'n'}), h.state())
+    wipe(h.path('else where/skills/demo'))
+    h.do('add', PAGE, '--force-install')
+    check('--force-install puts it there too', h.has('else where/skills', {**LATER, 'new.txt': 'n'}), h.out)
+    h.do('uninstall')
+    check('uninstall takes the list with it', not h.root.exists(), h.out)
+
+
 def h_asked_after(h):
     world.asked.clear()
     h.daily(0)
@@ -812,7 +836,42 @@ def where_from():
     world.catalogue = [('demo', 'big/collection', 5000), ('demo', 'maker/skills', 300), ('demo', 'thief/collection', 2), ('demo-more', 'x/y', 9), ('demo', 'gone/away', 10)]
     h.put(AGENTS, V1)
     h.do('add', 'demo')
+    old, new = r.log[0][1], r.head
+    check('status links to what the last update changed', f'https://github.com/maker/skills/compare/{old}...{new}' in h.do('status').replace(world.web, 'https://'), h.out)
     check('by name: the proved source with the most installs', h.code == 0 and h.state()['repo'] == 'maker/skills' and h.has(AGENTS, LATER), h.out)
+
+    asked = lambda who: [a for a in world.asked if who in a and 'fetch' in a]
+    h = Home()
+    r = two_versions(5)
+    world.repo('copy/cat', under('demo', V1))
+    world.catalogue = [('demo', f'none/n{i}', 900 - i) for i in range(5)] + [('demo', 'maker/skills', 7), ('demo', 'copy/cat', 3)]
+    h.put(AGENTS, V1)
+    h.do('add', 'demo')
+    check('one beyond the first five is found when none of these is proved', h.code == 0 and h.state()['repo'] == 'maker/skills', h.out)
+    h = Home()
+    r = two_versions(5)
+    world.catalogue = [('demo', 'maker/skills', 900)] + [('demo', f'none/n{i}', 90 - i) for i in range(9)]
+    h.put(AGENTS, V1)
+    h.do('add', 'demo')
+    check('when one is proved, the others are not asked', h.code == 0 and asked('none/n3') and not asked('none/n4'), world.asked)
+
+    h = Home()
+    r = two_versions(5)
+    world.catalogue = [('demo', 'none/such', 900), ('demo', 'maker/skills', 300)]
+    h.put(AGENTS, V1)
+    world.tired.add('github.com')
+    h.do('add', 'demo')
+    check('a 401 to every question is no answer, not "not found"', h.code == 1 and 'refuses' in h.out and 'not found' not in h.out and not h.state(), h.out)
+    h.do('add', PAGE)
+    check('with an address too', h.code == 1 and 'refuses' in h.out and 'no public' not in h.out, h.out)
+    world.tired.clear()
+    h.do('add', PAGE)
+    world.tired.add('github.com')
+    h.daily()
+    check('nor is the repository of a skill gone', h.state()['gone'] == '' and 'no longer' not in h.do('status'), h.state())
+    world.tired.clear()
+    h.daily()
+    check('and the next day all is well', h.state()['gone'] == '' and h.state()['error'] == '', h.state())
 
     h = Home()
     r = world.repo('maker/skills', under('old/place/demo', V1))
@@ -911,6 +970,14 @@ def add_all():
     check('repeated, it leaves the days alone', h.state() == seen and 'on already' in h.out, h.out)
     h.do('add-all', '--safe-days', '9')
     check('and changes them when they are given', h.state()['days'] == '9')
+
+    h, r = Home(), two_versions(5)
+    r.push({'other/SKILL.md': md('unnamed', 'by no search')}, ago=20)
+    world.catalogue = [('demo', 'maker/skills', 300)]
+    h.put(AGENTS, V1)
+    h.put(AGENTS, {'SKILL.md': md('unnamed', 'by no search')}, 'unnamed')
+    h.do('add-all')
+    check('a repository read for one skill is looked into for the next', h.state() and (h.state('unnamed') or {}).get('path') == 'other', h.out)
 
     h, r = Home(), two_versions(5)
     world.repo('maker/ahead', {'SKILL.md': md('ahead', 'x')})

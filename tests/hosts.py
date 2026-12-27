@@ -129,7 +129,7 @@ class World:
     def fresh(self):
         """Forgets all repositories; the clock goes on."""
         self.names, self.ids, self.catalogue, self.asked = {}, {}, [], []
-        self.left, self.down, self.compact, self.slow, self.hook = 60, set(), False, 0, None
+        self.left, self.down, self.tired, self.compact, self.slow, self.hook = 60, set(), set(), False, 0, None
 
     def now(self):
         return time.time() + self.shift
@@ -209,7 +209,7 @@ class World:
         m = re.fullmatch(r'(.+?)\.git/(git-upload-pack|info/refs)', path)
         if m:
             repo = self.names.get((host, m[1].lower()))
-            if not repo:
+            if not repo or host in self.tired and h.command == 'POST':   # after too many questions, seen on GitHub
                 return 401, b'Repository not found.', {'WWW-Authenticate': 'Basic realm="x"'}
             v2 = {**os.environ, 'GIT_PROTOCOL': h.headers.get('Git-Protocol') or ''}
             refs = m[2] == 'info/refs'

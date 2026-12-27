@@ -2,7 +2,7 @@
 
 Name: `skill-refresher` (was `skilldir-refresh`); repository `Elexort/skill-refresher`, number 1513520631.
 
-Done: both scripts, tests (stand-in, `--real`), the skill, workflow, documents. GitHub's runs used: 4 of 10 (macOS 15 is the
+Done: both scripts, tests (stand-in, `--real`), the skill, workflow, documents. GitHub's runs used: 5 of 10 (macOS 15 is the
 oldest they offer).
 
 First review (agent a9f3f67dcb9239f19, Opus, high) found 16 defects; all fixed in both scripts, with a test for each
@@ -16,14 +16,19 @@ at once (`fresh/` with a mark for each start); 9 unreadable SKILL.md on Windows;
 Then: the lead's decisions on the search; the same reviewer once more; push; clean up (scratch `sr2`, `~/sr2-awk` in WSL);
 the full report, with the four dialogues (`tests/test.py dialogue --show`).
 
-**The lead's word (after the first review):** the search of a source may change as a whole; put no more work into it than
-the tests need; do not start another review before the lead writes; when all else is done, end the turn with a short
-report on what is ready.
+**The lead's second message (after the study, `work/second-version/mechanisms/mechanisms.md`): all six done in both scripts, with tests:**
+1. a 401 to a POST of git counts as "no" only if `GET {repo}.git/info/refs?service=git-upload-pack` says 401 or 404 too, else it is
+   "no answer", like 429 (search and the daily question);
+2. candidates: the five most installed and the first five by name first, the rest only if none of these is proved;
+3. in `add-all` a repository already read for another skill, whose list has the very SKILL.md, is one more candidate;
+4. eight more folders: `forge`, `.rovo`, `.devin`, `AppData/Roaming/reasonix` into ALSO (their kin is there); `.studio`,
+   `.tirion/user`, `.openclaw-autoclaw`, `.workbuddy-ai` into OWN (not known to read the shared folder);
+5. folders moved by a variable are noted at `add` and `add-all` (`.program/folders`) and looked into from then on;
+6. `status`: for GitHub a link to what the last update changed.
+Also correct "no limit" of the quick question in `docs/research.md`.
 
-Waiting for a further message from the lead: a stricter rule by which `add-all` chooses among several proved sources
-(installs on skills.sh are being faked; likely installs + stars + `created_at`). It is kept in one place in each script:
-`rank` (sh), `Get-Ranked` (ps1). `details` / `Add-Details` already fetch stars and the month a repository was made.
-A skill recorded as installed from a website (not one of the three hosts): said so, no other source is searched for.
+**Waiting for the next message:** the rule in `rank` / `Get-Ranked`, and what happens to a file that the user has edited. Only
+then the second review (same agent). If done before: end the turn with a few lines on what is ready.
 
 To name in the report (differs from the design or was decided by me):
 - the new version is written down as the target before the files are placed, not after: what was cut short is finished;
