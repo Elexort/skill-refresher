@@ -9,6 +9,7 @@ One suite, `tests/test.py`, runs the real script of the system it is on, in made
 the hosts, `tests/hosts.py`: real git repositories, answers in the hosts' own form and a clock that can be moved. A word
 after the command runs only the scenarios with it in their names.
 
+- `--together 6`: in so many processes at once; in one the whole suite takes some seven minutes on Windows.
 - `--real`: also `tests/real.py`, a few cases on the real hosts, and the real scheduler with the real home folder, for one
   skill, `test-skill`; it cleans up after itself. The user's real PATH is touched only where `CI` is set.
 - `--show`: prints the dialogues as a person sees them.
@@ -26,8 +27,6 @@ its minutes count tenfold.
   printed as `skip`, not as a failure: look for that word.
 - In WSL copy the repository into Linux's own temporary folder and start with `wsl --cd '~'`. Run from a folder on a
   Windows drive, WSL shows the user a pop-up.
-- Several scenarios can run at the same time in processes of their own; on Windows the whole suite takes some six
-  minutes in one.
 - For a question about a clean machine, push a temporary branch that holds only a workflow of its own, and delete the
   branch and its run afterwards. On the macOS machines `sudo sfltool dumpbtm` lists the background items, and
   `screencapture` works, System Settings included.

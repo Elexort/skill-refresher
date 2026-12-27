@@ -25,7 +25,7 @@ def asked(h, *args, script=None):
     and Codeberg is often overloaded. That is said, not passed over."""
     for _ in range(3):
         h.do(*args, script=script)
-        if 'too many requests' not in h.out and not ('codeberg.org' in h.out and 'did not answer' in h.out):
+        if 'too many requests' not in h.out and 'did not answer' not in h.out:
             return True
         if 'too many' in h.out:
             break

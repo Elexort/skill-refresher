@@ -1,6 +1,7 @@
 """One suite for both scripts: each scenario runs the real script against a stand-in for the hosts (hosts.py).
 
     python tests/test.py [WORD ...]      only the scenarios whose name has one of the words
+    python tests/test.py --together 4    in so many processes at once
     python tests/test.py --real          also a few against the real hosts, and the real scheduler in the real home,
                                          under the name test-skill
     AWK=mawk python3 tests/test.py       with another awk
@@ -1229,13 +1230,30 @@ def both_scripts():
     check('the skill of its own has a name and a description', re.match(rf'---\nname: {NAME}\ndescription: [^\n]{{50,1024}}\n---\n', skill))
 
 
+def together(n, chosen):
+    """Each process has a world of its own; the output comes scenario by scenario all the same."""
+    runs = [subprocess.Popen([sys.executable, '-X', 'utf8', __file__, *(f.__name__ for f in chosen[i::n])], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            for i in range(min(n, len(chosen)))]
+    outputs = [None] * len(runs)
+    readers = [threading.Thread(target=lambda i=i, p=p: outputs.__setitem__(i, p.communicate()[0])) for i, p in enumerate(runs)]
+    for t in readers:
+        t.start()
+    for t, p, i in zip(readers, runs, range(len(runs))):
+        t.join()
+        print(outputs[i].decode('utf-8', 'replace').replace('\r\n', '\n').rpartition('failures:')[0], end='', flush=True)
+        if p.returncode:
+            fails.append(f'process {i + 1}')
+
+
 def main():
     args = sys.argv[1:]
+    n = int(args.pop(args.index('--together') + 1)) if '--together' in args else 0
     words = [a for a in args if not a.startswith('--')]
     try:
-        for f in scenarios:
-            if words and not any(w in f.__name__ for w in words):
-                continue
+        chosen = [f for f in scenarios if not words or any(w in f.__name__ for w in words)]
+        if n:
+            together(n, chosen)
+        for f in [] if n else chosen:
             t = time.time()
             print(f'---- {f.__name__.replace("_", " ")}', flush=True)
             try:

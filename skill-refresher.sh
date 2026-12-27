@@ -907,7 +907,7 @@ old_enough() {   # by the host's own log, were the files the same when the wait 
 }
 outcome() {   # what a person wants to know about a skill, in a line
     if [ -n "$gone" ]; then echo "$gone; your copies stay as they are"
-    elif [ -n "$error" ]; then echo "not finished: $error"
+    elif [ -n "$error" ]; then echo "not finished, it will be tried again by itself: $error"
     elif [ -n "$waiting" ] && [ -n "$refused" ]; then echo "the latest version cannot be installed: $refused; waiting for the next one"
     elif [ -n "$waiting" ]; then echo "a new version waits until $(date_of $((seen + days * 86400)) '+%Y-%m-%d %H:%M')"
     elif [ -n "$missing" ]; then echo "it is in no folder now; after a month this turns itself off"

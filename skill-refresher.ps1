@@ -985,7 +985,7 @@ function Test-OldEnough {   # by the host's own log, were the files the same whe
 }
 function Get-Outcome {   # what a person wants to know about a skill, in a line
     if ($X.gone) { "$($X.gone); your copies stay as they are" }
-    elseif ($X.error) { "not finished: $($X.error)" }
+    elseif ($X.error) { "not finished, it will be tried again by itself: $($X.error)" }
     elseif ($X.waiting -and $X.refused) { "the latest version cannot be installed: $($X.refused); waiting for the next one" }
     elseif ($X.waiting) { "a new version waits until $(Get-Text ([long]$X.seen + [int]$X.days * $Day) 'yyyy-MM-dd HH:mm')" }
     elseif ($X.missing) { 'it is in no folder now; after a month this turns itself off' }
