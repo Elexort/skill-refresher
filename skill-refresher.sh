@@ -394,16 +394,16 @@ further() {   # further HASHES: reads one part more. 1: there is no more, 2: no 
     else return 1; fi > "$T/next"
     mv "$T/next" "$past.next"
 }
+begin() {   # 2: no answer
+    before || return 2
+    : > "$past"
+    # A version younger than the wait is not downloaded here either.
+    if [ -n "$old" ]; then echo "- $old $path"; elif [ "$host" != github.com ]; then echo "- HEAD $path"; fi > "$past.next"
+}
 # Is one of these hashes a version that SKILL.md ever had in the source? Follows the folder where it moved. Sets
 # hit, "commit folder". 1: no, 2: no answer. What was read stays in $T/past.* for the next copy.
 proved() {   # proved HASHES, with | between
-    past=$(past_of)
-    if [ ! -f "$past" ]; then
-        before || return 2
-        : > "$past"
-        # A version younger than the wait is not downloaded here either.
-        if [ -n "$old" ]; then echo "- $old $path"; elif [ "$host" != github.com ]; then echo "- HEAD $path"; fi > "$past.next"
-    fi
+    past=$(past_of); [ -f "$past" ] || begin || return 2
     while ! in_past "$1"; do
         further "$1"; case $? in 1) break ;; 2) return 2 ;; esac
     done
@@ -499,7 +499,9 @@ search() {   # search FILE
     candidates "$1"
     for later in 0 1; do
         grep "^$later " "$T/named" > "$T/found"
-        had_it && read_ahead && sift || return 1
+        had_it || return 1
+        [ $later = 0 ] || { first_five < "$T/maybe" > "$T/part"; mv "$T/part" "$T/maybe"; }   # there may be dozens, and each can cost several of the 60 requests
+        read_ahead && sift || return 1
         [ ! -s "$T/proved" ] || break
     done
 }
@@ -511,11 +513,16 @@ candidates() {   # into $T/named, whoever may have it: three searches by name, t
         echo "cat skills.sh/api/search?q=$skill&limit=100
 gh api.github.com/search/repositories?q=$skill+in:name&per_page=30
 gl gitlab.com/api/v4/projects?search=$skill&per_page=30&order_by=star_count" > "$T/get"
-        # GitHub takes ten searches a minute: a place that refused may know the skill.
-        many 3 -m 20 -w '%{http_code}\n' | grep -q -e 403 -e 429 && [ -n "$patient" ] && [ $try = 1 ] || break
+        # GitHub takes ten searches a minute: a place that refused may know the skill. GitLab is left out if it does not answer: it
+        # refuses whole networks for hours, and few skills are there.
+        many 3 -m 20 -w '%{http_code} %{url_effective}\n' | grep -v gitlab.com > "$T/codes"; grep -q -e '^403' -e '^429' "$T/codes" && [ -n "$patient" ] && [ $try = 1 ] || break
         sleep 61
     done
-    for f in cat gh gl; do [ -f "$T/$f" ] || : > "$T/$f"; done
+    [ -f "$T/gl" ] || : > "$T/gl"
+    for f in 'cat skills.sh' 'gh github.com'; do
+        [ ! -f "$T/${f% *}" ] || continue
+        : > "$T/${f% *}"; host=${f#* } limit=; ! grep "$host/" "$T/codes" | grep -q -e '^403' -e '^429' || limit=0; mute
+    done
     json 'name installs source' < "$T/cat" | awk -F'\t' -v n="$skill" 'tolower($1) == tolower(n) { print $2 + 0, $3 }' | sort -k1,1nr > "$T/by.cat"
     json 'stargazers_count created_at fork full_name' < "$T/gh" | born > "$T/by.gh"
     json 'star_count created_at path_with_namespace' < "$T/gl" | awk -F'\t' '{ print $1 "\t" $2 "\tfalse\t" $3 }' | born > "$T/by.gl"
@@ -541,18 +548,22 @@ gl gitlab.com/api/v4/projects?search=$skill&per_page=30&order_by=star_count" > "
             installs[k] += i; if (link) linked[k] = 1; if (first) now[k] = 1
         }
         function learn(h, r) { k = tolower(h "/" r); stars[k] = $1; born[k] = $2; fork[k] = $3 }
-        function worth(v, k) { return v == 1 ? installs[k] : v == 2 ? stars[k] + 0 : born[k] ? 9999999999 - born[k] : 0 }
         kind == "more" { learn("github.com", $4) }
         kind == "gh" { learn("github.com", $4); add("github.com", $4, 0, 0, FNR <= 5) }
         kind == "gl" { learn("gitlab.com", $4); add("gitlab.com", $4, 0, 0, FNR <= 5) }
         kind == "link" { add($1, $2, 0, 1, 1) }
         kind == "hand" { add($1, $2, 0, 0, 1) }
-        kind == "cat" { add("github.com", $2, $1, 0, 0); if (k in repo) listed[k] = 1 }
-        END {   # by installs alone, five copies with bought installs would push the author out before any comparison
-            for (v = 1; v <= 3; v++) { for (k in listed) left[k] = 1
-                for (j = 0; j < 5; j++) { b = ""; for (k in left) if (b == "" || worth(v, k) > worth(v, b) || worth(v, k) == worth(v, b) && k < b) b = k; if (b == "") break; now[b] = 1; delete left[b] } }
-            for (j = 1; j <= n; j++) { k = order[j]; print !(k in now), installs[k] + 0, stars[k] + 0, born[k] + 0, fork[k] + 0, linked[k] + 0, host[k], repo[k] }
-        }' kind=more "$T/by.more" kind=gh "$T/by.gh" kind=gl "$T/by.gl" kind=link "$T/by.link" kind=hand "$T/by.hand" kind=cat "$T/by.cat" | sort -k2,2nr -k8 > "$T/named"
+        kind == "cat" { add("github.com", $2, $1, 0, 0) }
+        END { for (j = 1; j <= n; j++) { k = order[j]; print !(k in now), installs[k] + 0, stars[k] + 0, born[k] + 0, fork[k] + 0, linked[k] + 0, host[k], repo[k] } }' kind=more "$T/by.more" kind=gh "$T/by.gh" kind=gl "$T/by.gl" kind=link "$T/by.link" kind=hand "$T/by.hand" kind=cat "$T/by.cat" | sort -k2,2nr -k8 > "$T/part"
+    awk '$2 > 0' "$T/part" | first_five | awk 'FILENAME == ARGV[1] { front[$7, $8] = 1; next } ($7, $8) in front { $1 = 0 } { print }' - "$T/part" > "$T/named"
+}
+first_five() {   # of the rows read in the first five by installs, by stars and by age: by installs alone, five copies with bought installs would push the author out before any comparison
+    awk 'function worth(v, i) { return v == 1 ? installs[i] : v == 2 ? stars[i] : born[i] ? 9999999999 - born[i] : 0 }
+        { row[NR] = $0; installs[NR] = $2; stars[NR] = $3; born[NR] = $4 }
+        END {
+            for (v = 1; v <= 3; v++) { split("", taken); for (j = 0; j < 5; j++) { b = 0; for (i = 1; i <= NR; i++) if (!(i in taken) && (!b || worth(v, i) > worth(v, b))) b = i; if (!b) break; taken[b] = chosen[b] = 1 } }
+            for (i = 1; i <= NR; i++) if (i in chosen) print row[i]
+        }'
 }
 born() { awk -F'\t' "$SECS"'{ print $1 + 0, secs($2), ($3 == "true") + 0, $4 }'; }
 had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 1: refused
@@ -590,9 +601,10 @@ read_ahead() {
         echo "v$k raw.githubusercontent.com/$repo/$at/${d:+$d/}SKILL.md"; echo "v$k $i $repo $d" >> "$T/map"
     done; done < "$T/ahead" > "$T/get"
     many 20; blobs > "$T/blobs"
-    # The very file, wherever it is, before a folder of the skill's name.
+    # The very file, wherever it is; else every folder of the skill's name: there may be several, each with its own text.
     awk -v w="|$wanted|" 'FILENAME == ARGV[1] { h[$1] = $2; next } !($1 in h) { next } { exact = index(w, "|" h[$1] "|") > 0; if (!exact && $4 == "") next }
-        !($2 in row) || exact && !sure[$2] { row[$2] = $2 " " $3 " " $4; sure[$2] = exact } END { for (i in row) print row[i] }' "$T/blobs" "$T/map" > "$T/ahead"
+        exact { if (!sure[$2]++) row[$2] = $2 " " $3 " " $4 "\n"; next } !sure[$2] { row[$2] = row[$2] $2 " " $3 " " $4 "\n" } END { for (i in row) printf "%s", row[i] }' "$T/blobs" "$T/map" |
+        awk '{ i = $1; sub(/^[^ ]* /, ""); print i "_" NR, $0 }' > "$T/ahead"
     while read -r i repo d; do echo "a$i github.com/$repo/commits/$at/${d:+$d/}SKILL.md.atom"; done < "$T/ahead" > "$T/get"
     many 10
     k=1000; rm -f "${T:?}"/v1*; : > "$T/map"
@@ -614,19 +626,30 @@ read_ahead() {
 sift() {   # proves those of $T/maybe. 1: a limit of requests stopped it
     while read -r row <&3; do
         take "$row"
-        p=$(R=$repo awk '$1 == ENVIRON["R"] { print "/" $2 }' "$T/places")
-        if [ "$host" = github.com ] && [ -n "$p" ] && path=${p#/} && past=$(past_of) && in_past "$wanted"; then echo "$row $path" >> "$T/proved"; continue; fi
+        hit=; while [ "$host" = github.com ] && [ -z "$hit" ] && read -r r path <&7; do
+            [ "$r" != "$repo" ] || { past=$(past_of); in_past "$wanted"; }
+        done 7< "$T/places"
+        [ -z "$hit" ] || { echo "$row $path" >> "$T/proved"; continue; }
         path=; locate "$wanted"; case $? in 1) [ -z "$limit" ] || return 1; mute; continue ;; 2) echo "$row" >> "$T/lost"; continue ;; 3) continue ;; esac
         if [ "$born" -gt $((now - 2592000)) ]; then   # too young to be chosen, so its history is not worth counted requests: is the file there now?
             P="${path:+$path/}SKILL.md" awk -v w="|$wanted|" 'substr($0, 49) == ENVIRON["P"] && index(w, "|" $2 "|") { yes = 1 } END { exit !yes }' "$T/all" && f=proved || f=similar
             echo "$row $path" >> "$T/$f"; continue
         fi
-        proved "$wanted"; case $? in
+        proved "$wanted" || { [ $? = 1 ] && other_folders; }; case $? in
             0) echo "$row $path" >> "$T/proved" ;;
             1) echo "$row $path" >> "$T/similar" ;;
             2) [ -z "$limit" ] || return 1; mute ;;
         esac
     done 3< "$T/maybe"
+}
+other_folders() {   # does the repository keep the skill in other folders too, one of them with this text? 1: no, 2: no answer
+    main_folder=$path
+    N=$(echo "$skill" | tr A-Z a-z) awk '{ p = substr($0, 49) } sub(/\/SKILL\.md$/, "", p) { b = tolower(p); sub(/.*\//, "", b); if (b == ENVIRON["N"]) print p }' "$T/all" | grep -vxF "${path:-/}" | head -n 5 > "$T/others"
+    while IFS= read -r path <&7; do
+        past=$(past_of); [ -f "$past" ] || { begin && further "$wanted"; [ $? != 2 ] || return 2; }
+        ! in_past "$wanted" || return 0
+    done 7< "$T/others"
+    path=$main_folder; return 1
 }
 clock() { [ -n "$now" ] || { take "$(head -n 1 "$1")"; [ -z "$repo" ] || refs || return 1; now=$host_now; }; }   # clock FILE of rows: sets now, by the clock of a host: this machine's may be wrong
 take() {   # take ROW: makes it the source
@@ -717,7 +740,11 @@ first_of() {   # first_of version|folder, among $T/month. 1: the log confirms no
     for t in $({ cut -d' ' -f2 "$T/claims"; echo $sure; } | sort -rnu); do
         lo=$((t - 1440)); [ $lo -gt 0 ] || lo=0; [ -z "$hi" ] || [ $lo -lt "$hi" ] || continue
         awk -v lo=$lo '{ print $1, (lo > $3 ? lo : $3), lo }' "$T/claims" > "$T/questions"; had_then || return 2
-        awk -v need=$need '$3 >= need { print $1 }' "$T/told" > "$T/held"; [ ! -s "$T/held" ] || break
+        awk -v need=$need '$3 >= need { print $1 }' "$T/told" > "$T/held"
+        # One that was replaced may have stood there at another time than between the dates of the two commits, as after a rewritten history.
+        awk -v lo=$lo -v hi="$hi" 'FILENAME == ARGV[1] { had[$1] = 1; next } !($1 in had) && $3 > lo && $2 >= lo && (hi == "" || $2 < hi) { for (j = 1; j < 8; j++) { p = $3 + int(($2 - $3) * j / 8); if (p > $3) print $1, p, p } }' "$T/held" "$T/claims" > "$T/questions"
+        if [ -s "$T/questions" ]; then had_then || return 2; awk -v need=$need '$3 >= need && !was[$1]++ { print $1 }' "$T/told" >> "$T/held"; fi
+        [ ! -s "$T/held" ] || break
         hi=$lo
     done
     [ -s "$T/held" ] || return 1

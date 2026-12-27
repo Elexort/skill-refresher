@@ -6,8 +6,9 @@ What changes for those who use it. No version has been released yet.
 
 - One program with commands and a dialogue instead of a script for each skill: `add`, `add-all`, `status`, `remove`,
   `remove-all`, `uninstall`.
-- Finds out where an installed skill is from, and offers only sources that have published that very copy.
-- Asks once a day. A new version is installed when it has waited 3 days, or 0 to 30 of your choice.
+- Finds out where an installed skill is from: only from sources that have published that very copy, and of these the one
+  that was the first and has had the skill the longest. Stars and installs do not count.
+- Asks once a day. A new version is installed when it has waited 2 days, or 0 to 30 of your choice.
 - Compares files and replaces only those that have changed. Files of your own in the skill's folder stay.
 - Updates only copies from the source given; another skill of the same name is left alone.
 - `--force-install` for authors: puts the skill into every program on the computer at once.

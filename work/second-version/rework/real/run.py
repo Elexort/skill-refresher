@@ -6,13 +6,13 @@ Between the script and the hosts stands a pass-through: it keeps every answer in
 new requests, and adds the login for api.github.com only. The token is read from the standard input and is written nowhere.
 At most 1,500 counted requests an hour and 5 a second; the searches at their own pace.
 """
-import hashlib, http.client, http.server, json, os, pathlib, re, shutil, subprocess, sys, threading, time, urllib.parse
+import email.utils, hashlib, http.client, http.server, json, os, pathlib, re, shutil, subprocess, sys, threading, time, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 TOKEN = sys.stdin.readline().strip(); CASES, ANSWERS, RESULTS = map(pathlib.Path, sys.argv[1:4]); AT_ONCE = int((sys.argv[4:] or ['3'])[0]); WORDS = sys.argv[5:]
 CASES, ANSWERS, RESULTS = CASES.resolve(), ANSWERS.resolve(), RESULTS.resolve(); ANSWERS.mkdir(exist_ok=True); sys.argv = ['x']
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[4] / 'tests'))
 import test as t
-gate, turn, hour, asked, pool = threading.Lock(), {}, [], {}, {}
+gate, turn, hour, asked, pool, base = threading.Lock(), {}, [], {}, {}, {}
 PACE = {'counted': .2, 'search': 2.2, 'skills.sh': 2.4}
 KEEP = ('date', 'etag', 'content-type', 'x-gitlab-blob-id', 'x-ratelimit-reset', 'x-ratelimit-remaining')
 
@@ -58,15 +58,20 @@ class Pass(http.server.BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
         case, host, path = (self.path.lstrip('/').split('/', 2) + [''])[:3]
         asked[case].append((kind(host, path), f'{host}/{path}'))
-        f = ANSWERS / hashlib.sha1(f'{self.command} {host}/{path}\n'.encode() + body).hexdigest()
+        at = 'minutes, ' if '.minutes.ago' in path else ''
+        f = ANSWERS / hashlib.sha1(f'{at}{self.command} {host}/{path}\n'.encode() + body).hexdigest()
         if f.exists(): head, _, data = f.read_bytes().partition(b'\n'); code, more = json.loads(head)
         else:
             headers = {k: self.headers[k] for k in ('User-Agent', 'Git-Protocol', 'Content-Type') if self.headers.get(k)}
-            try: code, data, more = ask(self.command, host, path, body, headers)
+            # The script counts from the time of an answer that may have been kept for hours: "so many minutes ago" is moved by as much.
+            late = int((time.time() - base.get(case, time.time())) / 60) if at else 0
+            there = re.sub(r'(\d+)\.minutes\.ago', lambda m: f'{int(m[1]) + late}.minutes.ago', path)
+            try: code, data, more = ask(self.command, host, there, body, headers)
             except Exception as e: code, data, more = 502, repr(e).encode(), {}
             if code in (200, 404, 422, 451, 409) or code == 401 and host != 'api.github.com':
                 new = f.with_suffix(f'.{threading.get_ident()}'); new.write_bytes(json.dumps([code, more]).encode() + b'\n' + data); os.replace(new, f)
             else: asked[case].append(('refused', f'{code} {host}/{path}'))
+        if 'q=repo:' in path and more.get('date'): base[case] = email.utils.parsedate_to_datetime(more['date']).timestamp()
         self.send_response_only(code)
         for k, v in more.items(): self.send_header(k, v)
         self.send_header('Content-Length', str(len(data))); self.end_headers()

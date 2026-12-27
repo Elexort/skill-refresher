@@ -1051,6 +1051,14 @@ def the_choice_forks_and_links():
     c.push(under('skills/demo', V1), ago=49.8)
     world.catalogue += [('demo', r.name, 3), ('demo', c.name, 9000)]
     picks(h, 'maker/skills', 'an older version, replaced on the same day')
+    h = world_of()
+    r = world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=100)
+    r.push(under('skills/demo', V1), ago=50, dated=50)
+    r.push(under('skills/demo', V2), ago=49.6, dated=49.2)
+    c = world.repo('copy/cat', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=99)
+    c.push(under('skills/demo', V1), ago=49.8)
+    world.catalogue += [('demo', r.name, 3), ('demo', c.name, 9000)]
+    picks(h, 'maker/skills', 'the same, but the log and the dates of the commits do not agree')
 
 
 @scenario
@@ -1093,6 +1101,22 @@ def the_choice_and_too_many_files():
     r = author(folder='.cursor/skills/demo')
     r.shown = 7
     picks(h, 'maker/skills', 'the skill is in the part that is shown')
+    for folder in '.openclaw/skills/demo', 'x/deep/demo':
+        h = world_of()
+        r = world.repo('maker/skills', {**under('skills/demo', {'SKILL.md': md('demo', 'for others')}), **under(folder, V1)}, age=100)
+        r.push(under(folder, V2), ago=50)
+        world.catalogue.append(('demo', r.name, 3))
+        copies(1, 60)
+        picks(h, 'maker/skills', f'the author keeps the skill in two folders, each with its own text: {folder}')
+        check('and the right one is taken', (h.state() or {}).get('path') == folder, h.state())
+    h = world_of()
+    for i in range(30):
+        c = world.repo(f'some{i}/pile', under('x/deep/demo', V1 if i > 19 else {'SKILL.md': md('demo', 'another')}), age=60 + i)
+        world.catalogue.append(('demo', c.name, 1000 - i))
+    n = len(world.asked)
+    h.do('add', 'demo')
+    counted = [a for a in world.asked[n:] if a.startswith('api.github.com/repo')]
+    check('many that have it, none of them among the first: a bounded number of counted requests', len(counted) < 40 and any('some25/' in a for a in counted), counted)
     h = world_of()
     r = author(folder='x/deep/demo')
     r.push({'a.txt': 'a'}, ago=90)

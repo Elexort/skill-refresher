@@ -7,8 +7,8 @@ One program, written twice: two scripts that do the same, one for each family of
 - `skills/skill-refresher/SKILL.md`: the skill that tells agents how to use the program.
 - `tests/`: one suite for both.
 
-Both scripts are laid out alike: constants and folder lists, state, the hosts, the history of a SKILL.md, folders, an
-update, the scheduler, commands, the dialogue, the start. The names below are those of the sh script; its twin has the
+Both scripts are laid out alike: constants and folder lists, state, the hosts, the history of a SKILL.md, the search, the
+choice, folders, an update, the scheduler, commands, the dialogue, the start. The names below are those of the sh script; its twin has the
 same parts under Verb-Noun names.
 
 ## Where things are on the user's machine
@@ -45,7 +45,7 @@ The scheduler starts `run <skill>` at login and at noon.
 - **State** (`load`, `save`): lines "key value" after the number of the format; the comment above them says what each key
   means. `save` writes nothing once the skill has been removed, even if it was turned on anew: this is how `remove` stops a
   run that is going on.
-- **The hosts** (`api`, `raw`, `refs`, `list`, `logged`): all that differs between the three is here. GitHub and GitLab are
+- **The hosts** (`api`, `raw`, `refs`, `list`, `logged`, `pushed`, `branch_born`): all that differs between the three is here. GitHub and GitLab are
   asked by the repository's number, Codeberg's is compared (`about`): so a renamed one goes on, and one made anew under the
   old name does not.
 - **One moment** (`moment`, `current`): the commit and the list come from different requests, and the author may push between
@@ -54,13 +54,31 @@ The scheduler starts `run <skill>` at login and at noon.
 - **Is there no such repository?** (`no_repository`): after too many questions GitHub says 401 to a POST of git for all of them.
   So a 401 or 404 to a POST counts only if a GET says so too, else it is a refusal, like 429.
 - **How old is it** (`before`, `old_enough`): by the host's own log only. It answers with the oldest state for a repository
-  or a branch younger than the time asked for, so the age of both is checked too.
+  or a branch younger than the time asked for, so the age of both is checked too. GitLab's log is its list of pushes (`pushed`).
+- **How long to wait** (`WAIT`, `wait_ends`): the default is one constant. The wait ends three hours short of whole days: with
+  one check a day, a few minutes earlier than the day before, it would end a day late.
 - **Proof** (`proved`): is this SKILL.md a version that the source ever had? Its history, then each version's hash. The
-  quick question of `had_it` ("do you have this file?") only drops candidates: GitHub answers yes for forks as well.
-- **Candidates** (`search`): the first five of each search place and the repositories already read for another skill; the rest
-  are asked only if none of these is proved, because the quick question has a limit too.
-- **The order of sources** (`rank`; `Get-Ranked`): which of several proved ones is taken. One function, because the rule is
-  expected to change.
+  quick question of `had_it` ("do you have this file?") only drops candidates: GitHub answers yes for forks as well. What was read of a history stays (`$T/past.*`; `$G.Past`) and is
+  read on from there (`further`): the choice needs the same.
+- **Candidates** (`candidates`; `Get-Candidates`): the first five of the catalogue by installs, by stars and by the repository's
+  birthday, the first five of each host's search, the links in SKILL.md, the repositories already read for another skill. By
+  installs alone, five copies with bought installs would push the author out. The rest are asked only if none of these is
+  proved, because the quick question has a limit too.
+- **Reading ahead** (`read_ahead`): the first part of the history of all candidates at once, from addresses that are not counted
+  among GitHub's 60 requests an hour. It only fills what `locate` and `proved` would read one by one; without it the result is
+  the same, but slower and dearer.
+- **The choice of the source** (`choose`; `Select-Proved`): given the proved sources, it names one or nobody. One that SKILL.md
+  links to; else the one that was the first to show this very version, if its owner has the oldest folder of the skill too, and
+  has had it for 30 days; else nobody, and a person chooses. A fork gives way to its parent.
+  - Both signs are needed. The first with this version may be a contributor whose change the author has merged later: the
+    younger folder gives them away. The oldest folder may be one kept ready under a fitting name: it did not have this version
+    first. No copy can be earlier than the original in the host's own log.
+  - Installs and stars decide nothing, not even between equals: they are bought. Nor do the dates of commits, which anyone
+    writes at will: they only say at what time to ask the log (`claims`), and the log's answer counts (`had_then`).
+  - Of a version that has been replaced since, the log is asked for a time while it was the present one. "This version or a
+    later one" is not enough: it can be forged.
+  - No answer is not a no (`mute`, `silent`): with one of them silent nobody is chosen, or the author's bad minute would be a
+    copy's chance.
 - **Which copies are ours** (`ours`): a SKILL.md of a known version; one that a person has edited, if most of the lines
   are still there; the record left by `gh skill`; else the proof. The answer for a folder left alone is kept by
   the hash of its SKILL.md, or its history would be gone through every day.
@@ -80,7 +98,7 @@ The scheduler starts `run <skill>` at login and at noon.
 
 ## Easy to break
 
-- The sh script has no local variables: a function that calls another must not count on `h`, `n`, `k`, `f`, `d`, `p`, `r`
+- The sh script has no local variables: a function that calls another must not count on `h`, `n`, `k`, `f`, `d`, `p`, `r`, `t`, `i`
   after the call, and work on another skill begins with `new_skill`. In PowerShell a parameter hides a constant of the same name from everything that is called
   (`-Own` hid the list `$Own`).
 - The whole script is one block, so that half a download does nothing. In `irm | iex` it runs inside the user's own

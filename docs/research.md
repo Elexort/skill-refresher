@@ -24,7 +24,8 @@ it (488 bytes for a skill of one file). The hash is sha1 of `blob <size>\0<conte
 - `https://codeberg.org/api/v1/repos/{owner}/{repo}/git/trees/{commit}:{path}?recursive=true&per_page=1000`
 
 In place of the commit all three take `HEAD`, and `HEAD^` or `{commit}^` for the one before. GitLab answers 404 for a
-folder that is not there, an empty list never. GitHub cuts a very large list and says `"truncated": true`.
+folder that is not there, an empty list never. GitHub cuts a very large list and says `"truncated": true`; the list of one
+folder in it (`{commit}:{path}`) comes whole.
 
 **By number.** `api.github.com/repositories/{id}/…` and `gitlab.com/api/v4/projects/{id}/…` go on after the repository is
 renamed. Ask by number with `HEAD:{path}`, not with a commit found by name: GitHub shows commits of a fork under the
@@ -40,7 +41,8 @@ limit was announced in May 2025 without a number and has not been met:
 
 **The changes of a folder or a file, with their dates**: `commits?path=…`, as `history` in the script does. On GitHub also
 `https://github.com/{owner}/{repo}/commits/{commit}/{path}.atom`, not counted: the 20 latest changes and no further
-pages. That is the whole history for 82% of popular skills; 99% have at most 100 changes.
+pages, but it can be asked again from the last commit in it, and takes `HEAD%40%7B2.days.ago%7D` for the commit. `<updated>`
+in it is the committer's date. That is the whole history for 82% of popular skills; 99% have at most 100 changes.
 
 **GitHub's limits without a login** belong to the internet address, not to the repository: 60 API requests an hour
 and, apart from them, 10 searches a minute. For git requests it advises at most 15 a second to one repository.
@@ -69,7 +71,7 @@ Atom feed takes it too, uncounted: `https://github.com/{owner}/{repo}/commits/HE
 `push_data.commit_to`, the pushes to other branches among them (tried on 4 projects).
 
 The same for a single file, not counted in the 60: `https://raw.githubusercontent.com/{owner}/{repo}/HEAD@%7B30.days.ago%7D/{path}`,
-200 or 404. 371 such questions in ten seconds brought one 429, which is no answer, not a "no".
+200 or 404. Minutes work too, `HEAD%40%7B43200.minutes.ago%7D`, and Codeberg takes both in its raw addresses. 371 such questions in ten seconds brought one 429, which is no answer, not a "no".
 
 **The stars and the birthday of many repositories at once**, one of the 10 searches a minute (40 asked, 40 answered):
 `https://api.github.com/search/repositories?q=repo:{a}/{b}+repo:{c}/{d}+fork:true&per_page=100`; `created_at` is GitHub's own.
@@ -82,6 +84,9 @@ or 404 too (Codeberg says 404). Which number brings it is not known.
 
 GitLab and Codeberg give a file's git hash without the file, in the headers of a HEAD request: `x-gitlab-blob-id`
 at `/projects/…/repository/files/{path}?ref=`, `etag` at the raw address. GitHub's `etag` is something else.
+
+GitLab counts what it is asked without a login by the internet address too, 500 a minute, but refused one address, the way out of a
+VPN, everything with 429 and `Retry-After: 3600` for as long as it was tried.
 
 Searching by a file's content needs a login on all three.
 

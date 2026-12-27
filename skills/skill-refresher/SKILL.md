@@ -6,7 +6,7 @@ description: Turns automatic updates of installed agent skills on and off, and s
 # skill-refresher
 
 A program that keeps installed skills up to date in the background, in the folders of all agent programs. It updates what
-is installed and installs nothing by itself. A new version waits 3 days before it is put in place.
+is installed and installs nothing by itself. A new version waits 2 days before it is put in place.
 
 ## Commands
 
@@ -45,4 +45,5 @@ curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-
 - `add-all`, `remove-all` and `uninstall` only when the user has said that they want all of them.
 - Always give a command. Without one the program asks questions, which only a person can answer in a terminal.
 - After `add` tell the user what the program answered: from where the skill is updated, and what waits until when.
-- When `add` refuses, tell the user why. Do not look for a way around it.
+- When `add` refuses, tell the user why. Do not look for a way around it. If it names several repositories that have
+  published the skill, show them to the user and let them choose: neither stars nor installs tell who the author is.

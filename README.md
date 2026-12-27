@@ -5,8 +5,10 @@ with the latest version.
 
 - **Everywhere at once.** Finds the skill in the folders of practically every program there is, about a hundred of them,
   and updates it in each.
-- **With protection.** It is very rare, but other people's skills do get hacked. A new version is installed after 3 days:
+- **With protection.** It is very rare, but other people's skills do get hacked. A new version is installed after 2 days:
   by then a forgery has usually been noticed and fixed. You can change the number of days.
+- **Knows the author from the copies.** A skill is updated from whoever published this very version first and has had the
+  skill the longest, not from whoever has the most stars: stars and installs are bought.
 - **Your data stays.** Settings, keys and files that you or the skill have saved in its folder are kept. The skill's own
   files are brought to the latest version: damaged ones are repaired, edits made by hand are overwritten.
 - **Nothing breaks.** A skill is never left half updated, even if the computer is switched off in the middle.
@@ -37,7 +39,7 @@ The program finds your skills and explains at every step what to do. From then o
 - `skill-refresher`: the easy way, for people. There is nothing to write, every step is explained in plain words.
 - `skill-refresher add <address>`: turn on updates of a skill.
 - `skill-refresher add-all`: turn on updates of all skills found.
-  - `--safe-days 3`: how many days to hold a new version before installing it, from 0 to 30. Goes with both commands.
+  - `--safe-days 2`: how many days to hold a new version before installing it, from 0 to 30. Goes with both commands.
 - `skill-refresher status`: what is updated, from where, which version is waiting, and for GitHub a link to what the last
   update changed.
 - `skill-refresher remove <skill>`: turn off updates of a skill.
@@ -51,13 +53,13 @@ The skills stay where they are.
 The full command that asks no questions. macOS and Linux:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- add https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --safe-days 3
+curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- add https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --safe-days 2
 ```
 
 Windows, PowerShell:
 
 ```
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) add https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --safe-days 3
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) add https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --safe-days 2
 ```
 
 The address is the page of the skill's folder in the browser. If it is not known, ask the user, do not guess.
@@ -87,9 +89,9 @@ need no installer of your own: instead of a file give the user the command from 
 ## Technical details
 
 - Checks once a day: at 12:00 or after login. Days that were missed are made up by one start.
-- When you turn a skill on, it is updated at once if its latest version is more than three days old. Otherwise that
-  version waits its time. On GitLab the first update always waits, and on Codeberg sometimes: they do not
-  tell how old a version is.
+- When you turn a skill on, it is updated at once if its latest version is more than two days old. Otherwise that
+  version waits its time. On GitLab and Codeberg the first update sometimes waits in any case: they do not always tell
+  how old a version is.
 - The days are counted by the clock of the site the skill is on. If another version comes out meanwhile, the count starts
   anew.
 - A version is what is in the skill's folder. Changes in the rest of the repository do not count.
@@ -103,7 +105,8 @@ need no installer of your own: instead of a file give the user the command from 
   skill on. If you set the variable later, repeat `add`.
 - A skill installed by `git clone` is updated by git. Working repositories behind links are not touched.
 - Looks for the source of a skill by its name in the open catalogue skills.sh, on GitHub and on GitLab. Only one that has
-  your very copy in its history will do.
+  your very copy in its history will do. Who was the first is read in the site's own log, not in the dates of the commits,
+  which anyone can forge. If the author is not certain, nothing is chosen for you: it shows whom it has found.
 - Skills installed from ordinary websites are not updated, and it says so.
 - If the author has removed the skill from the repository, your copy stays, and `status` tells you.
 - Every skill has a task of its own in the system's scheduler, under its name. You can switch it off there too.
