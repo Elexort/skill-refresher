@@ -746,7 +746,7 @@ function Select-ByLog {
         $had = @($told | Where-Object { $_.Point -eq 'month' -and $_.State } | ForEach-Object { $_.Of }); $G.Start = @{}; $told | Where-Object { $_.Point -eq 'start' } | ForEach-Object { $G.Start[$_.Of] = $_.State }
         $a = $b = $null
         if ($had.Count -eq 1 -and $pool.Count -eq 1) { $a = $b = @{ Of = 0; Since = 0 } }
-        elseif ($had) {
+        elseif ($had.Count) {   # not "if ($had)": a list of the one number 0 is no
             $a = Find-First $pool $had 'version'; if ($null -eq $a) { return $null }
             $b = Find-First $pool $had 'folder'; if ($null -eq $b) { return $null }
             if (-not $a -or -not $b) { return $false }
@@ -805,10 +805,10 @@ function Find-First($Pool, $Numbers, $Kind) {   # Of, a number, and Since, for h
             $told = Get-Then $Pool $between; if ($null -eq $told) { return $null }
             $held += @($told | Where-Object { $_.State -ge $need } | ForEach-Object { $_.Of } | Sort-Object -Unique)
         }
-        if ($held) { break }
+        if ($held.Count) { break }
         $hi = $lo
     }
-    if (-not $held) { return $false }
+    if (-not $held.Count) { return $false }
     if ($null -eq $hi) { $hi = $t + 144 }
     while (@($held | ForEach-Object { if ($Kind -eq 'folder') { Get-Owner $Pool[$_] } else { $_ } } | Sort-Object -Unique).Count -gt 1) {
         # Two repositories of one owner may well get it at the same minute.

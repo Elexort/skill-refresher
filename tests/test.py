@@ -990,6 +990,17 @@ def copies(n, age, version=None, **more):
 def the_choice():
     h = world_of(); author(); copies(3, 60)
     picks(h, 'maker/skills', 'three copies with the most installs and stars')
+    h = world_of(); author()
+    c = world.repo('late/copy', {'README.md': 'x'}, age=200)
+    c.push(under('skills/demo', V1), ago=10)
+    world.catalogue = [('demo', 'maker/skills', 9), ('demo', c.name, 1)]
+    picks(h, 'maker/skills', 'the author has the most installs, and the only other one has it only since lately')
+    h = world_of(); author()
+    r = world.names['github.com', 'maker/skills']
+    r.push(under('skills/demo', V2), ago=50)
+    c = world.repo('late/copy', under('skills/demo', V1), age=60)
+    world.catalogue = [('demo', r.name, 9), ('demo', c.name, 1)]
+    picks(h, 'maker/skills', 'the same with an older version')
     h = world_of(); author(); copies(7, 60)
     picks(h, 'maker/skills', 'seven copies do not push the author out of those who are asked')
     h = world_of()
@@ -1110,13 +1121,13 @@ def the_choice_and_too_many_files():
         picks(h, 'maker/skills', f'the author keeps the skill in two folders, each with its own text: {folder}')
         check('and the right one is taken', (h.state() or {}).get('path') == folder, h.state())
     h = world_of()
-    for i in range(30):
-        c = world.repo(f'some{i}/pile', under('x/deep/demo', V1 if i > 19 else {'SKILL.md': md('demo', 'another')}), age=60 + i)
+    for i in range(13):
+        c = world.repo(f'some{i}/pile', under('x/deep/demo', V1 if i > 4 else {'SKILL.md': md('demo', 'another')}), age=60 - i)
         world.catalogue.append(('demo', c.name, 1000 - i))
     n = len(world.asked)
     h.do('add', 'demo')
-    counted = [a for a in world.asked[n:] if a.startswith('api.github.com/repo')]
-    check('many that have it, none of them among the first: a bounded number of counted requests', len(counted) < 40 and any('some25/' in a for a in counted), counted)
+    lists = {a.split('/')[2] for a in world.asked[n:] if '/git/trees/HEAD?' in a}
+    check('none of the first has it: of the others that have it only the first five are looked into', lists == {f'some{i}' for i in range(5, 10)}, lists)
     h = world_of()
     r = author(folder='x/deep/demo')
     r.push({'a.txt': 'a'}, ago=90)

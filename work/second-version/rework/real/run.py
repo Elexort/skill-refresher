@@ -5,6 +5,7 @@
 Between the script and the hosts stands a pass-through: it keeps every answer in the folder ANSWERS, so that the second script costs no
 new requests, and adds the login for api.github.com only. The token is read from the standard input and is written nowhere.
 At most 1,500 counted requests an hour and 5 a second; the searches at their own pace.
+With FRESH=1 nothing kept is used and nobody is held back: for the time it takes. `when` in the results: start, end, what was asked.
 """
 import email.utils, hashlib, http.client, http.server, json, os, pathlib, re, shutil, subprocess, sys, threading, time, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
@@ -13,6 +14,7 @@ CASES, ANSWERS, RESULTS = CASES.resolve(), ANSWERS.resolve(), RESULTS.resolve();
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[4] / 'tests'))
 import test as t
 gate, turn, hour, asked, pool, base = threading.Lock(), {}, [], {}, {}, {}
+FRESH = os.environ.get('FRESH'); when = {}
 PACE = {'counted': .2, 'search': 2.2, 'skills.sh': 2.4}
 KEEP = ('date', 'etag', 'content-type', 'x-gitlab-blob-id', 'x-ratelimit-reset', 'x-ratelimit-remaining')
 
@@ -43,7 +45,7 @@ def ask(method, host, path, body, headers):
             if k == 'counted':
                 if len(hour) >= 1500: print('1,500 counted requests in an hour: stopping', flush=True); os._exit(3)
                 hour.append(now)
-        time.sleep(at - now)
+        if not FRESH: time.sleep(at - now)
     for _ in range(5):
         h = dict(headers, **({'Authorization': 'Bearer ' + TOKEN} if host == 'api.github.com' else {}))
         code, data, more = send(method, host, path, body, h)
@@ -60,7 +62,8 @@ class Pass(http.server.BaseHTTPRequestHandler):
         asked[case].append((kind(host, path), f'{host}/{path}'))
         at = 'minutes, ' if '.minutes.ago' in path else ''
         f = ANSWERS / hashlib.sha1(f'{at}{self.command} {host}/{path}\n'.encode() + body).hexdigest()
-        if f.exists(): head, _, data = f.read_bytes().partition(b'\n'); code, more = json.loads(head)
+        t0 = time.time()
+        if f.exists() and not FRESH: head, _, data = f.read_bytes().partition(b'\n'); code, more = json.loads(head)
         else:
             headers = {k: self.headers[k] for k in ('User-Agent', 'Git-Protocol', 'Content-Type') if self.headers.get(k)}
             # The script counts from the time of an answer that may have been kept for hours: "so many minutes ago" is moved by as much.
@@ -71,6 +74,7 @@ class Pass(http.server.BaseHTTPRequestHandler):
             if code in (200, 404, 422, 451, 409) or code == 401 and host != 'api.github.com':
                 new = f.with_suffix(f'.{threading.get_ident()}'); new.write_bytes(json.dumps([code, more]).encode() + b'\n' + data); os.replace(new, f)
             else: asked[case].append(('refused', f'{code} {host}/{path}'))
+        when.setdefault(case, []).append((t0, time.time(), kind(host, path), path[:150], code))
         if 'q=repo:' in path and more.get('date'): base[case] = email.utils.parsedate_to_datetime(more['date']).timestamp()
         self.send_response_only(code)
         for k, v in more.items(): self.send_header(k, v)
@@ -100,6 +104,7 @@ def one(job):
     h.do('add', c['name'], script=p)
     s = h.state(c['name']) or {}
     r = dict(repo=s.get('repo'), path=s.get('path'), host=s.get('host'), out=re.sub(r'"?/?[^" ]*home \d+[^"]*"', 'PROGRAM', h.out)[:3000], seconds=round(time.time() - t0, 1),
+             when=[(round(a - t0, 2), round(b - t0, 2), *c) for a, b, *c in when.get(f'c{n}', [])] if FRESH else [],
              counts={k: sum(a == k for a, _ in log) for k in ('counted', 'search', 'skills.sh', 'git', 'atom', 'raw', 'other hosts', 'refused')},
              counted=[u for a, u in log if a == 'counted'], refused=[u for a, u in log if a == 'refused'][:5])
     with lock:

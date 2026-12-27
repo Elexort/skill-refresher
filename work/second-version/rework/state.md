@@ -59,6 +59,25 @@ Count the requests a skill (counted and not, average and most) and skills an hou
 Then the systems' tests (up to 5 more GitHub runs), the second review by the same reviewer (everything since the first; briefs: this
 message, `design.md`, `choice.md`), fixes, full report by `brief.md` with the four dialogues; clean up.
 
+**Where it stands.** Built into both scripts, tests and texts. The real-data check: `real/cases.py`, `real/run.py` (its head says how;
+`cases.json`, the kept answers and results in the scratch folder `sr2`). Both scripts: 202 cases, 193-194 as expected; differences from
+the expected: page-speed-score-simulator, an older version (no search names its repository, the study had it at hand); PowerShell also
+security-audit, older (gitlab.com answered 429 for a candidate: nobody). Counted requests a skill: 4.4 on average, 13 at most; the version
+before (`cbb7fd9`) 3.7 and 110. Tried and dropped: proving the one-by-one candidates only when they can still matter: no fewer requests,
+no faster. `add` of one skill takes 16-23 s here, over the lead's 10: compare with the version before without a pass-through, then ask
+the lead (before the second review). Left: that question; three awks; push and GitHub's runs; second review; clean up; report.
+
+Decided by me in this part, to name in the report:
+- several linked sources: the same rule among them; a source younger than 30 days is left out before comparing, as `agree` does;
+- Codeberg, first state has the file already: nobody (it does not say when a branch was made); GitLab without a list of pushes: nobody;
+- no answer from skills.sh or GitHub's search: nobody is chosen; GitLab's search is left out then (design: "a place that does not
+  answer is left out"): it refused a VPN's address everything for an hour;
+- if nobody of the first is proved, of the others that have the file again the first five by each sign, not all: one case took 159
+  counted requests;
+- the skill in several folders of one repository, each with its own text: all are looked at;
+- a repository with more files than GitHub names: the part shown is searched, else it is left out;
+- a version replaced soon after: seven points between the two commits are asked, for the log and the dates may differ by minutes.
+
 To name in the report (differs from the design or was decided by me):
 - the new version is written down as the target before the files are placed, not after: what was cut short is finished;
 - `day` is not set after a network failure, so the next start tries again;

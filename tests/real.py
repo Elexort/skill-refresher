@@ -51,13 +51,16 @@ def the_hosts(check):
         h.put(t.AGENTS, {'SKILL.md': 'x'}, name)
         if asked(h, 'add', page, script=script):
             check(f'{host}: another skill of the same name is left alone', h.code == 1 and h.has(t.AGENTS, {'SKILL.md': 'x'}, name) and 'never published' in h.out, h.out)
-    # The search, with a copy that is as published.
-    h = t.Home()
-    h.do('add', PLACES[0][1], '--force-install', script=script)
-    if h.state('exa-search'):
-        h.do('remove', 'exa-search')
-        if asked(h, 'add', 'exa-search'):
-            check('the real search finds the author', h.code == 0 and h.state('exa-search')['repo'] == 'exa-labs/agent-skills', h.out)
+    # The search, with a copy that is as published: of a skill that few have, and of one with dozens of copies.
+    for page, name in (PLACES[0][1], 'exa-search'), ('https://github.com/remotion-dev/skills/tree/main/skills/remotion-render', 'remotion-render'):
+        h = t.Home()
+        h.do('add', page, '--force-install', script=script)
+        if h.state(name):
+            h.do('remove', name)
+            start = time.time()
+            if asked(h, 'add', name):
+                owner = page.split('/')[3]
+                check(f'the real search finds the author of {name}, in {time.time() - start:.0f} s', h.code == 0 and h.state(name)['repo'].split('/')[0] == owner, h.out)
 
 
 def quiet(*args):

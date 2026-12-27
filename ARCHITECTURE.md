@@ -63,10 +63,13 @@ The scheduler starts `run <skill>` at login and at noon.
 - **Candidates** (`candidates`; `Get-Candidates`): the first five of the catalogue by installs, by stars and by the repository's
   birthday, the first five of each host's search, the links in SKILL.md, the repositories already read for another skill. By
   installs alone, five copies with bought installs would push the author out. The rest are asked only if none of these is
-  proved, because the quick question has a limit too.
+  proved, because the quick question has a limit too; of those that have the file, again the first five by each sign.
 - **Reading ahead** (`read_ahead`): the first part of the history of all candidates at once, from addresses that are not counted
-  among GitHub's 60 requests an hour. It only fills what `locate` and `proved` would read one by one; without it the result is
+  among GitHub's 60 requests an hour. A repository may keep the skill in several folders, each with its own text: all folders of
+  its name are looked at (`other_folders` does it for the unusual ones). Reading ahead only fills what `locate` and `proved` would read one by one; without it the result is
   the same, but slower and dearer.
+- **A list cut short** (`cut_short`): GitHub does not name all files of a very large repository. What it names is searched, the
+  recorded folder is asked for by itself; a file missing from such a list does not mean that it is gone.
 - **The choice of the source** (`choose`; `Select-Proved`): given the proved sources, it names one or nobody. One that SKILL.md
   links to; else the one that was the first to show this very version, if its owner has the oldest folder of the skill too, and
   has had it for 30 days; else nobody, and a person chooses. A fork gives way to its parent.
@@ -100,7 +103,7 @@ The scheduler starts `run <skill>` at login and at noon.
 
 - The sh script has no local variables: a function that calls another must not count on `h`, `n`, `k`, `f`, `d`, `p`, `r`, `t`, `i`
   after the call, and work on another skill begins with `new_skill`. In PowerShell a parameter hides a constant of the same name from everything that is called
-  (`-Own` hid the list `$Own`).
+  (`-Own` hid the list `$Own`), whatever the case of its letters; and a list that holds only the number 0 is false: ask `.Count`.
 - The whole script is one block, so that half a download does nothing. In `irm | iex` it runs inside the user's own
   session: no `exit`, no `$script:` variables, no preferences changed outside the block.
 - On Windows only the `.cmd` may lie in the PATH folder: PowerShell takes a `.ps1` of the same name first, and the usual
