@@ -185,7 +185,8 @@ function Get-Latest {
     @{ Commit = $commit; Version = $version; HostNow = $hostNow }
 }
 
-function Get-Skill($Commit) {   # downloads the skill and returns its folder
+# Downloads the skill and returns its folder, or '' if this version is not fit to install.
+function Get-Skill($Commit) {
     $url = if ($Repo -like 'https://gitlab.com/*') { "$Repo/-/archive/$Commit/archive.zip" } else { "$Repo/archive/$Commit.zip" }
     $new = Join-Path $Tmp ([guid]::NewGuid().ToString('N'))
     [void][IO.Directory]::CreateDirectory($new)
@@ -194,21 +195,20 @@ function Get-Skill($Commit) {   # downloads the skill and returns its folder
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead($zip)
     try {
-        # Only the skill's own files are unpacked: a link elsewhere in the repository
-        # would need rights that a plain Windows user lacks.
         $prefix = ($archive.Entries[0].FullName -split '/')[0] + '/'
         if ($SkillPath) { $prefix += "$SkillPath/" }
         foreach ($e in $archive.Entries) {
             if (-not $e.FullName.StartsWith($prefix, [StringComparison]::Ordinal) -or $e.FullName.EndsWith('/')) { continue }
+            # Links are refused: they lead to files that the version says nothing about.
+            if ((($e.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000) { return '' }
             $file = [IO.Path]::GetFullPath((Join-Path $new $e.FullName.Substring($prefix.Length)))
             if (-not $file.StartsWith("$new\", [StringComparison]::OrdinalIgnoreCase)) { throw 'a path leads outside' }
             [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
             [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $file)
         }
     } finally { $archive.Dispose() }
-    $md = Get-Item -LiteralPath (Join-Path $new 'SKILL.md')
-    if ($md.Length -eq 0) { throw 'empty SKILL.md' }
-    $new
+    $md = Get-Item -LiteralPath (Join-Path $new 'SKILL.md') -ErrorAction SilentlyContinue
+    if ($md -and $md.Length) { $new } else { '' }
 }
 
 function Test-Due($S, $Latest) {   # is it time to install what we have just seen?
@@ -223,88 +223,137 @@ function Test-InGit($Path) {   # is the folder inside a git checkout?
     $false
 }
 
-function Resolve-Link($Path) {   # follows links and junctions; $null if they lead nowhere
-    foreach ($i in 1..8) {
-        $item = Get-Item -LiteralPath $Path -Force
-        if (-not $item.LinkType -or -not $item.Target) { return $item.FullName }
-        $target = @($item.Target)[0]
-        $Path = [IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetDirectoryName($item.FullName), $target))
+function Resolve-RealPath($Path) {   # follows links anywhere in the path; the last part may be missing
+    foreach ($i in 1..16) {
+        $real = [IO.Path]::GetPathRoot($Path)
+        $parts = @($Path.Substring($real.Length) -split '\\' | Where-Object { $_ })
+        $link = $null
+        for ($n = 0; $n -lt $parts.Count; $n++) {
+            $item = Get-Item -LiteralPath (Join-Path $real $parts[$n]) -Force -ErrorAction SilentlyContinue
+            if ($item -and $item.LinkType -in 'Junction', 'SymbolicLink') { $link = @($item.Target)[0] }
+            # A drive mounted as a folder is a junction too, but has no path to go to.
+            if ($link -and $link -notmatch 'Volume\{') { break }
+            $link = $null
+            $real = Join-Path $real $parts[$n]
+        }
+        if (-not $link) { return $real }
+        $rest = $parts[($n + 1)..$parts.Count] -join '\'
+        $Path = [IO.Path]::GetFullPath([IO.Path]::Combine($real, $link, $rest))
     }
     $null
 }
 
+function Get-Places {   # where the skill is or could be, one for each known harness
+    foreach ($d in @($Shared) + $Own + $Also) { Join-Path $UserHome (($d -replace '/', '\') + "\$SkillName") }
+}
+
 function Get-Targets {   # real paths, without repeats
-    $found = @(foreach ($d in @($Shared) + $Own + $Also) {
-        $t = Join-Path $UserHome (($d -replace '/', '\') + "\$SkillName")
+    $realHome = Resolve-RealPath $UserHome
+    $alsoPlaces = @($Also | ForEach-Object { Join-Path $UserHome (($_ -replace '/', '\') + "\$SkillName") })
+    $sharedPlace = @(Get-Places)[0]
+    $found = @(foreach ($t in Get-Places) {
         if (Test-Path -LiteralPath (Join-Path $t 'SKILL.md') -PathType Leaf) {
-            $real = Resolve-Link $t
+            $real = Resolve-RealPath $t
             if (-not $real) { continue }
             # A link into a checkout is somebody developing the skill: hands off.
-            if ($real -ne $t -and -not (Test-Path -LiteralPath (Join-Path $real '.git')) -and (Test-InGit $real)) { continue }
+            if ($real -ne $realHome + $t.Substring($UserHome.Length) -and
+                -not (Test-Path -LiteralPath (Join-Path $real '.git')) -and (Test-InGit $real)) { continue }
             $real
-        } elseif ($InstallAll -and $Also -notcontains $d -and -not (Test-Path -LiteralPath $t)) {
+        } elseif ($InstallAll -and $alsoPlaces -notcontains $t -and -not (Get-Item -LiteralPath $t -Force -ErrorAction SilentlyContinue)) {
             $harness = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($t))
-            if ($d -eq $Shared -or (Test-Path -LiteralPath $harness -PathType Container)) { $t }
+            if ($t -eq $sharedPlace -or (Test-Path -LiteralPath $harness -PathType Container)) { Resolve-RealPath $t }
         }
     })
     $found | Sort-Object -Unique
 }
 
 function Test-SkillPresent {
-    foreach ($d in @($Shared) + $Own + $Also) {
-        if (Test-Path -LiteralPath (Join-Path $UserHome "$d/$SkillName/SKILL.md")) { return $true }
+    foreach ($t in Get-Places) {
+        if (Test-Path -LiteralPath (Join-Path $t 'SKILL.md')) { return $true }
+        # A link to nowhere may lead to a drive that is not mounted yet.
+        $item = Get-Item -LiteralPath $t -Force -ErrorAction SilentlyContinue
+        if ($item -and $item.LinkType) { return $true }
+        $skills = [IO.Path]::GetDirectoryName($t)
+        $item = Get-Item -LiteralPath $skills -Force -ErrorAction SilentlyContinue
+        if ($item -and $item.LinkType -and -not @(Get-ChildItem -LiteralPath $skills -Force -ErrorAction SilentlyContinue)) { return $true }
     }
     $false
 }
 
 function Remove-Folder($Path) {   # does not follow links, unlike Remove-Item in 5.1
     if (-not [IO.Directory]::Exists($Path)) { return }
-    foreach ($f in [IO.Directory]::GetFiles($Path, '*', 'AllDirectories')) { [IO.File]::SetAttributes($f, 'Normal') }
-    [IO.Directory]::Delete($Path, $true)
+    $folder = [IO.DirectoryInfo]$Path
+    $folder.Attributes = 'Directory'
+    foreach ($i in $folder.GetFileSystemInfos()) {
+        if ($i.Attributes -band [IO.FileAttributes]::ReparsePoint) { $i.Delete() }
+        elseif ($i -is [IO.DirectoryInfo]) { Remove-Folder $i.FullName }
+        else { $i.Attributes = 'Normal'; $i.Delete() }
+    }
+    $folder.Delete()
 }
 
-function Update-Clone($Target, $Commit) {
+function Update-Clone($Target, $Version) {
     # A clone belongs to git: it refuses by itself when there are local changes.
     if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { return $true }
     $ErrorActionPreference = 'SilentlyContinue'   # git's stderr is not an exception
     $env:GIT_TERMINAL_PROMPT = '0'
-    & git.exe -C $Target fetch -q "$Repo.git" HEAD 2>&1 | Out-Null
+    & git.exe -C $Target -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 fetch -q "$Repo.git" HEAD 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) { return $false }
-    & git.exe -C $Target merge -q --ff-only $Commit 2>&1 | Out-Null
+    & git.exe -C $Target merge -q --ff-only $Version 2>&1 | Out-Null
     $true
 }
 
-function Update-Target($Target, $New, $Commit) {   # $false: try again tomorrow
-    if (Test-Path -LiteralPath (Join-Path $Target '.git')) { return Update-Clone $Target $Commit }
-    # The whole folder is swapped by renaming, so it is never left half new. Renaming
-    # works only within a drive; on another one the work goes on above the skills folder.
-    $skills = [IO.Path]::GetDirectoryName($Target)
-    $work = $Tmp
-    if ([IO.Path]::GetPathRoot($Target) -ne [IO.Path]::GetPathRoot($Tmp)) {
-        $work = Join-Path ([IO.Path]::GetDirectoryName($skills)) ".skilldir-refresh-$SkillName"
-    }
-    $id = [guid]::NewGuid().ToString('N')
-    $in = Join-Path $work "$id.in"
-    $out = Join-Path $work "$id.out"
+# The swap goes on next to the skill, so that both steps are renames within one drive
+# and the skill is never left half new. "out" is the old copy: it is deleted only when
+# the skill is in its place, and put back if the script was stopped in between.
+function Get-WorkFolder($Target) { Join-Path ([IO.Path]::GetDirectoryName($Target)) ".$SkillName.skilldir-refresh" }
+
+function Complete-Swap($Target) {
+    $work = Get-WorkFolder $Target
+    if (-not [IO.Directory]::Exists($work)) { return }
     try {
-        [void][IO.Directory]::CreateDirectory($work)
-        [void][IO.Directory]::CreateDirectory($skills)
-        Copy-Item -LiteralPath $New -Destination $in -Recurse -Force
+        if (-not (Test-Path -LiteralPath $Target) -and [IO.Directory]::Exists("$work\out")) { [IO.Directory]::Move("$work\out", $Target) }
+        Remove-Folder $work
+    } catch { }   # something is in use: next time
+}
+function Complete-Swaps { foreach ($t in Get-Places) { $real = Resolve-RealPath $t; if ($real) { Complete-Swap $real } } }
+
+function Get-Listing($Path) {   # every file with its hash, to see whether two folders are the same
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $lines = foreach ($f in [IO.Directory]::GetFiles($Path, '*', 'AllDirectories')) {
+        $f.Substring($Path.Length) + ' ' + [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($f)))
+    }
+    ($lines | Sort-Object) -join "`n"
+}
+
+function Update-Target($Target, $New, $Version) {   # $false: try again tomorrow
+    if (Test-Path -LiteralPath (Join-Path $Target '.git')) { return Update-Clone $Target $Version }
+    try {
         $had = [IO.Directory]::Exists($Target)
-        if ($had) { [IO.Directory]::Move($Target, $out) }
-        try { [IO.Directory]::Move($in, $Target) }
-        catch { if ($had) { [IO.Directory]::Move($out, $Target) }; throw }
+        if ($had -and (Get-Listing $Target) -ceq (Get-Listing $New)) { return $true }
+        Complete-Swap $Target
+        $work = Get-WorkFolder $Target
+        if ([IO.Directory]::Exists($work)) { return $false }
+        [void][IO.Directory]::CreateDirectory($work)
+        Copy-Item -LiteralPath $New -Destination "$work\in" -Recurse -Force
+        if ($had) { [IO.Directory]::Move($Target, "$work\out") }
+        [IO.Directory]::Move("$work\in", $Target)
         $true
     } catch { $false }
-    finally { if ($work -ne $Tmp) { try { Remove-Folder $work } catch { } } }
+    finally { Complete-Swap $Target }
 }
 
 function Update-Self($New) {
-    $s = Get-ChildItem -LiteralPath $New -Recurse -File -Filter 'skilldir-refresh.ps1' | Select-Object -First 1
-    if (-not $s) { return }
-    $errors = $null
-    [void][Management.Automation.Language.Parser]::ParseFile($s.FullName, [ref]$null, [ref]$errors)
-    if (-not $errors) { Copy-Item -LiteralPath $s.FullName -Destination $Self -Force }
+    foreach ($s in Get-ChildItem -LiteralPath $New -Recurse -File -Filter 'skilldir-refresh.ps1') {
+        # Under another name it would look for a folder that is not there.
+        if ([IO.File]::ReadAllText($s.FullName) -notmatch "(?m)^\`$SkillName = '([^']*)'" -or $Matches[1] -ne $SkillName) { continue }
+        $errors = $null
+        [void][Management.Automation.Language.Parser]::ParseFile($s.FullName, [ref]$null, [ref]$errors)
+        if ($errors) { continue }
+        Copy-Item -LiteralPath $s.FullName -Destination "$Self.new" -Force
+        Move-Item -LiteralPath "$Self.new" -Destination $Self -Force
+        return
+    }
 }
 
 # ---- Commands ----
@@ -326,14 +375,24 @@ function Remove-Base {
     Remove-Folder $Base
     if ([IO.Directory]::Exists($Root) -and -not [IO.Directory]::GetFileSystemEntries($Root)) { [IO.Directory]::Delete($Root) }
 }
-function Remove-Everything {
-    Remove-Base
+function Unregister-Task {
     Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false
+}
+function Remove-Everything {   # by the user's command; a run may be going on
+    Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    Unregister-Task
+    if (-not [IO.Directory]::Exists($Base)) { return }
+    [IO.File]::Delete($Self)   # a run that is still going stops when it sees this
+    foreach ($i in 1..10) { if ($script:LockFile -or (Lock-Base)) { break }; Start-Sleep -Seconds 1 }
+    if (-not $script:LockFile) { return }   # that run deletes the folder itself
+    Complete-Swaps
+    try { Remove-Base } catch { [Console]::Error.WriteLine("skilldir-refresh: could not delete $Base, it is in use; delete it by hand") }
 }
 
 function Invoke-Run {
+    Complete-Swaps
     # The user deleted the skill everywhere: leave too.
-    if (-not $InstallAll -and -not (Test-SkillPresent)) { Remove-Everything; return }
+    if (-not $InstallAll -and -not (Test-SkillPresent)) { Unregister-Task; Remove-Base; return }
 
     $s = Read-State
     $now = Get-Now
@@ -342,9 +401,10 @@ function Invoke-Run {
     $s.Next = $now + $Retry
     Write-State $s
 
-    $latest = $null; $new = $null
+    $latest = $null; $new = $null   # $new: the unpacked skill
     foreach ($pause in @(0) + $Pauses) {
         Start-Sleep -Seconds $pause
+        if (-not (Test-Path -LiteralPath $Self)) { return }   # removed in the meantime
         try {
             $latest = Get-Latest
             if ($latest.Version -ne $s.Version) { $s.Version = $latest.Version; $s.Seen = $latest.HostNow; $s.Installed = $false }
@@ -356,11 +416,12 @@ function Invoke-Run {
 
     if ($new) {
         $ok = $true
-        foreach ($t in @(Get-Targets)) { if (-not (Update-Target $t $new $latest.Commit)) { $ok = $false } }
-        if (-not $ok) { Write-State $s; exit 1 }
-        $s.Installed = $true
+        foreach ($t in @(Get-Targets)) { if (-not (Update-Target $t $new $latest.Version)) { $ok = $false } }
         Update-Self $new
+        if (-not $ok) { Write-State $s; exit 1 }
     }
+    # '' is a version not fit to install: wait for the next one.
+    if ($null -ne $new) { $s.Installed = $true }
     $s.Next = $now + $Week
     # Not a week old yet: come back when it is, and not a week later.
     if (-not $s.Installed) { $s.Next = $now + $Week - $latest.HostNow + $s.Seen + 60 }
@@ -398,6 +459,7 @@ function Install-Everything {
     [void][IO.Directory]::CreateDirectory($Base)
     if (-not (Lock-Base)) { Stop-WithMessage 'an update is running; try again later' }
     try {
+        Complete-Swaps
         try { $latest = Get-Latest } catch { throw "cannot find the skill at $Repo" }
         if (-not $had) {
             $next = if ($SafeMode) { (Get-Now) + $Week + 60 } else { 0 }
@@ -419,12 +481,15 @@ if ($Repo -match '(/|\.git)$|[^A-Za-z0-9._/:-]') { Stop-WithMessage 'bad $Repo: 
 if ($Repo -notmatch '^https://(github\.com|gitlab\.com|codeberg\.org)/[^/]+/.+') { Stop-WithMessage '$Repo must be on github.com, gitlab.com or codeberg.org' }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
+[Environment]::CurrentDirectory = $UserHome   # not to hold a folder that may have to go
 switch ($Command) {
     'install' { Install-Everything }
     'remove' { Remove-Everything; "$SkillName is no longer updated automatically." }
     'run' {
         if (-not (Test-Path -LiteralPath $Base) -or -not (Lock-Base)) { exit 0 }
-        try { Invoke-Run } finally { Unlock-Base }
+        try { Invoke-Run } finally {
+            if (Test-Path -LiteralPath $Self) { Unlock-Base } else { try { Remove-Base } catch { } }
+        }
     }
     default { Stop-WithMessage 'usage: skilldir-refresh.ps1 install | remove | run' }
 }

@@ -1,5 +1,7 @@
 #!/bin/sh
 # Runs the real script against a real public repository, in a made-up home folder.
+# GitHub allows 60 lookups of a folder an hour, so most scenarios use a repository that is
+# itself the skill: that needs none.
 # "schedule" as the first argument also tries the real scheduler, in the real home.
 here=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d) || exit 1
@@ -10,14 +12,14 @@ check() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; fails=$((fai
 setup() {  # setup INSTALL_ALL [REPO PATH]; a fresh home with the script in place
     n=$((${n:-0} + 1)); H="$work/home $n"; B="$H/.skilldir-refresh/test-skill"
     mkdir -p "$B"
-    repo=${2-https://github.com/exa-labs/agent-skills}; path=${3-skills/exa-search}
+    repo=${2-https://github.com/Elexort/read-page}; path=${3-}
     sed -e "s,^REPO=.*,REPO=\"$repo\"," -e "s,^SKILL_PATH=.*,SKILL_PATH=\"$path\"," \
         -e 's,^SKILL_NAME=.*,SKILL_NAME="test-skill",' -e "s,^INSTALL_ALL=.*,INSTALL_ALL=$1," \
         -e 's,^PAUSES=.*,PAUSES="0 0",' "$here/skilldir-refresh.sh" > "$B/skilldir-refresh.sh"
 }
 skill() { mkdir -p "$H/$1/test-skill"; echo old > "$H/$1/test-skill/SKILL.md"; echo x > "$H/$1/test-skill/gone.txt"; }
 run() { HOME="$H" sh "$B/skilldir-refresh.sh" run; }
-new() { grep -q 'Exa Search' "$H/$1/test-skill/SKILL.md" 2>/dev/null && [ ! -e "$H/$1/test-skill/gone.txt" ]; }
+new() { grep -q 'name: read-page' "$H/$1/test-skill/SKILL.md" 2>/dev/null && [ ! -e "$H/$1/test-skill/gone.txt" ]; }
 old() { [ "$(cat "$H/$1/test-skill/SKILL.md" 2>/dev/null)" = old ]; }
 state() { cat "$B/state"; }
 
@@ -43,23 +45,39 @@ check "what is installed is not downloaded again" 'old .agents/skills'
 setup true; mkdir -p "$H/.claude" "$H/.codex" "$H/.gemini/config" "$H/dev/skills/s" "$H/plain/s" "$H/.cursor/skills" "$H/.bob/skills" "$H/.gemini/skills"
 git init -q "$H/dev"; echo old > "$H/dev/skills/s/SKILL.md"; echo old > "$H/plain/s/SKILL.md"
 ln -s "$H/dev/skills/s" "$H/.cursor/skills/test-skill"; ln -s "$H/plain/s" "$H/.bob/skills/test-skill"
-git clone -q https://github.com/exa-labs/agent-skills "$H/.gemini/skills/test-skill"
-c="$H/.gemini/skills/test-skill"; git -C "$c" reset -q --hard HEAD~1; cp "$c/skills/exa-search/SKILL.md" "$c/SKILL.md"; echo mine > "$c/README.md"
-k="$H/.kiro/skills/test-skill"; git clone -q https://github.com/exa-labs/agent-skills "$k"; latest=$(git -C "$k" rev-parse HEAD)
-git -C "$k" reset -q --hard HEAD~1; echo untracked > "$k/SKILL.md"
+git clone -q https://github.com/Elexort/read-page "$H/.gemini/skills/test-skill"
+c="$H/.gemini/skills/test-skill"; git -C "$c" reset -q --hard HEAD~1; echo mine > "$c/README.md"
+k="$H/.kiro/skills/test-skill"; git clone -q https://github.com/Elexort/read-page "$k"
+git -C "$k" reset -q --hard HEAD~1
 echo "0 1000 0 $version" > "$B/state"; run
-check "a clone is updated by git" '[ "$(git -C "$k" rev-parse HEAD)" = "$latest" ]'
+check "a clone is updated by git" 'git -C "$k" merge-base --is-ancestor "$version" HEAD'
 check "INSTALL_ALL adds it to the shared folder and to harnesses that need their own" 'new .agents/skills && new .claude/skills && new .gemini/config/skills'
 check "but not where it would show up twice, nor to absent harnesses" '[ ! -e "$H/.codex/skills" ] && [ ! -e "$H/.trae" ]'
 check "a link stays a link and its folder is updated" '[ -L "$H/.bob/skills/test-skill" ] && new .bob/skills'
 check "a link into a checkout is left alone" '[ "$(cat "$H/dev/skills/s/SKILL.md")" = old ]'
 check "local changes in a clone survive" '[ "$(cat "$c/README.md")" = mine ]'
 
+setup false; mkdir -p "$H/dots/skills/test-skill" "$H/.claude" "$H/.agents/skills/test-skill/sub"; git init -q "$H/dots"; echo old > "$H/dots/skills/test-skill/SKILL.md"
+ln -s "$H/dots/skills" "$H/.claude/skills"; skill .agents/skills; echo x > "$H/.agents/skills/test-skill/sub/f"; chmod 555 "$H/.agents/skills/test-skill/sub"
+skill .codex/skills; w="$H/.codex/skills/.test-skill.skilldir-refresh"; mkdir "$w"; mv "$H/.codex/skills/test-skill" "$w/out"; mkdir "$w/in"
+echo "$(($(date +%s) + 1000)) 1000 0 $version" > "$B/state"; run
+check "a swap that was cut short is undone" 'old .codex/skills && [ ! -e "$w" ]'
+echo "0 1000 0 $version" > "$B/state"; run
+check "a checkout behind a linked parent folder is left alone" 'old .claude/skills'
+check "a read-only folder in the old skill is no obstacle" 'new .agents/skills && [ ! -e "$H/.agents/skills/.test-skill.skilldir-refresh" ] && [ "$(state | cut -d" " -f3)" = 1 ]'
+
+setup false https://github.com/exa-labs/agent-skills .github; skill .agents/skills; run
+echo "0 1000 0 $(state | cut -d" " -f4)" > "$B/state"; run
+check "a version without a SKILL.md is passed over" 'old .agents/skills && [ "$(state | cut -d" " -f3)" = 1 ]'
+
+setup false; HOME="$H" sh "$B/skilldir-refresh.sh" remove >/dev/null
+check "remove works from its own copy" '[ ! -e "$H/.skilldir-refresh" ]'
+
 setup false https://github.com/exa-labs/agent-skills skills/no-such; skill .agents/skills
 echo "0 1000 0 $version" > "$B/state"; run
 check "after a failure it tries again in a day" 'old .agents/skills && [ $(($(state | cut -d" " -f1) - $(date +%s))) -lt 72001 ]'
 
-for r in "https://github.com/Elexort/read-page|" "https://gitlab.com/gitlab-org/cli|docs" "https://codeberg.org/forgejo/forgejo|models"; do
+for r in "https://github.com/exa-labs/agent-skills|skills/exa-search" "https://gitlab.com/gitlab-org/cli|docs" "https://codeberg.org/forgejo/forgejo|models"; do
     setup false "${r%|*}" "${r#*|}"; skill .agents/skills; run
     check "a version is found at $r" '[ ${#version} = 40 ] && state | grep -Eq "^[0-9]+ [0-9]+ 0 [0-9a-f]{40}$"'
 done
@@ -88,6 +106,6 @@ if [ "$1" = schedule ]; then
     else systemctl --user start skilldir-refresh.test-skill.service
         check "with the skill gone it removes itself" '[ ! -e "$B" ] && ! systemctl --user cat skilldir-refresh.test-skill.timer >/dev/null 2>&1'
     fi
-    sh "$script" remove >/dev/null
+    sh "$script" remove >/dev/null; rm -rf "${H:?}/.agents/skills/test-skill"
 fi
 echo "failures: $fails"; [ $fails = 0 ]

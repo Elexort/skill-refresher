@@ -166,7 +166,7 @@ epoch() {  # "Sun, 27 Dec 2026 08:09:20 GMT" to seconds
 # The version is the last commit that changed the skill's folder, so changes
 # elsewhere in the repository do not count.
 ask() {
-    mkdir -p "$TMP" || return 1
+    [ -d "$TMP" ] || mkdir "$TMP" 2>/dev/null || return 1
     # Every git host answers this without a login or a rate limit.
     fetch -D "$TMP/headers" -o "$TMP/refs" "$REPO.git/info/refs?service=git-upload-pack" || return 1
     new_commit=$(tr '\000' '\n' < "$TMP/refs" | LC_ALL=C sed -n 's/^.*\([0-9a-f]\{40\}\) HEAD$/\1/p' | head -n 1)
@@ -185,16 +185,21 @@ ask() {
     [ -n "$new_version" ]
 }
 
-download() {  # puts the skill into $NEW
+# Puts the skill into $NEW; leaves it empty if this version is not fit to install.
+download() {
     case "$REPO" in
         https://gitlab.com/*) u="$REPO/-/archive/$new_commit/archive.tar.gz" ;;
         *) u="$REPO/archive/$new_commit.tar.gz" ;;
     esac
-    rm -rf "${TMP:?}/x"; mkdir -p "$TMP/x" || return 1
-    fetch -o "$TMP/archive" "$u" && tar -xzf "$TMP/archive" -C "$TMP/x" 2>/dev/null || return 1
     NEW=
-    for d in "$TMP/x"/*/; do NEW="${d%/}${SKILL_PATH:+/$SKILL_PATH}"; done
-    [ -s "$NEW/SKILL.md" ]
+    rm -rf "${TMP:?}/x"; mkdir "$TMP/x" || return 1
+    fetch -o "$TMP/archive" "$u" && tar -xzf "$TMP/archive" -C "$TMP/x" 2>/dev/null || return 1
+    for d in "$TMP/x"/*/; do top=$(cd "$d" && pwd -P) || return 1; done
+    new=$top${SKILL_PATH:+/$SKILL_PATH}
+    # Links are refused: they lead to files that the version says nothing about.
+    [ -s "$new/SKILL.md" ] && [ "$(cd "$new" && pwd -P)" = "$new" ] &&
+        [ -z "$(find "$new" ! -type f ! -type d | head -n 1)" ] && NEW=$new
+    return 0
 }
 
 due() {  # is it time to install what we have just seen?
@@ -212,18 +217,29 @@ in_git() {  # is the folder inside a git checkout?
     return 1
 }
 
+real_path() {  # follows links; the last part may be missing
+    p=$1
+    for i in 1 2 3 4 5 6 7 8; do
+        [ -L "$p" ] || break
+        l=$(readlink "$p")
+        case "$l" in /*) p=$l ;; *) p=$(dirname "$p")/$l ;; esac
+    done
+    dir=$(cd "$(dirname "$p")" 2>/dev/null && pwd -P) && echo "$dir/$(basename "$p")"
+}
+
 find_targets() {  # sets targets: one real path a line, without repeats
     targets=
+    home=$(cd "$HOME" && pwd -P)
     for d in $SHARED $OWN $ALSO; do
         t="$HOME/$d/$SKILL_NAME"
         if [ -f "$t/SKILL.md" ]; then
-            real=$(cd "$t" 2>/dev/null && pwd -P) || continue
+            real=$(real_path "$t") || continue
             # A link into a checkout is somebody developing the skill: hands off.
-            if [ -L "$t" ] && [ ! -e "$real/.git" ] && in_git "$real"; then continue; fi
+            if [ "$real" != "$home/$d/$SKILL_NAME" ] && [ ! -e "$real/.git" ] && in_git "$real"; then continue; fi
         elif [ "$INSTALL_ALL" = true ] && [ ! -e "$t" ] && [ ! -L "$t" ]; then
             case "$ALSO" in *"$NL$d$NL"*) continue ;; esac
             [ "$d" = "$SHARED" ] || [ -d "$HOME/${d%/skills}" ] || continue
-            real=$t
+            mkdir -p "$HOME/$d" 2>/dev/null && real=$(real_path "$t") || continue
         else
             continue
         fi
@@ -233,42 +249,86 @@ find_targets() {  # sets targets: one real path a line, without repeats
 
 skill_present() {
     for d in $SHARED $OWN $ALSO; do
-        [ -e "$HOME/$d/$SKILL_NAME/SKILL.md" ] && return 0
+        t="$HOME/$d/$SKILL_NAME"
+        [ -e "$t/SKILL.md" ] && return 0
+        # A link to nowhere may lead to a drive that is not mounted yet.
+        [ -L "$t" ] && return 0
+        [ -L "$HOME/$d" ] && [ ! -e "$HOME/$d" ] && return 0
     done
     return 1
+}
+
+# The swap goes on next to the skill, so that both steps are renames within one drive
+# and the skill is never left half new. "out" is the old copy: it is deleted only when
+# the skill is in its place, and put back if the script was stopped in between.
+work_folder() { work="$(dirname "$1")/.$SKILL_NAME.skilldir-refresh"; }
+
+finish_swap() {
+    work_folder "$1"
+    [ -d "$work" ] || return 0
+    [ -e "$1" ] || { [ -d "$work/out" ] && mv "$work/out" "$1" 2>/dev/null; }
+    if [ -e "$1" ] || [ ! -e "$work/out" ]; then
+        chmod -R u+w "$work" 2>/dev/null
+        rm -rf "${work:?}"
+    fi
+    return 0
+}
+
+finish_swaps() {
+    for d in $SHARED $OWN $ALSO; do
+        real=$(real_path "$HOME/$d/$SKILL_NAME") && finish_swap "$real"
+    done
 }
 
 replace() {  # 0: replaced or deliberately left alone; 1: try again tomorrow
     if [ -e "$1/.git" ]; then
         # A clone belongs to git: it refuses by itself when there are local changes.
         command -v git >/dev/null 2>&1 || return 0
-        GIT_TERMINAL_PROMPT=0 git -C "$1" fetch -q "$REPO.git" HEAD >/dev/null 2>&1 || return 1
-        git -C "$1" merge -q --ff-only "$new_commit" >/dev/null 2>&1
+        GIT_TERMINAL_PROMPT=0 git -C "$1" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 \
+            fetch -q "$REPO.git" HEAD >/dev/null 2>&1 || return 1
+        git -C "$1" merge -q --ff-only "$new_version" >/dev/null 2>&1
         return 0
     fi
-    # The whole folder is swapped by renaming, so it is never left half new.
-    rm -rf "${TMP:?}/in" "${TMP:?}/out"
-    cp -Rp "$NEW" "$TMP/in" 2>/dev/null && mkdir -p "$(dirname "$1")" 2>/dev/null || return 1
-    if [ -d "$1" ]; then mv "$1" "$TMP/out" 2>/dev/null || return 1; fi
-    if ! mv "$TMP/in" "$1" 2>/dev/null; then
-        [ -d "$TMP/out" ] && [ ! -e "$1" ] && mv "$TMP/out" "$1"
-        return 1
+    diff -r "$NEW" "$1" >/dev/null 2>&1 && return 0
+    # Somewhere we may never write, such as a read-only store: tomorrow will be no better.
+    [ -w "$(dirname "$1")" ] || return 0
+    finish_swap "$1"
+    [ ! -e "$work" ] && mkdir "$work" 2>/dev/null || return 1
+    done=1
+    if cp -Rp "$NEW" "$work/in" 2>/dev/null; then
+        if [ ! -e "$1" ] || mv "$1" "$work/out" 2>/dev/null; then
+            mv "$work/in" "$1" 2>/dev/null && done=0
+        fi
     fi
-    rm -rf "${TMP:?}/out"
+    finish_swap "$1"
+    return $done
 }
 
+script_name() { sed -n 's/^SKILL_NAME="\([^"]*\)".*/\1/p' "$1" | head -n 1; }
+
 update_self() {
-    s=$(find "$NEW" -type f -name skilldir-refresh.sh | head -n 1)
-    [ -n "$s" ] && sh -n "$s" 2>/dev/null && cp "$s" "$SELF.new" && mv -f "$SELF.new" "$SELF"
+    find "$NEW" -type f -name skilldir-refresh.sh | while IFS= read -r s; do
+        # Under another name it would look for a folder that is not there.
+        [ "$(script_name "$s")" = "$SKILL_NAME" ] && sh -n "$s" 2>/dev/null || continue
+        cp "$s" "$SELF.new" && mv -f "$SELF.new" "$SELF"
+        break
+    done
 }
 
 # ---- Commands ----
-unlock() { rm -rf "${BASE:?}/tmp" "${BASE:?}/lock"; }
+clean() { rm -rf "${HOME:?}/.skilldir-refresh/${SKILL_NAME:?}"; rmdir "$HOME/.skilldir-refresh" 2>/dev/null; }
+
+unlock() {
+    trap - EXIT
+    rm -rf "${BASE:?}/tmp" "${BASE:?}/lock"
+}
 
 lock() {
     if ! mkdir "$BASE/lock" 2>/dev/null; then
         pid=$(cat "$BASE/lock/pid" 2>/dev/null)
-        [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && return 1
+        # No run lasts two hours; by then the number may belong to another program.
+        [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null &&
+            [ -z "$(find "$BASE/lock" -prune -mmin +120)" ] && return 1
         rm -rf "${BASE:?}/lock"; mkdir "$BASE/lock" 2>/dev/null || return 1
     fi
     echo $$ > "$BASE/lock/pid"
@@ -278,8 +338,9 @@ lock() {
 
 run() {
     [ -d "$BASE" ] && lock || exit 0
+    finish_swaps
     # The user deleted the skill everywhere: leave too.
-    if [ "$INSTALL_ALL" != true ] && ! skill_present; then remove; exit 0; fi
+    if [ "$INSTALL_ALL" != true ] && ! skill_present; then clean; unschedule; exit 0; fi
 
     read_state
     now=$(date +%s)
@@ -290,13 +351,16 @@ run() {
     ok=0
     for pause in 0 $PAUSES; do
         sleep "$pause"
+        [ -f "$SELF" ] || { clean; exit 0; }   # removed in the meantime
         ask || continue
         if [ "$new_version" != "$version" ]; then version=$new_version seen=$host_now installed=0; fi
         if ! due || download; then ok=1; break; fi
     done
     [ $ok = 1 ] || { write_state; exit 1; }
 
-    if due; then
+    if due && [ -z "$NEW" ]; then
+        installed=1   # not fit to install: wait for the next version
+    elif due; then
         find_targets
         installed=1
         while IFS= read -r t; do
@@ -304,8 +368,8 @@ run() {
         done <<EOF
 $targets
 EOF
-        [ $installed = 1 ] || { write_state; exit 1; }
         update_self
+        [ $installed = 1 ] || { write_state; exit 1; }
     fi
     next=$((now + WEEK))
     # Not a week old yet: come back when it is, and not a week later.
@@ -350,6 +414,7 @@ EOF
 Description=Keep the agent skill $SKILL_NAME up to date
 
 [Timer]
+OnStartupSec=5min
 OnCalendar=*-*-* 12:00:00
 RandomizedDelaySec=15min
 Persistent=true
@@ -376,8 +441,16 @@ unschedule() {
     return 0
 }
 
-clean() { rm -rf "${HOME:?}/.skilldir-refresh/${SKILL_NAME:?}"; rmdir "$HOME/.skilldir-refresh" 2>/dev/null; }
-remove() { clean; unschedule; }
+remove() {  # by the user's command; a run may be going on
+    unschedule
+    [ "$OS" = Darwin ] || systemctl --user stop "$LABEL.service" 2>/dev/null
+    rm -f "${SELF:?}"   # a run started by hand stops when it sees this
+    i=0
+    while [ -d "$BASE" ] && ! lock && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
+    [ "$(cat "$BASE/lock/pid" 2>/dev/null)" = $$ ] && finish_swaps
+    trap - EXIT
+    clean
+}
 
 check_settings() {
     case "$SKILL_NAME" in ''|[.-]*|*[!A-Za-z0-9._-]*) die "bad SKILL_NAME" ;; esac
@@ -392,7 +465,7 @@ check_settings() {
 install() {
     [ -d "$HOME" ] || die "no home folder"
     [ "$(id -u)" = 0 ] && [ -n "$SUDO_USER" ] && die "run it without sudo: it works for one user"
-    for c in curl tar gzip find sed tr head tail date dirname; do
+    for c in curl tar gzip find sed tr head tail date dirname basename readlink; do
         command -v $c >/dev/null 2>&1 || die "'$c' is missing; nothing was installed"
     done
     case "$OS" in
@@ -407,6 +480,7 @@ install() {
     had=1; [ -f "$STATE" ] || had=0
     mkdir -p "$BASE" || die "cannot write to $BASE"
     lock || die "an update is running; try again later"
+    finish_swaps
     if ! ask; then
         [ $had = 1 ] || clean
         die "cannot find the skill at $REPO; nothing was installed"

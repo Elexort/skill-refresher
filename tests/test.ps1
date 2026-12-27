@@ -7,7 +7,7 @@ $ps = "$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\powershell.exe"
 $script:fails = 0; $script:n = 0
 function Check($Name, $Ok) { if ($Ok) { "ok    $Name" } else { "FAIL  $Name"; $script:fails++ } }
 function Now { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
-function Setup($All, $Repo = 'https://github.com/exa-labs/agent-skills', $Path = 'skills/exa-search') {
+function Setup($All, $Repo = 'https://github.com/Elexort/read-page', $Path = '') {
     $script:n++; $script:H = "$work\home $script:n"; $script:B = "$script:H\.skilldir-refresh\test-skill"
     [void](New-Item -ItemType Directory -Force $script:B)
     $t = [IO.File]::ReadAllText("$here\skilldir-refresh.ps1")
@@ -18,7 +18,7 @@ function Setup($All, $Repo = 'https://github.com/exa-labs/agent-skills', $Path =
 function Skill($D) { [void](New-Item -ItemType Directory -Force "$H\$D\test-skill"); [IO.File]::WriteAllText("$H\$D\test-skill\SKILL.md", 'old'); [IO.File]::WriteAllText("$H\$D\test-skill\gone.txt", 'x') }
 function Run { $keep = $env:USERPROFILE; $env:USERPROFILE = $H; try { & $ps -NoProfile -ExecutionPolicy Bypass -File "$B\skilldir-refresh.ps1" run } finally { $env:USERPROFILE = $keep } }
 function Text($P) { if (Test-Path -LiteralPath $P) { [IO.File]::ReadAllText($P) } else { '' } }
-function IsNew($D) { (Text "$H\$D\test-skill\SKILL.md") -match 'Exa Search' -and -not (Test-Path "$H\$D\test-skill\gone.txt") }
+function IsNew($D) { (Text "$H\$D\test-skill\SKILL.md") -match 'name: read-page' -and -not (Test-Path "$H\$D\test-skill\gone.txt") }
 function IsOld($D) { (Text "$H\$D\test-skill\SKILL.md") -eq 'old' }
 function State { (Text "$B\state").Trim() -split ' ' }
 function Set-State($S) { [IO.File]::WriteAllText("$B\state", "$S`n") }
@@ -50,23 +50,42 @@ try {
     foreach ($d in '.claude', '.codex', '.gemini\config', 'dev\skills\s', 'plain\s', '.cursor\skills', '.bob\skills', '.gemini\skills') { [void](New-Item -ItemType Directory -Force "$H\$d") }
     git init -q "$H\dev"; foreach ($d in 'dev\skills\s', 'plain\s') { [IO.File]::WriteAllText("$H\$d\SKILL.md", 'old') }
     [void](New-Item -ItemType Junction "$H\.cursor\skills\test-skill" -Target "$H\dev\skills\s"); [void](New-Item -ItemType Junction "$H\.bob\skills\test-skill" -Target "$H\plain\s")
-    $c = "$H\.gemini\skills\test-skill"; git clone -q https://github.com/exa-labs/agent-skills $c
-    git -C $c reset -q --hard HEAD~1; Copy-Item "$c\skills\exa-search\SKILL.md" "$c\SKILL.md"; [IO.File]::WriteAllText("$c\README.md", 'mine')
-    $k = "$H\.kiro\skills\test-skill"; git clone -q https://github.com/exa-labs/agent-skills $k; $latest = git -C $k rev-parse HEAD
-    git -C $k reset -q --hard HEAD~1; [IO.File]::WriteAllText("$k\SKILL.md", 'untracked')
+    $c = "$H\.gemini\skills\test-skill"; git clone -q https://github.com/Elexort/read-page $c
+    git -C $c reset -q --hard HEAD~1; [IO.File]::WriteAllText("$c\README.md", 'mine')
+    $k = "$H\.kiro\skills\test-skill"; git clone -q https://github.com/Elexort/read-page $k
+    git -C $k reset -q --hard HEAD~1
     Set-State "0 1000 0 $version"; Run
-    Check 'a clone is updated by git' ((git -C $k rev-parse HEAD) -eq $latest)
+    Check 'a clone is updated by git' $(git -C $k merge-base --is-ancestor $version HEAD; $LASTEXITCODE -eq 0)
     Check 'InstallAll adds it to the shared folder and to harnesses that need their own' ((IsNew .agents\skills) -and (IsNew .claude\skills) -and (IsNew .gemini\config\skills))
     Check 'but not where it would show up twice, nor to absent harnesses' (-not (Test-Path "$H\.codex\skills") -and -not (Test-Path "$H\.trae"))
     Check 'a link stays a link and its folder is updated' ((Get-Item "$H\.bob\skills\test-skill").LinkType -eq 'Junction' -and (IsNew .bob\skills))
     Check 'a link into a checkout is left alone' ((Text "$H\dev\skills\s\SKILL.md") -eq 'old')
     Check 'local changes in a clone survive' ((Text "$c\README.md") -eq 'mine')
 
+    Setup false; foreach ($d in 'dots\skills\test-skill', '.claude', '.agents\skills\test-skill\sub') { [void](New-Item -ItemType Directory -Force "$H\$d") }
+    git init -q "$H\dots"; [IO.File]::WriteAllText("$H\dots\skills\test-skill\SKILL.md", 'old')
+    [void](New-Item -ItemType Junction "$H\.claude\skills" -Target "$H\dots\skills")
+    Skill .agents\skills; (Get-Item "$H\.agents\skills\test-skill\sub").Attributes = 'Directory, ReadOnly'
+    [void](New-Item -ItemType Directory "$H\outside"); [IO.File]::WriteAllText("$H\outside\f", 'x'); (Get-Item "$H\outside\f").IsReadOnly = $true
+    [void](New-Item -ItemType Junction "$H\.agents\skills\test-skill\link" -Target "$H\outside")
+    Skill .codex\skills; $w = "$H\.codex\skills\.test-skill.skilldir-refresh"; [void](New-Item -ItemType Directory "$w\in"); Move-Item "$H\.codex\skills\test-skill" "$w\out"
+    Set-State "$((Now) + 1000) 1000 0 $version"; Run
+    Check 'a swap that was cut short is undone' ((IsOld .codex\skills) -and -not (Test-Path $w))
+    Set-State "0 1000 0 $version"; Run
+    Check 'a checkout behind a linked parent folder is left alone' (IsOld .claude\skills)
+    Check 'a read-only folder in the old skill is no obstacle' ((IsNew .agents\skills) -and -not (Test-Path "$H\.agents\skills\.test-skill.skilldir-refresh") -and (State)[2] -eq '1')
+    Check 'files behind a link in the old skill are untouched' ((Get-Item "$H\outside\f").IsReadOnly)
+    (Get-Item "$H\outside\f").IsReadOnly = $false
+
+    Setup false 'https://github.com/exa-labs/agent-skills' '.github'; Skill .agents\skills; Run
+    Set-State "0 1000 0 $((State)[3])"; Run
+    Check 'a version without a SKILL.md is passed over' ((IsOld .agents\skills) -and (State)[2] -eq '1')
+
     Setup false 'https://github.com/exa-labs/agent-skills' 'skills/no-such'; Skill .agents\skills
     Set-State "0 1000 0 $version"; Run
     Check 'after a failure it tries again in a day' ((IsOld .agents\skills) -and [long](State)[0] - (Now) -lt 72001)
 
-    foreach ($r in @('https://github.com/Elexort/read-page', ''), @('https://gitlab.com/gitlab-org/cli', 'docs'), @('https://codeberg.org/forgejo/forgejo', 'models')) {
+    foreach ($r in @('https://github.com/exa-labs/agent-skills', 'skills/exa-search'), @('https://gitlab.com/gitlab-org/cli', 'docs'), @('https://codeberg.org/forgejo/forgejo', 'models')) {
         Setup false $r[0] $r[1]; Skill .agents\skills; Run
         Check "a version is found at $r" ("$(State)" -match '^\d+ \d+ 0 [0-9a-f]{40}$')
     }
@@ -89,5 +108,8 @@ try {
         Check 'with the skill gone it removes itself' (-not (Test-Path $B) -and -not (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue))
         & $ps -NoProfile -ExecutionPolicy Bypass -File $file remove | Out-Null
     }
-} finally { if (Test-Path $work) { & cmd.exe /c rd /s /q "$work" } }
+} finally {
+    if ($Schedule) { Remove-Item -Recurse -Force "$env:USERPROFILE\.agents\skills\test-skill" -ErrorAction SilentlyContinue }
+    if (Test-Path $work) { & cmd.exe /c rd /s /q "$work" }
+}
 "failures: $script:fails"; exit [int]($script:fails -gt 0)

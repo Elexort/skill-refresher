@@ -32,7 +32,9 @@ download comes only after a week.
 - Replaces the skill's whole folder wherever a known harness has the skill. **Local changes in it are
   lost.** To keep yours, copy the skill under another name. A git clone is updated by git instead,
   which refuses if there are conflicting changes; a link into a git checkout is left alone.
-- With `INSTALL_ALL` on, also adds the skill to the harnesses that lack it.
+- Passes over a version that has no `SKILL.md` or has links inside the skill's folder.
+- With `INSTALL_ALL` on, also adds the skill to the harnesses that lack it. One installed later gets it
+  with the next version.
 - Works silently, for one user, without administrator rights. If the skill has been deleted
   everywhere and `INSTALL_ALL` is off, it removes itself.
 - Updates its own copy from the new version of the skill.
