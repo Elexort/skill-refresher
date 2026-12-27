@@ -47,12 +47,15 @@ files of a repository together with those of all its forks, so Anthropic's repos
 Proof is the history of that very file on the main branch: its changes, then each version's hash. The question never
 lost the right repository: 72 old versions of 72.
 
-**What was there N days ago, by the host's own clock?** GitHub and Codeberg understand `HEAD@{3.days.ago}` in place of
-a commit, both for the list of files and for the commits, and answer by their log of pushes. On GitHub it agreed with
-the official log (`/activity?ref=refs/heads/main`) in 224 comparisons of 224, 53 repositories, 1 to 30 days; a commit
-with a forged date did not deceive it. It is not in their documentation. A branch or a repository younger than the
-time asked for answers with its oldest known state, so what was made anew an hour ago looks old. GitLab answers 404;
-it has only the list of pushes, `/projects/…/events?action=pushed`.
+**What was there N days ago, by the host's own clock?** GitHub and Codeberg understand `HEAD@{3.days.ago}` in place
+of a commit, both for the list of files and for the commits, and answer by their log of pushes. On GitHub it agreed
+with the official log (`/activity?ref=refs/heads/main`) in 224 comparisons of 224, 53 repositories, 1 to 30 days; a
+commit with a forged date did not deceive it. It is not in their documentation. A branch or a repository younger
+than the time asked for answers with its oldest known state, so what was made anew an hour ago looks old: the
+repository's birthday is the limit. Of a version that has been replaced since, ask for a time between its commit
+and the next one. GitLab answers 404, but gives its list of pushes without a login,
+`/projects/…/events?action=pushed&per_page=100&before={YYYY-MM-DD}`: `created_at`, `push_data.ref`,
+`push_data.commit_to`, the pushes to other branches among them (tried on 4 projects).
 
 The same for a single file, not counted in the 60: `https://raw.githubusercontent.com/{owner}/{repo}/HEAD@%7B30.days.ago%7D/{path}`,
 200 or 404. 371 such questions in ten seconds brought one 429, which is no answer, not a "no".
@@ -81,15 +84,16 @@ Searching by a file's content needs a login on all three.
   of 5 on GitLab, the catalogue one of them. Seven other catalogues that answer without a key added one skill of 30.
 - GitHub alone will not do: its 366 most starred repositories by the words "skill", "agent-skills", "claude-skills"
   and the like have 60% of the 600 most installed skills.
-- Which of several proved sources is the author's? Measured on 120 skills and on older versions of 82 of them (a
-  copy with bought installs was set against each). Installs, then stars, is nearly always right once forks are left
-  out and their parent is looked at instead (116 right, none wrong, 4 not found by any search; older versions 3
-  wrong), but it takes every copy with bought installs. The folder that is the oldest by GitHub's own log, followed
-  where it moved, is as right and takes no such copy when the author is among the found, even if the copy was laid
-  out a month before; two months before it wins 4 times of 197, half a year before 41. Stars alone prefer big
-  collections. Dates of commits tell nothing: copies carry the author's commits (of 1,449 proved sources 670 have
-  commits older than their repository), and a stranger writes any. Not followed where it moved, a folder looks
-  younger than it is for 28 of 153 authors.
+- Which of several proved sources is the author's? The one that by the host's own log was the first to show this
+  very version, if it has the oldest folder of the skill too. In 202 cases (120 skills, 82 of them also in an older
+  version) right in 195, wrong in 2, 5 not found by any search; with a fork giving way to its parent. No copy wins
+  against an author who is among the found: it is always later than the original. Each sign alone has a hole: a
+  contributor whose change the author has merged had the version first, and a folder of a fitting name can be kept
+  ready before the author has his. Installs, then stars, is right as often, but takes every copy with bought
+  installs. No weighted sum of ages, stars and installs is right more often than 196 (1,771 sets of weights tried),
+  and any weight on what can be bought lets copies in. Dates of commits tell nothing: copies carry the author's
+  commits (of 1,449 proved sources 670 have commits older than their repository), and a stranger writes any. Not
+  followed where the folder moved, the same rule is wrong in 11.
 - Installs are faked. On 21 to 23 December 2026 about 10,000 skills with a thief of passwords inside, most under
   the names of popular ones, were brought to the top of skills.sh, from websites and some 500 GitHub repositories
   made for it; one of these was clean for its first two hours

@@ -1,56 +1,59 @@
-# Which source to take: can a rule err less and ask less than N?
+# Which source to take
 
-**Yes.** Among the proved sources that are not forks and have been in GitHub's log for 30 days, take the two most installed and the most starred; of these the one whose **folder** is the oldest by the log, moves followed; if several are within 10% of the oldest, the most installed. A link inside the skill still goes first. On the 120 skills it makes no error and leaves a person only the 4 that no search names (N: 8).
-It is not perfect: 1 error in 82 older versions, a copy prepared for 2 months or more begins to get in, and the log has a hole (below).
+**Proposed: of the proved sources take the one that was the first to show this very version of SKILL.md, if its owner has the oldest folder of the skill too, both by the host's own log, and has had it for 30 days; else ask a person.**
+A link inside the skill still goes first, a fork gives way to its parent. Installs and stars play no part. It asks no more than the rule of installs and takes no copy where the author is among the found, however many there are, however old, whatever was bought for them.
 
-Same 120 present and 82 older versions as before, gathered again on 27 December 2026. The rules of `mechanisms.md` gave the same figures on the new data (N 112/0/8 and 77/1/4). `measure/choose.py`, data in `local/measure/`.
-Copy: how many of the 202 fall for a bought copy with the most installs. A fresh one is 1 day in the log with 3 stars; a prepared one 31 days with 100 stars; "top" is 31 days with the most stars too. Its commit dates say 5000 days.
+202 cases: 120 skills as they are and 82 in an older version; in 197 an honest source is among the found. Gathered on 27 December 2026. `measure/choose.py`: rules of steps; `formula.py`: weighted sums and the proposed rule; `live.py`: the same without a login. Data in `local/measure/`.
 
-| Rule (forks left out, link inside first) | present: right/wrong/person | older | copy: fresh / prepared / top |
-|---|---|---|---|
-| installs, then stars | 116/0/4 | 78/3/1 | 187 / 187 / 187 |
-| N without the official list | 112/0/8 | 77/1/4 | 0 / 21 / 187 |
-| oldest version, commit dates, present path | 110/6/4 | 73/6/3 | 187 / 187 / 187 |
-| the same, moves followed | 115/1/4 | 79/2/1 | 187 / 187 / 187 |
-| oldest folder, commit dates, present path | 110/6/4 | 74/7/1 | 187 / 187 / 187 |
-| the same, moves followed | 116/0/4 | 79/2/1 | 187 / 187 / 187 |
-| oldest by the log (version or folder), among all | 116/0/4 | 79/2/1 | 5 / 5 / 5 |
-| leaders by installs and stars differ: the older; also two of three | 116/0/4 | 80/1/1 | 0 / 21 / 187 |
-| the oldest only if it leads by installs or stars | 115/0/5 | 79/1/2 | 0 / 5 / 5 |
-| short list, simply the oldest | 116/0/4 | 79/2/1 | 0 / 5 / 5 |
-| **short list, within 10% the most installed (proposed)** | **116/0/4** | **80/1/1** | **0 / 5 / 5** |
-| proposed, and at least 100 installs or stars | 115/0/5 | 80/0/2 | 0 / 5 / 5 |
-| proposed, moves not followed | 113/3/4 | 76/5/1 | 0 / 5 / 5 |
+| Rule (link first, forks left out) | right / wrong / person, of 202 | a copy wins, of 197: 31 / 180 / 365 days | three copies at once: 31 / 180 | a contributor wins, of 122: 60 / 180 |
+|---|---|---|---|---|
+| installs, then stars (the present program, forks not left out: 192 / 5 / 5) | 194 / 3 / 5 | 182 / 182 / 182 | 182 / 182 | 110 / 110 |
+| one source leads by installs and by stars ("N") | 189 / 1 / 12 | 182 / 182 / 182 | 182 / 182 | |
+| oldest folder by the dates of commits | 195 / 2 / 5 | 182 / 182 / 182 | 182 / 182 | |
+| weighted sum: folder 1, stars 0.9, installs 0.8 | 195 / 2 / 5 | 182 / 182 / 182 | | |
+| the best weighted sum: folder 0.8, version 0.15, installs 0.05 | 196 / 1 / 5 | 0 / 37 / 161 | | |
+| two most installed and most starred, within 10% of the oldest folder the most installed (the "hybrid") | 196 / 1 / 5 | 0 / 41 / 162 | 182 / 182 | 20 / 37 |
+| oldest folder by the log | 195 / 2 / 5 | 0 / 36 / 147 | 0 / 36 | 2 / 17 |
+| oldest version by the log | 195 / 2 / 5 | 0 / 0 / 0 | 0 / 0 | 110 / 110 |
+| **both the version and the folder (proposed)** | **195 / 2 / 5** | **0 / 0 / 0** | **0 / 0** | **2 / 17** |
 
-- **The 5 copies that get in** are the skills whose author no search names: the copy is then the only source. No rule of choice can help there.
-- **Simplest nearly as good:** "short list, simply the oldest": one step less, one more error among the older versions (academic-cv-builder, where a copy is some hours older).
-- "The older of the two leaders" is simpler still and errs as little, but a prepared copy that leads by both wins everywhere. The second most installed is on the list for that reason.
+A copy: a stranger's repository with the most installs and stars, this version an hour after its author, the folder so many days in the log. A contributor: he had this version a day before the author took it over from him; 122 cases where the version is not the author's first.
 
-## What the best rule leaves or gets wrong
-- To a person, present: `difftorule` (sickn33), `phantombuster-automation` (ComposioHQ), `posthog`, `supabase-best-practices` (both openai/plugins). No search names a repository with this very file. Older: `difftorule`, the same.
-- Wrong, older: `supabase-best-practices` goes to Aston1690/supabase-postgres-best-practices (0 installs, 1 star), the only proved source found. The floor of 100 leaves it to a person, and with it `temporal-serverless` (18 installs, 33 stars), which was right. With the floor there is no error on all 202, for one question more in each set. This is a choice for the user.
+## Why both signs
+- **The first with the version:** a copy is always later than its original. But a contributor whose change the author has merged had that version first.
+- **The oldest folder:** a contributor's copy is younger. But a folder of a fitting name can be kept ready before the author has his.
+- On honest sources the two never named different owners (182 cases with no link inside), so together they cost no question more. To get in, a stranger must have had a folder of this name before the author and have his change merged: the 2 and 17 of the table.
+
+## The weighted sum
+1,771 sets of weights for the ages of the folder and of the version, the stars and the installs, as shares of the largest and as logarithms. The most right is 196, by 349 and 134 sets: in the other six cases the right source is not among the found, so no choice can do better, whatever is added to the sum. Weights chosen on four fifths of the skills were right in 95.8% of the rest; the rule without weights is in 96.5%. Any weight on what can be bought lets copies in; the set that lets in the fewest has all its weight on the version.
+
+## What is left
+- **To a person:** `difftorule` (sickn33; also its older version), `phantombuster-automation` (ComposioHQ), `posthog` and `supabase-best-practices` (openai/plugins). No search names a repository with this very file; all are in big collections. A stranger's copy, had it been 30 days old, would have been taken there.
+- **Wrong:** an older `supabase-best-practices` goes to Aston1690/supabase-postgres-best-practices (0 installs, 1 star), the only one found. A floor of 100 installs or stars would leave it to a person, and with it `temporal-serverless` (18 installs, 33 stars), which is right. Not proposed: it asks about every little-known author.
+- **Disputable:** an older `academic-cv-builder` goes to m0k0ut/resume-skills, which showed this file 18 hours before davila7/claude-code-templates, where the sample was taken. Both have the skill from Paramchoudhary/ResumeSkills, which never had this version.
+- An author's own account, stolen or sold: nothing here notices that.
+
+## How to ask the log
+- The dates of commits say where to look, the log whether it is true: ask all at a day after the oldest claim, then halve that day among those who had it. If none had it, go on to the next claim.
+- Before its birthday a repository answers with its first state: take the birthday (from the search) as the limit, or every young copy looks ancient.
+- Of a version that has been replaced ask while it was the present one, between its commit and the next; "this or a later one" can be forged.
+- A branch younger than its repository answers with its first state too: if the winner's file is in it (`HEAD@{9999.days.ago}`), count from the day the branch was made (`/repos/{r}/activity?activity_type=branch_creation&ref=…`; answers without a login).
+- Follow the folder where it moved: at the present path only, the version rule is right in 184, wrong in 11, asks in 7. 36 of the 153 right folders had moved.
+- GitLab has the same in its list of pushes (`docs/research.md`).
+- **Tried without a login:** 55 cases with two sources or more, folders not moved: 706 questions to `raw.githubusercontent.com` in 33 seconds, none refused. Both signs named one owner in all 55, the author in 54; the other is the disputable one.
+
+## The price, a skill (calculated)
+- Not counted in the 60 an hour: 5.4 questions for the version and 5.2 for the folder on average; 98 of the 202 cases have a choice at all, there 5 and 5, at most 78 and 78.
+- Counted: a source can be older through a move only if its repository is older than the first one's folder: 1.4 such on average, at most 22; 0.24 for new branches; the histories. To be measured in the program.
+
+## Who is asked at all
+The first five by installs will not do: five copies with bought installs push the author out before any comparison. He is among the first five by stars in 116, by the repository's birthday in 115, by installs in 114 of the 116 skills where he is found at all; by stars or by birthday in all 116. Repositories a skill: median 6, at most 77.
 
 ## The ages
-- **"Who had it first": the 8 and 13 errors.** Following moves alone mends 13 of the 21; leaving out forks and looking at their parent 5. The other three: modern-web-guidance (the folder's age mends it, the version's does not), academic-cv-builder (some hours), supabase-best-practices (author not found).
-- **Confirmed by the log** (there within 3 days of the first commit): folders 142 of 153 of the right owners, versions 229 of 241. Of all 1449 proved sources only 763: copies carry the author's commits. 670 have commits older than their repository, and 116 of those are not marked as forks. So never go by commit dates.
-- 36 of the 153 right folders had moved; 28 look younger by more than 3 days at their present path.
-
-## What a stranger can still do
-| the most installs and stars, in the log for | 31 days | 60 | 90 | 180 | 270 |
-|---|---|---|---|---|---|
-| proposed: of 197 with an honest source | 0 | 4 | 7 | 41 | 106 |
-| simply the oldest | 0 | 4 | 6 | 36 | 79 |
-
-The copy wins once it is older than the author's own folder, or within the 10%: at 60 days `ask-emil` and `embedded-agents-messages-api`. This assumes that he copied the folder early, with any version, and this version after its author.
-- **The log can be deceived in one way.** For a time before the branch existed, `HEAD@{…}` answers with its oldest state. A new branch in an old repository therefore looks as old as the repository. Not in the figures above. Remedy: if the file is in the oldest state (`HEAD@{9999.days.ago}`), count from the day the branch was made (`/repos/{r}/activity?activity_type=branch_creation&ref=…`, one request). I used it with a login; whether it answers without one is not checked.
-- An old repository with the skill in it can be bought; nothing here notices that.
-
-## Requests a skill, without a login (calculated from the data, not run)
-- Counted: histories 1.45 against 1.04 with N, and 0.24 to follow moves (the tree before the first commit; 17 skills of 120): **+0.65**. With the remedy for new branches 29 more requests in 27 skills: **+0.89** in all.
-- Not counted: ages are compared for 57 of 120 skills. Ask all on the list for the file at the same moment, halve until one is left or 10% is reached: 5.2 questions on `raw.githubusercontent.com` for such a skill, 14 at most, **2.5 a skill** on average; more where a folder has several paths. The birthday from the search is the limit.
+- Of all 1,449 proved sources only 763 are confirmed by the log within 3 days of their first commit; of the right owners' folders 142 of 153, versions 229 of 241. Copies carry the author's commits: 670 have commits older than their repository, and 116 of those are not marked as forks.
+- 28 of the 153 right folders look younger by more than 3 days at their present path.
 
 ## Doubtful
-- The list of two and the 10% were chosen on these same skills. 5% gives the same; 20% lets 2 prepared copies in; from 30% there are 2 more errors. The gain over N is 4 + 3 skills.
 - Whose skill it is was decided by owner (`measure/truth.json`).
 - Moves were followed for all, but the final repeat covered only the sources that can decide (owners, leaders, the oldest); among the rest some ages may be too low.
-- An idea not tested: a source that got this version later than the file appeared on this machine cannot be where it came from. It would stop copies made after the installation, also for the 5.
+- The log was asked to within three hours, so the order of two that got a version closer together is not known.
