@@ -1,5 +1,6 @@
 # The same scenarios as test.sh. "-Schedule" also tries the real Task Scheduler, in the real home.
 param([switch]$Schedule)
+$ErrorActionPreference = 'Continue'   # GitHub sets Stop, and then an expected refusal ends the test
 $here = Split-Path $PSScriptRoot
 $work = Join-Path ([IO.Path]::GetTempPath()) ('sr-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $ps = "$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\powershell.exe"
