@@ -8,9 +8,18 @@ also starts the review. While it works, the scripts, tests, README, ARCHITECTURE
 **Done:** the first version (`cbc6cef`), reviewed three times, its tests pass on the three systems. It is not
 installed anywhere.
 
-**Also in progress:** a study of competitors (an agent on Sonnet, `work/publication/competitors/brief.md`, result in
-`competitors.md` beside it). When it comes: tell the user what we compete with and how closely, put the lasting
-conclusions into "Other tools" of `docs/research.md`, commit the file.
+**The study of competitors is done:** `work/publication/competitors/competitors.md`, told to the user; the lasting
+conclusions are in `docs/research.md` on `main` (written while the agent works on its branch: mind them when merging).
+
+**Waiting for the user's answer** (a change of what was agreed on, how the source is chosen without a person):
+«Предлагаю подключать источник автоматически, только если выполнены оба условия: скилл лежит там не меньше 30 дней;
+его владелец первый и по установкам, и по звёздам. Иначе программа не угадывает, а показывает варианты и просит
+выбрать. Берём это правило?» On yes: write it into the design ("The search") and send it to the agent, which keeps
+the choice in one small function and has been told that the rule will change. How to do it: the stars and the day
+of birth of all candidates come in one search (`docs/research.md`); the first proved one by installs is taken,
+unless one of another owner with more stars is proved too; the skill's path 30 days ago is asked at
+raw.githubusercontent.com, not counted; in the dialogue those younger than 30 days stand last, with a note. On
+GitLab only the age of the repository can be asked.
 
 **Settled on 2026-12-27:** the program is now `skill-refresher` (the repository on GitHub is renamed; the folder of this
 checkout and `CLAUDE.local.md`, `local/` keep the old name until both agents have finished); it gets a skill of its own
