@@ -182,7 +182,7 @@ function Send-Many($Addresses, $AtOnce = 20, $Seconds = 300, $Method = 'GET', [b
     }
 }
 function Send-One($Address, [byte[]]$Body) {   # the answer if it is 200, else nothing; $G.Code tells
-    $r = Send-Many $Address -Body $Body
+    $r = Send-Many $Address -Seconds 120 -Body $Body
     $G.Code = $r.Code; $G.Limit = $null
     if ($r.Code -in 403, 429) { $G.Limit = [long]"0$($r.Headers['x-ratelimit-reset'])" }
     if ($r.Code -eq 200) { $r }
@@ -1173,7 +1173,7 @@ function Select-Source {   # $false: the person has left
             Write-Out 'Remember where you took the skill from, or look for its name in a search engine or on skills.sh.', 'Open its page on GitHub, GitLab or Codeberg: the folder that has the file SKILL.md in it.',
                 'Copy the address from the top of the browser and paste it here. It looks like this:', 'https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search', 'If you are still not sure, press Enter: nothing will be changed.'
         } elseif ($a -match '://|^\s*(github\.com|gitlab\.com|codeberg\.org)/') {
-            try { Read-Address ($a -replace '\s'); Resolve-Name; return $true } catch { Write-Out $_.Exception.Message, 'Paste another address, or press Enter to leave.' }
+            try { Read-Address ($a -replace '\s'); Resolve-Name; return $true } catch { Write-Out ($_.Exception.Message -replace ' Nothing was changed\.$'), 'Paste another address, or press Enter to leave.' }
         } elseif ($n = Find-Row $rows $a) { Use-Source $offer[$n - 1]; return $true }
         else { Write-Out 'Type a number from the list or paste an address that begins with https://. Enter alone leaves.' }
     }

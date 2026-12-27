@@ -67,15 +67,17 @@ esac
 }
 
 
-def patched(version=None):
-    t = SCRIPT.read_text(encoding='utf-8')
-    if WINDOWS:
-        t = t.replace("$Web = 'https://'", f"$Web = '{world.web}'{TASKS}")
-        t = t.replace("$Terminal = ", "$Terminal = [bool]$env:TEST_TERMINAL -or ").replace("'HKCU:\\Environment'", f"'HKCU:\\Software\\{KEY}'")
-        assert t.count(world.web) == 1 and 'TEST_TERMINAL' in t and KEY in t
-    else:
-        t = t.replace('\nWEB=https://\n', f'\nWEB={world.web}\n')
-        assert t.count(world.web) == 1
+def patched(version=None, web=None, stubs=True):
+    """stubs: with a made-up scheduler (on macOS and Linux it is in PATH) and a made-up terminal."""
+    t, web = SCRIPT.read_text(encoding='utf-8'), web or world.web
+    was = {"$Web = 'https://'": f"$Web = '{web}'{TASKS if stubs else ''}"} if WINDOWS else {'\nWEB=https://\n': f'\nWEB={web}\n'}
+    if WINDOWS and stubs:
+        was["$Terminal = "] = "$Terminal = [bool]$env:TEST_TERMINAL -or "
+    if WINDOWS and (stubs or not os.environ.get('CI')):
+        was["'HKCU:\\Environment'"] = f"'HKCU:\\Software\\{KEY}'"
+    for k, v in was.items():
+        assert t.count(k) == 1, k
+        t = t.replace(k, v)
     if version:
         t = re.sub(r'(?m)^(\$Version = |VERSION=)\d+', lambda m: m[1] + str(version), t, count=1)
     return t
@@ -983,8 +985,9 @@ SHOWN = {}   # the dialogues, for the report: --show prints them
 @scenario
 def dialogue():
     h = Home()
+    skill = (HERE / f'skills/{NAME}/SKILL.md').read_text(encoding='utf-8')
     r = two_versions(5)
-    own = world.repo(f'Elexort/{NAME}', {SCRIPT.name: program().read_bytes(), f'skills/{NAME}/SKILL.md': md(NAME, 'x')}, id=OWN_ID, age=0)
+    own = world.repo(f'Elexort/{NAME}', {SCRIPT.name: program().read_bytes(), f'skills/{NAME}/SKILL.md': skill}, id=OWN_ID, age=0)
     world.catalogue = [('demo', 'maker/skills', 102078), ('demo', 'copy/cat', 43)]
     world.repo('copy/cat', under('demo', V1))
     h.path('.agents').mkdir()
@@ -1005,13 +1008,13 @@ def dialogue():
     out = h.talk('demo   kept up to date from maker/skills, GitHub', 'OFF')
     check('and turning it off, by the whole line', not h.state() and h.has(AGENTS, LATER), out)
     out = SHOWN['none proved'] = h.talk('own', '?', 'https://github.com/no/such', 'github.com/maker/noted', '')
-    check('no source: help, a wrong address, one that the copy is not from', not h.state('own') and 'Copy the address' in out and 'no public repository' in out, out)
+    check('no source: help, a wrong address, one that the copy is not from', not h.state('own') and 'Copy the address' in out and 'no public repository' in out and 'changed.\nPaste' not in out, out)
     out = h.talk('own', '')
     check('Enter leaves', h.code == 0 and not h.state('own') and 'Nothing was changed' in out, out)
     h.do('uninstall')
     out = h.talk('all', '2', 'y')
     check('"all" takes every one', h.state()['days'] == '2' and h.state('noted') and not h.state('own'), out)
-    check('the last question: a yes puts the program\'s own skill at once', h.has(AGENTS, {'SKILL.md': md(NAME, 'x')}, NAME) and h.state(NAME), out)
+    check('the last question: a yes puts the program\'s own skill at once', h.has(AGENTS, {'SKILL.md': skill}, NAME) and h.state(NAME), out)
     h.do('uninstall')
     wipe(h.path(AGENTS, NAME))
     h.talk('demo', '1', '3', 'n')
@@ -1055,6 +1058,8 @@ def both_scripts():
         check(f'the {n} list is the same in both scripts', a == b and len(a) > 40)
     check('so is the version', re.search(r'(?m)^VERSION=(\d+)', sh)[1] == re.search(r'(?m)^\$Version = (\d+)', ps)[1])
     check('the .ps1 is ASCII', ps.isascii())
+    skill = (HERE / f'skills/{NAME}/SKILL.md').read_text(encoding='utf-8')
+    check('the skill of its own has a name and a description', re.match(rf'---\nname: {NAME}\ndescription: [^\n]{{50,1024}}\n---\n', skill))
 
 
 def main():

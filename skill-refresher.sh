@@ -157,7 +157,7 @@ unlock() { [ "$(readlink "$S/lock")" != $$ ] || rm -f "${S:?}/lock"; }
 # ---- The hosts ----
 web() {   # web FILE ADDRESS [OPTION…]: sets code; true if it is 200
     f=$1 u=$WEB$2; shift 2; : > "$f"
-    code=$(curl -sL --proto "=${WEB%%:*}" --proto-redir "=${WEB%%:*}" --connect-timeout 20 --max-time 300 -A "$NAME" \
+    code=$(curl -sL --proto "=${WEB%%:*}" --proto-redir "=${WEB%%:*}" --connect-timeout 20 --max-time 120 -A "$NAME" \
         -D "$T/headers" -o "$f" -w '%{http_code}' "$@" "$u" 2>/dev/null)
     limit=
     case $code in 403|429) limit=$(header x-ratelimit-reset); limit=${limit:-0} ;; esac
@@ -1060,7 +1060,7 @@ choose_source() {
                 "If you are still not sure, press Enter: nothing will be changed." ;;
             *://*|github.com/*|gitlab.com/*|codeberg.org/*) a="https://${answer#*://}"; a=$(printf %s "$a" | tr -d ' ')
                 if wrong=$( (understand "$a" && name_it) 2>&1); then understand "$a"; name_it; return 0; fi
-                say "${wrong#"$NAME: "}" "Paste another address, or press Enter to leave." ;;
+                wrong=${wrong#"$NAME: "}; say "${wrong% Nothing was changed.}" "Paste another address, or press Enter to leave." ;;
             *) if pick "$T/rows"; then sed -n "${picked}p" "$T/offer" > "$T/line"; read -r _ _ _ host repo path < "$T/line"; id= created=; return 0; fi
                 say "Type a number from the list or paste an address that begins with https://. Enter alone leaves." ;;
         esac
