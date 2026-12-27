@@ -11,15 +11,21 @@ installed anywhere.
 **The study of competitors is done:** `work/publication/competitors/competitors.md`, told to the user; the lasting
 conclusions are in `docs/research.md` on `main` (written while the agent works on its branch: mind them when merging).
 
-**Waiting for the user's answer** (a change of what was agreed on, how the source is chosen without a person):
-«Предлагаю подключать источник автоматически, только если выполнены оба условия: скилл лежит там не меньше 30 дней;
-его владелец первый и по установкам, и по звёздам. Иначе программа не угадывает, а показывает варианты и просит
-выбрать. Берём это правило?» On yes: write it into the design ("The search") and send it to the agent, which keeps
-the choice in one small function and has been told that the rule will change. How to do it: the stars and the day
-of birth of all candidates come in one search (`docs/research.md`); the first proved one by installs is taken,
-unless one of another owner with more stars is proved too; the skill's path 30 days ago is asked at
-raw.githubusercontent.com, not counted; in the dialogue those younger than 30 days stand last, with a note. On
-GitLab only the age of the repository can be asked.
+**In progress for the user's decisions:** «Давай разберем как этот и другие механизмы сделаны у конкурентов, тогда
+и решим в том числе как искать скиллы имея на руках данные». An agent (Opus, helpers on Sonnet) reads the rivals'
+code by `work/second-version/mechanisms/brief.md`; the result is `mechanisms.md` beside it. When it comes: check
+the key places myself, show the user the comparison by mechanisms in plain words and put all the decisions before
+them in one batch; then write them into the design and send them to the agent that rewrites the scripts. That one
+has been told to put no more work into the search of the source and not to start its review before it hears from
+me.
+
+**My proposal on the choice of the source, not answered yet:** «Предлагаю подключать источник автоматически, только
+если выполнены оба условия: скилл лежит там не меньше 30 дней; его владелец первый и по установкам, и по звёздам.
+Иначе программа не угадывает, а показывает варианты и просит выбрать.» To be repeated or changed by what the study
+shows. How to do it: the stars and the day of birth of all candidates come in one search (`docs/research.md`); the
+first proved one by installs is taken, unless one of another owner with more stars is proved too; the skill's path
+30 days ago is asked at raw.githubusercontent.com, not counted; in the dialogue those younger than 30 days stand
+last, with a note. On GitLab only the age of the repository can be asked.
 
 **Settled on 2026-12-27:** the program is now `skill-refresher` (the repository on GitHub is renamed; the folder of this
 checkout and `CLAUDE.local.md`, `local/` keep the old name until both agents have finished); it gets a skill of its own
