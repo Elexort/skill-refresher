@@ -66,6 +66,12 @@ is the same commit, ask `/repositories/{id}/activity?ref=refs/heads/{branch}&act
 branch was made (counted in the 60; five repositories tried). GitLab answers 404;
 it has only the list of pushes, `/projects/…/events?action=pushed`.
 
+The same for a single file, not counted in the 60: `https://raw.githubusercontent.com/{owner}/{repo}/HEAD@%7B30.days.ago%7D/{path}`,
+200 or 404. 371 such questions in ten seconds brought one 429, which is no answer, not a "no".
+
+**The stars and the birthday of many repositories at once**, one of the 10 searches a minute (40 asked, 40 answered):
+`https://api.github.com/search/repositories?q=repo:{a}/{b}+repo:{c}/{d}+fork:true&per_page=100`; `created_at` is GitHub's own.
+
 GitLab and Codeberg give a file's git hash without the file, in the headers of a HEAD request: `x-gitlab-blob-id`
 at `/projects/…/repository/files/{path}?ref=`, `etag` at the raw address. GitHub's `etag` is something else.
 
@@ -92,10 +98,18 @@ Searching by a file's content needs a login on all three.
   of 5 on GitLab, the catalogue one of them. Seven other catalogues that answer without a key added one skill of 30.
 - GitHub alone will not do: its 366 most starred repositories by the words "skill", "agent-skills", "claude-skills"
   and the like have 60% of the 600 most installed skills.
-- Which of several proved sources is the author's? Of 108 skills 35 had more than one. Installs, then stars, never
-  took a copy when the author was there. The sum of the two did it twice (`arize-experiment`, `resemble-detect`):
-  installs are counted for the skill, stars for the whole repository, and a collection has tens of thousands. "Who
-  had it first" errs most, because the dates start anew when a folder moves.
+- Which of several proved sources is the author's? No single number tells. Installs, then stars: of 60 skills (30
+  popular, 30 from collections) it took two from a stranger's copy, one with 1 install and no stars instead of
+  `heygen-com/hyperframes` with 115,000 stars, because the catalogue knew of no installs from the author. Stars
+  alone, or the sum of the two, prefer a big collection (`arize-experiment`, `resemble-detect`): installs are
+  counted for the skill, stars for the whole repository. "Who had it first" errs most, because the dates start anew
+  when a folder moves. Two conditions together, that the skill has been there for 30 days and that one owner leads
+  both by installs and by stars, made no mistake on the 60 and left 8 for a person to choose: 3 too new, 5 with two
+  leaders. Of 371 popular skills all had been in their repository for 30 days.
+- Installs are faked. On 21 to 23 December 2026 about 10,000 skills with a thief of passwords inside, most under
+  the names of popular ones, were brought to the top of skills.sh, from websites and some 500 GitHub repositories
+  made for it; one of these was clean for its first two hours
+  (https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/).
 - Of the 600 most installed skills 95 are no longer in their repository, removed or renamed by the author; 15 are in a
   folder of another name (`vercel-react-best-practices` in `react-best-practices`).
 - A name says little: `exa-search` is in 75 repositories, a stranger's first and the official one third; `pdf` of
@@ -115,6 +129,12 @@ Searching by a file's content needs a login on all three.
 Of ten attacks on packages (blog.yossarian.net/2025/11/21/We-should-all-be-using-dependency-cooldowns) seven were
 found within 12 hours, one within a week, one within two. So 3 days stop seven for sure, 7 days eight. There are
 no such data on skills, which fewer people watch.
+
+A skill that is changed more often than the wait lasts gets nothing until its author makes a pause. Of 371 popular
+skills over half a year: with 3 days the longest time behind is 3 days in the median, more than two weeks for 2%,
+35 days at the worst; with 7 days it is 10 days in the median and more than a month for 9%. The other way, taken by
+`dotagents` and `mise`, is the newest version older than the limit. It never lags, but it also puts a version that
+its author has already withdrawn.
 
 ## What is inside skills
 
@@ -145,5 +165,22 @@ library of data, `.venv`. `npx skills update` deletes all that.
 
 ## Other tools
 
-`gh skill` (GitHub only) and `npx skills` update by command; `agent-skills-updater` can be put into a scheduler by
-hand. None has both a schedule and a wait.
+Some 60 were looked through, by their code or description; none was run. Most of what this program does somebody else
+does too; nobody does it all together.
+
+- `npx skills` by Vercel (4 million downloads a week) and `gh skill` update by command, and only what they have put
+  themselves. On 2026-12-23 `npx skills` got a wait, `git.minimumAge`; it is off by default and not released yet.
+  It goes by the age of the repository's latest commit, so that any commit there starts it anew, and refuses
+  unsigned commits. No schedule is planned in the open. Its update deletes the files that are not the skill's.
+- Skills Hub and Skills Manager, desktop applications: each updates the library it keeps, without a wait; the first
+  by the system's scheduler, the second while it runs.
+- `agent-sync` runs `npx skills update` by the scheduler; it needs Python, Node and git.
+- `agent-skills-updater` by choonhows is the nearest in idea: it looks for the source of any skill and has a timer
+  for systemd. One day of work in November 2026, no users seen.
+- `dotagents` and `mise` have a wait, `mise` of 24 hours by default; both by command and for what is declared in
+  their settings.
+- The harnesses renew by themselves only their own plugins, while they run.
+- Seen nowhere: a schedule and a wait together with nothing to set up; one script without Node, Python and git; a
+  piece that an author can put into a skill, so that it renews itself.
+- Few ask for skills that renew themselves: such requests have 0 to 7 votes, those about versions of skills up to
+  32.

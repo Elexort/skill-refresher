@@ -8,9 +8,27 @@ also starts the review. While it works, the scripts, tests, README, ARCHITECTURE
 **Done:** the first version (`cbc6cef`), reviewed three times, its tests pass on the three systems. It is not
 installed anywhere.
 
-**Also in progress:** a study of competitors (an agent on Sonnet, `work/publication/competitors/brief.md`, result in
-`competitors.md` beside it). When it comes: tell the user what we compete with and how closely, put the lasting
-conclusions into "Other tools" of `docs/research.md`, commit the file.
+**The study of competitors is done:** `work/publication/competitors/competitors.md`, told to the user; the lasting
+conclusions are in `docs/research.md` on `main` (written while the agent works on its branch: mind them when merging).
+
+**The study of the rivals' mechanisms is done:** `work/second-version/mechanisms/mechanisms.md`, the numbers in
+`measure/` beside it. What needs no decision (GitHub's 401, a short list of candidates, more folders, folders moved
+by variables, a link to the change in `status`) is sent to the agent that rewrites the scripts.
+
+**Waiting for the user's answer**, shown with the comparison: «Берём все три, как предложил?»
+
+1. The choice of the source, in this order: «в самом скилле есть ссылка на репозиторий, и там действительно лежал
+   этот файл: берём его; форки пропускаем и смотрим оригинал; дальше берём владельца, у которого скилл лежит не
+   меньше 30 дней и который первый и по установкам, и по звёздам; если такого нет, показываем варианты, и выбираете
+   вы». On 120 skills 112 right, 0 wrong, 8 left to a person; a fork's parent costs one counted request and is
+   asked only when the fork would lead.
+2. «Перед заменой сохранять копию изменённого вами файла в папке программы и показывать в `status`, где она.
+   Хранить только последнюю копию каждого файла.»
+3. «Оценки безопасности пока не брать, вернуться перед публикацией и сначала две недели понаблюдать, как часто они
+   портятся у хороших скиллов.» On yes: an item in `ROADMAP.md` with section 4 of the study, new scripts and hooks
+   in an update included.
+
+On the answer: write it into the design and send it to the agent; it waits with the next review for this.
 
 **Settled on 2026-12-27:** the program is now `skill-refresher` (the repository on GitHub is renamed; the folder of this
 checkout and `CLAUDE.local.md`, `local/` keep the old name until both agents have finished); it gets a skill of its own

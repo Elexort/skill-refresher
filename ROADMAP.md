@@ -26,4 +26,6 @@ puts itself into the scheduler may be taken for malware.
 
 After `first-real-use` and `antivirus`; the user decides. The command that installs from the web and the
 program's own renewal work only from then on. Before it: look through the history and the files for personal
-data, write the repository's description, put the badge of the tests into README.
+data, write the repository's description, put the badge of the tests into README. Look at `npx skills` once more
+(`competitors/competitors.md`): its wait is ready and not released; if it learns to start by itself too, discuss
+with the user whether publishing still makes sense.
