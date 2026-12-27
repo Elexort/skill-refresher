@@ -38,7 +38,18 @@ printf '0012command=fetch\n00010010no-progress\n0032want %s\n0009done\n0000' "$h
 
 `PACK` in the answer is yes, `not our ref` is no. The no is certain. **The yes is not a proof**: GitHub keeps the
 files of a repository together with those of all its forks, so Anthropic's repository "has" OpenAI's `pdf` skill.
-Proof is the history of that very file on the main branch: its changes, then each version's hash.
+Proof is the history of that very file on the main branch: its changes, then each version's hash. The question never
+lost the right repository: 72 old versions of 72.
+
+**What was there N days ago, by the host's own clock?** GitHub and Codeberg understand `HEAD@{3.days.ago}` in place of
+a commit, both for the list of files and for the commits, and answer by their log of pushes. On GitHub it agreed with
+the official log (`/activity?ref=refs/heads/main`) in 224 comparisons of 224, 53 repositories, 1 to 30 days; a commit
+with a forged date did not deceive it. It is not in their documentation. A branch or a repository younger than the
+time asked for answers with its oldest known state, so what was made anew an hour ago looks old. GitLab answers 404;
+it has only the list of pushes, `/projects/…/events?action=pushed`.
+
+GitLab and Codeberg give a file's git hash without the file, in the headers of a HEAD request: `x-gitlab-blob-id`
+at `/projects/…/repository/files/{path}?ref=`, `etag` at the raw address. GitHub's `etag` is something else.
 
 Searching by a file's content needs a login on all three.
 
@@ -48,9 +59,20 @@ Searching by a file's content needs a login on all three.
   has its remote.
 - Otherwise the catalogue skills.sh: `https://skills.sh/api/search?q={name}&limit=100` gives name, owner/repo and
   installs, but no path. Nearly all of it is on GitHub.
+- No other catalogue is worth adding. On 30 skills with a known source (10 of collections, 15 repositories of one
+  skill, 5 on GitLab) skills.sh found 20, all of the collections among them; seven others that answer without a key
+  added one skill (SkillsMP allows 50 requests a day, so it was tried on 18 only). The hosts' own search for a
+  repository did add: GitHub 6 (`https://api.github.com/search/repositories?q={name}+in:name`, sometimes 403 even
+  at 8 a minute: no answer, not "no repository"), GitLab 4 more
+  (`https://gitlab.com/api/v4/projects?search={name}`). Codeberg's search answered 429 to everything.
 - A name says little: `exa-search` is in 75 repositories, a stranger's first and the official one third; `pdf` of
   Anthropic and `pdf` of OpenAI are different skills. Asked for the very file, 75 come down to 1, 26 of
   `browser-use` to 3, and the history leaves 2 of these: the official one and somebody's backup.
+- An outdated copy is recognised as well. Of all 3,109 versions that 650 skills of 12 collections ever had, the
+  history of the present path proves 78.5%, and 99.5% if the folder is followed where it moved (104 of the 650 did):
+  at the oldest change of the path look into the commit before it for `*/<name>/SKILL.md` and go on from there.
+- A file's whole history is quick when asked for all at once: 79 versions in 1.3 s by `curl -Z`, 0.4 s by .NET's
+  HttpClient in PowerShell 5.1.
 - Windows clones have CRLF: hash the file both as it is and with LF.
 - A skill may be installed by a program that carries it inside, as `unity-cli` is by Unity's tool. Its file is
   then not in the history of the main branch.

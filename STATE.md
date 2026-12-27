@@ -6,17 +6,17 @@
 **Done:** the first version (`cbc6cef`), reviewed three times, its tests pass on the three systems. It is not
 installed anywhere.
 
-**Waiting for the user's answer** (asked on 2026-12-27, all six recommended):
+**Waiting for the user's answer** (asked on 2026-12-27, all four recommended):
 
-1. Включение сразу обновляет скилл, отдельного флага нет. Одно исключение: если последней версии меньше трёх
-   дней, она подождёт, как обычно. Иначе включение в день взлома поставит взломанную версию.
-2. Предлагать только подтверждённые источники. Если таких нет, показывать остальные под словом «похожие». Копию
-   с тем же именем, но из другого источника, не трогать.
-3. Скрипт не встраивать в чужие репозитории.
-4. `remove-all` отключает все обновления и убирает их настройки, программа остаётся. Её удаляет отдельная команда
-   `uninstall`.
-5. `install` переименовать в `add`: скиллы мы больше не ставим, и старое слово обманывает.
-6. Разрешить ответ «все» в режиме с вопросами: включаются все скиллы с подтверждённым источником.
+1. Подтверждённые источники: предлагать только их, а если таких нет, остальные под словом «похожие» с
+   предупреждением. Копию с тем же именем, но не из выбранного источника, не трогать.
+2. Искать в каталоге skills.sh, а если он не помог, на GitHub и GitLab.
+3. Сделать команду `uninstall`, которая убирает и саму программу.
+4. `add-all`: где источник записал установщик, включать сразу, остальные показать списком и включить после одного
+   «да». Если спросить некого, печатать готовые команды.
+
+Settled by the user's last answers: the program may come inside a skill; turning on checks the age of the version
+and updates at once or waits; `remove` keeps nothing; `remove-all` is `remove` for each; `install` is now `add`.
 
 **After the answer:** bring the design in line with it; both scripts and the tests; a review by a separate agent;
 a run on the three systems; README in English, `ARCHITECTURE.md`, `CHANGELOG.md`, `docs/testing.md`; show the user
