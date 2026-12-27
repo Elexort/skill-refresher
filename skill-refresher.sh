@@ -366,21 +366,24 @@ understand() {   # understand ADDRESS: sets host, repo and ref, "branch/folder";
     case /$ref/ in *[\\[:cntrl:]]*|*/../*) echo "this address cannot be read: $1"; return 1 ;; esac
 }
 
-recorded() {   # recorded FOLDER: what the program that installed the skill wrote down. Sets host, repo and path
-    path= from_gh=; e=$(record "$1" github-repo)
+# What the program that installed the skill wrote down: sets host, repo and path. 1: nothing, 2: it is from a place that
+# is not one of the three hosts, elsewhere.
+recorded() {   # recorded FOLDER
+    path= from_gh= elsewhere=; e=$(record "$1" github-repo)
     if [ -n "$e" ]; then path=$(record "$1" github-path) from_gh=1
     elif [ -e "$1/.git" ]; then
-        e=$(git -C "$1" config remote.origin.url 2>/dev/null | sed 's,^git@\([^:]*\):,https://\1/,; s,^ssh://git@,https://,')
+        e=$(git -C "$1" config remote.origin.url 2>/dev/null)
     else
         e=$(json '@ sourceUrl skillPath' 2>/dev/null < "$HOME/.agents/.skill-lock.json" | awk -F'\t' -v n="$skill" '$1 == n { print $2 "\t" $3; exit }')
         path=${e#*	}; path=${path%SKILL.md}; path=${path%/} e=${e%%	*}
     fi
-    [ -n "$e" ] && understand "$e" >/dev/null
+    [ -n "$e" ] || return 1
+    understand "$(printf %s "$e" | sed 's,^git@\([^:]*\):,https://\1/,; s,^ssh://git@,https://,')" >/dev/null || { elsewhere=$e; return 2; }
 }
 record() { sed -n "2,/^---/s/^ *$2: *//p" "$1/SKILL.md" 2>/dev/null | tr -d "\r\"'" | head -n 1; }
 
 # Asks everyone at once who may have the skill, keeps those that ever had this very file, and proves them by their
-# history. Leaves lines "installs stars host repo folder" in $T/proved, $T/similar (had it, not proved) and $T/lost
+# history. Leaves lines "installs stars since host repo folder" in $T/proved, $T/similar (had it, not proved) and $T/lost
 # (had it, but have no such skill now). 1: a limit of requests stopped it.
 search() {   # search FILE [first]
     wanted=$(hashes "$1" | paste -sd'|' -); : > "$T/proved"; : > "$T/similar"; : > "$T/lost"
@@ -390,26 +393,34 @@ gh api.github.com/search/repositories?q=$skill+in:name&per_page=30
 gl gitlab.com/api/v4/projects?search=$skill&per_page=30&order_by=star_count" > "$T/get"
     busy=$(many 3 -m 20 -w '%{http_code}\n' | grep -c '403\|429')
     for f in cat gh gl; do [ -f "$T/$f" ] || : > "$T/$f"; done
-    { json 'name installs source' < "$T/cat" | awk -F'\t' -v n="$skill" 'tolower($1) == tolower(n) { print $2 + 0, 0, "github.com", $3 }'
-      json 'stargazers_count full_name' < "$T/gh" | awk -F'\t' '{ print 0, $1 + 0, "github.com", $2 }'
-      json 'star_count path_with_namespace' < "$T/gl" | awk -F'\t' '{ print 0, $1 + 0, "gitlab.com", $2 }'
-    } | grep -E '^[0-9]+ [0-9]+ [a-z.]+ [A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+$' | sort -k1,1nr -k2,2nr | awk '!seen[tolower($3 $4)]++' > "$T/found"
+    { json 'name installs source' < "$T/cat" | awk -F'\t' -v n="$skill" 'tolower($1) == tolower(n) { print $2 + 0, 0, "-", "github.com", $3 }'
+      json 'stargazers_count created_at full_name' < "$T/gh" | awk -F'\t' '{ print 0, $1 + 0, substr($2, 1, 7), "github.com", $3 }'
+      json 'star_count created_at path_with_namespace' < "$T/gl" | awk -F'\t' '{ print 0, $1 + 0, substr($2, 1, 7), "gitlab.com", $3 }'
+    } | grep -E '^[0-9]+ [0-9]+ [-0-9]+ [a-z.]+ [A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+$' |
+        awk '{ k = tolower($4 "/" $5); r[k] = $4 " " $5; i[k] += $1; s[k] += $2; if ($3 != "-" || !d[k]) d[k] = $3 } END { for (k in r) print i[k], s[k], d[k], r[k] }' | rank > "$T/found"
     # The no is certain, the yes is not: GitHub keeps a repository's files together with those of its forks.
     printf %s "$wanted" | tr '|' '\n' | while read -r h || [ -n "$h" ]; do
         printf '0012command=fetch\n00010010no-progress\n0032want %s\n0009done\n0000' "$h" > "$T/ask"
-        n=1000; rm -f "$T"/v1*; while read -r _ _ host repo; do n=$((n + 1)); echo "v$n $host/$repo.git/git-upload-pack"; done < "$T/found" > "$T/get"
+        n=1000; rm -f "$T"/v1*; while read -r _ _ _ host repo; do n=$((n + 1)); echo "v$n $host/$repo.git/git-upload-pack"; done < "$T/found" > "$T/get"
         many 20 -m 30 -H 'Git-Protocol: version=2' -H 'Content-Type: application/x-git-upload-pack-request' --data-binary @ask
         n=1000; while read -r row; do n=$((n + 1)); head -c 64 "$T/v$n" 2>/dev/null | grep -aq PACK && echo "$row"; done < "$T/found"
-    done | sort -u | sort -k1,1nr -k2,2nr > "$T/maybe"
-    while read -r installs stars host repo <&3; do
+    done | sort -u | rank > "$T/maybe"
+    while read -r installs stars since host repo <&3; do
         id= path=
-        locate "$wanted"; case $? in 1) [ -z "$limit" ] || return 1; continue ;; 2) echo "$installs $stars $host $repo" >> "$T/lost"; continue ;; esac
+        locate "$wanted"; case $? in 1) [ -z "$limit" ] || return 1; continue ;; 2) echo "$installs $stars $since $host $repo" >> "$T/lost"; continue ;; esac
         proved "$wanted"; case $? in
-            0) echo "$installs $stars $host $repo $path" >> "$T/proved"; [ -z "$2" ] || return 0 ;;
-            1) echo "$installs $stars $host $repo $path" >> "$T/similar" ;;
+            0) echo "$installs $stars $since $host $repo $path" >> "$T/proved"; [ -z "$2" ] || return 0 ;;
+            1) echo "$installs $stars $since $host $repo $path" >> "$T/similar" ;;
             2) [ -z "$limit" ] || return 1 ;;
         esac
     done 3< "$T/maybe"
+}
+rank() { sort -k1,1nr -k2,2nr -k5; }   # which of several sources is the first: by installs, then by stars
+details() {   # details FILE: the stars and the first month of those that only the catalogue named; one request, not one of the 60
+    q=$(awk '$3 == "-" && $4 == "github.com" { printf "repo:%s+", $5 }' "$1"); [ -n "$q" ] || return 0
+    web "$T/page" "api.github.com/search/repositories?q=${q}fork:true&per_page=100" || return 0
+    json 'full_name stargazers_count created_at' < "$T/page" | awk 'NR == FNR { s[tolower($1)] = $2; d[tolower($1)] = substr($3, 1, 7); next }
+        $3 == "-" && (tolower($5) in s) { $2 = s[tolower($5)]; $3 = d[tolower($5)] } { print }' - "$1" > "$T/part" && cp "$T/part" "$1"
 }
 
 # ---- Folders ----
@@ -902,31 +913,33 @@ add() {   # add ADDRESS|NAME
             [ -n "$skill" ] || die "$1 is in no folder of a known harness: install it first. Nothing was changed."
             if [ -f "$ROOT/$skill/state" ]; then load "$ROOT/$skill"
             elif terminal; then choose_source
-            else find_source; case $? in 1) die "where $skill is from was not found. $(complete) Nothing was changed." ;; 2) die "$(why_not). Nothing was changed." ;; esac; fi ;;
+            else find_source; case $? in 1) [ -z "$elsewhere" ] || die "$(foreign) Nothing was changed."; die "where $skill is from was not found. $(complete) Nothing was changed." ;; 2) die "$(why_not). Nothing was changed." ;; esac; fi ;;
     esac
     ! terminal || asking=yes
     switch_on || exit 1
     say "To see how it goes: $(called) status"
 }
+foreign() { say "it was installed from $elsewhere, which is not on GitHub, GitLab or Codeberg, so it cannot be kept up to date."; }
 complete() { say "If you know where it is from: $(called) add <address of its page>"; }
 find_source() {   # the source without questions: what is written down, if the file is from there, else the first proved one. 1: none, 2: no answer
     c=$(copy_of "$skill"); all=$(hashes "$c/SKILL.md" | paste -sd'|' -)
-    if recorded "$c"; then
+    recorded "$c"; case $? in 0)
         [ ! -e "$c/.git" ] || return 0
         hint=$path; locate "$all" "$hint"; case $? in
             0) [ -n "$from_gh" ] && return 0; proved "$all"; case $? in 0) return 0 ;; 2) return 2 ;; esac ;;
             1) case $code in 404) ;; *) return 2 ;; esac ;;
             2) gone_from=$(label) ;;
-        esac
-    fi
+        esac ;;
+        2) return 1 ;;
+    esac
     for i in 1 2; do
         search "$c/SKILL.md" first || return 2
-        [ ! -s "$T/proved" ] || { read -r _ _ host repo path < "$T/proved"; id=; return 0; }
+        [ ! -s "$T/proved" ] || { read -r _ _ _ host repo path < "$T/proved"; id=; return 0; }
         # GitHub takes ten searches a minute: a place that refused may know the skill.
         [ "$busy" -gt 0 ] && [ $i = 1 ] && [ -n "$patient" ] || break
         sleep 61
     done
-    [ ! -s "$T/lost" ] || { read -r _ _ host repo < "$T/lost"; gone_from=$(label); }
+    [ ! -s "$T/lost" ] || { read -r _ _ _ host repo < "$T/lost"; gone_from=$(label); }
     return 1
 }
 add_all() {
@@ -940,7 +953,7 @@ add_all() {
         elif [ -e "$c/.git" ]; then say "$skill: left out, it is a git clone. To turn it on: $(called) add $skill"; continue
         elif by_link "$c" "$c" || { [ "$(copy_of "$skill")" = "$c" ] && in_git "$c" && ! in_git "$home"; }; then say "$skill: left out, it is a link into a git checkout."; continue
         else find_source; case $? in
-            1) if [ -n "$gone_from" ]; then say "$skill: $gone_from had it, but has no such skill now. Your copy stays as it is."; else say "$skill: not found where it is from. $(complete)"; fi; continue ;;
+            1) if [ -n "$elsewhere" ]; then say "$skill: $(foreign)"; elif [ -n "$gone_from" ]; then say "$skill: $gone_from had it, but has no such skill now. Your copy stays as it is."; else say "$skill: not found where it is from. $(complete)"; fi; continue ;;
             2) [ -n "$limit" ] || { say "$skill: $(why_not). Try again later."; continue; }
                 say "$skill: $(why_not). The same command will go on from here."; exit 1 ;;
         esac; fi
@@ -1001,19 +1014,26 @@ remark() {   # remark SKILL: the line for it in the list
 nothing() { say "Nothing was changed."; exit 0; }
 choose_source() {
     gone_from= created= c=$(copy_of "$skill"); say ""
-    if recorded "$c" && { [ -e "$c/.git" ] || locate "$(hashes "$c/SKILL.md" | paste -sd'|' -)" "$path"; }; then say "$skill is from $(label)."; return 0; fi
-    [ -z "$path$from_gh" ] || gone_from=$(label)
-    say "Looking for where $skill is from..."
-    limit=; search "$c/SKILL.md" || say "$(why_not)."
-    [ -n "$gone_from" ] || [ ! -s "$T/lost" ] || { read -r _ _ host repo < "$T/lost"; gone_from=$(label); }
-    [ -z "$gone_from" ] || say "$gone_from had it, but has no such skill now."
-    if [ -s "$T/proved" ]; then cp "$T/proved" "$T/offer"; say "Where is $skill from?"
-    elif [ -s "$T/similar" ]; then cp "$T/similar" "$T/offer"
-        say "It is not certain where $skill is from. These are only similar: your copy is not among the versions" \
-            "they have published. Take one only if you know that it is the right one."
-    else : > "$T/offer"; say "It was not found where $skill is from."; fi
-    awk '{ n = $1 ? $1 : $2; for (s = ""; n >= 1000; n = int(n / 1000)) s = sprintf(",%03d", n % 1000) s
-        print $4 "\t" ($3 == "gitlab.com" ? "GitLab" : "GitHub") ", " n s ($1 ? " installs" : " stars") }' "$T/offer" > "$T/rows"
+    : > "$T/offer"
+    if recorded "$c"; then
+        [ -e "$c/.git" ] || locate "$(hashes "$c/SKILL.md" | paste -sd'|' -)" "$path"
+        case $? in 0) say "$skill is from $(label)."; return 0 ;; 1) die "$(why_not). Nothing was changed." ;; 2) gone_from=$(label) ;; esac
+    fi
+    if [ -n "$elsewhere" ]; then say "$skill: $(foreign)"
+    else
+        say "Looking for where $skill is from..."
+        limit=; search "$c/SKILL.md" || say "$(why_not)."
+        [ -n "$gone_from" ] || [ ! -s "$T/lost" ] || { read -r _ _ _ host repo < "$T/lost"; gone_from=$(label); }
+        [ -z "$gone_from" ] || say "$gone_from had it, but has no such skill now."
+        if [ -s "$T/proved" ]; then cp "$T/proved" "$T/offer"; say "Where is $skill from?"
+        elif [ -s "$T/similar" ]; then cp "$T/similar" "$T/offer"
+            say "It is not certain where $skill is from. These are only similar: your copy is not among the versions" \
+                "they have published. Take one only if you know that it is the right one."
+        else say "It was not found where $skill is from."; fi
+    fi
+    details "$T/offer"
+    awk 'function big(n,  s) { for (s = ""; n >= 1000; n = int(n / 1000)) s = sprintf(",%03d", n % 1000) s; return n s }
+        { print $5 "\t" ($4 == "gitlab.com" ? "GitLab" : "GitHub") ($1 ? ", " big($1) " installs" : "") ($3 == "-" ? "" : ", " big($2) " stars, since " $3) }' "$T/offer" > "$T/rows"
     show "$T/rows"
     if [ -s "$T/rows" ]; then say "  or paste an address; ? if you are not sure"; else say "  Paste the address of its page; ? if you do not know it"; fi
     while :; do
@@ -1028,7 +1048,7 @@ choose_source() {
             *://*|github.com/*|gitlab.com/*|codeberg.org/*) a="https://${answer#*://}"; a=$(printf %s "$a" | tr -d ' ')
                 if wrong=$( (understand "$a" && name_it) 2>&1); then understand "$a"; name_it; return 0; fi
                 say "${wrong#"$NAME: "}" "Paste another address, or press Enter to leave." ;;
-            *) if pick "$T/rows"; then sed -n "${picked}p" "$T/offer" > "$T/line"; read -r _ _ host repo path < "$T/line"; id= created=; return 0; fi
+            *) if pick "$T/rows"; then sed -n "${picked}p" "$T/offer" > "$T/line"; read -r _ _ _ host repo path < "$T/line"; id= created=; return 0; fi
                 say "Type a number from the list or paste an address that begins with https://. Enter alone leaves." ;;
         esac
     done

@@ -29,6 +29,7 @@ class Repo:
         self.dir = world.root / f'{len(os.listdir(world.root))}.git'
         subprocess.run(['git', 'init', '-q', '--bare', '-b', 'main', str(self.dir)], check=True)
         git(self.dir, 'config', 'uploadpack.allowAnySHA1InWant', 'true')
+        git(self.dir, 'config', 'core.protectNTFS', 'false')
 
     def push(self, files, ago=0, new=False):
         """A commit on main with these changes (None takes a file away), pushed so many days ago by the host's clock."""
@@ -116,6 +117,7 @@ class World:
                 pass
         self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         self.server.daemon_threads = True
+        self.server.handle_error = lambda *a: None   # a client that was killed
         self.web = f'http://127.0.0.1:{self.server.server_address[1]}/'
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -244,8 +246,9 @@ class World:
     def github(self, path, q, un):
         if path == 'search/repositories':
             word = q['q'].split(' ')[0].lower()
-            return self.json('api.github.com', {'items': [dict(id=r.id, full_name=r.name, owner={'id': 1}, stargazers_count=r.stars)
-                                                          for r in self.ids.values() if r.host == 'github.com' and word in r.name.split('/')[1].lower()]})
+            asked = [w[5:] for w in q['q'].lower().split(' ') if w.startswith('repo:')]
+            return self.json('api.github.com', {'items': [dict(id=r.id, full_name=r.name, owner={'id': 1}, stargazers_count=r.stars, created_at=iso(r.created))
+                                                          for r in self.ids.values() if r.host == 'github.com' and (r.name.lower() in asked if asked else word in r.name.split('/')[1].lower())]})
         if self.left <= 0:
             return 403, b'{"message": "API rate limit exceeded"}', {'x-ratelimit-reset': str(int(self.now()) + 1800), 'x-ratelimit-remaining': '0'}
         self.left -= 1
@@ -275,7 +278,7 @@ class World:
 
     def gitlab(self, path, q, un):
         if path == 'api/v4/projects':
-            return self.json('gitlab.com', [dict(id=r.id, path_with_namespace=r.name, namespace=dict(id=3, name='x'), star_count=r.stars)
+            return self.json('gitlab.com', [dict(id=r.id, path_with_namespace=r.name, namespace=dict(id=3, name='x'), star_count=r.stars, created_at=iso(r.created))
                                             for r in self.ids.values() if r.host == 'gitlab.com' and q['search'].lower() in r.name.lower()])
         m = re.fullmatch(r'api/v4/projects/([^/]+)(?:/(.*))?', path)
         if not m:

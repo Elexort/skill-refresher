@@ -18,6 +18,7 @@ HERE = pathlib.Path(__file__).resolve().parent.parent
 SCRIPT = HERE / (NAME + ('.ps1' if WINDOWS else '.sh'))
 WORK = pathlib.Path(tempfile.mkdtemp(prefix='sr-')).resolve()
 POWERSHELL = [os.path.expandvars(r'%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile', '-ExecutionPolicy', 'Bypass']
+KEY = f'sr-test-{os.getpid()}'   # in place of the user's real PATH
 AGENTS, CLAUDE, CODEX, CURSOR = '.agents/skills', '.claude/skills', '.codex/skills', '.cursor/skills'
 world = hosts.World(WORK / 'hosts')
 fails, scenarios = [], []
@@ -70,8 +71,8 @@ def patched(version=None):
     t = SCRIPT.read_text(encoding='utf-8')
     if WINDOWS:
         t = t.replace("$Web = 'https://'", f"$Web = '{world.web}'{TASKS}")
-        t = t.replace("$Terminal = ", "$Terminal = [bool]$env:TEST_TERMINAL -or ").replace("'HKCU:\\Environment'", "'HKCU:\\Software\\sr-test'")
-        assert t.count(world.web) == 1 and 'TEST_TERMINAL' in t and 'sr-test' in t
+        t = t.replace("$Terminal = ", "$Terminal = [bool]$env:TEST_TERMINAL -or ").replace("'HKCU:\\Environment'", f"'HKCU:\\Software\\{KEY}'")
+        assert t.count(world.web) == 1 and 'TEST_TERMINAL' in t and KEY in t
     else:
         t = t.replace('\nWEB=https://\n', f'\nWEB={world.web}\n')
         assert t.count(world.web) == 1
@@ -736,6 +737,19 @@ def where_from():
     check('by name: what gh skill wrote down is the proof', h.code == 0 and h.has(AGENTS, LATER), h.out)
     h = Home()
     r = two_versions(5)
+    h.path('.agents').mkdir()
+    h.path('.agents/.skill-lock.json').write_text('{"skills": {"demo": {"source": "x.dev", "sourceType": "well-known", "sourceUrl": "https://x.dev/docs", "skillPath": "SKILL.md"}}}')
+    h.put(AGENTS, V1)
+    h.do('add', 'demo')
+    check('a skill from a website: no other source is searched for', h.code == 1 and 'https://x.dev/docs' in h.out and not any('skills.sh' in a for a in world.asked), h.out)
+    check('add-all says so too', 'https://x.dev/docs' in h.do('add-all') and not h.state(), h.out)
+    out = h.talk('demo', '')
+    check('and the dialogue', 'https://x.dev/docs' in out and 'aste' in out and not h.state(), out)
+    h.do('add', PAGE)
+    check('with an address it goes', h.code == 0 and h.has(AGENTS, LATER), h.out)
+
+    h = Home()
+    r = two_versions(5)
     h.put(AGENTS, {**V1, 'SKILL.md': md('demo', 'changed by hand')})
     world.catalogue = [('demo', 'maker/skills', 300)]
     h.do('add', 'demo')
@@ -785,9 +799,23 @@ def add_all():
     check('remove-all turns off every one', not h.tasks() and not h.state('s0') and h.has(AGENTS, {'SKILL.md': md('s0', 'x')}, 's0'), h.out)
 
 
+def user_path():
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf'Software\{KEY}') as k:
+            return winreg.QueryValueEx(k, 'Path')
+    except OSError:
+        return None
+
+
 @scenario
 def turning_off():
     h, r = Home(), two_versions(5)
+    if WINDOWS:
+        import winreg
+        before = r'%SR_NONE%\bin;C:\Program Files\x;'
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf'Software\{KEY}') as k:
+            winreg.SetValueEx(k, 'Path', 0, winreg.REG_SZ, before)
     r.push({'second/SKILL.md': md('second', 'x')}, ago=4)
     h.put(AGENTS, V1)
     h.put(AGENTS, {'SKILL.md': md('second', 'x')}, 'second')
@@ -804,7 +832,16 @@ def turning_off():
     check('status tells of the other', 'second' in h.do('status') and 'demo' not in h.out.replace('maker/', ''), h.out)
     if not WINDOWS:
         check('the program is called by its name', h.path('.local/bin', NAME).resolve() == h.installed().resolve())
-    h.do('uninstall')
+        h.do('uninstall')
+    else:
+        check('the folder is in PATH, and what was there is as it was', user_path() == (f'{before}%USERPROFILE%\\.{NAME}', winreg.REG_EXPAND_SZ), user_path())
+        check('the program does not lie beside the starter', [p.name for p in h.root.iterdir() if p.is_file()] == [f'{NAME}.cmd'])
+        p = subprocess.run([str(h.root / f'{NAME}.cmd'), 'status'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+        check('the starter starts it', p.returncode == 0 and b'second' in p.stdout, p)
+        p = subprocess.run([str(h.root / f'{NAME}.cmd'), 'uninstall'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+        h.out, h.code = (p.stdout + p.stderr).decode('utf-8', 'replace'), p.returncode
+        check('and bears it that the program removes it', p.returncode == 0 and b'batch file' not in p.stderr + p.stdout, p)
+        check('PATH is again as it was', user_path()[0].rstrip(';') == before.rstrip(';'), user_path())
     left = [str(p) for p in h.dir.rglob('*') if NAME in str(p.relative_to(h.dir)) or '.tasks' in str(p) and p.is_file()]
     check('uninstall leaves nothing', h.code == 0 and not left and h.has(AGENTS, LATER), f'{left} {h.out}')
     h.do('status')
@@ -956,7 +993,7 @@ def dialogue():
     h.put(AGENTS, {'SKILL.md': md('own', 'x')}, 'own')
     out = SHOWN['several proved'] = h.talk('1', '1', '', '')
     check('the dialogue from beginning to end', h.code == 0 and h.has(AGENTS, LATER) and h.state()['days'] == '3' and 'Done.' in out, out)
-    check('the sources with their installs, the greater first', re.search(r'1\) maker/skills +GitHub, 102,078 installs\n +2\) copy/cat +GitHub, 43 installs', out), out)
+    check('the sources with their installs, the greater first', re.search(r'1\) maker/skills +GitHub, 102,078 installs, 5 stars, since \d{4}-\d\d\n +2\) copy/cat +GitHub, 43 installs, 5 stars, since', out), out)
     check('the last question: plain Enter is a no', 'agents' in out and not h.path(AGENTS, NAME).exists() and len(h.tasks()) == 1, out)
     out = SHOWN['a recorded source'] = h.talk('  NOTED ', '5')
     check('a recorded source is not asked for', h.state('noted')['days'] == '5' and 'noted is from maker/noted, GitHub' in out, out)
@@ -1045,7 +1082,7 @@ def main():
             os.chdir(HERE)
             wipe(WORK)
             if WINDOWS:
-                subprocess.run(['reg', 'delete', r'HKCU\Software\sr-test', '/f'], capture_output=True)
+                subprocess.run(['reg', 'delete', rf'HKCU\Software\{KEY}', '/f'], capture_output=True)
     print(f'failures: {len(fails)}')
     sys.exit(bool(fails))
 
