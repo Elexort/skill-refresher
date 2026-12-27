@@ -164,10 +164,13 @@ lock() {   # lock FOLDER; a link is made in one step together with what it says
 unlock() { [ "$(readlink "$S/lock")" != $$ ] || rm -f "${S:?}/lock"; }
 
 # ---- The hosts ----
+# HTTP/1.1, for the curl of macOS (8.7) lets a request over HTTP/2 hang now and then. One that is silent for half a minute is given up.
+fetch() {   # fetch OPTION…
+    curl -sL --http1.1 --proto "=${WEB%%:*}" --proto-redir "=${WEB%%:*}" --connect-timeout 20 --speed-limit 1 --speed-time 30 --max-filesize 100000000 -A "$NAME" "$@"
+}
 web() {   # web FILE ADDRESS [OPTION…]: sets code; true if it is 200
     f=$1 u=$WEB$2; shift 2; : > "$f"
-    code=$(curl -sL --proto "=${WEB%%:*}" --proto-redir "=${WEB%%:*}" --connect-timeout 20 --max-time 120 --max-filesize 100000000 -A "$NAME" \
-        -D "$T/headers" -o "$f" -w '%{http_code}' "$@" "$u" 2>/dev/null)
+    code=$(fetch --max-time 120 -D "$T/headers" -o "$f" -w '%{http_code}' "$@" "$u" 2>/dev/null)
     limit=
     case $code in 403|429) limit=$(header x-ratelimit-reset); limit=${limit:-0} ;; esac
     [ "$code" = 200 ]
@@ -177,8 +180,7 @@ many() {   # many AT_ONCE [OPTION…]: takes every "FILE ADDRESS" of $T/get into
     n=$1; shift
     [ -s "$T/get" ] || return 0
     awk -v w="$WEB" '{ printf "url = \"%s%s\"\noutput = \"%s\"\n", w, $2, $1 }' "$T/get" > "$T/list"
-    (cd "$T" && curl -sfL ${TOGETHER:+$TOGETHER $n} --proto "=${WEB%%:*}" --proto-redir "=${WEB%%:*}" --connect-timeout 20 --max-time 300 --max-filesize 100000000 \
-        -A "$NAME" "$@" -K list 2>/dev/null)
+    (cd "$T" && fetch -f ${TOGETHER:+$TOGETHER $n} --max-time 300 "$@" -K list 2>/dev/null)
 }
 why_not() {   # why did the host not answer?
     case $limit in
@@ -205,8 +207,7 @@ raw() {   # raw COMMIT FILE: the address of one file
     esac
 }
 no_repository() {   # no_repository HOST/REPOSITORY: is it so? After too many questions GitHub says 401 to all of them, but not to this one
-    curl -s --connect-timeout 20 --max-time 60 -A "$NAME" -H 'Git-Protocol: version=2' -o /dev/null -w '%{http_code}' \
-        "$WEB$1.git/info/refs?service=git-upload-pack" | grep -qx -e 401 -e 403 -e 404 -e 451
+    fetch --max-time 60 -H 'Git-Protocol: version=2' -o /dev/null -w '%{http_code}' "$WEB$1.git/info/refs?service=git-upload-pack" | grep -qx -e 401 -e 403 -e 404 -e 451
 }
 refs() {   # sets commit, the latest one, branch, the main one, and host_now; not limited
     printf '0014command=ls-refs\n00010009peel\n000csymrefs\n0014ref-prefix HEAD\n0000' > "$T/ask"

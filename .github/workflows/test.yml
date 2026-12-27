@@ -20,6 +20,16 @@ jobs:
         run: |
           sudo loginctl enable-linger "$USER"
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - name: how often does curl hang (taken away again)
+        if: runner.os == 'macOS'
+        run: |
+          curl --version | head -n 1; cd "$(mktemp -d)"
+          for d in $(seq 60); do echo "url = \"https://raw.githubusercontent.com/remotion-dev/skills/HEAD/skills/remotion-render/$((d % 3)).md\""; echo "output = \"o$d\""; done > raw
+          for d in $(seq 20); do echo "url = \"https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/repository/files/README.md?ref=main\""; echo "output = \"o$d\""; done > lab
+          for v in --http2 --http1.1; do for f in raw 'lab -I'; do
+            start=$(date +%s); for r in $(seq 12); do t=$(date +%s); curl -sL -Z --parallel-max 20 --max-time 12 $v -w '%{http_code}\n' -K $f 2>/dev/null >> "codes$v"; [ $(($(date +%s) - t)) -lt 11 ] || echo "round $r of $f $v hung"; done
+            echo "$v $f: $(($(date +%s) - start)) s; $(sort "codes$v" | uniq -c | tr '\n' ' ')"; rm "codes$v"
+          done; done
       - run: python3 tests/test.py --real --together 3
   windows:
     runs-on: windows-latest
