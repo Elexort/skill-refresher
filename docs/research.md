@@ -22,13 +22,19 @@ it (488 bytes for a skill of one file). The hash is sha1 of `blob <size>\0<conte
 - `https://codeberg.org/api/v1/repos/{owner}/{repo}/git/trees/{commit}?recursive=true&per_page=1000`: the whole
   repository.
 
-**A single file of a commit**, no limit met:
+**A single file of a commit**. Not counted in GitHub's 60 (72 downloads in a row left the counter where it was); a
+limit was announced in May 2025 without a number and has not been met:
 
 - `https://raw.githubusercontent.com/{owner}/{repo}/{commit}/{path}`
 - `https://gitlab.com/{owner}/{repo}/-/raw/{commit}/{path}`
 - `https://codeberg.org/{owner}/{repo}/raw/commit/{commit}/{path}`
 
-**The changes of a folder or a file, with their dates**: `commits?path=…`, as `ask` in the script does.
+**The changes of a folder or a file, with their dates**: `commits?path=…`, as `ask` in the script does. On GitHub also
+`https://github.com/{owner}/{repo}/commits/{commit}/{path}.atom`, not counted: the 20 latest changes and no further
+pages. That is the whole history for 82% of popular skills; 99% have at most 100 changes.
+
+**GitHub's limits without a login** belong to the internet address, not to the repository: 60 API requests an hour
+and, apart from them, 10 searches a minute. For git requests it advises at most 15 a second to one repository.
 
 **"Do you have exactly this file, now or ever?"**, 0.4 s, no limit:
 
@@ -57,14 +63,24 @@ Searching by a file's content needs a login on all three.
 
 - `npx skills` writes the origin into `~/.agents/.skill-lock.json`; `gh skill` into the head of SKILL.md; a clone
   has its remote.
-- Otherwise the catalogue skills.sh: `https://skills.sh/api/search?q={name}&limit=100` gives name, owner/repo and
-  installs, but no path. Nearly all of it is on GitHub.
-- No other catalogue is worth adding. On 30 skills with a known source (10 of collections, 15 repositories of one
-  skill, 5 on GitLab) skills.sh found 20, all of the collections among them; seven others that answer without a key
-  added one skill (SkillsMP allows 50 requests a day, so it was tried on 18 only). The hosts' own search for a
-  repository did add: GitHub 6 (`https://api.github.com/search/repositories?q={name}+in:name`, sometimes 403 even
-  at 8 a minute: no answer, not "no repository"), GitLab 4 more
-  (`https://gitlab.com/api/v4/projects?search={name}`). Codeberg's search answered 429 to everything.
+- Otherwise the catalogue skills.sh, run by Vercel: `https://skills.sh/api/search?q={name}&limit=100` gives name,
+  owner/repo and installs, but no path. It goes by `name:` in SKILL.md. The address is the one its own installer
+  uses, without a key 30 requests a minute (then 429), and is not described: the described API, `/api/v1/`, wants a
+  key that only programs running on Vercel get. So it may close one day.
+- The hosts' own search, `https://api.github.com/search/repositories?q={name}+in:name` and
+  `https://gitlab.com/api/v4/projects?search={name}`, knows the names of repositories, not the skills inside. A 403
+  is no answer, not "no repository". Codeberg's search answered 429 to everything.
+- On 64 skills taken from GitHub, 40 of big collections and 24 that are a repository of their own, the catalogue
+  found the source of 30 + 19, GitHub's search of 0 + 21, both together of 30 + 24. GitLab's search found 5 skills
+  of 5 on GitLab, the catalogue one of them. Seven other catalogues that answer without a key added one skill of 30.
+- GitHub alone will not do: its 366 most starred repositories by the words "skill", "agent-skills", "claude-skills"
+  and the like have 60% of the 600 most installed skills.
+- Which of several proved sources is the author's? Of 108 skills 35 had more than one. Installs, then stars, never
+  took a copy when the author was there. The sum of the two did it twice (`arize-experiment`, `resemble-detect`):
+  installs are counted for the skill, stars for the whole repository, and a collection has tens of thousands. "Who
+  had it first" errs most, because the dates start anew when a folder moves.
+- Of the 600 most installed skills 95 are no longer in their repository, removed or renamed by the author; 15 are in a
+  folder of another name (`vercel-react-best-practices` in `react-best-practices`).
 - A name says little: `exa-search` is in 75 repositories, a stranger's first and the official one third; `pdf` of
   Anthropic and `pdf` of OpenAI are different skills. Asked for the very file, 75 come down to 1, 26 of
   `browser-use` to 3, and the history leaves 2 of these: the official one and somebody's backup.

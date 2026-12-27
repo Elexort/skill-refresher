@@ -13,49 +13,64 @@ compatible with it.
   it brought with `add <address of the skill>`. Started from anywhere, the program puts itself into the shared
   folder if there is none there or an older one (by `VERSION`, a number at the top), and passes the command on
   to the copy there. It does not change the folder it came in and never deletes itself.
-- It only updates what is installed. Gone: `INSTALL_ALL`, the settings at the top, adding a skill where it is
-  missing. Not to be made: `--force`, `--all`, `--now`, following version tags.
+- It updates what is installed and adds nothing; the one exception is `--force-install`. Gone: `INSTALL_ALL`, the
+  settings at the top. Not to be made: `--force`, `--all`, `--now`, following version tags.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
 | none | the dialogue |
-| `add <address> [--safe-days N]` | turn on, or change the settings, and check at once; an argument without `://` is a name and leads to the question of the source |
-| `add-all [--safe-days N]` | the same for every skill found; **open:** see below |
+| `add <address> [--safe-days N] [--force-install]` | turn on, or change the settings, and check at once; an argument without `://` is a name and leads to the question of the source |
+| `add-all [--safe-days N]` | the same for every skill found, without questions |
 | `status` | what is updated, from where, which version waits and until when, the last error |
 | `remove <skill>` | turn off and delete all that is kept about it; without a name an error with the list |
 | `remove-all` | `remove` for each |
-| `uninstall` | **open:** `remove-all`, then the program itself and its name in PATH |
+| `uninstall` | `remove-all`, then the program itself and its name in PATH |
 | `run <skill>` | for the scheduler; silent |
 
 Without a terminal it never asks: an error with the exact command to run. In `curl … | sh` the answers are read
 from `/dev/tty`, and the whole script is one function called on the last line, so that half a download does
 nothing.
 
+`--force-install` is for a skill that brings the program along. The latest version is put at once, without the
+wait, into the shared folder and into every harness on the machine that does not read it (the list `OWN`), also
+when the skill is nowhere yet. A folder of the same name from another source is left alone. From the next version on
+the wait applies. It goes with an address only, not with `add-all`, and README names it only to authors, so that an
+agent does not reach for it when `add` refuses. **Open:** it acts once. A copy the user has deleted does not come
+back; a harness installed later sees the shared folder, or gets the skill when the command is repeated.
+
 ## Turning on
 
-1. Find the copies of the skill in the 96 folders. None: an error, "install it first".
+1. Find the copies of the skill in the 96 folders. None, and no `--force-install`: an error, "install it first".
 2. The source: the address given; else what the installer wrote down, or the clone's remote; else the search.
-3. **Open.** The search. Candidates are the repositories where skills.sh has a skill of exactly this name; if none
-   of them is proved, the first results of GitHub's and GitLab's own search by the name of a repository (it need
-   not be equal: `shorts` is in `claude-shorts`). The quick question about the very SKILL.md drops those that never
-   had it. In the rest go through all versions of the file, the newest first, following the folder where it moved: a
-   match makes the source proved. Only proved ones are offered, with the owner and the number of installs; if there
-   are none, those that passed the quick question, under the word "similar". A person always confirms, `?` explains
-   how to find the address. A version younger than the wait is not downloaded here either: its hash is in the list
-   of files, and the walk starts from `HEAD@{N.days.ago}`. `find.sh` beside this file is a trial of it in plain sh: 5 to 10 seconds, some 30 lines.
-4. **Open.** A copy whose SKILL.md is not in the source's history is another skill of the same name or was
+3. The search. `find.sh` beside this file is a trial of it in plain sh: 5 to 7 seconds.
+   - **Open.** Candidates come from three places asked at once: skills.sh, a skill of exactly this name; GitHub's and
+     GitLab's own search by the name of a repository, which need not be equal (`shorts` is in `claude-shorts`). A
+     place that does not answer is left out.
+   - The quick question about the very SKILL.md drops those that never had it.
+   - **Open.** The rest are taken by installs, then by stars. The user's own rule is the sum of the two; it prefers
+     big collections of other people's skills to the author.
+   - In each, find the skill: the same file; a folder of its name; the same `name:` inside; the only SKILL.md. Then
+     go through all versions of the file, the newest first, following the folder where it moved: a match makes the
+     source proved.
+   - `add-all` takes the first proved one. In the dialogue a person picks among the proved ones, seeing the owner
+     and the installs; if there are none, those that passed the quick question are shown under the word "similar",
+     with a warning. `?` explains how to find the address.
+   - A version younger than the wait is not downloaded here either: its hash is in the list of files, and the walk
+     starts from `HEAD@{N.days.ago}`.
+   - GitHub's 60 requests an hour: ask for the list of a repository's files once for all its skills; take the
+     history from the Atom feed, which is not counted, and from the API only beyond its 20 changes. When they run
+     out, stop and say when to go on: `add-all` repeated takes up what is left.
+4. A copy whose SKILL.md is not in the source's history is another skill of the same name or was
    changed by hand: ask, and without a terminal leave it and say so. The state keeps the folders that were taken;
    a new one that appears later is taken by the same check.
 5. The first update. If by the host's own log the skill's files were the same N days ago, it comes at once,
    otherwise the wait starts. GitLab does not tell this, so there it always starts with the wait. The date in a
    commit is not used: its author writes it.
 
-`add-all`, **open:** a skill whose source was written down by the installer or is its clone's remote is turned on
-at once. The others are listed with the source found and turned on after one confirmation; without a terminal the
-exact `add` command is printed for each instead, because a proved source may still be somebody's copy. Git clones it
-leaves out: most often somebody works in them; an `add` of its own turns one on.
+`add-all` prints each skill with its source, so that a wrong one can be removed, and those not found with the
+command to complete. Git clones it leaves out: most often somebody works in them; an `add` of its own turns one on.
 
 Addresses to understand: the page of a folder or of its SKILL.md on the three hosts, a bare repository. Only the
 main branch is followed.
@@ -76,6 +91,9 @@ main branch is followed.
 
 A file of the skill that a person has edited is overwritten, a shipped settings file too. A clone goes by git, as
 now. Attempts: three, after 1 and 10 minutes; a file that cannot be replaced is tried again the next day.
+
+A skill that its author has removed from the repository is no error: the copies stay as they are, nothing is tried
+again that day, `status` and the dialogue say so. This is common, one popular skill in six.
 
 The program renews itself from its own repository by the same steps; the first run of the day does it.
 
