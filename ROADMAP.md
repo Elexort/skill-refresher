@@ -5,10 +5,10 @@ Items stand in the order in which they will be taken up.
 ## second-version
 
 One program in `~/.skilldir-refresh/` for all skills instead of a copy embedded in each. It is turned on by
-one command with the skill's address, or by a dialogue that explains every step. It only updates: a skill
-that is not there is not its business. It replaces files one by one and keeps those that are not the skill's,
+one command with the skill's address, or by a dialogue that explains every step. It only updates; putting a
+skill into every harness is a flag for authors who bring the program along in their skill. It replaces files one by one and keeps those that are not the skill's,
 waits 3 days by default and asks once a day. README is rewritten by the user's edits, tests get the script's
-own renewal and macOS 15. The design, with what is not agreed yet: `work/second-version/design.md`.
+own renewal and macOS 15. The design: `work/second-version/design.md`.
 
 ## first-real-use
 

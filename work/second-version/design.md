@@ -1,7 +1,6 @@
 # The second version: design
 
-Agreed with the user on 2026-12-27, except what is marked **open**: that waits for their answer (`STATE.md`).
-Facts and exact requests are in `docs/research.md`. Nobody uses the first version, so nothing has to stay
+Agreed with the user on 2026-12-27. Facts and exact requests are in `docs/research.md`. Nobody uses the first version, so nothing has to stay
 compatible with it.
 
 ## What it is
@@ -15,6 +14,13 @@ compatible with it.
   to the copy there. It does not change the folder it came in and never deletes itself.
 - It updates what is installed and adds nothing; the one exception is `--force-install`. Gone: `INSTALL_ALL`, the
   settings at the top. Not to be made: `--force`, `--all`, `--now`, following version tags.
+- Which harness has which skill is the user's business. Where the skill is not, it is not put; where the user has
+  copied it, it is kept up to date from the next daily run; where they have deleted it, it does not come back.
+- Every folder has a copy of its own and none is the main one: each is compared with the repository's list of files,
+  so what is damaged in one does not spread. No hard links between them: a file is replaced as a whole, and that
+  breaks such a link; so do an agent's edit tool, `git checkout` and `sed -i`, and the folders drift apart unseen.
+  Nor are links to folders made: some programs do not see a skill behind one. Those that are there are respected,
+  the real folder is updated once.
 
 ## Commands
 
@@ -37,56 +43,65 @@ nothing.
 wait, into the shared folder and into every harness on the machine that does not read it (the list `OWN`), also
 when the skill is nowhere yet. A folder of the same name from another source is left alone. From the next version on
 the wait applies. It goes with an address only, not with `add-all`, and README names it only to authors, so that an
-agent does not reach for it when `add` refuses. **Open:** it acts once. A copy the user has deleted does not come
-back; a harness installed later sees the shared folder, or gets the skill when the command is repeated.
+agent does not reach for it when `add` refuses. It acts once: a harness installed later sees the shared folder, or
+gets the skill when the command is repeated.
 
 ## Turning on
 
 1. Find the copies of the skill in the 96 folders. None, and no `--force-install`: an error, "install it first".
 2. The source: the address given; else what the installer wrote down, or the clone's remote; else the search.
 3. The search. `find.sh` beside this file is a trial of it in plain sh: 5 to 7 seconds.
-   - **Open.** Candidates come from three places asked at once: skills.sh, a skill of exactly this name; GitHub's and
+   - Candidates come from three places asked at once: skills.sh, a skill of exactly this name; GitHub's and
      GitLab's own search by the name of a repository, which need not be equal (`shorts` is in `claude-shorts`). A
      place that does not answer is left out.
    - The quick question about the very SKILL.md drops those that never had it.
-   - **Open.** The rest are taken by installs, then by stars. The user's own rule is the sum of the two; it prefers
-     big collections of other people's skills to the author.
+   - The rest are taken by installs, then by stars. Not by the sum of the two: stars belong to a whole repository, and
+     a big collection of other people's skills would win over the author.
    - In each, find the skill: the same file; a folder of its name; the same `name:` inside; the only SKILL.md. Then
      go through all versions of the file, the newest first, following the folder where it moved: a match makes the
      source proved.
-   - `add-all` takes the first proved one. In the dialogue a person picks among the proved ones, seeing the owner
-     and the installs; if there are none, those that passed the quick question are shown under the word "similar",
-     with a warning. `?` explains how to find the address.
+   - `add-all` takes the first proved one, and so does `add <name>` without a terminal. In the dialogue a person
+     picks among the proved ones, seeing the owner and the installs; if there are none, those that passed the quick
+     question are shown under the word "similar", with a warning. `?` explains how to find the address.
    - A version younger than the wait is not downloaded here either: its hash is in the list of files, and the walk
      starts from `HEAD@{N.days.ago}`.
    - GitHub's 60 requests an hour: ask for the list of a repository's files once for all its skills; take the
      history from the Atom feed, which is not counted, and from the API only beyond its 20 changes. When they run
      out, stop and say when to go on: `add-all` repeated takes up what is left.
-4. A copy whose SKILL.md is not in the source's history is another skill of the same name or was
-   changed by hand: ask, and without a terminal leave it and say so. The state keeps the folders that were taken;
-   a new one that appears later is taken by the same check.
+4. A copy whose SKILL.md is not in the source's history is another skill of the same name or was changed by hand:
+   ask, and without a terminal leave it and say so. The state keeps the folders that were taken, and of those left
+   alone the hash of SKILL.md, so as not to go through the history for them every day.
 5. The first update. If by the host's own log the skill's files were the same N days ago, it comes at once,
    otherwise the wait starts. GitLab does not tell this, so there it always starts with the wait. The date in a
    commit is not used: its author writes it.
 
 `add-all` prints each skill with its source, so that a wrong one can be removed, and those not found with the
-command to complete. Git clones it leaves out: most often somebody works in them; an `add` of its own turns one on.
+command to complete. A repository that had the very file but has no such skill now is named so. For skills that are
+on already it changes only the number of days, if one is given. Git clones it leaves out: most often somebody works
+in them; an `add` of its own turns one on.
 
 Addresses to understand: the page of a folder or of its SKILL.md on the three hosts, a bare repository. Only the
 main branch is followed.
 
 ## The daily run
 
-1. Not today's turn by the state: exit. Otherwise ask for the latest commit; the same as last time: done.
+1. Not today's turn by the state: exit. Look over the known folders: drop those that are gone, take a new one with
+   the skill by the check of step 4 above. Ask for the latest commit; the same as last time and no new folder: done.
+   A new folder is brought to the version that is installed in the others.
 2. Take the list of the skill's files with their hashes. The version is the hash of this list, so one request
-   gives both the version and what to compare.
+   gives both the version and what to compare. GitHub and GitLab are asked by the repository's number, written down
+   when the skill was turned on (`/repositories/{id}/git/trees/HEAD:{path}`): a renamed repository goes on, and one
+   that a stranger has made anew under the old name gives nothing, because every file is checked against this list.
 3. A new version: write down when we saw it first, by the host's clock. The wait is `--safe-days`, 0 to 30, 3 by
    default; another version starts it anew. The host's log is not asked here: a repository that was deleted and
    made anew has no past, and its present version would pass for an old one.
-4. Its time has come: refuse a version without SKILL.md or with links; compare with the files on disk; download
-   the ones that differ into a temporary folder and check each by its hash.
-5. In every folder put them in place one by one. Delete what was in the previous version's list, is not in the new
-   one and has not been changed since. Everything else is not ours and stays: settings, keys, data, `.venv`.
+4. Its time has come: refuse a version without SKILL.md, with links, with a Git LFS pointer in place of a file, or
+   with a name that this system cannot have; compare with the files on disk; download the ones that differ into a
+   temporary folder and check each by its hash.
+5. In every folder first see that each file can be replaced, or touch nothing there today. Then put them in place
+   one by one. Delete what was in the previous version's list, is not in the new one and has not been changed since;
+   at the first update the previous list is that of the commit whose SKILL.md matched. Everything else is not ours
+   and stays: settings, keys, data, `.venv`.
 6. Write down the new version and its list last. Whatever was cut short is therefore finished at the next start.
 
 A file of the skill that a person has edited is overwritten, a shipped settings file too. A clone goes by git, as
@@ -114,6 +129,8 @@ and at 12:00.
 - Up to ten skills: the whole list. More: type a part of the name, the five nearest are shown: first by whole
   words, then by beginnings and parts of words, then by shared pairs of neighbouring letters, which forgives
   typos. "exa" and "exa serach" both give `exa-search` first among 491 names. Some ten lines of awk, no library.
+- There is one list. A line tells whether the skill is kept up to date; choosing one that is leads to its days and to
+  turning it off.
 - An answer is a number, a name, a whole line or "all", in any case.
 - At the question of the source one may paste an address right away.
 - Messages are in English, like README.
