@@ -5,7 +5,7 @@ compatible with it.
 
 ## What it is
 
-- One program in `~/.skilldir-refresh/`, called by name. Windows: the folder in the user's PATH and a `.cmd`
+- One program in `~/.skill-refresher/`, called by name. Windows: the folder in the user's PATH and a `.cmd`
   starter. macOS and Linux: a link in `~/.local/bin`, no shell profile is edited. Where the name is not found,
   messages give the full path.
 - It comes from the web, or inside a skill whose author wants it to renew itself: the skill's setup runs the file
@@ -133,7 +133,22 @@ and at 12:00.
   turning it off.
 - An answer is a number, a name, a whole line or "all", in any case.
 - At the question of the source one may paste an address right away.
+- At the end of the first set-up, when nothing had been turned on before it, one more question: shall your agents be
+  able to turn updates on and off when you ask them; the default is no. On yes: the program's own skill, below. It is
+  not asked again and the answer is not kept.
 - Messages are in English, like README.
+
+## The program as a skill
+
+`skills/skill-refresher/SKILL.md` in the repository, one small file, tells an agent how to use the program: the commands,
+the full path for a terminal that does not know the name yet, and how to get the program where it is missing. It is an
+ordinary skill: `add https://github.com/Elexort/skill-refresher/tree/main/skills/skill-refresher --force-install` puts
+it into every harness and keeps it up to date with the rest; `npx skills add` finds it too.
+
+- It is never put silently: its description is read in every session of every harness.
+- Its description fits requests about automatic updates of skills only, not about writing, editing or installing them.
+- Its text: turn anything on or off only when the user asks for it; an address that is not known is asked for, not
+  guessed; `add-all`, `remove-all` and `uninstall` only when the user has said all.
 
 ## README
 

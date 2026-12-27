@@ -12,15 +12,10 @@ installed anywhere.
 `competitors.md` beside it). When it comes: tell the user what we compete with and how closely, put the lasting
 conclusions into "Other tools" of `docs/research.md`, commit the file.
 
-**Waiting for the user's answer** (asked on 2026-12-27, both recommended):
-
-1. Назвать программу `skill-refresher` (свободно везде; `skill-updater` занято). Запасной вариант `skill-autoupdater`.
-2. Положить в репозиторий SKILL.md, чтобы программа сама была обычным скиллом. Молча её агентам не ставить; в конце
-   первой настройки с вопросами один раз спросить, научить ли агентов ею пользоваться, по умолчанию «нет».
-
-On the answer about the name: send it to the agent that rewrites the scripts (it knows that a rename is coming), rename the
-repository on GitHub (`gh repo rename`), the checkout's remote, the documents and the roadmap. On the answer about the skill:
-add it to the design and to the same agent's task, or do it after its report.
+**Settled on 2026-12-27:** the program is now `skill-refresher` (the repository on GitHub is renamed; the folder of this
+checkout and `CLAUDE.local.md`, `local/` keep the old name until both agents have finished); it gets a skill of its own
+and one question about it at the end of the first set-up (the design, "The program as a skill"). Both are handed to the
+agent that rewrites the scripts; it renames everything on its branch.
 
 **Hard links:** the user agreed to copies in every folder.
 
