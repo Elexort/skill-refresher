@@ -21,10 +21,9 @@ by variables, a link to the change in `status`) is sent to the agent that rewrit
 vercel-labs/skills#455 with 5 votes in ten months, openclaw/openclaw#149834 with 2); no marks of outside auditors,
 nor watching them.
 
-**Waiting for the user's answer:** «Ставим 2 дня по умолчанию?», instead of 3. The numbers are in
-`docs/research.md`, "How long to wait". On yes: the design, README, the draft; and the days are counted a little
-short (`--safe-days` times 24 hours less two or three), because with one check a day a whole number of days ends a
-day late as often as not.
+**Settled:** the wait is 2 days by default, three hours short (in the design). Not yet sent to the agent that
+rewrites the scripts: goes together with the rule of choosing the source. In its files: both scripts, README, the
+Russian draft, the program's skill, `docs/`.
 
 **Being measured:** the user asks for a hybrid rule of choosing the source that errs less and asks less than the
 new one (112 right, 0 wrong, 8 to a person of 120): «Может нужно искать репозиторий где папка скилла самая старая,

@@ -92,8 +92,9 @@ main branch is followed.
    gives both the version and what to compare. GitHub and GitLab are asked by the repository's number, written down
    when the skill was turned on (`/repositories/{id}/git/trees/HEAD:{path}`): a renamed repository goes on, and one
    that a stranger has made anew under the old name gives nothing, because every file is checked against this list.
-3. A new version: write down when we saw it first, by the host's clock. The wait is `--safe-days`, 0 to 30, 3 by
-   default; another version starts it anew. The host's log is not asked here: a repository that was deleted and
+3. A new version: write down when we saw it first, by the host's clock. The wait is `--safe-days`, 0 to 30, 2 by
+   default, so that it fits into a weekend, when authors rest (`docs/research.md`, "How long to wait"); three hours are
+   taken off it, or with one check a day it would end a day late as often as not. Another version starts it anew. The host's log is not asked here: a repository that was deleted and
    made anew has no past, and its present version would pass for an old one.
 4. Its time has come: refuse a version without SKILL.md, with links, with a Git LFS pointer in place of a file, or
    with a name that this system cannot have; compare with the files on disk; download the ones that differ into a
@@ -104,7 +105,8 @@ main branch is followed.
    and stays: settings, keys, data, `.venv`.
 6. Write down the new version and its list last. Whatever was cut short is therefore finished at the next start.
 
-A file of the skill that a person has edited is overwritten, a shipped settings file too. A clone goes by git, as
+A file of the skill that a person has edited is overwritten, a shipped settings file too, and no copy of it is kept: few
+complain of that in other tools. Marks of outside auditors are not asked for. A clone goes by git, as
 now. Attempts: three, after 1 and 10 minutes; a file that cannot be replaced is tried again the next day.
 
 A skill that its author has removed from the repository is no error: the copies stay as they are, nothing is tried
