@@ -1,0 +1,439 @@
+#!/bin/sh
+# skilldir-refresh: keeps one agent skill up to date in every harness folder.
+# macOS and Linux. Windows has its twin, skilldir-refresh.ps1: same settings,
+# same folder lists, same rules. Change both together.
+#
+#   sh skilldir-refresh.sh install   check this machine, then schedule updates
+#   sh skilldir-refresh.sh remove    unschedule and delete everything of ours
+#   sh skilldir-refresh.sh run       what the scheduler calls; silent
+
+# ---- Settings: the project that embeds this script edits these ----
+REPO="https://github.com/OWNER/REPO"   # public, on github.com, gitlab.com or codeberg.org
+SKILL_PATH=""                          # the skill's folder in the repo; empty = the root
+SKILL_NAME="SKILL"                     # the skill's folder name in the harnesses
+INSTALL_ALL=false                      # true: also add the skill to harnesses that lack it
+SAFE_MODE=true                         # true: install only what stayed the latest for a week
+# -------------------------------------------------------------------
+
+# Folders are relative to the home folder. The lists are the same in both scripts.
+SHARED=".agents/skills"
+# Harnesses not known to read the shared folder. INSTALL_ALL adds the skill here.
+OWN="
+.adal/skills
+.aider-desk/skills
+.astrbot/data/skills
+.bob/skills
+.claude/skills
+.codeartsdoer/skills
+.codebuddy/skills
+.codemaker/skills
+.codewhale/skills
+.comate/skills
+.continue/skills
+.cuga/skills
+.dsh/skills
+.easyclaw/skills
+.gemini/config/skills
+.gitlab/duo/skills
+.hermes/skills
+.iflow/skills
+.inferencesh/skills
+.jcode/skills
+.kode/skills
+.letta/skills
+.lingma/skills
+.lmstudio/skills
+.moxby/skills
+.neovate/skills
+.omp/agent/skills
+.ona/skills
+.openclaude/skills
+.openclaw/skills
+.purecode/skills
+.qclaw/skills
+.qoderwork/skills
+.snowflake/cortex/skills
+.terramind/skills
+.tinycloud/skills
+.trae-cn/skills
+.trae/skills
+.verdent/skills
+.workbuddy/skills
+AppData/Local/hermes/skills
+"
+# Folders of harnesses that read the shared one too, and older locations.
+# The skill is updated here if it is present, never added: it would show up twice.
+ALSO="
+.augment/skills
+.autohand/skills
+.clawdbot/skills
+.cline/skills
+.codeium/windsurf/skills
+.codestudio/skills
+.codex/skills
+.commandcode/skills
+.config/agents/skills
+.config/amp/skills
+.config/crush/skills
+.config/devin/skills
+.config/goose/skills
+.config/kimchi/harness/skills
+.config/opencode/skills
+.copilot/skills
+.cursor/skills
+.deepagents/agent/skills
+.factory/skills
+.firebender/skills
+.forge/skills
+.fx/skills
+.gemini/antigravity-cli/skills
+.gemini/antigravity/skills
+.gemini/skills
+.grok/skills
+.jazz/skills
+.junie/skills
+.kilo/skills
+.kilocode/skills
+.kimi-code/skills
+.kimi/skills
+.kiro/skills
+.mcpjam/skills
+.minimax/skills
+.moltbot/skills
+.mux/skills
+.opencode/skills
+.openhands/skills
+.pi/agent/skills
+.pochi/skills
+.posit/assistant/skills
+.qoder-cn/skills
+.qoder/skills
+.qwen/skills
+.reasonix/skills
+.roo/skills
+.rovodev/skills
+.tabnine/agent/skills
+.vibe/skills
+.warp/skills
+.windsurf/skills
+.zcode/skills
+.zencoder/skills
+"
+
+WEEK=604800
+RETRY=72000        # 20 hours: a day, less some slack, so that a daily start is never missed
+PAUSES="60 600"    # seconds before the second and the third download attempt
+
+BASE="${HOME:?}/.skilldir-refresh/$SKILL_NAME"
+SELF="$BASE/skilldir-refresh.sh"
+STATE="$BASE/state"
+TMP="$BASE/tmp"
+LABEL="skilldir-refresh.$SKILL_NAME"
+AGENTS="$HOME/Library/LaunchAgents"
+UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+STAMPS="${XDG_DATA_HOME:-$HOME/.local/share}/systemd/timers"
+OS=$(uname)
+NL='
+'
+
+die() { echo "skilldir-refresh: $*" >&2; exit 1; }
+
+# ---- State: one line, "next seen installed version" ----
+# next: when to go online again, by this machine's clock; it only decides when to ask.
+# seen: when we first saw this version, by the git host's clock, so that moving this
+# machine's clock cannot cut the week short. A commit's own date would not do: its
+# author sets it and can forge it.
+read_state() {
+    next=0 seen=0 installed=0 version=-
+    [ -f "$STATE" ] && read -r next seen installed version < "$STATE"
+    case "$next$seen$installed" in *[!0-9]*|'') next=0 seen=0 installed=0 version=- ;; esac
+}
+write_state() {
+    echo "$next $seen $installed $version" > "$STATE.new" && mv -f "$STATE.new" "$STATE"
+}
+
+# ---- The git host ----
+fetch() {
+    curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 300 "$@" 2>/dev/null
+}
+
+epoch() {  # "Sun, 27 Dec 2026 08:09:20 GMT" to seconds
+    if [ "$OS" = Darwin ]; then LC_ALL=C date -j -u -f '%a, %d %b %Y %H:%M:%S GMT' "$1" +%s
+    else LC_ALL=C date -u -d "$1" +%s; fi 2>/dev/null
+}
+
+# Sets new_commit, new_version and host_now. Downloads nothing of the skill itself.
+# The version is the last commit that changed the skill's folder, so changes
+# elsewhere in the repository do not count.
+ask() {
+    mkdir -p "$TMP" || return 1
+    # Every git host answers this without a login or a rate limit.
+    fetch -D "$TMP/headers" -o "$TMP/refs" "$REPO.git/info/refs?service=git-upload-pack" || return 1
+    new_commit=$(tr '\000' '\n' < "$TMP/refs" | LC_ALL=C sed -n 's/^.*\([0-9a-f]\{40\}\) HEAD$/\1/p' | head -n 1)
+    host_now=$(epoch "$(tr -d '\r' < "$TMP/headers" | sed -n 's/^[Dd]ate: *//p' | tail -n 1)")
+    [ -n "$new_commit" ] && [ -n "$host_now" ] || return 1
+    if [ -z "$SKILL_PATH" ]; then new_version=$new_commit; return 0; fi
+
+    p=${REPO#https://*/}
+    case "$REPO" in
+        https://github.com/*) u="https://api.github.com/repos/$p/commits?sha=$new_commit&path=$SKILL_PATH&per_page=1" ;;
+        https://codeberg.org/*) u="https://codeberg.org/api/v1/repos/$p/commits?sha=$new_commit&path=$SKILL_PATH&limit=1&stat=false&files=false&verification=false" ;;
+        https://gitlab.com/*) u="https://gitlab.com/api/v4/projects/$(echo "$p" | sed 's,/,%2F,g')/repository/commits?ref_name=$new_commit&path=$SKILL_PATH&per_page=1" ;;
+    esac
+    new_version=$(fetch "$u" | tr ',' '\n' |
+        LC_ALL=C sed -n 's/.*"[shaid]*" *: *"\([0-9a-f]\{40\}\)".*/\1/p' | head -n 1)
+    [ -n "$new_version" ]
+}
+
+download() {  # puts the skill into $NEW
+    case "$REPO" in
+        https://gitlab.com/*) u="$REPO/-/archive/$new_commit/archive.tar.gz" ;;
+        *) u="$REPO/archive/$new_commit.tar.gz" ;;
+    esac
+    rm -rf "${TMP:?}/x"; mkdir -p "$TMP/x" || return 1
+    fetch -o "$TMP/archive" "$u" && tar -xzf "$TMP/archive" -C "$TMP/x" 2>/dev/null || return 1
+    NEW=
+    for d in "$TMP/x"/*/; do NEW="${d%/}${SKILL_PATH:+/$SKILL_PATH}"; done
+    [ -s "$NEW/SKILL.md" ]
+}
+
+due() {  # is it time to install what we have just seen?
+    [ "$installed" = 0 ] || return 1
+    [ "$SAFE_MODE" != true ] || [ $((host_now - seen)) -ge $WEEK ]
+}
+
+# ---- Folders ----
+in_git() {  # is the folder inside a git checkout?
+    p=$1
+    while [ -n "$p" ] && [ "$p" != / ]; do
+        [ -e "$p/.git" ] && return 0
+        p=$(dirname "$p")
+    done
+    return 1
+}
+
+find_targets() {  # sets targets: one real path a line, without repeats
+    targets=
+    for d in $SHARED $OWN $ALSO; do
+        t="$HOME/$d/$SKILL_NAME"
+        if [ -f "$t/SKILL.md" ]; then
+            real=$(cd "$t" 2>/dev/null && pwd -P) || continue
+            # A link into a checkout is somebody developing the skill: hands off.
+            if [ -L "$t" ] && [ ! -e "$real/.git" ] && in_git "$real"; then continue; fi
+        elif [ "$INSTALL_ALL" = true ] && [ ! -e "$t" ] && [ ! -L "$t" ]; then
+            case "$ALSO" in *"$NL$d$NL"*) continue ;; esac
+            [ "$d" = "$SHARED" ] || [ -d "$HOME/${d%/skills}" ] || continue
+            real=$t
+        else
+            continue
+        fi
+        case "$NL$targets" in *"$NL$real$NL"*) ;; *) targets="$targets$real$NL" ;; esac
+    done
+}
+
+skill_present() {
+    for d in $SHARED $OWN $ALSO; do
+        [ -e "$HOME/$d/$SKILL_NAME/SKILL.md" ] && return 0
+    done
+    return 1
+}
+
+replace() {  # 0: replaced or deliberately left alone; 1: try again tomorrow
+    if [ -e "$1/.git" ]; then
+        # A clone belongs to git: it refuses by itself when there are local changes.
+        command -v git >/dev/null 2>&1 || return 0
+        GIT_TERMINAL_PROMPT=0 git -C "$1" fetch -q "$REPO.git" HEAD >/dev/null 2>&1 || return 1
+        git -C "$1" merge -q --ff-only "$new_commit" >/dev/null 2>&1
+        return 0
+    fi
+    # The whole folder is swapped by renaming, so it is never left half new.
+    rm -rf "${TMP:?}/in" "${TMP:?}/out"
+    cp -Rp "$NEW" "$TMP/in" 2>/dev/null && mkdir -p "$(dirname "$1")" 2>/dev/null || return 1
+    if [ -d "$1" ]; then mv "$1" "$TMP/out" 2>/dev/null || return 1; fi
+    if ! mv "$TMP/in" "$1" 2>/dev/null; then
+        [ -d "$TMP/out" ] && [ ! -e "$1" ] && mv "$TMP/out" "$1"
+        return 1
+    fi
+    rm -rf "${TMP:?}/out"
+}
+
+update_self() {
+    s=$(find "$NEW" -type f -name skilldir-refresh.sh | head -n 1)
+    [ -n "$s" ] && sh -n "$s" 2>/dev/null && cp "$s" "$SELF.new" && mv -f "$SELF.new" "$SELF"
+}
+
+# ---- Commands ----
+unlock() { rm -rf "${BASE:?}/tmp" "${BASE:?}/lock"; }
+
+lock() {
+    if ! mkdir "$BASE/lock" 2>/dev/null; then
+        pid=$(cat "$BASE/lock/pid" 2>/dev/null)
+        [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && return 1
+        rm -rf "${BASE:?}/lock"; mkdir "$BASE/lock" 2>/dev/null || return 1
+    fi
+    echo $$ > "$BASE/lock/pid"
+    trap unlock EXIT
+    trap 'exit 1' HUP INT TERM
+}
+
+run() {
+    [ -d "$BASE" ] && lock || exit 0
+    # The user deleted the skill everywhere: leave too.
+    if [ "$INSTALL_ALL" != true ] && ! skill_present; then remove; exit 0; fi
+
+    read_state
+    now=$(date +%s)
+    # A date further off than a week means that the clock was moved.
+    [ "$now" -lt "$next" ] && [ "$next" -le $((now + WEEK + 60)) ] && exit 0
+    next=$((now + RETRY)); write_state || exit 1
+
+    ok=0
+    for pause in 0 $PAUSES; do
+        sleep "$pause"
+        ask || continue
+        if [ "$new_version" != "$version" ]; then version=$new_version seen=$host_now installed=0; fi
+        if ! due || download; then ok=1; break; fi
+    done
+    [ $ok = 1 ] || { write_state; exit 1; }
+
+    if due; then
+        find_targets
+        installed=1
+        while IFS= read -r t; do
+            [ -z "$t" ] || replace "$t" || installed=0
+        done <<EOF
+$targets
+EOF
+        [ $installed = 1 ] || { write_state; exit 1; }
+        update_self
+    fi
+    next=$((now + WEEK))
+    # Not a week old yet: come back when it is, and not a week later.
+    [ "$installed" = 1 ] || next=$((now + WEEK - host_now + seen + 60))
+    write_state
+}
+
+schedule_mac() {
+    path_xml=$(printf %s "$SELF" | sed 's/&/\&amp;/g; s/</\&lt;/g')
+    mkdir -p "$AGENTS" && cat > "$AGENTS/$LABEL.plist" <<EOF || return 1
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>$LABEL</string>
+<key>ProgramArguments</key><array><string>/bin/sh</string><string>$path_xml</string><string>run</string></array>
+<key>RunAtLoad</key><true/>
+<key>StartCalendarInterval</key><dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>$(($$ % 60))</integer></dict>
+<key>ProcessType</key><string>Background</string>
+</dict></plist>
+EOF
+    launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null
+    launchctl bootstrap "gui/$(id -u)" "$AGENTS/$LABEL.plist" 2>/dev/null ||
+        launchctl load -w "$AGENTS/$LABEL.plist" 2>/dev/null
+    launchctl list "$LABEL" >/dev/null 2>&1
+}
+
+schedule_linux() {
+    mkdir -p "$UNITS" || return 1
+    cat > "$UNITS/$LABEL.service" <<EOF || return 1
+[Unit]
+Description=Keep the agent skill $SKILL_NAME up to date
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh "%h/.skilldir-refresh/$SKILL_NAME/skilldir-refresh.sh" run
+StandardOutput=null
+StandardError=null
+SuccessExitStatus=1
+EOF
+    cat > "$UNITS/$LABEL.timer" <<EOF || return 1
+[Unit]
+Description=Keep the agent skill $SKILL_NAME up to date
+
+[Timer]
+OnCalendar=*-*-* 12:00:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+    systemctl --user daemon-reload 2>/dev/null
+    systemctl --user enable --now "$LABEL.timer" 2>/dev/null
+    systemctl --user is-active -q "$LABEL.timer"
+}
+
+unschedule() {
+    if [ "$OS" = Darwin ]; then
+        rm -f "${AGENTS:?}/${LABEL:?}.plist"
+        # The last step: it ends this very script when launchd started it.
+        launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null
+    else
+        systemctl --user disable --now "$LABEL.timer" 2>/dev/null
+        rm -f "${UNITS:?}/${LABEL:?}.service" "${UNITS:?}/${LABEL:?}.timer"
+        rm -f "${STAMPS:?}/stamp-${LABEL:?}.timer"
+        systemctl --user daemon-reload 2>/dev/null
+    fi
+    return 0
+}
+
+clean() { rm -rf "${HOME:?}/.skilldir-refresh/${SKILL_NAME:?}"; rmdir "$HOME/.skilldir-refresh" 2>/dev/null; }
+remove() { clean; unschedule; }
+
+check_settings() {
+    case "$SKILL_NAME" in ''|[.-]*|*[!A-Za-z0-9._-]*) die "bad SKILL_NAME" ;; esac
+    case "/$SKILL_PATH/" in *[!A-Za-z0-9._/-]*|*/../*) die "bad SKILL_PATH" ;; esac
+    case "$REPO" in
+        *[!A-Za-z0-9._/:-]*|*/|*.git) die "bad REPO: the page's address, with no .git or / at the end" ;;
+        https://github.com/*/*|https://gitlab.com/*/*|https://codeberg.org/*/*) ;;
+        *) die "REPO must be on github.com, gitlab.com or codeberg.org" ;;
+    esac
+}
+
+install() {
+    [ -d "$HOME" ] || die "no home folder"
+    [ "$(id -u)" = 0 ] && [ -n "$SUDO_USER" ] && die "run it without sudo: it works for one user"
+    for c in curl tar gzip find sed tr head tail date dirname; do
+        command -v $c >/dev/null 2>&1 || die "'$c' is missing; nothing was installed"
+    done
+    case "$OS" in
+        Darwin) command -v launchctl >/dev/null 2>&1 || die "launchctl is missing; nothing was installed" ;;
+        Linux) systemctl --user show-environment >/dev/null 2>&1 ||
+            die "automatic updates need systemd, and it is not running for this user; nothing was installed" ;;
+        *) die "$OS is not supported; nothing was installed" ;;
+    esac
+    [ "$INSTALL_ALL" = true ] || skill_present ||
+        die "$SKILL_NAME is in no known harness folder; nothing was installed"
+
+    had=1; [ -f "$STATE" ] || had=0
+    mkdir -p "$BASE" || die "cannot write to $BASE"
+    lock || die "an update is running; try again later"
+    if ! ask; then
+        [ $had = 1 ] || clean
+        die "cannot find the skill at $REPO; nothing was installed"
+    fi
+    if [ $had = 0 ]; then
+        now=$(date +%s)
+        next=$((now + WEEK + 60)) seen=$host_now installed=0 version=$new_version
+        [ "$SAFE_MODE" = true ] || next=0
+        write_state || { clean; die "cannot write to $BASE"; }
+    fi
+    if [ ! "$0" -ef "$SELF" ]; then
+        cp "$0" "$SELF.new" && mv -f "$SELF.new" "$SELF" || die "cannot write to $BASE"
+    fi
+    unlock   # launchd starts the first run at once
+    if [ "$OS" = Darwin ]; then schedule_mac; else schedule_linux; fi || {
+        remove; die "the scheduler refused the task; nothing was installed"; }
+    echo "$SKILL_NAME will be kept up to date. To stop: sh \"$SELF\" remove"
+}
+
+# Read whole before it runs: the script replaces its own file.
+main() {
+    check_settings
+    case "$1" in
+        install) install ;;
+        remove) remove; echo "$SKILL_NAME is no longer updated automatically." ;;
+        run) run ;;
+        *) die "usage: sh skilldir-refresh.sh install | remove | run" ;;
+    esac
+}
+main "$@"; exit
