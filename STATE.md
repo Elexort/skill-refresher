@@ -1,9 +1,11 @@
 # State
 
-**In progress:** `second-version`. The design is agreed with the user in full. An agent (Opus) rewrites both scripts,
-the tests and the documents by `work/second-version/rework/brief.md`, in its own worktree
-`../skilldir-refresh-second-version` on the branch `second-version`; its notes are in `state.md` beside the brief. It
-also starts the review. While it works, the scripts, tests, README, ARCHITECTURE, CHANGELOG and `docs/` are its own.
+**In progress:** `second-version`. An agent (Opus) has rewritten both scripts, the tests and the documents by
+`work/second-version/rework/brief.md`, in its own worktree `../skilldir-refresh-second-version` on the branch
+`second-version`; its notes are in `state.md` beside the brief. Ready and reviewed once at `cbb7fd9`, its tests
+pass on the three systems. It has stopped and waits for the two decisions below (the choice of the source, files
+edited by the user); then come the second review and its full report with the dialogues. Until the merge the
+scripts, tests, README, ARCHITECTURE, CHANGELOG and `docs/` are its own.
 
 **Done:** the first version (`cbc6cef`), reviewed three times, its tests pass on the three systems. It is not
 installed anywhere.
