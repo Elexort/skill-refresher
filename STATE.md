@@ -8,8 +8,16 @@ also starts the review. While it works, the scripts, tests, README, ARCHITECTURE
 **Done:** the first version (`cbc6cef`), reviewed three times, its tests pass on the three systems. It is not
 installed anywhere.
 
-**Waiting for the user's word:** nothing blocks. They asked whether to deal out hard links from one main folder; the
-answer was no, with the reasons (the design, "What it is"). If they insist, it changes how files are put in place.
+**Also in progress:** a study of competitors (an agent on Sonnet, `work/publication/competitors/brief.md`, result in
+`competitors.md` beside it). When it comes: tell the user what we compete with and how closely, put the lasting
+conclusions into "Other tools" of `docs/research.md`, commit the file.
+
+**Settled on 2026-12-27:** the program is now `skill-refresher` (the repository on GitHub is renamed; the folder of this
+checkout and `CLAUDE.local.md`, `local/` keep the old name until both agents have finished); it gets a skill of its own
+and one question about it at the end of the first set-up (the design, "The program as a skill"). Both are handed to the
+agent that rewrites the scripts; it renames everything on its branch.
+
+**Hard links:** the user agreed to copies in every folder.
 
 **Decided without them, to be told with the result:** `add <name>` without a terminal chooses the source by itself, as
 `add-all` does; GitHub and GitLab are asked by the repository's number, so a stranger who takes over an old name

@@ -1,4 +1,4 @@
-# skilldir-refresh
+# skill-refresher
 
 A background helper that keeps agent skills up to date in the folders of every harness (Claude Code,
 Codex, Cursor and others) on Windows, macOS and Linux. What its users are promised: `README.md`.
@@ -10,7 +10,7 @@ anyone may read. A push or a tag publishes nothing.
 
 - The two scripts are twins: a change in one goes into the other. The tests compare only the folder lists.
 - No dependencies, no log, no notifications: it is a background helper and must never bother anyone.
-- `skilldir-refresh.ps1` stays ASCII: PowerShell 5.1 reads a file without a BOM in the local code page.
+- `skill-refresher.ps1` stays ASCII: PowerShell 5.1 reads a file without a BOM in the local code page.
 - A version that is still waiting must not be downloaded, not even to compare it: the wait is there
   against hacked versions.
 - The wait is counted from when we first saw a version, by the git host's clock. A commit's date is set by
