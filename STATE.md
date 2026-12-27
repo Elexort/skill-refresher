@@ -11,21 +11,24 @@ installed anywhere.
 **The study of competitors is done:** `work/publication/competitors/competitors.md`, told to the user; the lasting
 conclusions are in `docs/research.md` on `main` (written while the agent works on its branch: mind them when merging).
 
-**In progress for the user's decisions:** «Давай разберем как этот и другие механизмы сделаны у конкурентов, тогда
-и решим в том числе как искать скиллы имея на руках данные». An agent (Opus, helpers on Sonnet) reads the rivals'
-code by `work/second-version/mechanisms/brief.md`; the result is `mechanisms.md` beside it. When it comes: check
-the key places myself, show the user the comparison by mechanisms in plain words and put all the decisions before
-them in one batch; then write them into the design and send them to the agent that rewrites the scripts. That one
-has been told to put no more work into the search of the source and not to start its review before it hears from
-me.
+**The study of the rivals' mechanisms is done:** `work/second-version/mechanisms/mechanisms.md`, the numbers in
+`measure/` beside it. What needs no decision (GitHub's 401, a short list of candidates, more folders, folders moved
+by variables, a link to the change in `status`) is sent to the agent that rewrites the scripts.
 
-**My proposal on the choice of the source, not answered yet:** «Предлагаю подключать источник автоматически, только
-если выполнены оба условия: скилл лежит там не меньше 30 дней; его владелец первый и по установкам, и по звёздам.
-Иначе программа не угадывает, а показывает варианты и просит выбрать.» To be repeated or changed by what the study
-shows. How to do it: the stars and the day of birth of all candidates come in one search (`docs/research.md`); the
-first proved one by installs is taken, unless one of another owner with more stars is proved too; the skill's path
-30 days ago is asked at raw.githubusercontent.com, not counted; in the dialogue those younger than 30 days stand
-last, with a note. On GitLab only the age of the repository can be asked.
+**Waiting for the user's answer**, shown with the comparison: «Берём все три, как предложил?»
+
+1. The choice of the source, in this order: «в самом скилле есть ссылка на репозиторий, и там действительно лежал
+   этот файл: берём его; форки пропускаем и смотрим оригинал; дальше берём владельца, у которого скилл лежит не
+   меньше 30 дней и который первый и по установкам, и по звёздам; если такого нет, показываем варианты, и выбираете
+   вы». On 120 skills 112 right, 0 wrong, 8 left to a person; a fork's parent costs one counted request and is
+   asked only when the fork would lead.
+2. «Перед заменой сохранять копию изменённого вами файла в папке программы и показывать в `status`, где она.
+   Хранить только последнюю копию каждого файла.»
+3. «Оценки безопасности пока не брать, вернуться перед публикацией и сначала две недели понаблюдать, как часто они
+   портятся у хороших скиллов.» On yes: an item in `ROADMAP.md` with section 4 of the study, new scripts and hooks
+   in an update included.
+
+On the answer: write it into the design and send it to the agent; it waits with the next review for this.
 
 **Settled on 2026-12-27:** the program is now `skill-refresher` (the repository on GitHub is renamed; the folder of this
 checkout and `CLAUDE.local.md`, `local/` keep the old name until both agents have finished); it gets a skill of its own
