@@ -1,50 +1,35 @@
 # State
 
-**In progress:** `second-version`. An agent (Opus) has rewritten both scripts, the tests and the documents by
-`work/second-version/rework/brief.md`, in its own worktree `../skilldir-refresh-second-version` on the branch
-`second-version`; its notes are in `state.md` beside the brief. Ready and reviewed once at `cbb7fd9`, its tests
-pass on the three systems. It is building in the last decisions (below); then come the second
-review and its full report with the dialogues. Until the merge the
-scripts, tests, README, ARCHITECTURE, CHANGELOG and `docs/` are its own.
+**In progress:** `second-version`. An agent (Opus) has rewritten both scripts by `work/second-version/rework/brief.md`, in the
+worktree `../skilldir-refresh-second-version` on the branch `second-version`; its notes are in `state.md` beside the brief. The lead
+has read the code, had README checked against it and a newcomer's reading of it, and rewritten README, its Russian draft and the
+program's own skill on that branch. The branch is accepted but for what is being built now:
+- the last section of the brief: a command never asks, a skill moved within its repository goes on, `cmp`, `status` of a task
+  that is switched off, two fixes nobody has reviewed;
+- the daily check asks GitHub's uncounted feed of the folder first (now 2 of the 60 counted requests a skill on every day its
+  repository has a commit, so some 30 skills a day); `status` and refusals reworded.
 
-**Done:** the first version (`cbc6cef`), reviewed three times, its tests pass on the three systems. It is not
-installed anywhere.
+The branch has local commits since `2b794cc` that are not pushed: a push starts the tests on GitHub, some 150 of the month's
+2,000 minutes, so one push at the end. The last run there, on `06cfdfc`, passed on the three systems.
 
-**The study of competitors is done:** `work/publication/competitors/competitors.md`, told to the developer; the lasting
-conclusions are in `docs/research.md` on `main` (written while the agent works on its branch: mind them when merging).
+**Asked of the developer on 28 December, waiting for the answer:**
+1. «Ссылка внутри скилла. Если скилл сам ссылается на репозиторий, программа берёт его сразу, даже если тот появился вчера. Риск:
+   автор сменил имя на GitHub, старое имя занял чужой человек, и ссылка теперь ведёт к нему. Предлагаю требовать, чтобы и там скилл
+   лежал хотя бы 30 дней, а иначе спрашивать человека. Цена – 2 лишних вопроса на 202 случая. Советую так и сделать.»
+   On a yes: tell the agent (it knows), correct the rule in `design.md`, `choice.md`, `docs/research.md` and README ("If the skill itself links").
+2. «Слово в правилах проекта. В них словом user названы и вы, и будущие пользователи программы. В общих правилах вас теперь называют
+   developer. Предлагаю так же поправить и здесь, смысл правил не изменится.» On a yes: `CLAUDE.md`, line 6.
+3. What to correct in README (`readme-draft-ru.md` on the branch) and in the dialogue (`work/second-version/dialogue-ru.md`).
 
-**The study of the rivals' mechanisms is done:** `work/second-version/mechanisms/mechanisms.md`, the numbers in
-`measure/` beside it. What needs no decision (GitHub's 401, a short list of candidates, more folders, folders moved
-by variables, a link to the change in `status`) is sent to the agent that rewrites the scripts.
+**After it:** look at the agent's report, one run on GitHub, merge into `main`, push, delete the worktree, the branch and
+`local/demo` (a copy of the scripts for the developer to try the dialogue by hand); rename this checkout's folder to `skill-refresher`,
+correct `CLAUDE.local.md` and `local/test-in-wsl.sh`. Then `first-real-use`, on the developer's word.
 
-**Answered by the developer on 2026-12-27:** no copies of files that a user has edited (few complain:
-vercel-labs/skills#455 with 5 votes in ten months, openclaw/openclaw#149834 with 2); no marks of outside auditors,
-nor watching them.
+**Nothing is installed or scheduled on the developer's computer.**
 
-**Settled by the developer, in the design, sent to the agent that rewrites the scripts:** the wait is 2 days by default,
-counted three hours short; the source is the one that by the host's own log was the first to show this very version
-and has the oldest folder of the skill too («Два признака вместе», `work/second-version/mechanisms/choice.md`), else a
-person chooses. The agent builds both, repeats the choice on the 202 measured cases with the finished program (expected
-195 right, 2 wrong, 5 to a person), counts the requests a skill that go into GitHub's 60 an hour (the developer was told: one
-or two more, about 20 skills an hour without a login, "to be measured on the finished script"), then the second review
-and its full report.
+**Told to the developer on 28 December:** 193 right, 2 wrong, 7 to a person of 202 on the finished scripts (the study: 195, 2, 5);
+some 13 skills an hour without a login, not 20; `add` takes 5 to 16 seconds, on their computer behind a VPN 16 to 23; what was decided
+without them; what is not verified.
 
-**Settled on 2026-12-27:** the program is now `skill-refresher` (the repository on GitHub is renamed; the folder of this
-checkout and `CLAUDE.local.md`, `local/` keep the old name until both agents have finished); it gets a skill of its own
-and one question about it at the end of the first set-up (the design, "The program as a skill"). Both are handed to the
-agent that rewrites the scripts; it renames everything on its branch.
-
-**Hard links:** the developer agreed to copies in every folder.
-
-**Decided without them, to be told with the result:** `add <name>` without a terminal chooses the source by itself, as
-`add-all` does; GitHub and GitLab are asked by the repository's number, so a stranger who takes over an old name
-gives us nothing.
-
-**After the agent's report:** accept the work (the list of changed files, how files are replaced and deleted, the
-state's format, what was not accepted from the review, the tests on GitHub), merge into `main`, push, delete the
-worktree and the branch; show the developer README in Russian and the dialogue. Then `first-real-use`, on the developer's word.
-
-**Words:** "the developer" is the person who runs the project, "users" are the people who run the tool (the common rules
-since the evening of 2026-12-27). `CLAUDE.md` and `work/second-version/design.md` still say "user" for both. The design
-is corrected when it is next edited; `CLAUDE.md` holds the project's rules, so only on the developer's word: ask when
-the branch of the scripts is merged.
+**Words:** "the developer" is the person who runs the project, "users" are the people who run the tool. `CLAUDE.md` still says "user"
+for both (question 2).
