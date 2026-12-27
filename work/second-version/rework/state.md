@@ -70,6 +70,16 @@ asked, only to be told. GitHub's runs used in this part: 3 of 5 (the first found
 it: 28 rounds of 28, none over HTTP/1.1). Left: the second review; push (two runs left; not pushed since the look at curl); clean up;
 report. Mention: GitHub's Windows machine was twice as slow once and hit the 20 minutes, now 30.
 
+**The second review is done** (12 findings; its text is in the scratch folder, `sr2/review2.txt`), being built in now, sh then PowerShell:
+1 a fork goes only if its own parent is proved, looked up also when a fork wins by the log; 2 `cut_short` reset in `moment`;
+3 half an answer is no answer (`web`, `many` with one list of codes for all callers); 4 an author with a remade main branch and older
+commits than the winner's log: nobody; 5 numbers from 100000; 7 too many files: count how often it would ask before deciding;
+8 403 is "no" only if the body says disabled; 9 GitHub's log of activity begins on 2023-03-07 and does not name a fork's branches: empty
+for others is untold; 10 a silent linked source; 11 three full pages of pushes: untold; 12 the choice asks nothing younger than the wait
+unless the copy itself is; links in the order of the file; missing tests. Not taken: 12a (texts of a young branch are read, hashed,
+thrown away). To ask the lead: 6, a linked repository of any age wins (a freed name taken by a stranger): propose 30 days.
+Then the same reviewer looks at the fixes once more.
+
 Decided by me in this part, to name in the report:
 - several linked sources: the same rule among them; a source younger than 30 days is left out before comparing, as `agree` does;
 - Codeberg, first state has the file already: nobody (it does not say when a branch was made); GitLab without a list of pushes: nobody;

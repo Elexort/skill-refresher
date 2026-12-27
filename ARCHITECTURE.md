@@ -48,6 +48,8 @@ The scheduler starts `run <skill>` at login and at noon.
 - **The hosts** (`api`, `raw`, `refs`, `list`, `logged`, `pushed`, `branch_born`): all that differs between the three is here. GitHub and GitLab are
   asked by the repository's number, Codeberg's is compared (`about`): so a renamed one goes on, and one made anew under the
   old name does not.
+- **Many files at once** (`many`, `codes`; `Send-Many`): the only way to ask for more than one. Half an answer counts as none: what
+  broke off is deleted, and `unanswered` names whatever got neither 200 nor 404. Whoever calls it looks there.
 - **One moment** (`moment`, `current`): the commit and the list come from different requests, and the author may push between
   them. Whatever needs both asks here, not `refs` and `list` by itself; otherwise a version passes for as old as the
   commit before it.
@@ -72,16 +74,22 @@ The scheduler starts `run <skill>` at login and at noon.
   recorded folder is asked for by itself; a file missing from such a list does not mean that it is gone.
 - **The choice of the source** (`choose`; `Select-Proved`): given the proved sources, it names one or nobody. One that SKILL.md
   links to; else the one that was the first to show this very version, if its owner has the oldest folder of the skill too, and
-  has had it for 30 days; else nobody, and a person chooses. A fork gives way to its parent.
+  has had it for 30 days; else nobody, and a person chooses.
+  - A fork gives way to its parent (`give_way`), and to nobody else: an author may publish in a fork of somebody's collection. It
+    costs a counted request, so only those forks are asked that would be chosen, that claim to be earlier than all others, or, when
+    nobody would be chosen, that may be the reason.
   - Both signs are needed. The first with this version may be a contributor whose change the author has merged later: the
     younger folder gives them away. The oldest folder may be one kept ready under a fitting name: it did not have this version
-    first. No copy can be earlier than the original in the host's own log.
+    first. No copy can be earlier than the original in the host's own log, unless the author has made the repository or its main
+    branch anew: then the log begins there. A main branch made anew is noticed (`young_branch`), and with older commits in it than
+    the winner's a person chooses; a repository made anew is not.
   - Installs and stars decide nothing, not even between equals: they are bought. Nor do the dates of commits, which anyone
     writes at will: they only say at what time to ask the log (`claims`), and the log's answer counts (`had_then`).
   - Of a version that has been replaced since, the log is asked for a time while it was the present one. "This version or a
     later one" is not enough: it can be forged.
-  - No answer is not a no (`mute`, `silent`): with one of them silent nobody is chosen, or the author's bad minute would be a
-    copy's chance.
+  - No answer is not a no: with one of them silent nobody is chosen, or the author's bad minute would be a copy's chance. So
+    whoever has the file, by the quick question, leaves the search only as `proved`, `similar`, `lost`, `unseen` (too many files) or
+    silent (`mute`); what the log does not tell is `untold`. Dropping a candidate in any other way lets a copy win.
 - **Which copies are ours** (`ours`): a SKILL.md of a known version; one that a person has edited, if most of the lines
   are still there; the record left by `gh skill`; else the proof. The answer for a folder left alone is kept by
   the hash of its SKILL.md, or its history would be gone through every day.

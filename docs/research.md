@@ -64,8 +64,9 @@ with the official log (`/activity?ref=refs/heads/main`) in 224 comparisons of 22
 commit with a forged date did not deceive it. It is not in their documentation. A branch or a repository younger
 than the time asked for answers with its oldest known state, so what was made anew an hour ago looks old: the
 repository's birthday is the limit. For the branch: if `HEAD@{9999.days.ago}` is the same commit, ask
-`/repositories/{id}/activity?ref=refs/heads/{branch}&activity_type=branch_creation` for the day it was made (counted in the 60;
-five repositories tried). Of a version that has been replaced since, ask for a time between its commit and the next one. The
+`/repositories/{id}/activity?ref=refs/heads/{branch}&activity_type=branch_creation` for the day it was made (counted in the 60).
+That log begins on 7 March 2023, older branches are not in it, nor those that a fork was made with: an empty answer for 5 forks
+of 5 and 7 repositories of 7 from before. Of a version that has been replaced since, ask for a time between its commit and the next one. The
 Atom feed takes it too, uncounted: `https://github.com/{owner}/{repo}/commits/HEAD%40%7B3.days.ago%7D.atom`, the first commit in it. GitLab answers 404, but gives its list of pushes without a login,
 `/projects/…/events?action=pushed&per_page=100&before={YYYY-MM-DD}`: `created_at`, `push_data.ref`,
 `push_data.commit_to`, the pushes to other branches among them (tried on 4 projects).
@@ -113,8 +114,9 @@ Searching by a file's content needs a login on all three.
   and the like have 60% of the 600 most installed skills.
 - Which of several proved sources is the author's? The one that by the host's own log was the first to show this
   very version, if it has the oldest folder of the skill too. In 202 cases (120 skills, 82 of them also in an older
-  version) right in 195, wrong in 2, 5 not found by any search; with a fork giving way to its parent. No copy wins
-  against an author who is among the found: it is always later than the original. Each sign alone has a hole: a
+  version) right in 195, wrong in 2, 5 not found by any search; forks were left out there, so these numbers say
+  nothing of them. No copy wins against an author who is among the found: in the log it is later than the original,
+  unless the author has made the repository or its main branch anew. Each sign alone has a hole: a
   contributor whose change the author has merged had the version first, and a folder of a fitting name can be kept
   ready before the author has his. Installs, then stars, is right as often, but takes every copy with bought
   installs. No weighted sum of ages, stars and installs is right more often than 196 (1,771 sets of weights tried),

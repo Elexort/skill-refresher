@@ -25,6 +25,7 @@ class Repo:
 
     def __init__(self, world, host, name, number, age, stars, parent=None):
         self.world, self.host, self.name, self.id, self.stars, self.parent = world, host, name, number, stars, parent
+        self.mute = False   # GitHub does not say when its branch was made
         self.shown = None   # so many files GitHub names of a whole repository that has too many
         self.created, self.files, self.log = world.now() - age * DAY, {}, []
         self.dir = world.root / f'{len(os.listdir(world.root))}.git'
@@ -131,7 +132,7 @@ class World:
     def fresh(self):
         """Forgets all repositories; the clock goes on."""
         self.names, self.ids, self.catalogue, self.asked = {}, {}, [], []
-        self.left, self.down, self.tired, self.compact, self.slow, self.hook = 60, set(), set(), False, 0, None
+        self.left, self.down, self.tired, self.compact, self.slow, self.hook, self.instead = 60, set(), set(), False, 0, None, None
 
     def now(self):
         return time.time() + self.shift
@@ -177,8 +178,11 @@ class World:
         if self.hook:
             self.hook(self.asked[-1])
         code, data, more = 404, b'Not Found', {}
+        other = self.instead and self.instead(self.asked[-1])   # (code, body), or 'half': the connection breaks off
         try:
-            if host in self.down:
+            if other and other != 'half':
+                code, data = other
+            elif host in self.down:
                 code, data = 503, b'down'
             else:
                 r = self.route(host, path, q, body, h)
@@ -194,7 +198,10 @@ class World:
                 h.send_header(k, v)
             h.send_header('Content-Length', str(len(data)))
             h.end_headers()
-            if h.command != 'HEAD':
+            if other == 'half':
+                h.wfile.write(data[:len(data) // 2])
+                h.close_connection = True
+            elif h.command != 'HEAD':
                 h.wfile.write(data)
         except OSError:
             pass
@@ -280,7 +287,8 @@ class World:
             cut = not folder and repo.shown is not None
             return self.json('api.github.com', dict(sha=ref, tree=[dict(path=p, mode=m, type=t, sha=s, url='https://x/y') for m, t, s, p in rows[:repo.shown if cut else None]], truncated=cut))
         if rest == 'activity':
-            return self.json('api.github.com', [dict(id=1, before='0' * 40, after=repo.log[0][1], ref=q['ref'], timestamp=iso(repo.log[0][0]),
+            # The branches that a fork was made with are not named.
+            return self.json('api.github.com', [] if repo.parent or repo.mute else [dict(id=1, before='0' * 40, after=repo.log[0][1], ref=q['ref'], timestamp=iso(repo.log[0][0]),
                                                      activity_type=q['activity_type'], actor=dict(id=2, login='x'))])
         if rest == 'commits':
             commits = repo.changes(q['sha'], q['path'])

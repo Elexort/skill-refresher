@@ -1107,7 +1107,7 @@ def the_choice_and_too_many_files():
     c = world.repo('huge/pile', {'a.txt': 'a', **under('x/deep/demo', V1)}, age=60, stars=90000)
     c.shown = 1
     world.catalogue.append(('demo', c.name, 9))
-    picks(h, 'maker/skills', 'one that cannot be looked through does not stop the choice')
+    picks(h, None, 'one that cannot be looked through may be the author: a person chooses', 'github.com/maker/skills', 'also be from https://github.com/huge/pile, which has too many files')
     h = world_of()
     r = author(folder='.cursor/skills/demo')
     r.shown = 7
@@ -1162,6 +1162,125 @@ def the_choice_no_answer():
     r.stars = 0
     h.do('uninstall')
     picks(h, None, 'if that list tells nothing, a person chooses', 'not certain')
+
+
+@scenario
+def the_choice_and_authors_in_forks():
+    h = world_of()
+    base = world.repo('base/collection', {'README.md': 'x'}, age=300)
+    author(age=150, parent=base); copies(2, 60)
+    picks(h, 'maker/skills', 'the author publishes in a fork of a repository that never had the skill')
+    h = world_of()
+    r = world.repo('real/author', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=100)
+    r.push(under('skills/demo', V1), ago=50)
+    f = world.repo('fan/fork', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=60, parent=r)
+    f.push(under('skills/demo', V1), ago=51)
+    world.catalogue += [('demo', r.name, 3), ('demo', f.name, 300)]
+    picks(h, 'real/author', 'a contributor had it in a fork before the author took it: a fork gives way to its parent')
+
+
+@scenario
+def the_choice_and_what_the_log_does_not_tell():
+    for dated, who, what in (200, None, 'the author has made the main branch anew, a copy is older than that: a person chooses'), (None, 'thief0/skills', 'the same, but it does not even claim to be older'):
+        h = world_of(); copies(1, 100)
+        r = world.repo('maker/skills', {'README.md': 'x'}, age=300)
+        r.push(under('skills/demo', V1), ago=40, dated=dated, new=True)
+        r.log = r.log[-1:]
+        world.catalogue.append(('demo', r.name, 3))
+        picks(h, who, what)
+    h = world_of(); author(age=60)
+    c = world.repo('thief/skills', {'README.md': 'x'}, age=300, stars=90000)
+    c.push(under('skills/demo', V1), ago=40, new=True)
+    c.log, c.mute = c.log[-1:], True
+    world.catalogue.append(('demo', c.name, 90000))
+    picks(h, None, 'an old repository, and GitHub does not say when its branch was made: a person chooses', 'not certain')
+    h = world_of()
+    r = author(host='gitlab.com'); r.name = 'maker/demo'; world.names['gitlab.com', 'maker/demo'] = r
+    world.catalogue.clear()
+    for i in range(310):
+        r.log.append((world.now() - 99.5 * hosts.DAY + i, r.head))
+    gitlab, world.gitlab = world.gitlab, lambda path, q, un: (lambda a: (200, a[1].replace(b'"ref":"main"', b'"ref":"side"'), {}) if path.endswith('/events') and q['before'] < hosts.iso(world.now() - 45 * hosts.DAY)[:10] else a)(gitlab(path, q, un))
+    copies(1, 90)
+    picks(h, None, 'on GitLab hundreds of pushes to other branches hide the one to the main branch: a person chooses', 'not certain')
+    world.gitlab = gitlab
+    linked = {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://github.com/maker/skills and https://github.com/other/tools.\n'}
+    h = world_of(linked)
+    world.repo('maker/skills', under('skills/demo', linked), age=100)
+    world.repo('other/tools', under('skills/demo', linked), age=60)
+    world.instead = lambda what: (503, b'') if what.startswith('github.com/maker/skills.git') else None
+    picks(h, None, 'of two that SKILL.md links to one does not answer: nobody is chosen', 'did not answer')
+    world.instead = None
+
+
+@scenario
+def the_choice_and_young_texts():
+    h = world_of()
+    for name in 'maker/skills', 'copy/cat':
+        r = world.repo(name, under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=100)
+        r.push(under('skills/demo', V1), ago=3, dated=50)
+        r.push(under('skills/demo', V2), ago=0.05)
+        world.catalogue.append(('demo', name, 3))
+    n = len(world.asked)
+    h.do('add', 'demo')
+    ago = [int(m) for a in world.asked[n:] for m in re.findall(r'HEAD@\{(\d+)\.minutes', a)]
+    check('the choice reads no text younger than the wait', ago and min(ago) >= 2880 and not [a for a in world.asked[n:] if a.startswith('raw') and '/HEAD/' in a], sorted(ago)[:3])
+
+
+@scenario
+def the_choice_and_very_many_files():
+    h = world_of()
+    folders = [d.replace('N', 'demo') for d in ('skills/N', 'N', '.claude/skills/N', '.agents/skills/N', '.agent/skills/N', '.openclaw/skills/N', 'skills/engineering/N', 'skills/.curated/N', 'plugins/N/skills/N')]
+    at = lambda text: {k: v for d in folders for k, v in under(d, {'SKILL.md': text}).items()}
+    r = world.repo('maker/skills', at(V1['SKILL.md']), age=100)
+    for i in range(20):
+        r.push(at(md('demo', f'change {i}')), ago=90 - i)
+    world.catalogue.append(('demo', r.name, 3))
+    for i in range(5):
+        c = world.repo(f'cat{i}/skills', age=60 + i, stars=9)
+        shutil.rmtree(c.dir, onerror=lambda f, p, _: (os.chmod(p, 0o700), f(p)))
+        shutil.copytree(r.dir, c.dir)
+        c.files, c.log = dict(r.files), [(world.now() - (60 + i) * hosts.DAY, r.head)]
+        world.catalogue.append(('demo', c.name, 9))
+    picks(h, 'maker/skills', 'more than a thousand versions are read at once')
+
+
+@scenario
+def half_answers_and_refusals():
+    def deep():   # an author whose folder is not among the usual ones, asked after one with too many files
+        h = world_of()
+        c = world.repo('huge/pile', {'a.txt': 'a', **under('x/deep/demo', V1)}, age=60, stars=90000); c.shown = 1
+        world.catalogue.append(('demo', c.name, 9))
+        author(folder='x/deep/demo'); copies(1, 60)
+        return h
+    refs = lambda answer: lambda what: answer if what == 'github.com/maker/skills.git/git-upload-pack' else None
+    h = deep(); world.instead = refs((401, b''))
+    picks(h, None, 'a refusal after a repository with too many files', 'too many requests')
+    h = deep(); world.instead = refs((503, b''))
+    picks(h, None, 'and no answer', 'did not answer')
+    for code, body, who, what in (403, b'slow down', None, 'a 403 is a refusal'), (403, b"Repository `maker/skills' is disabled.", 'thief0/skills', 'but not if the repository is disabled'):
+        h = world_of(); author(); copies(1, 60)
+        world.instead = lambda what: (code, body) if what.startswith('github.com/maker/skills.git') else None
+        picks(h, who, what)
+    for part, what in ('/search/repositories?q=demo', 'the search of GitHub'), ('skills.sh/', 'the catalogue'), ('maker/skills/HEAD@{2.days.ago}/skills/demo/SKILL.md', "the author's file"):
+        h = world_of(); author(); copies(1, 60)
+        world.instead = lambda what: 'half' if part in what else None
+        h.do('add', 'demo')
+        got = (h.state() or {}).get('repo')
+        check(f'half an answer of {what} does not make a copy the source', got in (None, 'maker/skills'), f'{got} {h.out}')
+    h = world_of(); author(); copies(1, 60)
+    world.instead = lambda what: (200, b'<html>Down for a minute</html>') if what.startswith('skills.sh/') else None
+    picks(h, None, 'a page that is no answer', 'skills.sh did not answer')
+    world.instead = None
+    h = Home(); h.put(AGENTS, V1)
+    r = two_versions(None)
+    h.do('add', PAGE, '--safe-days', '0')
+    r.push({**under('skills/demo', V2), 'skills/demo/zz.txt': 'last\n'})
+    world.instead = lambda what: 'half' if '/git/trees/' in what else None
+    h.daily()
+    check('half a list of files is no version', h.has(AGENTS, V1), h.state())
+    world.instead = None
+    h.daily()
+    check('the next time all of it comes', h.has(AGENTS, {**LATER, 'zz.txt': 'last\n'}), h.state())
 
 
 @scenario
