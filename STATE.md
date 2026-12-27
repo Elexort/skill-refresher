@@ -25,14 +25,16 @@ nor watching them.
 rewrites the scripts: goes together with the rule of choosing the source. In its files: both scripts, README, the
 Russian draft, the program's skill, `docs/`.
 
-**Waiting for the user's answer:** «Берём это правило?», the hybrid rule of choosing the source
+**Waiting for the user's answer:** «Берём гибрид?», the hybrid rule of choosing the source
 (`work/second-version/mechanisms/choice.md`, data in `local/measure/`): the repository that the skill itself links
 to, if it is proved; else, forks left out (their parent instead), of the two most installed and the most starred
 that have had the skill for 30 days, the one whose folder is the oldest by GitHub's log, moves followed; of those
 within 10% of the oldest the most installed; else a person. On 120 skills 116 right, 0 wrong, 4 to a person. No
-floor of 100 installs or stars: it would remove the one error of the 82 older versions for more questions. On yes:
-write it into the design and send it, with the wait of 2 days, to the agent that rewrites the scripts; it waits
-with the second review for this. The request for the day a branch was made answers without a login (tried).
+floor of 100 installs or stars: it would remove the one error of the 82 older versions for more questions. GitLab
+does not show its log, so a source there is taken only if the skill itself links to it, else a person chooses (told
+to the user). On yes: write it into the design and send it, with the wait of 2 days, to the agent that rewrites the
+scripts; it waits with the second review for this. The request for the day a branch was made answers without a
+login (tried).
 
 **Settled on 2026-12-27:** the program is now `skill-refresher` (the repository on GitHub is renamed; the folder of this
 checkout and `CLAUDE.local.md`, `local/` keep the old name until both agents have finished); it gets a skill of its own
