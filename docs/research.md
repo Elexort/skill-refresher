@@ -110,14 +110,28 @@ Searching by a file's content needs a login on all three.
 ## How long to wait
 
 Of ten attacks on packages (blog.yossarian.net/2025/11/21/We-should-all-be-using-dependency-cooldowns) seven were
-found within 12 hours, one within a week, one within two. So 3 days stop seven for sure, 7 days eight. There are
-no such data on skills, which fewer people watch.
+found within 12 hours, one within a week, one within two. So a wait of 1, 2 or 3 days stops the same seven, 7 days
+eight. There are no such data on skills, which fewer people watch; the false copies of December 2026 left the
+catalogue within half a day, their repositories on GitHub later. Defaults of others: VS Code 12 hours for
+extensions, mise and pnpm 11 one day, tackroom and Dependabot three.
 
-A skill that is changed more often than the wait lasts gets nothing until its author makes a pause. Of 371 popular
-skills over half a year: with 3 days the longest time behind is 3 days in the median, more than two weeks for 2%,
-35 days at the worst; with 7 days it is 10 days in the median and more than a month for 9%. The other way, taken by
-`dotagents` and `mise`, is the newest version older than the limit. It never lags, but it also puts a version that
-its author has already withdrawn.
+What the wait costs, with one check a day: how long the installed version was not the latest, at the worst, over
+half a year of 371 popular skills; in brackets the 75 of them that were changed 20 times or more.
+
+| Wait | Longest time behind, median | Over a week | Over two weeks |
+|---|---|---|---|
+| 1 day | 1.8 days (3.5) | 2% (9%) | 0% (0%) |
+| 2 days | 2.9 days (6.9) | 10% (48%) | 1% (7%) |
+| 3 days | 4.2 days (10.5) | 22% (79%) | 6% (31%) |
+| 7 days | 11 days (31) | 89% (100%) | 36% (93%) |
+
+Another version starts the wait anew, so a skill that is changed every day gets nothing until its author makes a
+pause. Weekends are such pauses (17% of the changes fall on them): two days fit into them, three do not. The other
+way, taken by `dotagents` and `mise`, is the newest version older than the limit. It never lags, but it also puts a
+version that its author has already withdrawn.
+
+A wait of N whole days with one check a day at the same hour ends a day late as often as not, for the lack of a few
+seconds: count a little less than N days.
 
 ## What is inside skills
 
