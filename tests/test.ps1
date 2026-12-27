@@ -8,12 +8,14 @@ $ps = "$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\powershell.exe"
 $script:fails = 0; $script:n = 0
 function Check($Name, $Ok) { if ($Ok) { "ok    $Name" } else { "FAIL  $Name"; $script:fails++ } }
 function Now { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
-function Setup-Fixture($Target) {   # a skill with a link to $Target, zipped by git as the hosts do; see also Setup
+function Setup-Fixture($Links) {   # a skill with links, name = target, zipped by git as the hosts do; see also Setup
     $r = "$work\repo"; if (Test-Path $r) { & cmd.exe /c rd /s /q "$r" }
     [void](New-Item -ItemType Directory -Force "$r\docs"); [IO.File]::WriteAllText("$r\SKILL.md", 'name: read-page'); [IO.File]::WriteAllText("$r\docs\guide.md", 'guide')
-    [IO.File]::WriteAllText("$work\target", $Target)
     git init -q $r; git -C $r add -A
-    git -C $r update-index --add --cacheinfo "120000,$(git -C $r hash-object -w "$work\target"),README.md"
+    foreach ($name in $Links.Keys) {
+        [IO.File]::WriteAllText("$work\target", $Links[$name])
+        git -C $r update-index --add --cacheinfo "120000,$(git -C $r hash-object -w "$work\target"),$name"
+    }
     $env:FIXTURE = "$work\fixture.zip"; git -C $r archive --format=zip --prefix=repo-1/ -o $env:FIXTURE (git -C $r write-tree)
     Setup false; Skill .agents\skills; Set-State "0 1000 0 $('1' * 40)"
     $t = [IO.File]::ReadAllText("$B\skilldir-refresh.ps1").Replace('    Invoke-WebRequest -Uri', @'
@@ -103,13 +105,33 @@ try {
     Set-State "0 1000 0 $((State)[3])"; Run
     Check 'a version without a SKILL.md is passed over' ((IsOld .agents\skills) -and (State)[2] -eq '1')
 
-    Setup-Fixture 'docs/guide.md'; Run
-    Check 'a link within the skill becomes a copy' ((IsNew .agents\skills) -and (Text "$H\.agents\skills\test-skill\README.md") -eq 'guide')
-    Setup-Fixture '../outside'; Run
+    Setup-Fixture @{ 'a.md' = 'b.md'; 'b.md' = 'docs/guide.md'; 'copy' = 'docs'; 'docs/z.md' = 'guide.md' }; Run
+    $got = foreach ($f in 'a.md', 'b.md', 'copy\guide.md', 'copy\z.md', 'docs\z.md') { Text "$H\.agents\skills\test-skill\$f" }
+    Check 'links within the skill become copies' ((IsNew .agents\skills) -and "$got" -eq 'guide guide guide guide guide')
+    Setup-Fixture @{ 'a.md' = 'b.md'; 'b.md' = 'a.md' }; Run
+    Check 'a version with links in a circle is passed over' ((IsOld .agents\skills) -and (State)[2] -eq '1')
+    Setup-Fixture @{ 'a.md' = '../outside' }; Run
     Check 'a version with a link out of the skill is passed over' ((IsOld .agents\skills) -and (State)[2] -eq '1')
 
     Setup false; Link "$H\.claude" "$work\not-mounted\claude"; & cmd.exe /c rd /s /q "$work\not-mounted"; Set-State "$((Now) + 1000) 1000 0 $version"; Run
     Check 'a skill on a drive that is not mounted is waited for' (Test-Path "$B\state")
+    $free = [char[]](90..68) | Where-Object { -not [IO.Directory]::Exists("${_}:\") -and [IO.DriveInfo]::GetDrives().Name -notcontains "${_}:\" } | Select-Object -First 1
+    Setup false; Skill .agents\skills; [void](New-Item -ItemType Directory "$H\.claude", "$H\drive\skills")
+    & subst.exe "${free}:" "$H\drive"; & cmd.exe /c mklink /j "$H\.claude\skills" "${free}:\skills" | Out-Null; & subst.exe "${free}:" /d
+    Set-State "0 1000 0 $version"; Run
+    Check 'a link to a drive that is gone does not stop the others' ((Get-Item "$H\.claude\skills").LinkType -eq 'Junction' -and (IsNew .agents\skills) -and (State)[2] -eq '1')
+    Remove-Item -Recurse -Force "$H\.agents"; Run
+    Check 'and is waited for' (Test-Path "$B\state")
+
+    Setup false; Skill .agents\skills; $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    [void](New-Item -ItemType Directory "$H\.agents\skills\test-skill\sub"); [IO.File]::WriteAllText("$H\.agents\skills\test-skill\sub\f", 'x')
+    & icacls.exe "$H\.agents\skills\test-skill\sub\f" /deny "${me}:(D)" | Out-Null; & icacls.exe "$H\.agents\skills\test-skill\sub" /deny "${me}:(DC)" | Out-Null
+    Set-State "0 1000 0 $version"; Run
+    Check 'a file that cannot be deleted is set aside' ((IsNew .agents\skills) -and @(Get-ChildItem -Force "$H\.agents\skills" -Filter '.test-skill.skilldir-refresh.*').Count -eq 1)
+    Skill .agents\skills; Set-State "0 1000 0 $version"; Run
+    Check 'and does not stop later updates' ((IsNew .agents\skills) -and (State)[2] -eq '1')
+    & icacls.exe "$H\.agents" /reset /t /c /q | Out-Null
+
     Setup false; Link "$H\.claude\skills\test-skill" "$H\.agents\skills\test-skill"; Remove-Item "$H\.agents\skills\test-skill"; Run
     Check 'a link to a deleted skill is not' (-not (Test-Path $B))
 

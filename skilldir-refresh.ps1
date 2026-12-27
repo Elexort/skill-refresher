@@ -212,11 +212,18 @@ function Get-Skill($Commit) {
     } finally { $archive.Dispose() }
     # A plain Windows user may not make links, so each becomes a copy of what it leads to.
     # It may not lead out of the skill: the version says nothing about what is there.
-    foreach ($link in $links.Keys | Sort-Object) {
-        $to = [IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetDirectoryName($link), $links[$link]))
-        if (-not $to.StartsWith("$new\", [StringComparison]::OrdinalIgnoreCase) -or
-            "$link\".StartsWith("$to\", [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $to)) { return '' }
-        Copy-Item -LiteralPath $to -Destination $link -Recurse
+    while ($links.Count) {
+        $ready = @{}
+        foreach ($link in $links.Keys) {
+            $to = [IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetDirectoryName($link), $links[$link]))
+            if (-not $to.StartsWith("$new\", [StringComparison]::OrdinalIgnoreCase) -or
+                "$link\".StartsWith("$to\", [StringComparison]::OrdinalIgnoreCase)) { return '' }
+            # What it leads to may itself be, or hold, a link that is not a copy yet: that one goes first.
+            $waits = $links.Keys | Where-Object { "$_\".StartsWith("$to\", [StringComparison]::OrdinalIgnoreCase) }
+            if (-not $waits -and (Test-Path -LiteralPath $to)) { $ready[$link] = $to }
+        }
+        if (-not $ready.Count) { return '' }
+        foreach ($link in $ready.Keys) { Copy-Item -LiteralPath $ready[$link] -Destination $link -Recurse; $links.Remove($link) }
     }
     $md = Get-Item -LiteralPath (Join-Path $new 'SKILL.md') -ErrorAction SilentlyContinue
     if ($md -and $md.Length) { $new } else { '' }
@@ -237,9 +244,11 @@ function Test-InGit($Path) {   # is the folder inside a git checkout?
 # By type, not by the reparse attribute: files kept in a cloud folder have that one too.
 function Test-Link($Item) { $Item.LinkType -in 'Junction', 'SymbolicLink' }
 
-function Resolve-RealPath($Path) {   # follows links anywhere in the path; the last part may be missing
+# Follows links anywhere in the path; the last part may be missing. $null: the drive is not there.
+function Resolve-RealPath($Path) {
     foreach ($i in 1..16) {
         $real = [IO.Path]::GetPathRoot($Path)
+        if (-not [IO.Directory]::Exists($real)) { return $null }
         $parts = @($Path.Substring($real.Length) -split '\\' | Where-Object { $_ })
         $link = $null
         for ($n = 0; $n -lt $parts.Count; $n++) {
@@ -332,7 +341,11 @@ function Complete-Swap($Target) {
     try {
         if (-not (Test-Path -LiteralPath $Target) -and [IO.Directory]::Exists("$work\out")) { [IO.Directory]::Move("$work\out", $Target) }
         Remove-Folder $work
-    } catch { }   # something is in use: next time
+    } catch {
+        # What is in use can be neither deleted nor renamed: next time. What can never be
+        # deleted must not stop later updates.
+        if (Test-Path -LiteralPath $Target) { try { [IO.Directory]::Move($work, "$work.$(Get-Now)") } catch { } }
+    }
 }
 function Complete-Swaps { foreach ($t in Get-Places) { $real = Resolve-RealPath $t; if ($real) { Complete-Swap $real } } }
 
