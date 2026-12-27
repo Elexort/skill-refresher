@@ -50,7 +50,7 @@ STAMPS=${XDG_DATA_HOME:-$HOME/.local/share}/systemd/timers
 OS=$(uname)
 MONTH=2592000
 if command -v sha1sum >/dev/null; then SHA1=sha1sum; elif command -v openssl >/dev/null; then SHA1='openssl sha1 -r'; else SHA1=shasum; fi
-if curl -Z --version >/dev/null 2>&1; then TOGETHER='-Z --parallel-max'; else TOGETHER=; fi
+if curl -Z --version >/dev/null 2>&1; then TOGETHER='-Z --parallel-max'; else TOGETHER=; fi   # not before 7.66
 # The curl of macOS hangs over HTTP/2 when it asks for many files at once: on some machines every time.
 case $(curl --version) in 'curl 8.6.'*|'curl 8.7.'*) TOGETHER="--http1.1 $TOGETHER" ;; esac
 
@@ -182,7 +182,9 @@ many() {   # many AT_ONCE [OPTION…]: takes every "FILE ADDRESS" of $T/get into
     n=$1; shift; : > "$T/codes"
     [ -s "$T/get" ] || return 0
     awk -v w="$WEB" '{ printf "url = \"%s%s\"\noutput = \"%s\"\n", w, $2, $1 }' "$T/get" > "$T/list"
-    (cd "$T" && fetch ${TOGETHER:+$TOGETHER $n} --max-time 300 "$@" -w '%{http_code} %{filename_effective} %{exitcode}\n' -K list 2>/dev/null) > "$T/part"; broken=$?
+    # One by one, curl's own result is that of the last file, unless it stops at the first that breaks off.
+    if [ -n "$TOGETHER" ]; then set -- $TOGETHER "$n" "$@"; else set -- --fail-early "$@"; fi
+    (cd "$T" && fetch --max-time 300 "$@" -w '%{http_code} %{filename_effective} %{exitcode}\n' -K list 2>/dev/null) > "$T/part"; broken=$?
     # A curl before 7.75 does not say which of them broke off: then none counts.
     awk -v broken=$broken 'FILENAME == ARGV[1] { if ((NF > 2 ? $3 : broken) == 0) code[$2] = $1; next } { print (($1 in code) ? code[$1] : "000"), $0 }' "$T/part" "$T/get" > "$T/codes"
     (cd "$T" && awk '$1 != 200 { print $2 }' codes | xargs rm -f)
@@ -655,7 +657,8 @@ sift() {   # proves those of $T/maybe. 1: a limit of requests stopped it
             P="${path:+$path/}SKILL.md" awk -v w="|$wanted|" 'substr($0, 49) == ENVIRON["P"] && index(w, "|" $2 "|") { yes = 1 } END { exit !yes }' "$T/all" && f=proved || f=similar
             echo "$row $path" >> "$T/$f"; continue
         fi
-        proved "$wanted" || { [ $? = 1 ] && other_folders; }; case $? in
+        proved "$wanted"; found=$?; [ $found != 1 ] || { other_folders; found=$?; }
+        case $found in
             0) echo "$row $path" >> "$T/proved" ;;
             1) echo "$row $path" >> "$T/similar" ;;
             2) [ -z "$limit" ] || return 1; mute "$link" ;;
@@ -687,16 +690,17 @@ choose() {   # sets the source and reason. 1: nobody, a person has to choose, 2:
     while :; do
         untold= fork_won=; by_log; case $? in 0) return 0 ;; 2) [ -n "$untold" ] || return 2 ;; esac
         # A fork gives way to its parent: one that would be chosen, and those that may keep the others from it.
-        [ -n "$fork_won" ] || [ -n "$linked" ] || [ -s "$T/unseen" ] || [ $forks -ge 5 ] || fork_won=$(awk -v t=$((${now:-0} - MONTH)) '$5 == 1 && $4 < t' "$T/proved" | head -n 1)
+        [ -n "$fork_won" ] || [ -n "$linked" ] || [ -s "$T/hidden" ] || [ $forks -ge 5 ] || fork_won=$(awk -v t=$((${now:-0} - MONTH)) '$5 == 1 && $4 < t' "$T/proved" | head -n 1)
         [ -n "$fork_won" ] || return 1
         forks=$((forks + 1)); give_way "$fork_won" || return 2
     done
 }
 by_log() {
     awk '$6' "$T/proved" > "$T/pool"; linked=; [ ! -s "$T/pool" ] || linked=1
-    if [ "$(wc -l < "$T/pool")" -eq 1 ] && [ -z "$silent_link" ]; then take "$(cat "$T/pool")"; reason="your copy links to it"; return 0; fi
+    awk -v t=$((${now:-0} - MONTH)) '$6 || $4 < t' "$T/unseen" > "$T/hidden"   # those that may be the source
+    if [ "$(wc -l < "$T/pool")" -eq 1 ] && [ -z "$silent_link" ] && ! awk '$6' "$T/hidden" | grep -q .; then take "$(cat "$T/pool")"; reason="your copy links to it"; return 0; fi
     [ -z "$silent" ] || { host=$silent_host limit=$silent_limit; return 2; }
-    [ -s "$T/proved" ] && [ ! -s "$T/unseen" ] || return 1
+    [ -s "$T/proved" ] && [ ! -s "$T/hidden" ] || return 1
     if [ -n "$linked" ]; then settled "$T/pool" || return $?
     else
         settled "$T/proved" || return $?
@@ -853,8 +857,10 @@ first_fork() {   # if by the dates of commits a fork had this version before eve
     [ -s "$T/first" ] || return 1
     give_way "$(sed -n "$(cat "$T/first")p" "$T/pool")" || return 2
 }
-give_way() {   # give_way ROW: takes the fork out of $T/proved if its parent is proved, which comes there; else it stays, marked 2: it counts like any other. 2: no answer
-    take "$1"; fork_name=$repo parent=
+# Takes the fork out of $T/proved if its parent is proved, which comes there, or once had this very version and has removed the skill;
+# else it stays, marked 2: it counts like any other.
+give_way() {   # give_way ROW. 2: no answer
+    take "$1"; fork_name=$repo fork_path=$path parent=
     web "$T/page" "$(api)" || [ "$code" = 404 ] || return 2
     [ "$code" = 404 ] || json '@ stargazers_count created_at fork full_name' < "$T/page" | sed -n 's/^parent	//p' | born > "$T/part"
     [ "$code" = 404 ] || ! read -r stars born fork parent < "$T/part" || cat "$T/proved" "$T/similar" "$T/lost" | grep -qi " github.com $parent\( \|$\)" || {
@@ -862,6 +868,8 @@ give_way() {   # give_way ROW: takes the fork out of $T/proved if its parent is 
         [ -z "$silent" ] || { host=$silent_host limit=$silent_limit; return 2; }
     }
     [ -n "$parent" ] && grep -qi " github.com $parent " "$T/proved" && stays= || stays=1
+    gone=; [ -z "$parent" ] || gone=$(grep -i " github.com $parent$" "$T/lost" | head -n 1)
+    [ -z "$gone" ] || { take "$gone $fork_path"; proved "$wanted"; case $? in 0) stays= ;; 2) return 2 ;; esac; }
     R=$fork_name awk -v stays="$stays" '$7 == "github.com" && tolower($8) == tolower(ENVIRON["R"]) { if (!stays) next; $5 = 2 } { print }' "$T/proved" > "$T/part"; mv "$T/part" "$T/proved"
 }
 

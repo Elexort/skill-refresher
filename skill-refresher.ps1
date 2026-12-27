@@ -731,16 +731,17 @@ function Select-Proved {   # sets the source and $G.Reason. $false: nobody, a pe
         if ($chosen) { return $true } elseif ($null -eq $chosen -and -not $G.Untold) { return $null }
         # A fork gives way to its parent: one that would be chosen, and those that may keep the others from it.
         $fork = $G.ForkWon
-        if (-not $fork -and -not $G.Linked -and -not $G.Unseen -and $forks -lt 5) { $fork = $G.Proved | Where-Object { $_.Fork -and -not $_.Stays -and $_.Born -lt $G.Now - $Month } | Select-Object -First 1 }
+        if (-not $fork -and -not $G.Linked -and -not $G.Hidden -and $forks -lt 5) { $fork = $G.Proved | Where-Object { $_.Fork -and -not $_.Stays -and $_.Born -lt $G.Now - $Month } | Select-Object -First 1 }
         if (-not $fork) { return $false }
         $forks++; if (-not (Step-Fork $fork)) { return $null }
     }
 }
 function Select-ByLog {
     $pool = @($G.Proved | Where-Object { $_.Link }); $G.Linked = [bool]$pool
-    if ($pool.Count -eq 1 -and -not $G.SilentLink) { Use-Source $pool[0]; $G.Reason = 'your copy links to it'; return $true }
+    $hidden = @($G.Unseen | Where-Object { $_.Link -or $_.Born -lt $G.Now - $Month }); $G.Hidden = [bool]$hidden   # those that may be the source
+    if ($pool.Count -eq 1 -and -not $G.SilentLink -and -not @($hidden | Where-Object { $_.Link })) { Use-Source $pool[0]; $G.Reason = 'your copy links to it'; return $true }
     if ($G.Silent) { $X.host = $G.Silent.host; $G.Limit = $G.Silent.Limit; return $null }
-    if (-not $G.Proved -or $G.Unseen) { return $false }
+    if (-not $G.Proved -or $G.Hidden) { return $false }
     if ($G.Linked) { $pool = Get-Settled $pool; if ($null -eq $pool) { return $null } }
     else {
         foreach ($try in 1..4) {
@@ -903,7 +904,9 @@ function Step-FirstFork {   # if by the dates of commits a fork had this version
     if (-not $fork -or @($claims | Where-Object { (-not $all[$_.Of].Fork -or $all[$_.Of].Stays) -and $_.Since -ge $fork.Since })) { return $false }
     if (Step-Fork $all[$fork.Of]) { $true } else { $null }
 }
-function Step-Fork($Fork) {   # takes the fork out of $G.Proved if its parent is proved, which comes there; else it Stays: it counts like any other. $false: no answer
+# Takes the fork out of $G.Proved if its parent is proved, which comes there, or once had this very version and has removed the skill;
+# else it Stays: it counts like any other.
+function Step-Fork($Fork) {   # $false: no answer
     Use-Source $Fork; $r = Send-One (Get-Api)
     if (-not $r -and $G.Code -ne 404) { return $false }
     $j = if ($r) { (Get-Json $r)['parent'] }
@@ -913,7 +916,10 @@ function Step-Fork($Fork) {   # takes the fork out of $G.Proved if its parent is
         if (-not (Add-Proved @($c))) { return $false }
         if ($G.Silent) { $X.host = $G.Silent.host; $G.Limit = $G.Silent.Limit; return $false }
     }
-    if ($j -and @($G.Proved | Where-Object $same)) { $G.Proved = @($G.Proved | Where-Object { $_ -ne $Fork }) } else { $Fork.Stays = $true }
+    $had = $j -and @($G.Proved | Where-Object $same)
+    $gone = $G.Lost | Where-Object { $j -and (& $same) } | Select-Object -First 1
+    if ($gone) { Use-Source $gone; $X.path = $Fork.path; $proof = Find-Proof $G.Wanted; if ($null -eq $proof) { return $false }; if ($proof) { $had = $true } }
+    if ($had) { $G.Proved = @($G.Proved | Where-Object { $_ -ne $Fork }) } else { $Fork.Stays = $true }
     $true
 }
 

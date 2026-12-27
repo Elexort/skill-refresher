@@ -75,7 +75,7 @@ The scheduler starts `run <skill>` at login and at noon.
 - **The choice of the source** (`choose`; `Select-Proved`): given the proved sources, it names one or nobody. One that SKILL.md
   links to; else the one that was the first to show this very version, if its owner has the oldest folder of the skill too, and
   has had it for 30 days; else nobody, and a person chooses.
-  - A fork gives way to its parent (`give_way`), and to nobody else: an author may publish in a fork of somebody's collection. It
+  - A fork gives way to its parent (`give_way`), also to one that has removed the skill, and to nobody else: an author may publish in a fork of somebody's collection. It
     costs a counted request, so only those forks are asked that would be chosen, that claim to be earlier than all others, or, when
     nobody would be chosen, that may be the reason.
   - Both signs are needed. The first with this version may be a contributor whose change the author has merged later: the

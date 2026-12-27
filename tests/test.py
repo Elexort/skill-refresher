@@ -1108,6 +1108,9 @@ def the_choice_and_too_many_files():
     c.shown = 1
     world.catalogue.append(('demo', c.name, 9))
     picks(h, None, 'one that cannot be looked through may be the author: a person chooses', 'github.com/maker/skills', 'also be from https://github.com/huge/pile, which has too many files')
+    h = world_of(); author()
+    world.repo('huge/demo', {'a.txt': 'a', **under('x/deep/demo', V1)}, age=3).shown = 1
+    picks(h, 'maker/skills', 'but not one of these days: it could not be chosen anyway')
     h = world_of()
     r = author(folder='.cursor/skills/demo')
     r.shown = 7
@@ -1177,6 +1180,14 @@ def the_choice_and_authors_in_forks():
     f.push(under('skills/demo', V1), ago=51)
     world.catalogue += [('demo', r.name, 3), ('demo', f.name, 300)]
     picks(h, 'real/author', 'a contributor had it in a fork before the author took it: a fork gives way to its parent')
+    h = world_of()
+    r = author()
+    f = world.repo('fan/fork', age=60, parent=r)
+    f.log = [(world.now() - 60 * hosts.DAY, r.head)]
+    hosts.git(f.dir, 'fetch', '-q', str(r.dir), 'main:refs/heads/main', '-f')
+    r.push({**under('skills/demo', {k: None for k in V1}), 'README.md': 'x'}, ago=5)
+    world.catalogue.append(('demo', f.name, 5))
+    picks(h, None, 'the author has removed the skill: a fork that still has it does not take its place', 'not found')
 
 
 @scenario
@@ -1210,6 +1221,10 @@ def the_choice_and_what_the_log_does_not_tell():
     world.instead = lambda what: (503, b'') if what.startswith('github.com/maker/skills.git') else None
     picks(h, None, 'of two that SKILL.md links to one does not answer: nobody is chosen', 'did not answer')
     world.instead = None
+    h = world_of(linked)
+    world.repo('maker/skills', {'a.txt': 'a', **under('x/deep/demo', linked)}, age=100).shown = 1
+    world.repo('other/tools', under('skills/demo', linked), age=60)
+    picks(h, None, 'the same if one has too many files', 'github.com/maker/skills, which has too many files')
 
 
 @scenario
@@ -1231,11 +1246,11 @@ def the_choice_and_very_many_files():
     h = world_of()
     folders = [d.replace('N', 'demo') for d in ('skills/N', 'N', '.claude/skills/N', '.agents/skills/N', '.agent/skills/N', '.openclaw/skills/N', 'skills/engineering/N', 'skills/.curated/N', 'plugins/N/skills/N')]
     at = lambda text: {k: v for d in folders for k, v in under(d, {'SKILL.md': text}).items()}
-    r = world.repo('maker/skills', at(V1['SKILL.md']), age=100)
+    r = world.repo('maker/skills', at(md('demo', 'the first')), age=100)
     for i in range(20):
-        r.push(at(md('demo', f'change {i}')), ago=90 - i)
-    world.catalogue.append(('demo', r.name, 3))
-    for i in range(5):
+        r.push(at(V1['SKILL.md'] if i == 1 else md('demo', f'change {i}')), ago=90 - i)
+    world.catalogue.append(('demo', r.name, 1))   # the last to be read
+    for i in range(6):
         c = world.repo(f'cat{i}/skills', age=60 + i, stars=9)
         shutil.rmtree(c.dir, onerror=lambda f, p, _: (os.chmod(p, 0o700), f(p)))
         shutil.copytree(r.dir, c.dir)
@@ -1261,12 +1276,30 @@ def half_answers_and_refusals():
         h = world_of(); author(); copies(1, 60)
         world.instead = lambda what: (code, body) if what.startswith('github.com/maker/skills.git') else None
         picks(h, who, what)
-    for part, what in ('/search/repositories?q=demo', 'the search of GitHub'), ('skills.sh/', 'the catalogue'), ('maker/skills/HEAD@{2.days.ago}/skills/demo/SKILL.md', "the author's file"):
-        h = world_of(); author(); copies(1, 60)
-        world.instead = lambda what: 'half' if part in what else None
-        h.do('add', 'demo')
-        got = (h.state() or {}).get('repo')
-        check(f'half an answer of {what} does not make a copy the source', got in (None, 'maker/skills'), f'{got} {h.out}')
+    def half():
+        h = world_of(); copies(1, 60)
+        for i in range(4):
+            world.repo(f'other{i}/demo', {'README.md': 'x'})
+        author(name='maker/demo'); world.catalogue.pop()   # only the search of GitHub names it, and last
+        world.instead = lambda what: 'half' if '/search/repositories?q=demo' in what else None
+        picks(h, None, 'half an answer of the search of GitHub is none', 'did not answer')
+        h = world_of(); author()
+        for i in range(40):
+            world.catalogue.insert(0, (f'demo-{i}', f'other{i}/x', 1))
+        world.instead = lambda what: 'half' if what.startswith('skills.sh/') else None
+        picks(h, None, 'nor of the catalogue', 'skills.sh did not answer')
+        for answer in 'half', (503, b''), (429, b''):
+            h = world_of(); author(); copies(1, 60)
+            world.instead = lambda what: answer if what.startswith('raw.githubusercontent.com/maker/skills/') else None
+            picks(h, None, f"nor of the author's files: {answer}", 'did not answer')
+    half()
+    if not WINDOWS:   # a curl of 2019: one file after the other, and it does not say which of them broke off
+        old = WORK / 'bin/curl'
+        old.write_text(f'''#!/bin/sh
+for a in "$@"; do shift; case $a in -Z) exit 2 ;; *exitcode*) a='%{{http_code}} %{{filename_effective}}\\n' ;; esac; set -- "$@" "$a"; done
+exec {shutil.which('curl')} "$@"
+'''); old.chmod(0o755)
+        half(); old.unlink()
     h = world_of(); author(); copies(1, 60)
     world.instead = lambda what: (200, b'<html>Down for a minute</html>') if what.startswith('skills.sh/') else None
     picks(h, None, 'a page that is no answer', 'skills.sh did not answer')
