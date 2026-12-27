@@ -1,0 +1,331 @@
+"""A stand-in for GitHub, GitLab, Codeberg and skills.sh, with a clock of its own.
+
+Answers from real git repositories, in the form in which the hosts were seen to answer (docs/research.md). The
+scripts reach it because the tests replace their one constant "https://" by the address of this server.
+"""
+import datetime, http.server, json, os, re, shutil, stat, subprocess, threading, time, urllib.parse
+
+DAY = 86400
+
+
+def git(where, *args, data=None, env=None):
+    r = subprocess.run(['git', '-C', str(where), '-c', 'core.autocrlf=false', *args], input=data, capture_output=True,
+                       env={**os.environ, **(env or {})})
+    if r.returncode:
+        raise RuntimeError(f'git {args}: {r.stderr.decode(errors="replace")}')
+    return r.stdout
+
+
+def iso(t):
+    return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+class Repo:
+    """files: {name: text or bytes}; ('link', target), ('run', text) and ('module', hash) are the special ones."""
+
+    def __init__(self, world, host, name, number, age, stars):
+        self.world, self.host, self.name, self.id, self.stars = world, host, name, number, stars
+        self.created, self.files, self.log = world.now() - age * DAY, {}, []
+        self.dir = world.root / f'{len(os.listdir(world.root))}.git'
+        subprocess.run(['git', 'init', '-q', '--bare', '-b', 'main', str(self.dir)], check=True)
+        git(self.dir, 'config', 'uploadpack.allowAnySHA1InWant', 'true')
+
+    def push(self, files, ago=0, new=False):
+        """A commit on main with these changes (None takes a file away), pushed so many days ago by the host's clock."""
+        self.files = {**({} if new else self.files), **files}
+        self.files = {k: v for k, v in self.files.items() if v is not None}
+        rows = []
+        for name, v in self.files.items():
+            mode, v = {'link': '120000', 'run': '100755', 'module': '160000'}[v[0]] if isinstance(v, tuple) else '100644', v[1] if isinstance(v, tuple) else v
+            if mode != '160000':
+                v = git(self.dir, 'hash-object', '-w', '--stdin', data=v if isinstance(v, bytes) else v.encode()).decode().strip()
+            rows.append(f'{mode} {v}\t{name}\0')
+        index = {'GIT_INDEX_FILE': str(self.dir / 'index.new')}
+        (self.dir / 'index.new').unlink(missing_ok=True)
+        git(self.dir, 'update-index', '-z', '--index-info', data=''.join(rows).encode(), env=index)
+        tree = git(self.dir, 'write-tree', env=index).decode().strip()
+        t = f'{int(self.world.now() - ago * DAY)} +0000'
+        who = {f'GIT_{a}_{b}': v for a in ('AUTHOR', 'COMMITTER') for b, v in (('NAME', 'x'), ('EMAIL', 'x@x'), ('DATE', t))}
+        parent = ['-p', self.head] if self.log and not new else []
+        commit = git(self.dir, 'commit-tree', tree, *parent, '-m', 'change', env=who).decode().strip()
+        git(self.dir, 'update-ref', 'refs/heads/main', commit)
+        self.log.append((self.world.now() - ago * DAY, commit))
+        return commit
+
+    @property
+    def head(self):
+        return self.log[-1][1]
+
+    def resolve(self, ref):
+        m = re.fullmatch(r'HEAD@\{(\d+)\.days\.ago\}(.*)', ref)
+        if m:
+            if self.host == 'gitlab.com':
+                return None
+            then = [c for t, c in self.log if t <= self.world.now() - int(m[1]) * DAY] or [self.log[0][1]]
+            ref = then[-1] + m[2]
+        try:
+            return git(self.dir, 'rev-parse', '--verify', '-q', ref + '^{commit}').decode().strip()
+        except RuntimeError:
+            return ref if re.fullmatch('[0-9a-f]{40}', ref) and self.has(ref) else None
+
+    def has(self, hash):
+        return subprocess.run(['git', '-C', str(self.dir), 'cat-file', '-e', hash], capture_output=True).returncode == 0
+
+    def tree(self, ref, folder):
+        """[(mode, type, hash, name)] of everything under the folder, or None"""
+        commit = self.resolve(ref)
+        if not commit:
+            return None
+        try:
+            out = git(self.dir, 'ls-tree', '-r', '-t', '-z', commit + (f':{folder}' if folder else ''))
+        except RuntimeError:
+            return None
+        rows = [re.fullmatch(r'(\d+) (\w+) (\w+)\t(.*)', r, re.S).groups() for r in out.decode().split('\0') if r]
+        return rows or None
+
+    def changes(self, ref, path):
+        commit = self.resolve(ref)
+        return commit and git(self.dir, 'log', '--format=%H', commit, *(['--', path] if path else [])).decode().split()
+
+    def file(self, ref, path):
+        try:
+            return git(self.dir, 'cat-file', 'blob', f'{self.resolve(ref)}:{path}')
+        except RuntimeError:
+            return None
+
+
+class World:
+    def __init__(self, root):
+        self.root = root
+        root.mkdir(parents=True)
+        self.shift = 0
+        self.fresh()
+        world = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = 'HTTP/1.1'
+
+            def do_GET(self):
+                world.answer(self)
+            do_POST = do_HEAD = do_GET
+
+            def date_time_string(self, timestamp=None):
+                return super().date_time_string(world.now())
+
+            def log_message(self, *args):
+                pass
+        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.server.daemon_threads = True
+        self.web = f'http://127.0.0.1:{self.server.server_address[1]}/'
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def fresh(self):
+        """Forgets all repositories; the clock goes on."""
+        self.names, self.ids, self.catalogue, self.asked = {}, {}, [], []
+        self.left, self.down, self.compact, self.slow, self.hook = 60, set(), False, 0, None
+
+    def now(self):
+        return time.time() + self.shift
+
+    def later(self, days):
+        self.shift += days * DAY
+
+    def repo(self, name, files=None, age=100, host='github.com', id=None, stars=5):
+        number = id or 1000 + len(os.listdir(self.root))
+        r = Repo(self, host, name, number, age, stars)
+        self.names[host, name.lower()] = self.ids[host, number] = r
+        if files is not None:
+            r.push(files, ago=age)
+        return r
+
+    def rename(self, repo, name):   # the old name goes on leading to it until a stranger takes it
+        repo.name = name
+        self.names[repo.host, name.lower()] = repo
+
+    def delete(self, repo):
+        self.names = {k: v for k, v in self.names.items() if v is not repo}
+        self.ids = {k: v for k, v in self.ids.items() if v is not repo}
+
+    def downloads(self):
+        """What was taken of the files themselves since the last call of asked.clear()"""
+        return [a for a in self.asked if re.search(r'raw|git-upload-pack fetch|/archive', a)]
+
+    # ---- answers ----
+    def answer(self, h):
+        body = h.rfile.read(int(h.headers.get('Content-Length') or 0))
+        if h.headers.get('Transfer-Encoding') == 'chunked':
+            while size := int(h.rfile.readline(), 16):
+                body += h.rfile.read(size)
+                h.rfile.readline()
+        if h.headers.get('Content-Encoding') == 'gzip':
+            import gzip
+            body = gzip.decompress(body)
+        path, _, query = h.path.lstrip('/').partition('?')
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(query).items()}
+        host, _, path = path.partition('/')
+        self.asked.append(f'{host}/{urllib.parse.unquote(path)}{"?" + query if query else ""}'
+                          + (' fetch' if b'command=fetch' in body else ''))
+        if self.hook:
+            self.hook(self.asked[-1])
+        code, data, more = 404, b'Not Found', {}
+        try:
+            if host in self.down:
+                code, data = 503, b'down'
+            else:
+                r = self.route(host, path, q, body, h)
+                if r is not None:
+                    code, data, *rest = r
+                    more = rest[0] if rest else {}
+        except Exception as e:   # a fault of the stand-in must be seen
+            code, data = 500, repr(e).encode()
+            print('hosts.py:', self.asked[-1], repr(e))
+        try:
+            h.send_response(code)
+            for k, v in more.items():
+                h.send_header(k, v)
+            h.send_header('Content-Length', str(len(data)))
+            h.end_headers()
+            if h.command != 'HEAD':
+                h.wfile.write(data)
+        except OSError:
+            pass
+
+    def json(self, host, v):
+        text = json.dumps(v, ensure_ascii=False, indent=2 if host == 'api.github.com' and not self.compact else None,
+                          separators=None if host == 'api.github.com' and not self.compact else (',', ':'))
+        if host != 'api.github.com':   # Rails and Go escape these
+            text = text.replace('&', '\\u0026').replace('<', '\\u003c').replace('>', '\\u003e')
+        return 200, text.encode(), {'Content-Type': 'application/json; charset=utf-8'}
+
+    def route(self, host, path, q, body, h):
+        un = urllib.parse.unquote
+        m = re.fullmatch(r'(.+?)\.git/(git-upload-pack|info/refs)', path)
+        if m:
+            repo = self.names.get((host, m[1].lower()))
+            if not repo:
+                return 401, b'Repository not found.', {'WWW-Authenticate': 'Basic realm="x"'}
+            v2 = {**os.environ, 'GIT_PROTOCOL': h.headers.get('Git-Protocol') or ''}
+            refs = m[2] == 'info/refs'
+            out = subprocess.run(['git', 'upload-pack', '--stateless-rpc', *(['--advertise-refs'] if refs else []), str(repo.dir)],
+                                 input=body, capture_output=True, env=v2).stdout
+            if refs:
+                out = (b'' if v2['GIT_PROTOCOL'] == 'version=2' else b'001e# service=git-upload-pack\n0000') + out
+            kind = 'advertisement' if refs else 'result'
+            return 200, out, {'Content-Type': f'application/x-git-upload-pack-{kind}'}
+        if host == 'skills.sh':
+            return self.json(host, {'query': q['q'], 'skills': [dict(id=f'{s}/{n}', skillId=n, name=n, installs=i, source=s)
+                                                              for n, s, i in self.catalogue if q['q'].lower() in n.lower()]})
+        if host == 'api.github.com':
+            return self.github(path, q, un)
+        if host == 'raw.githubusercontent.com':
+            m = re.fullmatch(r'([^/]+/[^/]+)/([^/]+)/(.+)', path)
+            return self.raw(host='github.com', name=m[1], ref=un(m[2]), file=un(m[3]))
+        if host == 'github.com':
+            m = re.fullmatch(r'([^/]+/[^/]+)/commits/([^/]+?)(?:/(.+))?\.atom', path)
+            repo = m and self.names.get((host, m[1].lower()))
+            commits = repo and repo.changes(un(m[2]), un(m[3] or ''))
+            if commits is None or repo is None:
+                return None
+            return 200, ''.join(f'<entry><id>tag:github.com,2008:Grit::Commit/{c}</id></entry>\n' for c in commits[:20]).encode()
+        if host == 'gitlab.com':
+            m = re.fullmatch(r'(.+)/-/raw/([^/]+)/(.+)', path)
+            return self.raw(host, m[1], un(m[2]), un(m[3])) if m else self.gitlab(path, q, un)
+        if host == 'codeberg.org':
+            m = re.fullmatch(r'([^/]+/[^/]+)/raw/commit/([^/]+)/(.+)', path)
+            return self.raw(host, m[1], un(m[2]), un(m[3])) if m else self.codeberg(path, q, un)
+
+    def raw(self, host, name, ref, file):
+        repo = self.names.get((host, name.lower()))
+        data = repo and repo.file(ref, file)
+        if data is None:
+            return None
+        return 200, data, {'ETag': f'"{git(repo.dir, "hash-object", "--stdin", data=data).decode().strip()}"'}
+
+    def github(self, path, q, un):
+        if path == 'search/repositories':
+            word = q['q'].split(' ')[0].lower()
+            return self.json('api.github.com', {'items': [dict(id=r.id, full_name=r.name, owner={'id': 1}, stargazers_count=r.stars)
+                                                          for r in self.ids.values() if r.host == 'github.com' and word in r.name.split('/')[1].lower()]})
+        if self.left <= 0:
+            return 403, b'{"message": "API rate limit exceeded"}', {'x-ratelimit-reset': str(int(self.now()) + 1800), 'x-ratelimit-remaining': '0'}
+        self.left -= 1
+        m = re.fullmatch(r'(?:repositories/(\d+)|repos/([^/]+/[^/]+))(?:/(.*))?', path)
+        repo = self.ids.get(('github.com', int(m[1]))) if m[1] else self.names.get(('github.com', m[2].lower()))
+        if not repo:
+            return None
+        if m[2] and repo.name.lower() != m[2].lower():
+            return 301, b'', {'Location': f'{self.web}api.github.com/repositories/{repo.id}' + (f'/{m[3]}' if m[3] else '')
+                              + ('?' + urllib.parse.urlencode(q) if q else '')}
+        rest = m[3] or ''
+        if not rest:
+            return self.json('api.github.com', dict(id=repo.id, full_name=repo.name, owner=dict(id=7, login='x'), created_at=iso(repo.created),
+                                                    default_branch='main', parent=None))
+        if rest.startswith('git/trees/'):
+            ref, _, folder = un(rest[10:]).partition(':')
+            rows = repo.tree(ref, folder)
+            if rows is None:
+                return None
+            return self.json('api.github.com', dict(sha=ref, tree=[dict(path=p, mode=m, type=t, sha=s, url='https://x/y') for m, t, s, p in rows], truncated=False))
+        if rest == 'commits':
+            commits = repo.changes(q['sha'], q['path'])
+            n, k = int(q['per_page']), int(q.get('page', 1)) - 1
+            return commits is not None and self.json('api.github.com', [
+                dict(sha=c, commit=dict(message='a "b" {c}, [d]\n\\', tree=dict(sha='0' * 40, url='u')), comments_url='u', author=None,
+                     parents=[dict(sha='1' * 40, url='u', html_url='h')]) for c in commits[k * n:k * n + n]]) or None
+
+    def gitlab(self, path, q, un):
+        if path == 'api/v4/projects':
+            return self.json('gitlab.com', [dict(id=r.id, path_with_namespace=r.name, namespace=dict(id=3, name='x'), star_count=r.stars)
+                                            for r in self.ids.values() if r.host == 'gitlab.com' and q['search'].lower() in r.name.lower()])
+        m = re.fullmatch(r'api/v4/projects/([^/]+)(?:/(.*))?', path)
+        if not m:
+            return None
+        key = un(m[1])
+        repo = self.ids.get(('gitlab.com', int(key))) if key.isdigit() else self.names.get(('gitlab.com', key.lower()))
+        if not repo:
+            return None
+        rest = m[2] or ''
+        if not rest:
+            return self.json('gitlab.com', dict(id=repo.id, description='x "y"', path_with_namespace=repo.name, created_at=iso(repo.created), namespace=dict(id=3)))
+        if rest == 'repository/tree':
+            rows = repo.tree(q['ref'], q.get('path', ''))
+            if rows is None:
+                return None
+            n, k = int(q['per_page']), int(q['page']) - 1
+            top = q.get('path', '') + '/' if q.get('path') else ''
+            return self.json('gitlab.com', [dict(id=s, name=p.split('/')[-1], type=t, path=top + p, mode=m) for m, t, s, p in rows][k * n:k * n + n])
+        if rest == 'repository/commits':
+            commits = repo.changes(q['ref_name'], q['path'])
+            n, k = int(q['per_page']), int(q['page']) - 1
+            return commits is not None and self.json('gitlab.com', [dict(id=c, short_id=c[:8], title='x {"', parent_ids=['1' * 40]) for c in commits[k * n:k * n + n]]) or None
+        m = re.fullmatch(r'repository/files/([^/]+)', rest)
+        data = m and repo.file(q['ref'], un(m[1]))
+        return data is not None and data is not False and m and (200, b'', {'x-gitlab-blob-id': git(repo.dir, 'hash-object', '--stdin', data=data).decode().strip(),
+                                                                            'x-gitlab-commit-id': '2' * 40}) or None
+
+    def codeberg(self, path, q, un):
+        m = re.fullmatch(r'api/v1/repos/([^/]+/[^/]+)(?:/(.*))?', path)
+        repo = m and self.names.get(('codeberg.org', m[1].lower()))
+        if not repo:
+            return None
+        rest = m[2] or ''
+        if not rest:
+            return self.json('codeberg.org', dict(id=repo.id, owner=dict(id=2, full_name='X'), full_name=repo.name, created_at=iso(repo.created)))
+        if rest.startswith('git/trees/'):
+            ref, _, folder = un(rest[10:]).partition(':')
+            rows = repo.tree(ref, folder)
+            return rows and self.json('codeberg.org', dict(sha=ref, tree=[dict(path=p, mode=m, type=t, size=1, sha=s, url='u') for m, t, s, p in rows], truncated=False))
+        if rest == 'commits':
+            commits = repo.changes(q['sha'], q.get('path', ''))
+            n, k = int(q['limit']), int(q.get('page', 1)) - 1
+            return commits is not None and self.json('codeberg.org', [
+                dict(url='u', sha=c, html_url='h', commit=dict(url='u', tree=dict(sha='0' * 40, url='u')), author=dict(html_url='x'),
+                     parents=[dict(url='u', sha='1' * 40)]) for c in commits[k * n:k * n + n]]) or None
+
+
+def wipe(folder):   # git makes its objects read-only, and Windows does not delete such files
+    def again(f, path, _):
+        os.chmod(path, stat.S_IRWXU)
+        f(path)
+    if os.path.exists(folder):
+        shutil.rmtree(folder, onerror=again)
