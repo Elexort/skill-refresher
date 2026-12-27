@@ -1,21 +1,24 @@
 # For the 60 skills of rules.py (same seed): everything the rules of choosing need, into ways.json; judge.py applies the rules.
-# Run in an empty folder with s.json (popular.py) in it: python -X utf8 gather.py [seed], a login of gh is needed. Three to four minutes.
+# Run in local/measure (what was gathered is kept there: s.json of popular.py, sample*.json, ways*.json): python -X utf8 gather.py [seed], a login of gh is needed. Three to four minutes.
 # Then: python -X utf8 judge.py ways9.json ways10.json [-v]. Seeds 9 and 10 gave the 120 skills of mechanisms.md.
 # Each skill is taken twice: its present SKILL.md and an older version of it, as on a machine that is behind.
 import difflib, functools, hashlib, json, os, random, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 SEED = int(sys.argv[1]) if len(sys.argv) > 1 else 9
 T = subprocess.run(['gh', 'auth', 'token'], capture_output=True, text=True).stdout.strip(); A = {'Authorization': 'Bearer ' + T}
-bad = []; q = urllib.parse.quote; folder = lambda p: p.split('/')[-2] if '/' in p else ''
+bad = []; lost = []; q = urllib.parse.quote; folder = lambda p: p.split('/')[-2] if '/' in p else ''
 def get(u, d=None, h={}): return urllib.request.urlopen(urllib.request.Request(u, data=d, headers={'User-Agent': 'curl/8', **h}), timeout=25).read()
 def api(p, d=None):
-    for k in range(3):
-        try: return json.loads(get('https://api.github.com/' + p, d, A))
+    for k in range(4):
+        try:
+            a = json.loads(get('https://api.github.com/' + p, d, A))
+            if not (d and any(e.get('type') == 'RATE_LIMIT' for e in a.get('errors') or [])): return a
+            bad.append(('RATE_LIMIT', p[:60])); time.sleep(5 + 10 * k)   # GraphQL says this with a 200: taken for an answer, it reads as "no such file"
         except urllib.error.HTTPError as e:
             if e.code in (404, 409, 451, 422): return {}
             bad.append((e.code, p[:60])); time.sleep(4 + 6 * k)
         except Exception as e: bad.append((str(e)[:30], p[:60]))
-    return {}
+    lost.append(p[:60]); return {}
 @functools.lru_cache(None)
 def raw(r, c, p):
     for _ in range(2):
@@ -64,6 +67,7 @@ def look(r, name, hs, md, info):
     return {**info, 'repo': d['nameWithOwner'], 'path': p, 'stars': d['stargazerCount'], 'created': d['createdAt'][:10], 'fork': d['isFork'], 'parent': ((d.get('parent') or {}).get('nameWithOwner') or '').lower(), 'org': d['owner'].get('isVerified'),
             'proved': [h in v for h in hs], 'at': [v.index(h) if h in v else None for h in hs], 'first': [min((x[2] for x in d['versions'] if x[1] == h), default=None) for h in hs], 'old': old, 'like': [round(like(m, head), 2) for m in md]}
 def sample():
+    if os.path.exists(f'sample{SEED}.json'): return json.load(open(f'sample{SEED}.json'))   # the draw follows the catalogue's front page, so it is kept
     random.seed(SEED); P = json.load(open('s.json')); random.shuffle(P); W = []; seen = {}
     for r, n, i, a in P:
         if seen.get(r, 0) < 1: seen[r] = 1; W.append((r, n))
@@ -99,8 +103,8 @@ if __name__ == '__main__':
     if not os.path.exists('official.json'): json.dump(sorted({o.lower() for o in re.findall(r'\{\\"owner\\":\\"([^"\\]+)\\",\\"repos', get('https://www.skills.sh/official').decode())}), open('official.json', 'w'))
     with ThreadPoolExecutor(32) as ex, ThreadPoolExecutor(16) as run:
         S = sample(); F = []; t1 = time.time(); k = 0; print(len(S), 'skills', flush=True)
-        for x in S:   # the catalogue: at most 20 a minute; GitHub's search: 30 a minute with a login
-            if not os.path.exists('cache/' + re.sub(r'\W', '_', 'cat-' + x[1])): time.sleep(max(0, 3.1 * k - (time.time() - t1))); k += 1
+        for x in S:   # the catalogue: at most 25 a minute; GitHub's search: 30 a minute with a login
+            if not os.path.exists('cache/' + re.sub(r'\W', '_', 'cat-' + x[1])): time.sleep(max(0, 2.6 * k - (time.time() - t1))); k += 1
             a = cached('cat-' + x[1], f'https://skills.sh/api/search?q={q(x[1])}&limit=100', 'skills')
             b = cached('gh-' + x[1], f'https://api.github.com/search/repositories?q={q(x[1])}+in:name&sort=stars&per_page=30', 'items', A)
             F.append(run.submit(one, x, a, [dict(full_name=y['full_name']) for y in b]))

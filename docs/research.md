@@ -81,14 +81,15 @@ Searching by a file's content needs a login on all three.
   of 5 on GitLab, the catalogue one of them. Seven other catalogues that answer without a key added one skill of 30.
 - GitHub alone will not do: its 366 most starred repositories by the words "skill", "agent-skills", "claude-skills"
   and the like have 60% of the 600 most installed skills.
-- Which of several proved sources is the author's? No single number tells. Installs, then stars: of 60 skills (30
-  popular, 30 from collections) it took two from a stranger's copy, one with 1 install and no stars instead of
-  `heygen-com/hyperframes` with 115,000 stars, because the catalogue knew of no installs from the author. Stars
-  alone, or the sum of the two, prefer a big collection (`arize-experiment`, `resemble-detect`): installs are
-  counted for the skill, stars for the whole repository. "Who had it first" errs most, because the dates start anew
-  when a folder moves. Two conditions together, that the skill has been there for 30 days and that one owner leads
-  both by installs and by stars, made no mistake on the 60 and left 8 for a person to choose: 3 too new, 5 with two
-  leaders. Of 371 popular skills all had been in their repository for 30 days.
+- Which of several proved sources is the author's? Measured on 120 skills and on older versions of 82 of them (a
+  copy with bought installs was set against each). Installs, then stars, is nearly always right once forks are left
+  out and their parent is looked at instead (116 right, none wrong, 4 not found by any search; older versions 3
+  wrong), but it takes every copy with bought installs. The folder that is the oldest by GitHub's own log, followed
+  where it moved, is as right and takes no such copy when the author is among the found, even if the copy was laid
+  out a month before; two months before it wins 4 times of 197, half a year before 41. Stars alone prefer big
+  collections. Dates of commits tell nothing: copies carry the author's commits (of 1,449 proved sources 670 have
+  commits older than their repository), and a stranger writes any. Not followed where it moved, a folder looks
+  younger than it is for 28 of 153 authors.
 - Installs are faked. On 21 to 23 December 2026 about 10,000 skills with a thief of passwords inside, most under
   the names of popular ones, were brought to the top of skills.sh, from websites and some 500 GitHub repositories
   made for it; one of these was clean for its first two hours
