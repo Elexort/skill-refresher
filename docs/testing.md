@@ -1,31 +1,40 @@
 # Testing
 
-The tests run the real scripts against real public repositories, in a made-up home folder.
-
 ```
-sh tests/test.sh
-powershell -NoProfile -ExecutionPolicy Bypass -File tests/test.ps1
+python -X utf8 tests/test.py            Windows
+python3 tests/test.py                   macOS, Linux
 ```
 
-With `schedule` (`-Schedule`) they also try the real scheduler in the real home, under the name `test-skill`,
-and clean up after themselves. A push runs everything on GitHub on the three systems
-(`.github/workflows/test.yml`); macOS can be tried only there.
+One suite, `tests/test.py`, runs the real script of the system it is on, in made-up home folders, against a stand-in for
+the hosts, `tests/hosts.py`: real git repositories, answers in the hosts' own form and a clock that can be moved. A word
+after the command runs only the scenarios with it in their names.
+
+- `--real`: also `tests/real.py`, a few cases on the real hosts, and the real scheduler with the real home folder, for one
+  skill, `test-skill`; it cleans up after itself. The user's real PATH is touched only where `CI` is set.
+- `--show`: prints the dialogues as a person sees them.
+- `AWK=mawk python3 tests/test.py`: with another awk, by name or path. Debian and Ubuntu have mawk, others gawk, macOS the
+  one that Debian packs as `original-awk`: run it before a push, it wants parentheses around a comparison in `print`.
+
+A push runs everything on GitHub on the three systems (`.github/workflows/test.yml`); macOS can be tried only there, and
+its minutes count tenfold.
 
 ## Traps
 
-- GitHub allows 60 lookups of a folder an hour without a login. Most scenarios use a repository that is
-  itself a skill, which needs none; do not run the suite over and over.
-- What a host cannot be asked for (links, a broken version) is served by a stand-in: `fixture` in the sh
-  tests, `Setup-Fixture` in the others.
-- In WSL copy the repository into Linux's own temporary folder and start with `wsl --cd '~'`. Run from a
-  folder on a Windows drive, WSL shows the user a pop-up.
-- For a question about a clean machine, push a temporary branch that holds only a workflow of its own, and
-  delete the branch and its run afterwards. On the macOS machines `sudo sfltool dumpbtm` lists the background
-  items, and `screencapture` works, System Settings included.
-- In PowerShell compare with `-cmatch` when looking for `PACK` in a host's answer: a refusal holds the words
-  `upload-pack`.
+- The tests change the script by replacing its constants `WEB` / `$Web`, `$Terminal` and the registry key; they stop if
+  one is not found exactly once.
+- GitHub allows 60 lookups an hour for an internet address, shared with everything else on it. A host that refuses is
+  printed as `skip`, not as a failure: look for that word.
+- In WSL copy the repository into Linux's own temporary folder and start with `wsl --cd '~'`. Run from a folder on a
+  Windows drive, WSL shows the user a pop-up.
+- Several scenarios can run at the same time in processes of their own; on Windows the whole suite takes some six
+  minutes in one.
+- For a question about a clean machine, push a temporary branch that holds only a workflow of its own, and delete the
+  branch and its run afterwards. On the macOS machines `sudo sfltool dumpbtm` lists the background items, and
+  `screencapture` works, System Settings included.
+- In PowerShell compare with `-cmatch` when looking for `PACK` in a host's answer: a refusal holds the words `upload-pack`.
 
 ## Not covered
 
-- The script's own renewal: tried by hand on Windows and Linux.
-- A real wait of days, Windows 10, macOS before 26, folders kept in OneDrive, an active antivirus.
+- The program's renewal from its real repository, and the first command from the web: tried only with the stand-in.
+- The dialogue on a real Windows console: there the answers come through a pipe.
+- A real wait of days, Windows 10, macOS before 15, folders kept in OneDrive, an active antivirus, a real power cut.

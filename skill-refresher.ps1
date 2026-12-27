@@ -1248,7 +1248,10 @@ function Install-Itself {   # the program goes into the shared folder, if there 
 }
 $usage = "usage: $Name                      asks what to do", "       $Name add <address of the skill's page> [--safe-days N] [--force-install]", "       $Name add-all [--safe-days N]", "       $Name status | remove <skill> | remove-all | uninstall"
 
+$modules = $env:PSModulePath
 try {
+    # Started by a program that PowerShell 7 has started, 5.1 would look for its own commands among the modules of 7.
+    if ($PSVersionTable.PSVersion.Major -lt 6) { $env:PSModulePath = "$PSHOME\Modules" }
     $given = @($args | Where-Object { $null -ne $_ } | ForEach-Object { "$_" }); $command = "$($given[0])"; $target = ''; $bad = $false
     for ($i = 1; $i -lt $given.Count; $i++) {
         if ($given[$i] -eq '--safe-days') { $i++; if (-not (Test-Days $given[$i])) { throw '--safe-days takes a number from 0 to 30. Nothing was changed.' }; $G.Days = $given[$i] }
@@ -1268,7 +1271,6 @@ try {
         & $Shell -NoProfile -ExecutionPolicy Bypass -File $Self @given
         $G.Exit = $LASTEXITCODE; return
     }
-    $env:PSModulePath = "$PSHOME\Modules"           # started from PowerShell 7, it would find the modules of that one
     [Environment]::CurrentDirectory = $env:SystemRoot; Set-Location -LiteralPath $env:SystemRoot   # not to hold a folder that may have to go
     try {
         switch ($command) {
@@ -1287,5 +1289,5 @@ try {
     }
 } catch {
     Write-Out -Bad "$($Name): $($_.Exception.Message)"; $G.Exit = 1
-} finally { if ($Me) { exit $G.Exit } }
+} finally { $env:PSModulePath = $modules; if ($Me) { exit $G.Exit } }
 } @args

@@ -1,48 +1,77 @@
 # Architecture
 
-Two scripts that do the same, one for each family of systems. An installed copy looks after one skill.
+One program, written twice: two scripts that do the same, one for each family of systems.
 
-- `skilldir-refresh.sh`: macOS and Linux; POSIX sh, curl, tar.
-- `skilldir-refresh.ps1`: Windows; PowerShell 5.1.
-- `tests/`: the same scenarios for each.
+- `skill-refresher.sh`: macOS and Linux; POSIX sh, curl and the usual small tools.
+- `skill-refresher.ps1`: Windows; PowerShell 5.1.
+- `skills/skill-refresher/SKILL.md`: the skill that tells agents how to use the program.
+- `tests/`: one suite for both.
 
-Both files are laid out alike: settings, folder lists, state, the git host, folders, commands. The names
-below are those of the sh script; its twin has the same parts under Verb-Noun names.
+Both scripts are laid out alike: constants and folder lists, state, the hosts, the history of a SKILL.md, folders, an
+update, the scheduler, commands, the dialogue, the start. The names below are those of the sh script; its twin has the
+same parts under Verb-Noun names.
+
+## Where things are on the user's machine
+
+- `~/.skill-refresher/`: the program (`skill-refresher.sh`; on Windows the starter `skill-refresher.cmd`, the script is in
+  `.program\`), and the link `~/.local/bin/skill-refresher` or the folder's entry in the user's PATH.
+- `~/.skill-refresher/.program/`: the program's own state. The file `fresh` is there until the first skill is on: if none
+  is turned on, the first start leaves nothing.
+- `~/.skill-refresher/<skill>/`: `state`; `SKILL.md`, the last one installed; `lock`.
+- One task of the scheduler for each skill.
 
 ## A run
 
-The scheduler starts `~/.skilldir-refresh/<skill>/skilldir-refresh.* run` at login and at 12:00.
+The scheduler starts `run <skill>` at login and at noon.
 
-1. `state` says it is too early: exit. Almost every start ends here.
-2. `ask`: the latest commit, and the last commit that changed the skill's folder. The second one is the
-   version, so changes elsewhere in the repository do not count.
-3. A version not seen before is only written down.
-4. One that has stayed the latest for a week is downloaded, checked and put in every place where the skill
-   is. Then the script renews its own copy from it.
-5. The date of the next look is written down: in a week, or in a day after a failure.
+1. `state` has today's date: exit, before anything else is done. Almost every start ends here.
+2. `renew`: the program itself, by the steps below.
+3. `learn`: the latest commit of the repository; if it is another one than last time, the list of the skill's files. The
+   hash of that list is the version. A new one is only written down, with the host's time.
+4. `look`: which folders have this very skill.
+5. `settle`: when the version has waited, compare, download what differs, check by hash, put in place.
+6. The date is written down. After a network failure it is not: two more attempts, then the next start.
 
 ## Mechanisms
 
-- **Folder lists** (`SHARED`, `OWN`, `ALSO`): the only place where harnesses are named; a new one is a line
-  in both scripts. `OWN` is not known to read the shared folder; `ALSO` reads it too, so a second copy there
-  would show twice.
-- **State** (`read_state`, `write_state`): one line, `next seen installed version`. `next` goes by the
-  machine's clock and only decides when to ask; `seen` goes by the host's.
-- **Real paths** (`real_path`, `find_targets`): everything is done to the real folder behind the links, once
-  for each. A link into a git checkout is left alone: somebody develops skills there.
-- **Swap** (`replace`, `finish_swap`): the new folder is prepared beside the old one, then come two renames.
-  What was cut short is undone or finished at the next start.
-- **Clones** (`replace`): a skill that is a git clone is updated by git, fast-forward only.
-- **Lock** (`lock`): one run at a time. `remove` deletes the script's own file, and a run that is waiting
-  stops when it sees that.
-- **Scheduler** (`schedule_mac`, `schedule_linux`, `Register-Task`): launchd, a systemd user timer, Task
-  Scheduler, without administrator rights. A missed start is made up once. On Windows the task goes through
-  `conhost --headless`, or a console window flashes.
-- **Refusal** (`install`): whatever a silent run needs is checked before anything is installed, because
-  later nobody would see an error.
+- **Folder lists** (`SHARED`, `OWN`, `ALSO`): the only place where harnesses are named; a new one is a line in both
+  scripts. `OWN` is not known to read the shared folder, so `--force-install` puts the skill there too; `ALSO` reads it,
+  so a second copy there would show twice.
+- **The name** (`NAME`) and **the hosts' address** (`WEB`) are one constant each. The tests replace `WEB`.
+- **State** (`load`, `save`): lines "key value" after the number of the format; the comment above them says what each key
+  means. `save` writes nothing once the skill has been removed: this is how `remove` stops a run that is going on.
+- **The hosts** (`api`, `raw`, `refs`, `list`): all that differs between the three is here. GitHub and GitLab are asked by
+  the repository's number, so a renamed one goes on, and one made anew under the old name does not. The list is asked
+  for by number, so whatever is then taken by name is checked against it.
+- **Proof** (`proved`): is this SKILL.md a version that the source ever had? Its history, then each version's hash. The
+  quick question of `search` ("do you have this file?") only drops candidates: GitHub answers yes for forks as well.
+- **The order of sources** (`rank`; `Get-Ranked`): which of several proved ones is taken. One function, because the rule is
+  expected to change.
+- **Which copies are ours** (`ours`): a SKILL.md of a known version; one that a person has edited, if at least half of the
+  lines are still there; the record left by `gh skill`; else the proof. The answer for a folder left alone is kept by
+  the hash of its SKILL.md, or its history would be gone through every day.
+- **Placing** (`prepare`, `plan`, `place`): the new version is written into the state before the first file is replaced, and
+  folders are marked `new` until they have it: so what was cut short is finished by the next run, even if a newer version
+  has come out. Files are prepared in `<skill>/.skill-refresher/` and moved one by one, SKILL.md last. Only files of a
+  version's list are ever replaced, and only unchanged ones of an earlier list deleted.
+- **Clones** (`pull`): git updates them, fast-forward only, after the list has been checked.
+- **Checkouts behind a link** (`by_link`) are left alone: somebody develops skills there.
+- **Lock** (`lock`): one for each skill and one for the program. Nothing is locked while a run waits between attempts.
+- **Scheduler** (`schedule`, `unschedule`): launchd, a systemd user timer, Task Scheduler, without administrator rights.
+  `TASK` is the number of the task's form: with another one every run makes its task anew.
+- **Refusal** (`able`): whatever a silent run needs is checked before anything is installed, because later nobody would
+  see an error.
+- **The start**: started from anywhere, the script puts itself into the shared folder if there is none there or an older
+  one (`VERSION`), and hands the command over to that copy.
 
-## Until the second version is written
+## Easy to break
 
-The item `second-version` in `ROADMAP.md` replaces much of this. Do not build on what goes away: settings at
-the top of the file, `INSTALL_ALL` and the split into `OWN` and `ALSO`, a copy of the script for each skill,
-the swap of a whole folder, the archive of a whole repository.
+- The sh script has no local variables: a function that calls another must not count on `h`, `n`, `k`, `f`, `d`, `p`, `r`
+  after the call. In PowerShell a parameter hides a constant of the same name from everything that is called
+  (`-Own` hid the list `$Own`).
+- The whole script is one block, so that half a download does nothing. In `irm | iex` it runs inside the user's own
+  session: no `exit`, no `$script:` variables, no preferences changed outside the block.
+- On Windows only the `.cmd` may lie in the PATH folder: PowerShell takes a `.ps1` of the same name first, and the usual
+  policy forbids it. The `.cmd` begins with `(goto)`, which ends the file before the program starts; else `uninstall`
+  makes cmd complain that the batch file cannot be found.
+- On macOS a run started by launchd must not load its own task anew: that ends the run. It only rewrites the file.

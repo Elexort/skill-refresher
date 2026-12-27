@@ -130,7 +130,8 @@ class Home:
     def env(self, terminal=False):
         e = {k: v for k, v in os.environ.items() if not k.startswith('XDG_') and k not in ('SUDO_USER',)}
         if WINDOWS:
-            e.update(USERPROFILE=str(self.dir), **({'TEST_TERMINAL': '1'} if terminal else {}))
+            seven = pathlib.Path(shutil.which('pwsh') or r'C:\Program Files\PowerShell\7\pwsh.exe').resolve().parent / 'Modules'
+            e.update(USERPROFILE=str(self.dir), PSModulePath=str(seven), **({'TEST_TERMINAL': '1'} if terminal else {}))
         else:
             e.update(HOME=str(self.dir), PATH=f'{WORK / "bin"}:{e["PATH"]}')
         return e

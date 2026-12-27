@@ -1,4 +1,4 @@
-# skilldir-refresh
+# skill-refresher
 
 Скиллы для ИИ-агентов обновляются сами. Один раз включили, и Claude Code, Codex, Cursor и другие программы
 работают со свежей версией.
@@ -19,40 +19,55 @@
 macOS 13 и новее, Linux с systemd и curl:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/Elexort/skilldir-refresh/main/skilldir-refresh.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh
 ```
 
 Windows 10 сборки 1809 и новее:
 
 ```
-irm https://raw.githubusercontent.com/Elexort/skilldir-refresh/main/skilldir-refresh.ps1 | iex
+irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1 | iex
 ```
 
-Программа найдёт ваши скиллы и на каждом шаге объяснит, что делать.
+Программа найдёт ваши скиллы и на каждом шаге объяснит, что делать. Дальше её можно вызывать по имени,
+`skill-refresher`. Если терминал имени не знает, откройте новый или наберите полный путь: `~/.local/bin/skill-refresher`,
+в Windows `& "$env:USERPROFILE\.skill-refresher\skill-refresher.cmd"`.
 
 ## Команды
 
-- `skilldir-refresh`: удобный режим для человека. Прописывать ничего не нужно, каждый шаг объясняется простыми
+- `skill-refresher`: удобный режим для человека. Прописывать ничего не нужно, каждый шаг объясняется простыми
   словами.
-- `skilldir-refresh add <адрес>`: включить обновление скилла.
-- `skilldir-refresh add-all`: включить обновление всех найденных скиллов.
+- `skill-refresher add <адрес>`: включить обновление скилла.
+- `skill-refresher add-all`: включить обновление всех найденных скиллов.
   - `--safe-days 3`: сколько дней выдерживать новую версию перед установкой, от 0 до 30. Подходит к обеим командам.
-- `skilldir-refresh status`: что обновляется, откуда и какая версия ждёт срока.
-- `skilldir-refresh remove <скилл>`: отключить обновление скилла.
-- `skilldir-refresh remove-all`: отключить обновление всех скиллов.
-- `skilldir-refresh uninstall`: удалить саму программу.
+- `skill-refresher status`: что обновляется, откуда и какая версия ждёт срока.
+- `skill-refresher remove <скилл>`: отключить обновление скилла.
+- `skill-refresher remove-all`: отключить обновление всех скиллов.
+- `skill-refresher uninstall`: удалить саму программу.
 
 Скиллы при этом остаются на месте.
 
 ## Для агента
 
-Полная команда, которая ни о чём не спрашивает (для Windows такая же):
+Полная команда, которая ни о чём не спрашивает. macOS и Linux:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/Elexort/skilldir-refresh/main/skilldir-refresh.sh | sh -s -- add https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --safe-days 3
+curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- add https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --safe-days 3
+```
+
+Windows, PowerShell:
+
+```
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) add https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --safe-days 3
 ```
 
 Адрес – это страница папки скилла в браузере. Если он неизвестен, спросите пользователя, не угадывайте.
+
+Чтобы ваши агенты сами умели включать и отключать обновления по вашей просьбе, дайте им маленький скилл программы. Она
+предложит это в конце первой настройки, а позже поможет команда:
+
+```
+skill-refresher add https://github.com/Elexort/skill-refresher/tree/main/skills/skill-refresher --force-install
+```
 
 ## Авторам скиллов
 
@@ -60,8 +75,8 @@ curl -fsSL https://raw.githubusercontent.com/Elexort/skilldir-refresh/main/skill
 установке:
 
 ```
-sh skilldir-refresh.sh add <адрес вашего скилла>
-powershell -ExecutionPolicy Bypass -File skilldir-refresh.ps1 add <адрес вашего скилла>
+sh skill-refresher.sh add <адрес вашего скилла>
+powershell -ExecutionPolicy Bypass -File skill-refresher.ps1 add <адрес вашего скилла>
 ```
 
 Программа сама поселится в общей папке и запланирует обновления, в папке скилла ничего не изменит.
@@ -83,8 +98,11 @@ powershell -ExecutionPolicy Bypass -File skilldir-refresh.ps1 add <адрес в
 - Работает с публичными репозиториями на GitHub, GitLab и Codeberg.
 - Обновляет скиллы в домашней папке, но не внутри отдельных проектов.
 - Скилл, поставленный через `git clone`, обновляет командами git. Рабочие репозитории по ссылкам не трогает.
-- Источник по названию ищет в открытом каталоге skills.sh, на GitHub и GitLab.
+- Источник по названию ищет в открытом каталоге skills.sh, на GitHub и GitLab. Подходит только тот, в истории
+  которого есть именно ваша копия.
+- Скиллы, поставленные с обычных сайтов, не обновляет и говорит об этом.
 - Если автор убрал скилл из репозитория, ваша копия остаётся, а `status` об этом скажет.
 - У каждого скилла своя задача в системном планировщике, с его именем. Отключить её можно и там.
 - Если скилл удалён отовсюду, через месяц его обновление отключается само.
-- Файлы программы лежат в `~/.skilldir-refresh/`.
+- Файлы программы лежат в `~/.skill-refresher/`.
+- Список папок начат со списка из [skills](https://github.com/vercel-labs/skills) (MIT).

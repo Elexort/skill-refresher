@@ -1,50 +1,108 @@
-# skilldir-refresh
+# skill-refresher
 
-A small script to embed in an agent skill's repository, so that the skill can keep itself up to
-date in every harness (Claude Code, Codex, Cursor and others) on the user's machine.
+Skills for AI agents that update themselves. Turn it on once, and Claude Code, Codex, Cursor and other programs work
+with the latest version.
 
-- `skilldir-refresh.ps1`: Windows 10 1809 and newer, the built-in PowerShell, Task Scheduler.
-- `skilldir-refresh.sh`: macOS (`launchd`) and Linux with systemd; needs `curl` and `tar`.
+- **Everywhere at once.** Finds the skill in the folders of practically every program there is, about a hundred of them,
+  and updates it in each.
+- **With protection.** It is very rare, but other people's skills do get hacked. A new version is installed after 3 days:
+  by then a forgery has usually been noticed and fixed. You can change the number of days.
+- **Your data stays.** Settings, keys and files that you or the skill have saved in its folder are kept. The skill's own
+  files are brought to the latest version: damaged ones are repaired, edits made by hand are overwritten.
+- **Nothing breaks.** A skill is never left half updated, even if the computer is switched off in the middle.
+- **Stays out of your way.** No windows, no notifications, no administrator rights. If there is no network, it tries later.
+- **Does not grow old itself.** It updates itself too, and with it the list of known programs.
+- **One tiny file.** Nothing else is needed.
 
-There is nothing else to install. Where something it needs is missing, it says so and installs nothing.
+## Installation
 
-## Embedding
-
-1. Copy both files anywhere into the skill's folder.
-2. Edit the settings at the top of both: the repository, the skill's folder in it, the skill's name.
-   Links that lead out of that folder are not allowed in it: a version with one is never installed.
-3. Offer it as an option, off by default, for example `--setup-autoupdate`, which runs:
+macOS 13 and newer, Linux with systemd and curl:
 
 ```
-sh skilldir-refresh.sh install
-powershell -ExecutionPolicy Bypass -File skilldir-refresh.ps1 install
+curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh
 ```
 
-`remove` in place of `install` unschedules it and deletes its files. The repository must be public,
-on GitHub, GitLab or Codeberg. To try your settings, turn `SAFE_MODE` off, then `install` and `run`: the
-skill is replaced at once. With it on, the first download comes only after a week.
+Windows 10 version 1809 and newer:
 
-## What it does
+```
+irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1 | iex
+```
 
-- Wakes once a day and at login. Goes online once a week, or a day after a failure.
-- Asks the git host which commit last changed the skill's folder. A new version is only noted, not
-  downloaded. It is installed when it has stayed the latest for a week, by the host's clock. So a
-  hacked version that is noticed and fixed within the week never reaches the disk.
-- Replaces the skill's whole folder wherever a known harness has the skill. **Local changes in it are
-  lost.** To keep yours, copy the skill under another name. A git clone is updated by git instead,
-  which refuses if there are conflicting changes; a link into a git checkout is left alone.
-- Passes over a version that has no `SKILL.md` or has links that lead out of the skill's folder.
-- With `INSTALL_ALL` on, also adds the skill to the harnesses that lack it. One installed later gets it
-  with the next version.
-- Works silently, for one user, without administrator rights. If the skill has been deleted
-  everywhere and `INSTALL_ALL` is off, it removes itself.
-- Updates its own copy from the new version of the skill.
+The program finds your skills and explains at every step what to do. From then on you can call it by its name,
+`skill-refresher`. If the terminal does not know the name, open a new one or type the full path:
+`~/.local/bin/skill-refresher`, on Windows `& "$env:USERPROFILE\.skill-refresher\skill-refresher.cmd"`.
 
-Its files are in `~/.skilldir-refresh/<skill>/`.
+## Commands
 
-The folder list started from the one in [skills](https://github.com/vercel-labs/skills) (MIT).
+- `skill-refresher`: the easy way, for people. There is nothing to write, every step is explained in plain words.
+- `skill-refresher add <address>`: turn on updates of a skill.
+- `skill-refresher add-all`: turn on updates of all skills found.
+  - `--safe-days 3`: how many days to hold a new version before installing it, from 0 to 30. Goes with both commands.
+- `skill-refresher status`: what is updated, from where, and which version is waiting.
+- `skill-refresher remove <skill>`: turn off updates of a skill.
+- `skill-refresher remove-all`: turn off updates of all skills.
+- `skill-refresher uninstall`: delete the program itself.
 
-## Tests
+The skills stay where they are.
 
-`sh tests/test.sh` and `tests/test.ps1` use a temporary home folder and the network. With `schedule`
-(`-Schedule`) they also try the real scheduler in your real home, under the name `test-skill`.
+## For an agent
+
+The full command that asks no questions. macOS and Linux:
+
+```
+curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- add https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --safe-days 3
+```
+
+Windows, PowerShell:
+
+```
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) add https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --safe-days 3
+```
+
+The address is the page of the skill's folder in the browser. If it is not known, ask the user, do not guess.
+
+To let your agents turn updates on and off themselves when you ask them to, give them the program's own small skill. The
+program offers it at the end of the first set-up; later this command does it:
+
+```
+skill-refresher add https://github.com/Elexort/skill-refresher/tree/main/skills/skill-refresher --force-install
+```
+
+## For authors of skills
+
+Your skill can keep itself up to date. Put the program's file into it and offer the user to turn updates on when they
+install the skill:
+
+```
+sh skill-refresher.sh add <address of your skill>
+powershell -ExecutionPolicy Bypass -File skill-refresher.ps1 add <address of your skill>
+```
+
+The program settles in its shared folder by itself and schedules the updates; it changes nothing in the skill's folder.
+
+Add `--force-install`, and the skill appears in every program on the computer at once, without the wait. This way you
+need no installer of your own: instead of a file give the user the command from "For an agent" with this flag.
+
+## Technical details
+
+- Checks once a day: at 12:00 or after login. Days that were missed are made up by one start.
+- When you turn a skill on, it is updated at once if its latest version is more than three days old. Otherwise that
+  version waits its time. On GitLab the first update always waits: GitLab does not tell the age of a version.
+- The days are counted by the clock of the site the skill is on. If another version comes out meanwhile, the count starts
+  anew.
+- A version is what is in the skill's folder. Changes in the rest of the repository do not count.
+- Compares files by their checksums and downloads only those that have changed.
+- Before installing checks that the skill is whole and does not pass off links to other people's files as its own.
+- Updates only copies from the source given. Another skill of the same name is not touched.
+- Does not add a skill where it is not. If you copy it into the folder of a new program, it is updated there too.
+- Works with public repositories on GitHub, GitLab and Codeberg.
+- Updates skills in the home folder, not inside separate projects.
+- A skill installed by `git clone` is updated by git. Working repositories behind links are not touched.
+- Looks for the source of a skill by its name in the open catalogue skills.sh, on GitHub and on GitLab. Only one that has
+  your very copy in its history will do.
+- Skills installed from ordinary websites are not updated, and it says so.
+- If the author has removed the skill from the repository, your copy stays, and `status` tells you.
+- Every skill has a task of its own in the system's scheduler, under its name. You can switch it off there too.
+- If a skill has been deleted everywhere, its updates turn themselves off after a month.
+- The program's files are in `~/.skill-refresher/`.
+- The list of folders started from the one in [skills](https://github.com/vercel-labs/skills) (MIT).

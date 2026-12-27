@@ -14,13 +14,22 @@ curl -H 'Git-Protocol: version=2' -H 'Content-Type: application/x-git-upload-pac
      --data-binary @- "$REPO.git/git-upload-pack"
 ```
 
+With `000csymrefs\n` after the second line the answer names the main branch as well. The time is in the `Date` header.
+
 **The list of a folder's files with git's hash of each**, so that a folder can be compared without downloading
 it (488 bytes for a skill of one file). The hash is sha1 of `blob <size>\0<content>`. One request for each:
 
 - `https://api.github.com/repos/{owner}/{repo}/git/trees/{commit}:{path}?recursive=1`; 60 requests an hour.
 - `https://gitlab.com/api/v4/projects/{owner%2Frepo}/repository/tree?path={path}&ref={commit}&recursive=true&per_page=100`
-- `https://codeberg.org/api/v1/repos/{owner}/{repo}/git/trees/{commit}?recursive=true&per_page=1000`: the whole
-  repository.
+- `https://codeberg.org/api/v1/repos/{owner}/{repo}/git/trees/{commit}:{path}?recursive=true&per_page=1000`
+
+In place of the commit all three take `HEAD`, and `HEAD^` or `{commit}^` for the one before. GitLab answers 404 for a
+folder that is not there, an empty list never. GitHub cuts a very large list and says `"truncated": true`.
+
+**By number.** `api.github.com/repositories/{id}/…` and `gitlab.com/api/v4/projects/{id}/…` go on after the repository is
+renamed. Ask by number with `HEAD:{path}`, not with a commit found by name: GitHub shows commits of a fork under the
+original too. The API answers 301 to the old name; git, raw addresses and the Atom feed serve the renamed repository
+under its old name with 200, until somebody takes the name. Git answers 401, not 404, where there is no public repository.
 
 **A single file of a commit**. Not counted in GitHub's 60 (72 downloads in a row left the counter where it was); a
 limit was announced in May 2025 without a number and has not been met:
@@ -50,7 +59,8 @@ lost the right repository: 72 old versions of 72.
 **What was there N days ago, by the host's own clock?** GitHub and Codeberg understand `HEAD@{3.days.ago}` in place of
 a commit, both for the list of files and for the commits, and answer by their log of pushes. On GitHub it agreed with
 the official log (`/activity?ref=refs/heads/main`) in 224 comparisons of 224, 53 repositories, 1 to 30 days; a commit
-with a forged date did not deceive it. It is not in their documentation. A branch or a repository younger than the
+with a forged date did not deceive it. It is not in their documentation. The Atom feed takes it too, uncounted:
+`https://github.com/{owner}/{repo}/commits/HEAD%40%7B3.days.ago%7D.atom`, the first commit in it. A branch or a repository younger than the
 time asked for answers with its oldest known state, so what was made anew an hour ago looks old. GitLab answers 404;
 it has only the list of pushes, `/projects/…/events?action=pushed`.
 
@@ -61,8 +71,13 @@ Searching by a file's content needs a login on all three.
 
 ## Where an installed skill came from
 
-- `npx skills` writes the origin into `~/.agents/.skill-lock.json`; `gh skill` into the head of SKILL.md; a clone
-  has its remote.
+- `npx skills` writes the origin into `~/.agents/.skill-lock.json` (`sourceUrl`, `skillPath`; `sourceType` `well-known`
+  is an ordinary website); `gh skill` into the head of SKILL.md, under `metadata:`: `github-repo`, `github-path`,
+  `github-ref`, `github-tree-sha`, the last one being the exact list of files that was installed; a clone has its remote.
+- One search request, `q=repo:a/b+repo:c/d+fork:true`, gives the stars and `created_at` of many repositories at once and
+  is counted among the 10 searches a minute, not the 60 requests.
+- Installs on skills.sh can be faked and were (JFrog, December 2026: copies of popular skills from repositories made the
+  same day, pushed up by false installs).
 - Otherwise the catalogue skills.sh, run by Vercel: `https://skills.sh/api/search?q={name}&limit=100` gives name,
   owner/repo and installs, but no path. It goes by `name:` in SKILL.md. The address is the one its own installer
   uses, without a key 30 requests a minute (then 429), and is not described: the described API, `/api/v1/`, wants a
@@ -118,6 +133,13 @@ library of data, `.venv`. `npx skills update` deletes all that.
 - Windows by default refuses a `.ps1` started by its path, but not text handed to `iex`, nor `-ExecutionPolicy
   Bypass -File`, nor a `.cmd` that does so. An administrator's policy refuses the last two as well.
 - Windows does not move a folder in which a terminal stands, but replaces a file in it.
+- PowerShell prefers a `.ps1` to a `.cmd` of the same name in PATH, and by default refuses to run it.
+- A `.cmd` survives its own deletion if it leaves the file first: `@(goto) 2>nul & program …`, all on one line. The exit
+  code still comes through. `& exit /b` at the end does not help.
+- A `.ps1` text started by `irm | iex` or `[scriptblock]::Create` has an empty `ScriptBlock.File`: so a script can tell that
+  there is no file to copy.
+- `/usr/bin/git` on a Mac without the developer tools is a stub that opens a window; `xcode-select -p` tells.
+- Codeberg is often slow (12 s for the latest commit) or answers 504: no answer from it is an everyday thing.
 
 ## Other tools
 

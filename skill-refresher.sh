@@ -107,7 +107,7 @@ json() {
             if (t == "{" || t == "[") { up = key[d]; d++; key[d] = ""; for (i = 1; i <= n; i++) delete has[d, want[i]]; val[d, "@"] = up; has[d, "@"] = 1 }
             else if (t == "}" || t == "]") {
                 for (i = 1; i <= n && has[d, want[i]]; i++);
-                if (t == "}" && i > n) for (i = 1; i <= n; i++) printf "%s%s", plain(val[d, want[i]]), i < n ? "\t" : "\n"
+                if (t == "}" && i > n) for (i = 1; i <= n; i++) printf "%s%s", plain(val[d, want[i]]), (i < n ? "\t" : "\n")
                 d--
             }
             else if (t == ",") key[d] = ""
@@ -332,7 +332,9 @@ proved() {   # proved HASHES, with | between
 where() {   # where LIST HASHES [NOT THIS FOLDER [THIS ONE FIRST]]
     r=$(awk -v h="|$2|" -v n="$skill" -v no="$3" -v first="$4" '
         { p = substr($0, 49); if (p !~ /(^|\/)SKILL\.md$/) next; d = p; sub(/\/?SKILL\.md$/, "", d); if (no != "" && d == no) next
-          b = d; sub(/.*\//, "", b); print (first != "" && d == first) ? 0 : index(h, "|" $2 "|") ? 1 : tolower(b) == tolower(n) ? 2 : 3, length(d), "/" d }' "$1" |
+          b = d; sub(/.*\//, "", b); rank = 3
+          if (first != "" && d == first) rank = 0; else if (index(h, "|" $2 "|")) rank = 1; else if (tolower(b) == tolower(n)) rank = 2
+          print rank, length(d), "/" d }' "$1" |
         sort -k1,1n -k2,2n)
     case $r in [012]*) ;; '3 0 /') [ -z "$3" ] || return 1 ;; *) return 1 ;; esac
     printf '%s\n' "$r" | head -n 1 | cut -d' ' -f3-
@@ -1012,7 +1014,7 @@ near() {   # near TEXT FILE: the five names of the file that are most like the t
           if (b + c) printf "%.4f %s\n", b / k + 2 * c / (n + m), $0 }' "$2" | sort -k1,1nr -k2 | head -n 5 | cut -d' ' -f2-
 }
 show() {   # show FILE: numbers its lines, "name<TAB>remark"
-    awk -F'\t' 'NR == FNR { if (length($1) > w) w = length($1); next } { printf $2 == "" ? "%3d) %s%s%s\n" : "%3d) %-" w "s   %s%s\n", FNR, $1, $2, "" }' "$1" "$1"
+    awk -F'\t' 'NR == FNR { if (length($1) > w) w = length($1); next } { printf (($2 == "") ? "%3d) %s%s%s\n" : "%3d) %-" w "s   %s%s\n"), FNR, $1, $2, "" }' "$1" "$1"
 }
 pick() {   # pick FILE: which line does the answer mean? A number, a name or the whole line, in any case. Sets picked, a number
     picked=$(ANSWER=$answer awk -F'\t' 'function plain(s) { s = tolower(s); gsub(/[ \t]+/, " ", s); gsub(/^ | $/, "", s); return s }
