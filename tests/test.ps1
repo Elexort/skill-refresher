@@ -142,9 +142,11 @@ try {
     Set-State "0 1000 0 $version"; Run
     Check 'after a failure it tries again in a day' ((IsOld .agents\skills) -and [long](State)[0] - (Now) -lt 72001)
 
-    foreach ($r in @('https://github.com/exa-labs/agent-skills', 'skills/exa-search'), @('https://gitlab.com/gitlab-org/cli', 'docs'), @('https://codeberg.org/forgejo/forgejo', 'models')) {
+    foreach ($r in @('https://github.com/exa-labs/agent-skills', 'skills/exa-search'), @('https://gitlab.com/gitlab-org/cli', 'internal/commands/skills/bundled/assets/glab'), @('https://codeberg.org/caution/agentic-skills', 'fj-codeberg')) {
         Setup false $r[0] $r[1]; Skill .agents\skills; Run
         Check "a version is found at $r" ("$(State)" -match '^\d+ \d+ 0 [0-9a-f]{40}$')
+        Set-State "0 1000 0 $((State)[3])"; Run; $t = "$H\.agents\skills\test-skill"
+        Check 'and it is installed from there' ((State)[2] -eq '1' -and (Text "$t\SKILL.md") -match '(?m)^name:' -and -not (Test-Path "$t\gone.txt"))
     }
 
     if ($Schedule) {

@@ -116,9 +116,11 @@ setup false https://github.com/exa-labs/agent-skills skills/no-such; skill .agen
 echo "0 1000 0 $version" > "$B/state"; run
 check "after a failure it tries again in a day" 'old .agents/skills && [ $(($(state | cut -d" " -f1) - $(date +%s))) -lt 72001 ]'
 
-for r in "https://github.com/exa-labs/agent-skills|skills/exa-search" "https://gitlab.com/gitlab-org/cli|docs" "https://codeberg.org/forgejo/forgejo|models"; do
+for r in "https://github.com/exa-labs/agent-skills|skills/exa-search" "https://gitlab.com/gitlab-org/cli|internal/commands/skills/bundled/assets/glab" "https://codeberg.org/caution/agentic-skills|fj-codeberg"; do
     setup false "${r%|*}" "${r#*|}"; skill .agents/skills; run
-    check "a version is found at $r" '[ ${#version} = 40 ] && state | grep -Eq "^[0-9]+ [0-9]+ 0 [0-9a-f]{40}$"'
+    check "a version is found at $r" 'state | grep -Eq "^[0-9]+ [0-9]+ 0 [0-9a-f]{40}$"'
+    echo "0 1000 0 $(state | cut -d" " -f4)" > "$B/state"; run; t="$H/.agents/skills/test-skill"
+    check "and it is installed from there" '[ "$(state | cut -d" " -f3)" = 1 ] && grep -q "^name:" "$t/SKILL.md" && [ ! -e "$t/gone.txt" ]'
 done
 
 for f in OWN ALSO; do
