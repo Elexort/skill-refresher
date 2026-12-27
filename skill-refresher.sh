@@ -971,8 +971,9 @@ ours() {   # ours FOLDER: is the skill in it the one from the source? 1: no, 2: 
     [ "$asking" = yes ] || return 1
     say "" "The copy in $1"
     say "is no version of $skill that was ever published at $(label)."
-    say "It is another skill of the same name, or somebody has changed it by hand."
-    ask "Replace it with the published one and keep it up to date too? Files of your own stay. [y/N] >"
+    say "It is another skill of the same name, or somebody has changed it by hand." \
+        "Type y to replace it: files of your own in its folder stay. Enter alone leaves it as it is."
+    ask "Replace it with the published one and keep it up to date too? >"
     case $answer in [Yy]*) return 0 ;; esac
     return 1
 }
@@ -1255,6 +1256,8 @@ able() {   # whatever a silent run needs is checked before anything is installed
         Darwin) command -v launchctl >/dev/null 2>&1 || die "launchctl is missing. Nothing was installed." ;;
         Linux) systemctl --user show-environment >/dev/null 2>&1 ||
             die "updates in the background need systemd, and it is not running for this user. Nothing was installed." ;;
+        MINGW*|MSYS*|CYGWIN*) die "Windows has a script of its own. Nothing was installed. Run this instead:
+    powershell -c \"& ([scriptblock]::Create((irm ${WEB}raw.githubusercontent.com/$OWNER/$NAME/main/$NAME.ps1)))${command:+ $command}${target:+ $target}${want_days:+ --safe-days $want_days}${force:+ --force-install}\"" ;;
         *) die "$OS is not supported. Nothing was installed." ;;
     esac
 }
@@ -1540,7 +1543,7 @@ choose_source() {
         say "$repo	$l"
     done < "$T/offer" > "$T/rows"
     show "$T/rows"
-    if [ -s "$T/rows" ]; then say "  or paste an address; ? if you are not sure"; else say "  Paste the address of its page; ? if you do not know it"; fi
+    if [ -s "$T/rows" ]; then say "  or paste an address; ? if you are not sure; Enter alone leaves"; else say "  Paste the address of its page; ? if you do not know it; Enter alone leaves"; fi
     while :; do
         ask ">"
         case $answer in
@@ -1559,9 +1562,10 @@ choose_source() {
     done
 }
 ask_days() {
-    say "" "A new version is not installed at once: if somebody has hacked the skill, it is mostly noticed within days."
+    say "" "A new version is not installed at once: if somebody has hacked the skill, it is mostly noticed within days." \
+        "Type a number of days from 0 to 30; Enter alone takes $WAIT."
     while :; do
-        ask "How many days to wait before a new version is installed? [$WAIT] >"
+        ask "How many days to wait before a new version is installed? >"
         want_days=${answer:-$WAIT}; ! good_days "$want_days" || return 0
         say "Type a number from 0 to 30."
     done
@@ -1596,8 +1600,8 @@ talk() {
     [ -z "$skill" ] || switch_on || exit $(($? != 3))
     [ -n "$first_time" ] && [ -n "$(turned_on)" ] || return 0
     say "" "One more thing. Your agents could turn updates on and off themselves when you ask them to." \
-        "For that they need a small skill that tells them how."
-    ask "Give it to all your agents? [y/N] >"
+        "For that they need a small skill that tells them how. Type y to give it to them; Enter alone means no."
+    ask "Give it to all your agents? >"
     case $answer in [Yy]*) ;; *) return 0 ;; esac
     new_skill "$NAME"; asking= want_days= force=1; understand "https://github.com/$OWNER/$NAME"; path=skills/$NAME skill=$NAME
     switch_on
@@ -1617,7 +1621,7 @@ left_alone() {   # left_alone INDENT
 # ---- The start ----
 usage() {
     say "usage: $NAME                      asks what to do" \
-        "       $NAME add <address of the skill's page> [--safe-days N] [--force-install]" \
+        "       $NAME add <skill, or address of its page> [--safe-days N] [--force-install]" \
         "       $NAME add-all [--safe-days N]" \
         "       $NAME status | remove <skill> | remove-all | uninstall" >&2; exit 2
 }
@@ -1653,7 +1657,7 @@ parse "$@"
 T=$(mktemp -d) || die "there is no place for temporary files."
 trap leave EXIT; trap 'exit 1' HUP INT TERM
 case $command in add|add-all|'') able; mark; [ ! "$0" -ef "$SELF" ] || note_moved ;; *) [ -f "$SELF" ] || die "it is not installed." ;; esac
-[ -n "$command" ] || terminal || die "it asks questions only in a terminal. Without one say what to do: $NAME add <address of the skill's page>, or add-all."
+[ -n "$command" ] || terminal || die "it asks questions only in a terminal. Without one say what to do: $NAME add <skill>, or add-all."
 if [ ! "$0" -ef "$SELF" ]; then
     case $command in add|add-all|'') bring_itself ;; esac
     rm -rf "${T:?}"; exec sh "$SELF" "$@"

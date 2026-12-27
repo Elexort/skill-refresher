@@ -13,6 +13,9 @@ after the command runs only the scenarios with it in their names.
 - `--real`: also `tests/real.py`, a few cases on the real hosts, and the real scheduler with the real home folder, for one
   skill, `test-skill`; it cleans up after itself. The user's real PATH is touched only where `CI` is set.
 - `--show`: prints the dialogues as a person sees them.
+- `python tests/demo.py`: the dialogue by hand, with made-up skills, home folder and hosts, started by the command from README.
+  With `--answers "1,1,,n"` it types them itself into a real Windows console, where the suite only has a pipe: run it there after
+  a change to the dialogue, also with `--shell pwsh`.
 - `AWK=mawk python3 tests/test.py`: with another awk, by name or path. Debian and Ubuntu have mawk, others gawk, macOS the
   one that Debian packs as `original-awk`: run it before a push, it wants parentheses around a comparison in `print`.
 
@@ -37,5 +40,4 @@ its minutes count tenfold.
 ## Not covered
 
 - The program's renewal from its real repository, and the first command from the web: tried only with the stand-in.
-- The dialogue on a real Windows console: there the answers come through a pipe.
 - A real wait of days, Windows 10, macOS before 15, folders kept in OneDrive, an active antivirus, a real power cut.

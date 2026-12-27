@@ -59,8 +59,9 @@ $G = @{ Limit = $null; Code = 0; Lock = $null; Exit = 0; T = $null; Asking = $fa
     Big = @{}; Main = @{}; Pushes = @{}; Now = 0L; Silent = $null }
 $X = @{}                                      # the skill in hand: see "State"
 
-function Write-Out($Lines, [switch]$Bad) {    # a program that reads us gets UTF-8, a console what it has
+function Write-Out($Lines, [switch]$Bad) {    # a program that reads us gets UTF-8, a console every letter, whatever its code page
     $text = (@($Lines) -join "`r`n") + "`r`n"
+    if (-not ([Console]::IsOutputRedirected -or [Console]::IsErrorRedirected)) { $Host.UI.Write($text); return }
     if ($Bad) { $to = [Console]::Error; $piped = [Console]::IsErrorRedirected } else { $to = [Console]::Out; $piped = [Console]::IsOutputRedirected }
     if (-not $piped) { $to.Write($text); return }
     $stream = if ($Bad) { [Console]::OpenStandardError() } else { [Console]::OpenStandardOutput() }
@@ -1033,8 +1034,9 @@ function Test-Ours($Folder, $Was) {   # is the skill in it the one from the sour
     if ($null -eq $proof) { return $null }
     if ($proof) { $X.Proof = $proof.Commit; $then = Get-List $proof.Commit $proof.Folder; if ($null -eq $then) { return $null }; Add-Old $then; return $true }
     if (-not $G.Asking) { return $false }
-    Write-Out '', "The copy in $Folder", "is no version of $($X.Skill) that was ever published at $(Get-Label).", 'It is another skill of the same name, or somebody has changed it by hand.'
-    (Read-Answer 'Replace it with the published one and keep it up to date too? Files of your own stay. [y/N] >') -match '^y'
+    Write-Out '', "The copy in $Folder", "is no version of $($X.Skill) that was ever published at $(Get-Label).", 'It is another skill of the same name, or somebody has changed it by hand.',
+        'Type y to replace it: files of your own in its folder stay. Enter alone leaves it as it is.'
+    (Read-Answer 'Replace it with the published one and keep it up to date too? >') -match '^y'
 }
 function Test-Alike($Ours, $File) {   # is more than half of it there? What every skill of the name has does not count
     try { $a = @([IO.File]::ReadAllLines($Ours) | Where-Object { $_.Trim() -and $_ -cnotmatch '^(---$|name:)' } | Select-Object -Unique); $b = @{}; [IO.File]::ReadAllLines($File) | ForEach-Object { $b[$_] = 1 } } catch { return $false }
@@ -1642,7 +1644,7 @@ function Select-Source {   # $false: the person has left
         @{ Name = $_.repo; Remark = $l }
     })
     Show-Rows $rows
-    Write-Out $(if ($rows) { '  or paste an address; ? if you are not sure' } else { '  Paste the address of its page; ? if you do not know it' })
+    Write-Out $(if ($rows) { '  or paste an address; ? if you are not sure; Enter alone leaves' } else { '  Paste the address of its page; ? if you do not know it; Enter alone leaves' })
     while ($true) {
         $a = Read-Answer '>'
         if (-not $a.Trim()) { Write-Out 'Nothing was changed.'; return $false }
@@ -1657,9 +1659,9 @@ function Select-Source {   # $false: the person has left
 }
 function Test-Days($N) { "$N" -match '^([0-9]|[12][0-9]|30)$' }
 function Read-Days {
-    Write-Out '', 'A new version is not installed at once: if somebody has hacked the skill, it is mostly noticed within days.'
+    Write-Out '', 'A new version is not installed at once: if somebody has hacked the skill, it is mostly noticed within days.', "Type a number of days from 0 to 30; Enter alone takes $Wait."
     while ($true) {
-        $a = (Read-Answer "How many days to wait before a new version is installed? [$Wait] >").Trim()
+        $a = (Read-Answer "How many days to wait before a new version is installed? >").Trim()
         if (-not $a) { $a = $Wait }
         if (Test-Days $a) { $G.Days = $a; return }
         Write-Out 'Type a number from 0 to 30.'
@@ -1702,8 +1704,8 @@ function Start-Talk {
         if (Enable-Skill) { Write-Result }
     }
     if (-not $first -or -not @(Get-TurnedOn)) { return }
-    Write-Out '', 'One more thing. Your agents could turn updates on and off themselves when you ask them to.', 'For that they need a small skill that tells them how.'
-    if ((Read-Answer 'Give it to all your agents? [y/N] >') -notmatch '^y') { return }
+    Write-Out '', 'One more thing. Your agents could turn updates on and off themselves when you ask them to.', 'For that they need a small skill that tells them how. Type y to give it to them; Enter alone means no.'
+    if ((Read-Answer 'Give it to all your agents? >') -notmatch '^y') { return }
     $G.Asking = $false; $G.Force = $true; $G.Days = $null
     New-Skill $Name; $X.host = 'github.com'; $X.repo = "$Owner/$Name"; $X.path = "skills/$Name"
     if (Enable-Skill) { Write-Result }
@@ -1731,7 +1733,7 @@ function Install-Itself {   # the program goes into the shared folder, if there 
     Set-Mark
     Install-Program $b
 }
-$usage = "usage: $Name                      asks what to do", "       $Name add <address of the skill's page> [--safe-days N] [--force-install]", "       $Name add-all [--safe-days N]", "       $Name status | remove <skill> | remove-all | uninstall"
+$usage = "usage: $Name                      asks what to do", "       $Name add <skill, or address of its page> [--safe-days N] [--force-install]", "       $Name add-all [--safe-days N]", "       $Name status | remove <skill> | remove-all | uninstall"
 
 $modules = $env:PSModulePath
 try {
@@ -1748,7 +1750,7 @@ try {
     if (-not $UserHome -or -not (Test-Folder $UserHome)) { throw 'there is no home folder.' }
     if ($command -in 'add', 'add-all', '') {
         if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { throw 'PowerShell is restricted on this machine. Nothing was installed.' }
-        if (-not $command -and -not $Terminal) { throw "it asks questions only in a terminal. Without one say what to do: $Name add <address of the skill's page>, or add-all." }
+        if (-not $command -and -not $Terminal) { throw "it asks questions only in a terminal. Without one say what to do: $Name add <skill>, or add-all." }
         Test-Machine; Set-Mark
     } elseif (-not (Test-File $Self)) { throw 'it is not installed.' }
     if ($Me -ne $Self) {

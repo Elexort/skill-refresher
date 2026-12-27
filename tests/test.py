@@ -1663,6 +1663,11 @@ def both_scripts():
     check('so is the version', re.search(r'(?m)^VERSION=(\d+)', sh)[1] == re.search(r'(?m)^\$Version = (\d+)', ps)[1])
     check('the .ps1 is ASCII', ps.isascii())
     skill = (HERE / f'skills/{NAME}/SKILL.md').read_text(encoding='utf-8')
+    if WINDOWS:   # an agent there may have Git Bash and take the command for macOS and Linux
+        h, shell = Home(), next(p / 'bin/sh.exe' for p in pathlib.Path(shutil.which('git')).parents if (p / 'bin/sh.exe').exists())
+        p = subprocess.run([str(shell), str(HERE / f'{NAME}.sh'), 'add', 'demo', '--safe-days', '3'], env={**h.env(), 'HOME': str(h.dir)},
+                           cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+        check('in Git Bash the other script names the command for Windows', p.returncode == 1 and b'skill-refresher.ps1))) add demo --safe-days 3"' in p.stderr and not h.root.exists(), p.stderr)
     check('the skill of its own has a name and a description', re.match(rf'---\nname: {NAME}\ndescription: [^\n]{{50,1024}}\n---\n', skill))
 
 
@@ -1679,6 +1684,13 @@ def together(n, chosen):
         print(outputs[i].decode('utf-8', 'replace').replace('\r\n', '\n').rpartition('failures:')[0], end='', flush=True)
         if p.returncode:
             fails.append(f'process {i + 1}')
+
+
+def clean():
+    os.chdir(HERE)
+    wipe(WORK)
+    if WINDOWS:
+        subprocess.run(['reg', 'delete', rf'HKCU\Software\{KEY}', '/f'], capture_output=True)
 
 
 def main():
@@ -1707,10 +1719,7 @@ def main():
         if '--keep' in args:
             print(WORK)
         else:
-            os.chdir(HERE)
-            wipe(WORK)
-            if WINDOWS:
-                subprocess.run(['reg', 'delete', rf'HKCU\Software\{KEY}', '/f'], capture_output=True)
+            clean()
     print(f'failures: {len(fails)}')
     sys.exit(bool(fails))
 

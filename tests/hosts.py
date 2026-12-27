@@ -9,7 +9,9 @@ DAY = 86400
 
 
 def git(where, *args, data=None, env=None):
-    r = subprocess.run(['git', '-C', str(where), '-c', 'core.autocrlf=false', *args], input=data, capture_output=True,
+    # Named outright: where safe.bareRepository is "explicit", as in the terminal of the Claude app, git does not find it by itself.
+    bare = ['--git-dir=.'] if os.path.exists(os.path.join(where, 'HEAD')) else []
+    r = subprocess.run(['git', '-C', str(where), *bare, '-c', 'core.autocrlf=false', *args], input=data, capture_output=True,
                        env={**os.environ, **(env or {})})
     if r.returncode:
         raise RuntimeError(f'git {args}: {r.stderr.decode(errors="replace")}')

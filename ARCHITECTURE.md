@@ -5,7 +5,7 @@ One program, written twice: two scripts that do the same, one for each family of
 - `skill-refresher.sh`: macOS and Linux; POSIX sh, curl and the usual small tools.
 - `skill-refresher.ps1`: Windows; PowerShell 5.1.
 - `skills/skill-refresher/SKILL.md`: the skill that tells agents how to use the program.
-- `tests/`: one suite for both.
+- `tests/`: one suite for both, and `demo.py`, the dialogue to try by hand.
 
 Both scripts are laid out alike: constants and folder lists, state, the hosts, the history of a SKILL.md, the search, the
 choice, folders, an update, the scheduler, commands, the dialogue, the start. The names below are those of the sh script; its twin has the
