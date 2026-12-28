@@ -150,7 +150,7 @@ Installed skills found:
   -1) Exit (or Esc)
 Choose skills. If you need several, type the number of each.
 > 1
-GitHub asks to wait until 21:35: too many requests from this internet address.
+GitHub asks to wait until 22:37: too many requests from this internet address.
 Nothing was changed.
 
 Installed skills found:
@@ -586,8 +586,8 @@ s0   kept up to date from GitHub: maker/s0
 s1   kept up to date from GitHub: maker/s1
 s2   kept up to date from GitHub: maker/s2
 s3   kept up to date from GitHub: maker/s3
-GitHub asks to wait until 21:37: too many requests from this internet address.
-Kept up to date now: s0, s1, s2, s3. Choose the rest again after 21:37: the program will go on from the same place.
+GitHub asks to wait until 22:39: too many requests from this internet address.
+Kept up to date now: s0, s1, s2, s3. Choose the rest again after 22:39: the program will go on from the same place.
 
 Install this program as a skill for your agents too, so that next time they can set up automatic updates of any skill
 themselves when you ask them to?
