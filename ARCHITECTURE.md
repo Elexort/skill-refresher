@@ -88,10 +88,11 @@ The scheduler starts `run <skill>` at login and at noon.
   first to show this very version, if its owner has the oldest folder of the skill too, and has had it for 30 days. Else a person
   chooses.
   - What SKILL.md links to does not decide: the author may have another name now, and the old one be a stranger's. But if somebody
-    that it links to has published the skill too and the log names another owner, nobody is chosen.
-  - A fork gives way to its parent (`give_way`), also to one that has removed the skill, and to nobody else: an author may publish
-    in a fork of somebody's collection. It costs a counted request, so only those forks are asked that would be chosen, that claim
-    to be earlier than all others, or, when nobody would be chosen, that may be the reason.
+    that it links to has published the skill too and the log names another owner, nobody is chosen. For that such a source stays
+    among the proved ones whatever comes: young, a fork, or found under its present name as well.
+  - A fork on GitHub gives way to its parent (`give_way`), also to one that has removed the skill, and to nobody else: an author may
+    publish in a fork of somebody's collection. It costs a counted request, so only those forks are asked that would be chosen, that
+    claim to be earlier than all others, or, when nobody would be chosen, that may be the reason.
   - Both signs are needed. The first with this version may be a contributor whose change the author has merged later: the
     younger folder gives them away. The oldest folder may be one kept ready under a fitting name: it did not have this version
     first. No copy can be earlier than the original in the host's own log, unless the author has made the repository or its main
@@ -102,8 +103,10 @@ The scheduler starts `run <skill>` at login and at noon.
   - Of a version that has been replaced since, the log is asked for a time while it was the present one. "This version or a
     later one" is not enough: it can be forged.
   - No answer is not a no: with one of them silent nobody is chosen, or the author's bad minute would be a copy's chance. So
-    whoever has the file, by the quick question, leaves the search only as `proved`, `similar`, `lost`, `unseen` (too many files) or
-    silent (`mute`); what the log does not tell is `untold`. Dropping a candidate in any other way lets a copy win.
+    whoever has the file, by the quick question, leaves the search only as `proved`, `similar`, `lost`, `unseen` (too many files)
+    or silent (`mute`); what the log does not tell is `untold`. Dropping a candidate in any other way lets a copy win. The one
+    exception is taken knowingly: GitLab refuses whole networks for hours, so what only its search has found is left out if it
+    refuses.
 - **Which copies are ours** (`ours`): a SKILL.md of a known version; one that a person has edited, if most of the lines
   are still there; the record left by `gh skill`; else the proof. The answer for a folder left alone is kept by
   the hash of its SKILL.md, or its history would be gone through every day.
@@ -126,9 +129,10 @@ The scheduler starts `run <skill>` at login and at noon.
 
 ## Easy to break
 
-- The sh script has no local variables: a function that calls another must not count on `h`, `n`, `k`, `f`, `d`, `p`, `r`, `t`, `i`
-  after the call, and work on another skill begins with `new_skill`. In PowerShell a parameter hides a constant of the same name from everything that is called
-  (`-Own` hid the list `$Own`), whatever the case of its letters; and a list that holds only the number 0 is false: ask `.Count`.
+- The sh script has no local variables: a function that calls another must not count on a one-letter name after the call
+  (`tests/names.py` looks for it), and work on another skill begins with `new_skill`. In PowerShell a parameter hides a constant
+  of the same name from everything that is called (`-Own` hid the list `$Own`), whatever the case of its letters; and a list that
+  holds only the number 0 is false: ask `.Count`.
 - The whole script is one block, so that half a download does nothing. In `irm | iex` it runs inside the user's own
   session: no `exit`, no `$script:` variables, no preferences changed outside the block.
 - On Windows only the starters may lie in the PATH folder. Not the script: PowerShell takes a `.ps1` of the same name first,

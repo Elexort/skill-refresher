@@ -9,7 +9,7 @@
 import concurrent.futures, datetime, os, pathlib, re, shutil, subprocess, sys, tempfile, threading, time, traceback
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import hosts
+import hosts, names
 from hosts import wipe
 
 WINDOWS, MAC = os.name == 'nt', sys.platform == 'darwin'
@@ -34,6 +34,17 @@ def check(what, ok, more=''):
     print(('ok    ' if ok else 'FAIL  ') + what + ('' if ok else f'\n      {more}'), flush=True)
     if not ok:
         fails.append(what)
+
+
+# The shell, or a tool that the script has started, complains: the script has tripped over its own text, even if what it did looks right.
+COMPLAINT = re.compile(r'(?m)^.*(Illegal number|integer expression|operator expected|unexpected operator|[Ss]yntax error|[Bb]ad substitution|: (command )?not found$|No such file or directory|'
+                       r'^(awk|sed|grep|cut|sort|cat|mv|cp|rm|tr|head|tail|date|wc|paste|find|mkdir|ls|ln|chmod): |CategoryInfo|FullyQualifiedErrorId).*$')
+
+
+def quiet(out):
+    m = COMPLAINT.search(out)
+    if m:
+        check('no complaint of the shell itself', False, m[0])
 
 
 # ---- The script, with the stand-in in place of the hosts and of the scheduler ----
@@ -157,6 +168,7 @@ class Home:
         r = subprocess.run(self.cmd(*args, script=script), env={**self.env(), **(env or {})}, cwd=WORK, stdin=subprocess.DEVNULL,
                            capture_output=True, **({} if WINDOWS else {'start_new_session': True}))
         self.code, self.out = r.returncode, (r.stdout + r.stderr).decode('utf-8', 'replace').replace('\r\n', '\n')
+        quiet(self.out)
         return self.out
 
     def talk(self, *answers, args=(), script=None):
@@ -188,6 +200,7 @@ class Home:
                     os.write(fd, b'\x04')
             self.code, text = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]), text.decode('utf-8', 'replace').replace('\r\n', '\n')
         self.out = text
+        quiet(text)
         return text
 
     def state(self, name='demo'):
@@ -1429,6 +1442,13 @@ def the_choice_and_links():
         check(f'{what}: the dialogue has it on top', re.search(rf'1\) {name} +GitHub, .*your copy links to it: the first to publish this version', out), out)
         picks(h, name, what)
     h = world_of(linked)
+    r = world.repo('small/tools', under('demo', linked), age=60); copy(300)
+    world.rename(r, 'grown/tools')
+    world.catalogue.append(('demo', 'grown/tools', 50))
+    picks(h, None, 'a search names it under its present name, the skill under the old one: the link counts', 'not certain', 'grown/tools', 'big/copy')
+    out = h.talk('demo', '')
+    check('the dialogue has it once, with the link', out.count('/tools ') == 1 and re.search(r'grown/tools +GitHub, .*your copy links to it\n', out), out)
+    h = world_of(linked)
     world.repo('small/tools', under('demo', linked), age=100); copy(60)
     world.instead = lambda what: (503, b'') if what.startswith('github.com/big/copy.git') else None
     picks(h, None, 'the link does not make up for one that gives no answer', 'did not answer')
@@ -1455,6 +1475,27 @@ def the_choice_and_links():
     world.repo('small/tools', under('demo', both), age=100)
     world.repo('other/tools', under('demo', both), age=60)
     picks(h, 'small/tools', 'of two that it links to, the first by the log')
+    forked = see('fan/fork')
+    for name in 'fan/fork', 'fan/renamed':
+        h = world_of(forked)
+        r = world.repo('real/author', under('skills/demo', forked), age=100)
+        f = world.repo('fan/fork', under('skills/demo', forked), age=60, parent=r)
+        world.rename(f, name)
+        picks(h, None, f'it links to a fork, now {name}, and the parent had the skill first', 'not certain', 'real/author', name)
+        out = h.talk('demo', '')
+        check('the dialogue has both', re.search(rf'{name} +GitHub, .*a fork, your copy links to it\n', out) and re.search(r'real/author +GitHub', out), out)
+    h = world_of(forked)
+    base = world.repo('base/collection', {'README.md': 'x'}, age=300)
+    world.repo('fan/fork', {'README.md': 'x'}, age=100, parent=base).push(under('skills/demo', forked), ago=60)
+    base.push(under('skills/demo', forked), ago=40)
+    picks(h, 'fan/fork', 'it links to a fork that had the skill before its parent')
+    there = {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://codeberg.org/fan/fork.\n'}
+    h = world_of(there)
+    base = world.repo('base/collection', {'README.md': 'x'}, age=300, host='codeberg.org')
+    world.repo('fan/fork', {'README.md': 'x'}, age=100, host='codeberg.org', parent=base).push(under('skills/demo', there), ago=60)
+    world.asked.clear()
+    picks(h, 'fan/fork', 'it links to a fork on Codeberg')
+    check('its parent is not looked for on GitHub', not any('api.github.com' in a and 'base/collection' in a for a in world.asked) and len(world.asked) < 60, world.asked)
 
 
 @scenario
@@ -1471,12 +1512,19 @@ def the_choice_moves_and_branches():
     world.catalogue.append(('demo', r.name, 3))
     copies(1, 90)
     picks(h, 'maker/skills', 'also if it moved less than 30 days ago')
-    h = world_of(); author(age=60)
-    c = world.repo('thief/skills', {'README.md': 'x'}, age=300, stars=90000)
-    c.new_branch(under('skills/demo', V1))
-    c.log = [(world.now() - 40 * hosts.DAY, c.head)]
-    world.catalogue.append(('demo', c.name, 90000))
-    picks(h, 'maker/skills', 'an old repository with a young branch, which answers with its first state')
+    for folder in 'skills/demo', 'x/deep/demo':
+        h = world_of(); author(age=60)
+        c = world.repo('thief/skills', {'README.md': 'x'}, age=300, stars=90000)
+        c.new_branch(under(folder, V1))
+        c.log = [(world.now() - 40 * hosts.DAY, c.head)]
+        world.catalogue.append(('demo', c.name, 90000))
+        picks(h, 'maker/skills', f'an old repository with a young branch, which answers with its first state; the folder is {folder}')
+    h = world_of()
+    world.repo('maker/skills', {**under('x/deep/demo', V1), 'x/deep/next/SKILL.md': md('next')}, age=100)
+    world.catalogue += [('demo', 'maker/skills', 3), ('next', 'maker/skills', 3)]
+    h.put(AGENTS, {'SKILL.md': md('next')}, 'next')
+    h.do('add-all')
+    check('two skills of a repository with one push, in unusual folders: both on', all(f'{n}: from maker/skills, GitHub: up to date' in h.out for n in ('demo', 'next')), h.out)
     h = world_of()
     a = world.repo('one/first', under('demo', V1), age=100)
     b = world.repo('one/second', under('demo', V1), age=90)
@@ -1569,6 +1617,15 @@ def the_choice_no_answer():
     world.instead = refuse
     h.do('add-all')
     check('not one that SKILL.md links to; and add-all goes on to the next skill', not h.state() and 'demo: gitlab.com refuses' in h.out and (h.state('second') or {}).get('repo') == 'maker/second', h.out)
+    there = {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://gitlab.com/group/skills.\n'}
+    h = world_of(there)
+    world.repo('group/skills', {**under('demo', there), 'next/SKILL.md': md('next')}, host='gitlab.com', age=100)
+    world.repo('big/copy', {'next/SKILL.md': md('next')}, age=60)
+    world.catalogue.append(('next', 'big/copy', 9000))
+    h.put(AGENTS, {'SKILL.md': md('next')}, 'next')
+    world.instead = lambda what: (429, b'') if what.startswith('gitlab.com/group/skills.git') and what.endswith('fetch') and h.state() else None
+    h.do('add-all')
+    check('nor one that is known to have the file, from the search for another skill', h.state() and not h.state('next') and 'next: gitlab.com refuses' in h.out, h.out)
     h = world_of({'SKILL.md': md('demo', 'of my own')})
     world.repo('other/demo', {'README.md': 'x'}, host='gitlab.com', age=100)
     world.repo('some/demo', {'README.md': 'x'}, age=100)
@@ -2000,7 +2057,11 @@ def from_the_web():
             for what, args, code in ('a refusal gives a code', 'add no-such', 1), ('what went well gives none', f'add {PAGE}', 0):
                 p = subprocess.run([*shell, f"& ([scriptblock]::Create((irm {address}))) {args}; 'still here'"], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
                 check(what, p.returncode == code and b'still here' in p.stdout, p)
+            p = subprocess.run([*shell, '-'], input=f"& ([scriptblock]::Create((irm {address}))) add no-such\n'still here'\n".encode(), env=h.env(), cwd=WORK, capture_output=True)
+            check('a session that is given its commands one by one goes on after a refusal', b'install it first' in p.stdout + p.stderr and b'still here' in p.stdout, p)
             h.do('uninstall')
+        p = subprocess.run([*POWERSHELL, f'& ([scriptblock]::Create((irm {address}))) add no-such'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+        check('a refusal gives a code without -Command too', p.returncode == 1, p)
     else:
         text = program().read_text()
         for part in (0.3, 0.8, 0.999):
@@ -2063,6 +2124,14 @@ def dialogue():
     out = h.talk('demo')
     check('GitHub refuses: it says until when and asks no more', h.code == 1 and re.search(r'refuses until \d\d:\d\d.*\n+Nothing was changed', out) and 'Where is' not in out and not h.root.exists(), out)
     world.left = 60
+    for q, what in ('demo', 'the search by name'), ('repo:', 'the one for the birthdays'):
+        world.instead = lambda a: (403, b'', {'x-ratelimit-reset': str(int(time.time()) + 40)}) if f'search/repositories?q={q}' in a else None
+        out = h.talk('demo', '1', '3')
+        check(f'GitHub refuses {what}: that is over in a minute, so it goes on', re.search(r'refuses until \d\d:\d\d', out) and 'Where is' in out and h.state(), out)
+        h.do('uninstall')
+        h.do('add', 'demo')
+        check('a command says until when', h.code == 1 and re.search(r'refuses until \d\d:\d\d', h.out) and not h.state(), h.out)
+    world.instead = None
     h.talk('')
     check('looked in and left: nothing stays', h.code == 0 and not h.root.exists() and not h.path('.local/bin', NAME).exists(), h.out)
     h.do()
@@ -2099,6 +2168,7 @@ def both_scripts():
         a = re.search(rf'(?m)^{n}="\n(.*?)^"', sh, re.S)[1].split()
         b = re.search(rf"(?mi)^\${n} = @'\n(.*?)^'@", ps, re.S)[1].split()
         check(f'the {n} list is the same in both scripts', a == b and len(a) > 40)
+    check('in the sh script no function reads a variable that another has overwritten', not list(names.overwritten(sh)), list(names.overwritten(sh)))
     check('so is the version', re.search(r'(?m)^VERSION=(\d+)', sh)[1] == re.search(r'(?m)^\$Version = (\d+)', ps)[1])
     check('the .ps1 is ASCII', ps.isascii())
     skill = (HERE / f'skills/{NAME}/SKILL.md').read_text(encoding='utf-8')

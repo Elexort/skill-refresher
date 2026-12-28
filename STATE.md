@@ -13,9 +13,20 @@ the 30 days too. The review found that this does not keep out somebody who has h
 name. So a link no longer chooses anything (`c8795b2`): the log does, and if the skill links to another owner who has published it
 too, a person chooses. On the 15 real cases with a link nothing changes. It can be turned back on their word.
 
-**Under way:** the same reviewer (Opus) looks at `c80adb9`, `314b36d`, `fc8cfda`, `c8795b2`; the whole suites on Windows and in WSL on
-`c8795b2`; GitHub's run 52258402944 on `ac788d5` (version 3 of both scripts). In the run before, on `4adbdfb`, all passed but the
-newest macOS, for which GitHub had no free machine: it has to be seen to pass once.
+**Under way: the second review's findings** (on `c8795b2`; the same code is in the pushed `ac788d5`, so the first one is urgent). To fix in
+both scripts, each with a test:
+1. `.sh`: `branch_born` overwrites `k` of `before`: a stranger with a main branch made anew and an unusual folder is chosen; "github.com
+   did not answer" for the second skill of one repository. Look for the same kind of fault elsewhere; the tests should fail on any
+   error message of the shell itself.
+2. Both: `settled` / `Get-Settled` lose the link when the linked repository is also found under its present name.
+3. `.sh`: a fork on Codeberg makes the choice go round without end (`forked` only for github.com).
+4. Both: the dialogue ends also at GitHub's limit of ten searches a minute, and says "in an hour".
+5. `.ps1`: a refusal closes a session fed through `-Command -`.
+6. Tests for: a linked fork under a new name, a refusing GitLab repository known from another skill's search, the linked owners read
+   before a fork gives way.
+7. `ARCHITECTURE.md`: a refusal of GitLab is the exception to "dropping a candidate in any other way lets a copy win".
+Then the same reviewer again, both suites, a push, the three systems. Suites on `c8795b2`: Windows 451 ok, WSL 430 ok, no failures. In
+GitHub's run on `4adbdfb` all passed but the newest macOS, for which there was no free machine: it has to be seen to pass once.
 
 **Owed to the developer in the next answer** («Покажи и спроси все заново»):
 - README in Russian and the dialogue sent once more, with the questions about them asked anew.

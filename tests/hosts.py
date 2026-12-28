@@ -180,10 +180,11 @@ class World:
         if self.hook:
             self.hook(self.asked[-1])
         code, data, more = 404, b'Not Found', {}
-        other = self.instead and self.instead(self.asked[-1])   # (code, body), or 'half': the connection breaks off
+        other = self.instead and self.instead(self.asked[-1])   # (code, body) or (code, body, headers), or 'half': the connection breaks off
         try:
             if other and other != 'half':
-                code, data = other
+                code, data, *rest = other
+                more = rest[0] if rest else {}
             elif host in self.down:
                 code, data = 503, b'down'
             else:
@@ -344,7 +345,9 @@ class World:
             return None
         rest = m[2] or ''
         if not rest:
-            return self.json('codeberg.org', dict(id=repo.id, owner=dict(id=2, full_name='X'), full_name=repo.name, created_at=iso(repo.created)))
+            return self.json('codeberg.org', dict(id=repo.id, owner=dict(id=2, full_name='X'), full_name=repo.name, fork=bool(repo.parent), created_at=iso(repo.created),
+                                                  parent=repo.parent and dict(id=repo.parent.id, owner=dict(id=3, full_name='Y'), full_name=repo.parent.name, fork=False, stars_count=1,
+                                                                              created_at=iso(repo.parent.created))))
         if rest.startswith('git/trees/'):
             ref, _, folder = un(rest[10:]).partition(':')
             rows = repo.tree(ref, folder)

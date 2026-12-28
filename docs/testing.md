@@ -37,6 +37,8 @@ last commit says `[skip ci]`. macOS can be tried only there. For a public reposi
   `screencapture` works, System Settings included.
 - A request that hangs, on macOS only: its curl (8.7.1) does so over HTTP/2 when it asks for many files at once, and on one of
   two of GitHub's machines each time. The script takes HTTP/1.1 there (`TOGETHER`).
+- Whatever a scenario prints is also searched for complaints of the shell itself ("Illegal number", "No such file"): then the
+  script has tripped over its own text, even if it did the right thing. A new scenario gets this by calling `do` and `talk`.
 - In PowerShell compare with `-cmatch` when looking for `PACK` in a host's answer: a refusal holds the words `upload-pack`.
 
 ## Not covered

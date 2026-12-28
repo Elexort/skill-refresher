@@ -238,16 +238,15 @@ refs() {   # sets commit, the latest one, branch, the main one, and host_now; no
     branch=$(sed -n 's/.* HEAD symref-target:refs\/heads\/\([^ ]*\).*/\1/p' "$T/refs")
     [ -n "$commit" ] && [ -n "$host_now" ]
 }
-about() {   # about [KNOWN]: sets id, repo, its present name, created, and forked, where the host tells; KNOWN: what was asked before will do
+about() {   # about [KNOWN]: sets id, repo, its present name, created, and on GitHub forked, true or false; KNOWN: what was asked before will do
     number=$id
     k=$T/repo.$(printf %s "$host/$repo" | tr / _ | tr A-Z a-z)
     if [ -z "$1" ] || [ ! -s "$k" ]; then
         web "$T/about" "$(api)" || return 1
-        case $host in gitlab.com) name=path_with_namespace ;; *) name=full_name ;; esac
-        json "id $name created_at" < "$T/about" | tail -n 1 > "$k"
-        json 'id fork' < "$T/about" | tail -n 1 | cut -f2 > "$T/forked.${k#"$T/repo."}"
+        case $host in github.com) keys='id full_name created_at fork' ;; gitlab.com) keys='id path_with_namespace created_at' ;; *) keys='id full_name created_at' ;; esac
+        json "$keys" < "$T/about" | tail -n 1 > "$k"
     fi
-    read -r id repo created < "$k"; forked=$(cat "$T/forked.${k#"$T/repo."}")
+    read -r id repo created forked < "$k"
     # Codeberg cannot be asked by number: another repository may stand under the name by now.
     [ -z "$number" ] || [ "$id" = "$number" ] || { id=$number code=404; return 1; }
 }
@@ -374,10 +373,10 @@ pushed() {   # pushed SECONDS: sets logged, what GitLab's main branch had at tha
 branch_born() {   # sets branch_since, when the main branch was made, in seconds; empty if the host does not tell. 1: no answer
     branch_since=; [ "$host" = github.com ] || return 0
     [ -n "$branch" ] || refs || return 1
-    k=$T/branch.$(printf %s "$repo" | tr / _ | tr A-Z a-z); [ ! -f "$k" ] || { branch_since=$(cat "$k"); return 0; }   # the choice asks, and turning on does too
+    born_in=$T/branch.$(printf %s "$repo" | tr / _ | tr A-Z a-z); [ ! -f "$born_in" ] || { branch_since=$(cat "$born_in"); return 0; }   # the choice asks, and turning on does too
     web "$T/page" "$(api)/activity?ref=refs/heads/$(encode "$branch")&activity_type=branch_creation" || { case $code in 404|422) return 0 ;; esac; return 1; }
     branch_since=$(json 'timestamp activity_type' < "$T/page" | cut -f1 | awk "$SECS"'{ t = secs($0); if (t > m) m = t } END { if (m) print m }')
-    echo "$branch_since" > "$k"
+    echo "$branch_since" > "$born_in"
 }
 branch_old_enough() {   # was the main branch made before the last n days? 1: no, or the host does not tell; 2: no answer
     branch_born || return 2
@@ -548,12 +547,12 @@ gl gitlab.com/api/v4/projects?search=$skill&per_page=30&order_by=star_count" > "
         sleep 61
     done
     [ -f "$T/gl" ] || : > "$T/gl"
-    while read -r f key host; do
+    while read -r f key host until; do
         ! grep -q "\"$key\"" "$T/$f" 2>/dev/null || continue
-        : > "$T/$f"; limit=; ! grep " $f " "$T/codes" | grep -q -e '^403' -e '^429' || limit=0; mute
+        : > "$T/$f"; limit=; ! grep " $f " "$T/codes" | grep -q -e '^403' -e '^429' || limit=$until; mute
     done <<END
-cat skills skills.sh
-gh items github.com
+cat skills skills.sh 0
+gh items github.com $(($(date +%s) + 60))
 END
     json 'name installs source' < "$T/cat" | awk -F'\t' -v n="$skill" 'tolower($1) == tolower(n) { print $2 + 0, $3 }' | sort -k1,1nr > "$T/by.cat"
     json 'stargazers_count created_at fork full_name' < "$T/gh" | born > "$T/by.gh"
@@ -708,7 +707,7 @@ END
 # may have another name now, and the old one be a stranger's. But if that is somebody else, nobody is chosen.
 # Works on the lines of $T/pool, by their numbers. ----
 choose() {   # sets the source and reason. 1: nobody, a person has to choose, 2: no answer
-    reason= forks=0; rm -f "$T/linked"
+    reason= forks=0
     while :; do
         untold= fork_won=; by_log; case $? in 0) return 0 ;; 2) [ -n "$untold" ] || return 2 ;; esac
         # A fork gives way to its parent: one that would be chosen, and those that may keep the others from it.
@@ -722,7 +721,6 @@ by_log() {
     awk -v t=$((${now:-0} - MONTH)) '$6 || $4 < t' "$T/unseen" > "$T/hidden"   # those that may be the source
     [ -s "$T/proved" ] && [ ! -s "$T/hidden" ] || return 1
     settled "$T/proved" || return $?
-    [ -f "$T/linked" ] || awk '$6' "$T/proved" | owners > "$T/linked"   # before a fork gives way to its parent
     for try in 1 2 3; do first_fork; case $? in 0) settled "$T/proved" || return $? ;; 1) break ;; *) return 2 ;; esac; done
     cp "$T/proved" "$T/pool"; clock "$T/pool" || return 2
     awk -v t=$((now - MONTH)) '$4 < t' "$T/pool" > "$T/part"; mv "$T/part" "$T/pool"
@@ -746,7 +744,8 @@ by_log() {
         young_branch "$a" 2 || { [ $? = 1 ] && continue; return 2; }
         young_branch "$b" 1 || { [ $? = 1 ] && continue; return 2; }
         [ "$(owner_of "$a")" = "$(owner_of "$b")" ] || return 1
-        [ ! -s "$T/linked" ] || owner_of "$a" | grep -qxFf "$T/linked" || return 1
+        # Of all, the young ones too: they are not in the pool.
+        awk '$6' "$T/proved" | owners > "$T/linked"; [ ! -s "$T/linked" ] || owner_of "$a" | grep -qxFf "$T/linked" || return 1
         # Whose main branch was made anew may be the author: of the time before it the log does not tell.
         O=$(owner_of "$a") awk -v s="$since_a" '$1 > s && $2 != ENVIRON["O"] { yes = 1 } END { exit yes }' "$T/remade" || return 1
         take "$(sed -n "${a}p" "$T/pool")"; reason="the first to publish this version, and has had the skill the longest"; return 0
@@ -768,7 +767,8 @@ settled() {   # settled FILE of rows: gives those without a birthday theirs, and
         fi
         echo "$row" >> "$T/part"
     done 4< "$1"
-    awk '!was[tolower($7 "/" $8)]++' "$T/part" > "$1"
+    # A repository may be there under its old name too, which SKILL.md links to: the link counts for the row that is left.
+    awk '{ k = tolower($7 "/" $8) } NR == FNR { linked[k] += $6; next } !was[k]++ { if (linked[k] && !$6) $6 = 1; print }' "$T/part" "$T/part" > "$1"
 }
 claims() {   # claims version|folder: for each number read in, "number since until last", minutes ago, by the dates of commits; last: it is so from the first change on
     while read -r i; do
@@ -878,7 +878,7 @@ first_fork() {   # if by the dates of commits a fork had this version before eve
 }
 # Takes the fork out of $T/proved if its parent is proved, which comes there, or once had this very version and has removed the skill;
 # else it stays, marked 2: it counts like any other.
-give_way() {   # give_way ROW. 2: no answer
+give_way() {   # give_way ROW: a fork leaves the field to its parent, if that is proved. One that SKILL.md links to stays beside it. 2: no answer
     take "$1"; fork_name=$repo fork_path=$path parent=
     web "$T/page" "$(api)" || [ "$code" = 404 ] || return 2
     [ "$code" = 404 ] || json '@ stargazers_count created_at fork full_name' < "$T/page" | sed -n 's/^parent	//p' | born > "$T/part"
@@ -889,7 +889,7 @@ give_way() {   # give_way ROW. 2: no answer
     [ -n "$parent" ] && grep -qi " github.com $parent " "$T/proved" && stays= || stays=1
     had_once=; [ -z "$parent" ] || had_once=$(grep -i " github.com $parent$" "$T/lost" | head -n 1)
     [ -z "$had_once" ] || { take "$had_once $fork_path"; proved "$wanted"; case $? in 0) stays= ;; 2) return 2 ;; esac; }
-    R=$fork_name awk -v stays="$stays" '$7 == "github.com" && tolower($8) == tolower(ENVIRON["R"]) { if (!stays) next; $5 = 2 } { print }' "$T/proved" > "$T/part"; mv "$T/part" "$T/proved"
+    R=$fork_name awk -v stays="$stays" '$7 == "github.com" && tolower($8) == tolower(ENVIRON["R"]) { if (!stays && !$6) next; $5 = 2 } { print }' "$T/proved" > "$T/part"; mv "$T/part" "$T/proved"
 }
 
 # ---- Folders ----
@@ -1335,7 +1335,7 @@ run() {   # what the scheduler calls
         sleep "$pause"
         [ -f "$S/state" ] && lock "$S" || exit 0
         load "$S" && [ "$day" != "$today" ] || exit 0
-        rm -f "${T:?}"/tree.* "${T:?}"/past.* "${T:?}"/before.* "${T:?}"/repo.*   # what was read a while ago
+        rm -f "${T:?}"/tree.* "${T:?}"/past.* "${T:?}"/before.* "${T:?}"/repo.* "${T:?}"/branch.*   # what was read a while ago
         if [ "$task" != $TASK ]; then schedule quiet && task=$TASK; save; fi
         if learn && settle && [ -z "$unasked" ]; then
             if [ -n "$missing" ] && [ $((host_now - missing)) -ge $MONTH ]; then rm -rf "${S:?}"; unschedule "$skill"; exit 0; fi
@@ -1581,8 +1581,8 @@ remark() {   # remark SKILL: the line for it in the list
 }
 nothing() { say "Nothing was changed."; exit 0; }
 big() { [ "$1" = 0 ] || echo "$1 $2" | awk '{ for (s = ""; $1 >= 1000; $1 = int($1 / 1000)) s = sprintf(",%03d", $1 % 1000) s; print ", " $1 s " " $2 }'; }   # big 102078 installs: ", 102,078 installs"
-no_way_on() {   # says why the host did not answer; GitHub's limit is the end of it: turning on needs GitHub too
-    case $host:$limit in github.com:?*) die "$(why_not). Nothing was changed." ;; esac
+no_way_on() {   # says why the host did not answer. GitHub's hourly limit is the end of it: turning on needs GitHub too. That of its search is over in a minute
+    case $host:$limit in github.com:?*) [ "$limit" != 0 ] && [ "$limit" -lt $(($(date +%s) + 90)) ] || die "$(why_not). Nothing was changed." ;; esac
     say "$(why_not)."
 }
 choose_source() {

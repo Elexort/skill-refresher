@@ -242,13 +242,13 @@ function Get-Refs {   # sets Commit, the latest one, Branch, the main one, and H
     $X.Commit = $Matches[1]; $X.Branch = $Matches[2]
     $true
 }
-function Get-About([switch]$Known) {   # sets id, repo, its present name, Created and Forked, where the host tells; -Known: what was asked before will do
+function Get-About([switch]$Known) {   # sets id, repo, its present name, Created, and on GitHub Forked; -Known: what was asked before will do
     $key = "$($X.host)/$($X.repo)"
     if (-not $Known -or -not $G.Repos[$key]) {
         $r = Send-One (Get-Api)
         if (-not $r) { return $false }
         $j = Get-Json $r
-        $G.Repos[$key] = "$($j['id'])", $(if ($X.host -eq 'gitlab.com') { $j['path_with_namespace'] } else { $j['full_name'] }), "$($j['created_at'])", [bool]$j['fork']
+        $G.Repos[$key] = "$($j['id'])", $(if ($X.host -eq 'gitlab.com') { $j['path_with_namespace'] } else { $j['full_name'] }), "$($j['created_at'])", ($X.host -eq 'github.com' -and $j['fork'])
     }
     $now, $repo, $born, $forked = $G.Repos[$key]
     # Codeberg cannot be asked by number: another repository may stand under the name by now.
@@ -611,7 +611,7 @@ function Get-Candidates($File) {   # whoever may have it: three searches by name
     }
     foreach ($i in 0, 1) {
         if ($j[$i] -is [Collections.IDictionary] -and $j[$i].ContainsKey(('skills', 'items')[$i])) { continue }
-        $j[$i] = $null; Set-Silent ('skills.sh', 'github.com')[$i] $(if ($a[$i].Code -in 403, 429) { 0L })
+        $j[$i] = $null; Set-Silent ('skills.sh', 'github.com')[$i] $(if ($a[$i].Code -in 403, 429) { (0L, ((Get-Now) + 60))[$i] })
     }
     if ($j[0]) {
         foreach ($e in @($j[0]['skills'] | Where-Object { $_['name'] -eq $n } | Sort-Object { -[long]$_['installs'] })) { $c = Add 'github.com' $e['source']; if ($c) { $c.Installs += [long]$e['installs']; } }
@@ -749,7 +749,7 @@ function Use-Source($C) { $X.host = $C.host; $X.repo = $C.repo; $X.path = "$($C.
 # may have another name now, and the old one be a stranger's. But if that is somebody else, nobody is chosen.
 # A source goes by its number in the list, $Pool. ----
 function Select-Proved {   # sets the source and $G.Reason. $false: nobody, a person has to choose, $null: no answer
-    $G.Reason = ''; $forks = 0; $G.Linked = $null
+    $G.Reason = ''; $forks = 0
     while ($true) {
         $G.Untold = $false; $G.ForkWon = $null; $chosen = Select-ByLog
         if ($chosen) { return $true } elseif ($null -eq $chosen -and -not $G.Untold) { return $null }
@@ -768,7 +768,6 @@ function Select-ByLog {
         $all = Get-Settled $G.Proved
         if ($null -eq $all) { return $null }
         $G.Proved = $all; if (-not $all -or $try -eq 4) { break }
-        if ($null -eq $G.Linked) { $G.Linked = @($all | Where-Object { $_.Link } | ForEach-Object { Get-Owner $_ }) }   # before a fork gives way to its parent
         $more = Step-FirstFork
         if ($null -eq $more) { return $null } elseif (-not $more) { break }
     }
@@ -798,7 +797,8 @@ function Select-ByLog {
         if ($null -eq $young) { return $null }
         if ($young) { $pool = @($pool | Where-Object { $_.Born -lt $G.Now - $Month }); continue }
         $owner = Get-Owner $pool[$a.Of]; if ($owner -ne (Get-Owner $pool[$b.Of])) { return $false }
-        if ($G.Linked -and $owner -notin $G.Linked) { return $false }
+        # Of all, the young ones too: they are not in the pool.
+        $linked = @($G.Proved | Where-Object { $_.Link } | ForEach-Object { Get-Owner $_ }); if ($linked -and $owner -notin $linked) { return $false }
         # Whose main branch was made anew may be the author: of the time before it the log does not tell.
         if (@($G.Remade | Where-Object { $_.Since -gt $a.Since -and $_.Owner -ne $owner })) { return $false }
         Use-Source $pool[$a.Of]; $G.Reason = 'the first to publish this version, and has had the skill the longest'; return $true
@@ -815,7 +815,8 @@ function Get-Settled($Rows) {   # gives those without a birthday theirs, and eac
             $past = $G.Past["$($c.host)/$($c.repo)/$($c.path)"]   # it may have another name now, and what was read of it stands under the old one
             $c.repo = $X.repo; $c.Born = Get-Seconds $X.Created; $c.Fork = $c.Fork -or $X.Forked; if ($past) { $G.Past[(Get-PastKey)] = $past }
         }
-        $k = "$($c.host)/$($c.repo)".ToLowerInvariant(); if (-not $seen[$k]) { $seen[$k] = 1; $c }
+        # It may be there under its old name too, which SKILL.md links to: the link counts for the row that is left.
+        $k = "$($c.host)/$($c.repo)".ToLowerInvariant(); if (-not $seen[$k]) { $seen[$k] = $c; $c } elseif ($c.Link) { $seen[$k].Link = $true }
     })
     , $rows
 }
@@ -926,7 +927,7 @@ function Step-FirstFork {   # if by the dates of commits a fork had this version
 }
 # Takes the fork out of $G.Proved if its parent is proved, which comes there, or once had this very version and has removed the skill;
 # else it Stays: it counts like any other.
-function Step-Fork($Fork) {   # $false: no answer
+function Step-Fork($Fork) {   # a fork leaves the field to its parent, if that is proved. One that SKILL.md links to stays beside it. $false: no answer
     Use-Source $Fork; $r = Send-One (Get-Api)
     if (-not $r -and $G.Code -ne 404) { return $false }
     $j = if ($r) { (Get-Json $r)['parent'] }
@@ -939,7 +940,7 @@ function Step-Fork($Fork) {   # $false: no answer
     $had = $j -and @($G.Proved | Where-Object $same)
     $gone = $G.Lost | Where-Object { $j -and (& $same) } | Select-Object -First 1
     if ($gone) { Use-Source $gone; $X.path = $Fork.path; $proof = Find-Proof $G.Wanted; if ($null -eq $proof) { return $false }; if ($proof) { $had = $true } }
-    if ($had) { $G.Proved = @($G.Proved | Where-Object { $_ -ne $Fork }) } else { $Fork.Stays = $true }
+    if ($had -and -not $Fork.Link) { $G.Proved = @($G.Proved | Where-Object { $_ -ne $Fork }) } else { $Fork.Stays = $true }
     $true
 }
 
@@ -1716,8 +1717,8 @@ function Select-Source {   # $false: the person has left
         $G.Limit = $null
         $chosen = if (Search-Source "$c\SKILL.md") { Select-Proved }
         if ($chosen) { $first = "$($X.host)/$($X.repo)" } elseif ($null -eq $chosen) {
-            # GitHub's limit is the end of it: turning on needs GitHub too.
-            if ($X.host -eq 'github.com' -and $null -ne $G.Limit) { throw "$(Get-WhyNot). Nothing was changed." }
+            # GitHub's hourly limit is the end of it: turning on needs GitHub too. That of its search is over in a minute.
+            if ($X.host -eq 'github.com' -and $null -ne $G.Limit -and -not ($G.Limit -and $G.Limit -lt (Get-Now) + 90)) { throw "$(Get-WhyNot). Nothing was changed." }
             Write-Out "$(Get-WhyNot)."
         }
         if (-not $G.GoneFrom -and -not $G.Proved -and $G.Lost) { $G.GoneFrom = Get-Label $G.Lost[0] }
@@ -1879,8 +1880,9 @@ try {
 } finally {
     if ($Itself) { try { Remove-Mark } catch { } }; $env:PSModulePath = $modules
     if ($Me) { exit $G.Exit }
-    # From the web it runs inside a session that must not be closed. Only "powershell -c" is told of a refusal: it ends by itself.
+    # From the web it runs inside a session that must not be closed. Only one that was started for this command, so that its own
+    # command line names the script, is told of a refusal: it ends by itself.
     $line = [Environment]::GetCommandLineArgs() -join ' '
-    if ($G.Exit -and $line -match ' -c(ommand)? ' -and $line -notmatch ' -noe') { $Host.SetShouldExit($G.Exit) }
+    if ($G.Exit -and $line -match "$Name\.ps1" -and $line -notmatch ' -noe') { $Host.SetShouldExit($G.Exit) }
 }
 } @args
