@@ -1,7 +1,7 @@
 #!/bin/sh
 # skill-refresher: keeps the skills of AI agents up to date in the folders of every harness, in the background.
 # macOS and Linux. Windows has its twin, skill-refresher.ps1: change both together. How it works: ARCHITECTURE.md.
-VERSION=4
+VERSION=5
 { # Read whole before anything runs: half a download does nothing, and the file may be replaced while it runs.
 NAME=skill-refresher
 OWNER=Elexort NUMBER=1513520631   # the repository the program renews itself from; the number outlives a renaming
@@ -615,7 +615,7 @@ had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 1: r
                 u=${u%.git/*}; [ "$code" = 429 ] || ! no_repository "$u" || continue
                 host=${u%%/*} limit=0; u=${u#*/}; [ "$host" = gitlab.com ] || return 1
                 # Left out, as its search is; but not one that SKILL.md links to, or that is known to have the file.
-                ! cat "$T/by.link" "$T/by.hand" | grep -qixF "$host $u" || mute; limit=
+                ! grep -qixF "$host $u" "$T/by.link" "$T/by.hand" || mute; limit=
             done < "$T/refused"
             awk 'FILENAME == ARGV[1] { if ($1 !~ /^[24]/) { sub(/\.git\/git-upload-pack$/, "", $3); no[$3] = 1 } next } ($7 "/" $8) in no' "$T/codes" "$T/left" > "$T/still"
             [ -s "$T/still" ] || break
@@ -885,7 +885,7 @@ give_way() {   # give_way ROW: a fork leaves the field to its parent, if that is
     take "$1"; fork_name=$repo fork_path=$path parent=
     web "$T/page" "$(api)" || [ "$code" = 404 ] || return 2
     [ "$code" = 404 ] || json '@ stargazers_count created_at fork full_name' < "$T/page" | sed -n 's/^parent	//p' | born > "$T/part"
-    [ "$code" = 404 ] || ! read -r stars born fork parent < "$T/part" || cat "$T/proved" "$T/similar" "$T/lost" | grep -qi " github.com $parent\( \|$\)" || {
+    [ "$code" = 404 ] || ! read -r stars born fork parent < "$T/part" || grep -qi " github.com $parent\( \|$\)" "$T/proved" "$T/similar" "$T/lost" || {
         echo "0 0 $stars $born $fork 0 github.com $parent" > "$T/found"; had_it && read_ahead && sift || return 2
         [ -z "$silent" ] || { host=$silent_host limit=$silent_limit; return 2; }
     }
@@ -975,7 +975,7 @@ ours() {   # ours FOLDER: is the skill in it the one from the source? 1: no, 2: 
         [ -z "$was" ] || return 0
         all=$(git -C "$1" rev-parse HEAD:SKILL.md 2>/dev/null || echo "$its_hash")
     fi
-    ! cat "$T/file" "$T/old" "$T/now" | grep -qE "(^| )($all) SKILL\.md$" || return 0
+    ! grep -qE "(^| )($all) SKILL\.md$" "$T/file" "$T/old" "$T/now" || return 0
     # A person has edited it, or has put another skill in its place? It is the same one while most of its lines are there.
     [ -z "$was" ] || ! alike "$S/SKILL.md" "$1/SKILL.md" || return 0
     [ -n "$adding" ] || ! grep -qxF "$its_hash $1" "$T/other" || return 1

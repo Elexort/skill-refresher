@@ -2,7 +2,7 @@
 # Windows 10 and newer, the built-in PowerShell 5.1. macOS and Linux have its twin, skill-refresher.sh: change both
 # together. How it works: ARCHITECTURE.md. The file stays ASCII: PowerShell 5.1 reads it in the local code page.
 & {   # One block: half a download does nothing, and "irm ... | iex" leaves nothing behind in the user's session.
-$Version = 4
+$Version = 5
 $Name = 'skill-refresher'
 $Owner = 'Elexort'; $Number = 1513520631   # the repository the program renews itself from; the number outlives a renaming
 $Web = 'https://'

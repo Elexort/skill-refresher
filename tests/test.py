@@ -6,7 +6,7 @@
                                          under the name test-skill
     AWK=mawk python3 tests/test.py       with another awk
 """
-import concurrent.futures, datetime, os, pathlib, re, shutil, subprocess, sys, tempfile, threading, time, traceback
+import concurrent.futures, datetime, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, threading, time, traceback
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hosts, names
@@ -183,6 +183,7 @@ class Home:
             import pty
             pid, fd = pty.fork()
             if not pid:
+                signal.signal(signal.SIGPIPE, signal.SIG_DFL)   # as in a person's terminal; Python has it ignored, and then `cat` complains when `grep -q` leaves early
                 os.chdir(WORK)
                 os.execvpe(cmd[0], cmd, env)
             text, rest = b'', list(answers)
