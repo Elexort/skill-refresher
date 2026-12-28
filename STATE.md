@@ -18,8 +18,9 @@ agents call; after "done" the list comes again.
 - `vercel-labs/skills`, `src/agents/definitions.ts` (main of 23 December): 78 programs, 51 have `~/.agents/skills` as their global
   folder; it also has the names. Its own search for programs is only "does the folder exist".
 - Measured on the developer's computer: of nine folders of programs four (Cursor, Copilot, OpenCode, OpenClaw) hold only `skills`, put
-  there by an installer of a skill, and these programs are not installed; the five others are. `claim` / `Add-Places` should ask in the
-  same way.
+  there by an installer of a skill. The five others are installed; of the four only Copilot may be, inside Visual Studio, which leaves
+  no trace in the home folder. Such a miss matters only for a program that does not read the shared folder. `claim` / `Add-Places`
+  should ask in the same way.
 - A fault to be fixed: for a skill without a source, an address of a whole repository that does not have it makes `name_it` /
   `Resolve-Name` take another skill of that repository which happens to be installed (or its only one), and the dialogue offers to
   replace the user's copy by it. And a folder without SKILL.md is noticed only after the question about days, the warning about
@@ -30,7 +31,8 @@ agents call; after "done" the list comes again.
   added to the shared folder: say so in the item.
 
 **Decided by the developer on 28 December:** a link in the skill chooses nothing (the stricter rule stays); README says who makes the
-program (done); versions, now about 0.5 (done: 0.5.0). README itself they will read when the version in progress is finished.
+program (done); versions, now about 0.5 (done: 0.5.0). README itself they will read when the version in progress is finished: ask then
+whether its words about hacked skills ("С защитой") are to be softened too, as they wanted in the dialogue.
 
 **Then:** move what is lasting out of `work/second-version`, delete the folder and the item. Next is `first-real-use`, on the developer's
 word; they want to try the dialogue on the real program themselves.
