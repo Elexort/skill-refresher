@@ -9,7 +9,7 @@ there two days later. A tag publishes nothing.
 
 ## Rules
 
-- The two scripts are twins: a change in one goes into the other. The tests compare only the folder lists.
+- The two scripts are twins: a change in one goes into the other. The tests compare little more than the folder lists.
 - No dependencies, no log, no notifications: it is a background helper and must never bother anyone.
 - `skill-refresher.ps1` stays ASCII: PowerShell 5.1 reads a file without a BOM in the local code page.
 - A version that is still waiting must not be downloaded, not even to compare it: the wait is there

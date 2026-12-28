@@ -93,7 +93,8 @@ GitLab and Codeberg give a file's git hash without the file, in the headers of a
 at `/projects/…/repository/files/{path}?ref=`, `etag` at the raw address. GitHub's `etag` is something else.
 
 GitLab counts what it is asked without a login by the internet address too, 500 a minute, but refused one address, the way out of a
-VPN, everything with 429 and `Retry-After: 3600` for as long as it was tried.
+VPN, everything with 429 and `Retry-After: 3600` for as long as it was tried. Another address it refused only the search, `/projects?search=`, and
+now and then the files of a project, for an hour or so, while git and the rest went on (28 December 2026).
 
 Searching by a file's content needs a login on all three.
 

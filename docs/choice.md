@@ -47,11 +47,17 @@ of the skill too, and has had it for 30 days. Else a person chooses.
   publish in a fork of somebody's collection. It costs a counted request, so only those forks are asked that would be chosen, that
   claim to be earlier than all others, or, when nobody would be chosen, that may be the reason.
 - **No answer is not a no.** The author's bad minute would be a copy's chance. So whoever has the file, by the quick question, leaves the
-  search only as `proved`, `similar`, `lost`, `unseen` (too many files) or silent (`mute`); what the log does not tell is `untold`.
-  Dropping a candidate in any other way lets a copy win.
-- **A silent one counts only if it could change the outcome.** One whose repository was made after the winner had both this version and the
-  folder cannot be earlier than the winner, so it is passed over. One that is older, whose birthday is not known, that SKILL.md links
-  to, or that is a fork (its parent may be the author) keeps everybody from being chosen.
+  search only as `proved`, `similar`, `lost`, `unseen` (too many files) or silent (`hush` for one candidate, `mute` for a whole search,
+  after which nobody can be chosen); what the log does not tell is `untold`. Dropping a candidate in any other way lets a copy win.
+- **A silent one counts only if it could change the outcome** (`in_the_way`). It is passed over if its repository is younger than 30 days, for then it
+  could not be chosen even if it answered, or if it was made after the winner had both this version and the folder. Any other keeps
+  everybody from being chosen, and so does one whose birthday is not known, that SKILL.md links to, or that is a fork, because its
+  parent may be the author. (GitLab does not say without a login that a repository is a fork: there the birthday alone decides.) Where nobody
+  would be chosen anyway, every silent one counts: it may be the author.
+- **The guards of that comparison.** The log tells the winner's moment only to within a day, so before giving up it is asked at the birthday of the
+  oldest silent one (`was_before`). An hour is left between the two, because the log counts back from the moment it is asked, and the search
+  takes its time: without it a copy that had the version some minutes after a silent author's repository was made could win. Once half an hour
+  has gone by this machine's clock since the hosts' time was read (it may have slept), every silent one counts (`now_holds`).
 - **What only GitLab's search has found is left out if GitLab refuses the quick question.** Taken knowingly: it refuses whole networks for
   hours, and few skills are there.
 

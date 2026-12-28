@@ -36,11 +36,12 @@ The scheduler starts `run <skill>` at login and at noon.
 
 ## Mechanisms
 
-- **The programs** (`SHARED`, `OWN`, `ALSO`): the only place where harnesses and their folders are named; a new one is a line in both
-  scripts, "folder name". `OWN` is not known to read the shared folder, so `install` offers it by its own name; `ALSO` reads it,
+- **The programs** (`SHARED`, `OWN`, `ALSO`): the only place where programs with skills and their folders are named; a new one is a line in
+  both scripts, "folder name". People type the name without quotes, as the list shows it: nothing but letters, digits, blanks, dots and hyphens. `OWN` is not known to read the shared folder, so `install` offers it by its own name; `ALSO` reads it,
   so a second copy there would show twice: such a program is given the shared folder. Whoever asks for a program goes by `programs`
   (all), `places` (those `install` offers here), `match` (by the names a person writes) and `is_here`: a program is on this computer if
-  something besides skills lies in its folder, because installers of skills make the folders of programs that are not.
+  something besides skills lies in its folder, because installers of skills make the folders of programs that are not. `UNIVERSAL` is the
+  shared folder as if it was a program.
 - **Folders that a variable moves** (`MOVED`, `note_moved`, `folders`; `Save-Moved`, `Get-Folders`): a start by the scheduler has no
   variables of a shell, so every command that turns something on writes the folders down in `.program/folders`, each with the folder of the list that it stands for. Whatever goes over the
   folders asks `folders`, not the lists.
@@ -78,6 +79,10 @@ The scheduler starts `run <skill>` at login and at noon.
 - **The screen** (`busy`, `calm`, `tell`; `Show-Busy`, `Hide-Busy`, `Write-Out`): `busy` says what is being done on a line that moves, and
   does nothing where nobody asks. Whatever is written meanwhile goes through `tell`, or it lands in that line. Whatever may take more
   than a second sets its own `busy`. `leave` gives the terminal back as it was.
+- **What is told** (`say`, `note`, `show`, `whole`, `closing`; `Write-Out`, `Get-Broken`, `Get-Unbroken`, `Get-Closing`): a paragraph is one line in the code
+  and in a pipe. Only `show` breaks it, on a screen, between words, where the window ends: never break a text by hand. A command or a path
+  goes through `how`, `short`, `shown` or `whole`, which mark its blanks so that it stays in one piece; in sh a text for a file or a variable
+  is written by `note`, or the marks are lost. How it went is said by `closing`, in the same words for one skill and for many.
 - **Installing** (`install`, `survey`, `room`, `on_from`): the latest version comes at once only to one that is not on yet; to one that is, a
   new folder gets what the others have, and nothing is looked at that waits. From another source than now it is refused.
 - **Ctrl+C** (`hold`, `release`; `Suspend-Break`, `Resume-Break`): all that needs the network is downloaded before the skill is written
@@ -125,8 +130,8 @@ The scheduler starts `run <skill>` at login and at noon.
 
 - The sh script has no local variables: a function that calls another must not count on a one-letter name after the call, and
   gives a result back only under a longer one (`tests/names.py` looks for it), and work on another skill begins with `new_skill`.
-  In PowerShell a parameter hides a constant of the same name from everything that is called (`-Own` hid the list `$Own`),
-  whatever the case of its letters; and a list that holds only the number 0 is false: ask `.Count`.
+  In PowerShell a parameter or a variable of a function hides a constant of the same name from everything that is called (`-Own` hid the
+  list `$Own`), whatever the case of its letters (`tests/names.py` looks for this too); and a list that holds only the number 0 is false: ask `.Count`.
 - The whole script is one block, so that half a download does nothing. In `irm | iex` it runs inside the user's own
   session: no `exit`, no `$script:` variables, no preferences changed outside the block.
 - On Windows only the starters may lie in the PATH folder. Not the script: PowerShell takes a `.ps1` of the same name first,
