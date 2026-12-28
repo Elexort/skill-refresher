@@ -120,19 +120,7 @@ Searching by a file's content needs a login on all three.
   of 5 on GitLab, the catalogue one of them. Seven other catalogues that answer without a key added one skill of 30.
 - GitHub alone will not do: its 366 most starred repositories by the words "skill", "agent-skills", "claude-skills"
   and the like have 60% of the 600 most installed skills.
-- Which of several proved sources is the author's? The one that by the host's own log was the first to show this
-  very version, if it has the oldest folder of the skill too. In 202 cases (120 skills, 82 of them also in an older
-  version) right in 195, wrong in 2, 5 not found by any search; forks were left out there, so these numbers say
-  nothing of them. What the skill itself links to adds nothing: of 15 cases where that is a proved source, the log names the
-  same one in 13, and in 2 nobody has had the skill for 30 days. But the name in a link may be a stranger's by now, so where
-  the two disagree a person has to choose. No copy wins against an author who is among the found: in the log it is later than the original,
-  unless the author has made the repository or its main branch anew. Each sign alone has a hole: a
-  contributor whose change the author has merged had the version first, and a folder of a fitting name can be kept
-  ready before the author has his. Installs, then stars, is right as often, but takes every copy with bought
-  installs. No weighted sum of ages, stars and installs is right more often than 196 (1,771 sets of weights tried),
-  and any weight on what can be bought lets copies in. Dates of commits tell nothing: copies carry the author's
-  commits (of 1,449 proved sources 670 have commits older than their repository), and a stranger writes any. Not
-  followed where the folder moved, the same rule is wrong in 11.
+- Which of several proved sources is the author's: `choice.md`.
 - Installs are faked. On 21 to 23 December 2026 about 10,000 skills with a thief of passwords inside, most under
   the names of popular ones, were brought to the top of skills.sh, from websites and some 500 GitHub repositories
   made for it; one of these was clean for its first two hours

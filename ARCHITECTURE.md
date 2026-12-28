@@ -92,43 +92,13 @@ The scheduler starts `run <skill>` at login and at noon.
   or a branch younger than the time asked for, so the age of both is checked too. GitLab's log is its list of pushes (`pushed`).
 - **How long to wait** (`WAIT`, `wait_ends`): the default is one constant. The wait ends three hours short of whole days: with
   one check a day, a few minutes earlier than the day before, it would end a day late.
-- **Proof** (`proved`): is this SKILL.md a version that the source ever had? Its history, then each version's hash. The quick
-  question of `had_it` ("do you have this file?") only drops candidates: GitHub answers yes for forks as well. What was read of a
-  history stays (`$T/past.*`; `$G.Past`) and is read on from there (`further`): the choice needs the same.
-- **Candidates** (`candidates`; `Get-Candidates`): the first five of the catalogue by installs, by stars and by the repository's
-  birthday, the first five of each host's search, the links in SKILL.md, the repositories already read for another skill. By
-  installs alone, five copies with bought installs would push the author out. The rest are asked only if none of these is
-  proved, because the quick question has a limit too; of those that have the file, again the first five by each sign.
-- **Reading ahead** (`read_ahead`): the first part of the history of all candidates at once, from addresses that are not counted
-  among GitHub's 60 requests an hour. A repository may keep the skill in several folders, each with its own text: all folders of
-  its name are looked at (`other_folders` does it for the unusual ones). Reading ahead only fills what `locate` and `proved` would
-  read one by one; without it the result is the same, but slower and dearer.
+- **The source of a skill** (`search`, `choose`; `Select-Proved`): whoever may have it is asked at once, proved by its history, and one is taken or
+  nobody, then a person chooses. Every rule there keeps a stranger's copy from winning: read `docs/choice.md` before any change.
+  Installs, stars, dates of commits and links decide nothing, they can be bought or forged; and no answer is not a no.
+- **Proof** (`proved`): is this SKILL.md a version that the source ever had? Its history, then each version's hash. The quick question of
+  `had_it` ("do you have this file?") only drops candidates: GitHub answers yes for forks as well.
 - **A list cut short** (`cut_short`): GitHub does not name all files of a very large repository. What it names is searched, the
   recorded folder is asked for by itself; a file missing from such a list does not mean that it is gone.
-- **The choice of the source** (`choose`; `Select-Proved`): it names one of the proved sources or nobody: the one that was the
-  first to show this very version, if its owner has the oldest folder of the skill too, and has had it for 30 days. Else a person
-  chooses.
-  - What SKILL.md links to does not decide: the author may have another name now, and the old one be a stranger's. But if somebody
-    that it links to has published the skill too and the log names another owner, nobody is chosen. For that such a source stays
-    among the proved ones whatever comes: young, a fork, or found under its present name as well. A fork that stays so is not
-    chosen itself if its parent had the version and has removed it: then there is nothing to compare it with.
-  - A fork on GitHub gives way to its parent (`give_way`), also to one that has removed the skill, and to nobody else: an author may
-    publish in a fork of somebody's collection. It costs a counted request, so only those forks are asked that would be chosen, that
-    claim to be earlier than all others, or, when nobody would be chosen, that may be the reason.
-  - Both signs are needed. The first with this version may be a contributor whose change the author has merged later: the
-    younger folder gives them away. The oldest folder may be one kept ready under a fitting name: it did not have this version
-    first. No copy can be earlier than the original in the host's own log, unless the author has made the repository or its main
-    branch anew: then the log begins there. A main branch made anew is noticed (`young_branch`), and with older commits in it than
-    the winner's a person chooses; a repository made anew is not.
-  - Installs and stars decide nothing, not even between equals: they are bought. Nor do the dates of commits, which anyone
-    writes at will: they only say at what time to ask the log (`claims`), and the log's answer counts (`had_then`).
-  - Of a version that has been replaced since, the log is asked for a time while it was the present one. "This version or a
-    later one" is not enough: it can be forged.
-  - No answer is not a no: with one of them silent nobody is chosen, or the author's bad minute would be a copy's chance. So
-    whoever has the file, by the quick question, leaves the search only as `proved`, `similar`, `lost`, `unseen` (too many files)
-    or silent (`mute`); what the log does not tell is `untold`. Dropping a candidate in any other way lets a copy win. The one
-    exception is taken knowingly: GitLab refuses whole networks for hours, so what only its search has found is left out if it
-    refuses.
 - **Which copies are ours** (`ours`): a SKILL.md of a known version; one that a person has edited, if most of the lines
   are still there; the record left by `gh skill`; else the proof. The answer for a folder left alone is kept by
   the hash of its SKILL.md, or its history would be gone through every day.
