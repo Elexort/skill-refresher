@@ -20,7 +20,7 @@ A link inside the skill still goes first, a fork gives way to its parent. Instal
 A copy: a stranger's repository with the most installs and stars, this version an hour after its author, the folder so many days in the log. A contributor: he had this version a day before the author took it over from him; 122 cases where the version is not the author's first.
 
 ## Why both signs
-- **The first with the version:** a copy is always later than its original. But a contributor whose change the author has merged had that version first.
+- **The first with the version:** a copy is always later than its original, unless the author has made the repository or its main branch anew: the log begins there. But a contributor whose change the author has merged had that version first.
 - **The oldest folder:** a contributor's copy is younger. But a folder of a fitting name can be kept ready before the author has his.
 - On honest sources the two never named different owners (182 cases with no link inside), so together they cost no question more. To get in, a stranger must have had a folder of this name before the author and have his change merged: the 2 and 17 of the table.
 
@@ -54,6 +54,7 @@ The first five by installs will not do: five copies with bought installs push th
 - 28 of the 153 right folders look younger by more than 3 days at their present path.
 
 ## Doubtful
+- Forks were left out of the 202 cases: the numbers say nothing about them.
 - Whose skill it is was decided by owner (`measure/truth.json`).
 - Moves were followed for all, but the final repeat covered only the sources that can decide (owners, leaders, the oldest); among the rest some ages may be too low.
 - The log was asked to within three hours, so the order of two that got a version closer together is not known.

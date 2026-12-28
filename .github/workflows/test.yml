@@ -10,9 +10,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        os: [macos-15, macos-latest, ubuntu-latest]   # the oldest macOS that GitHub offers, and the newest
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: a user session for systemd
@@ -20,11 +20,10 @@ jobs:
         run: |
           sudo loginctl enable-linger "$USER"
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
-      - run: sh tests/test.sh schedule
+      - run: python3 tests/test.py --real --together 3
   windows:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 45   # a private repository gets a machine half as fast as a public one
     steps:
       - uses: actions/checkout@v4
-      - shell: powershell
-        run: ./tests/test.ps1 -Schedule
+      - run: python -X utf8 tests/test.py --real --together 4

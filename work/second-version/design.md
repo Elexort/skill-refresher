@@ -1,13 +1,13 @@
 # The second version: design
 
-Agreed with the user on 2026-12-27. Facts and exact requests are in `docs/research.md`. Nobody uses the first version, so nothing has to stay
+Agreed with the developer on 2026-12-27. Facts and exact requests are in `docs/research.md`. Nobody uses the first version, so nothing has to stay
 compatible with it.
 
 ## What it is
 
-- One program in `~/.skill-refresher/`, called by name. Windows: the folder in the user's PATH and a `.cmd`
-  starter. macOS and Linux: a link in `~/.local/bin`, no shell profile is edited. Where the name is not found,
-  messages give the full path.
+- One program in `~/.skill-refresher/`, called by name. Windows: `.bin` in it is in the user's PATH and holds a
+  `.cmd` starter, and one without an extension for Git Bash. macOS and Linux: a link in `~/.local/bin`, no shell profile
+  is edited. Where the name is not found, messages give the full path.
 - It comes from the web, or inside a skill whose author wants it to renew itself: the skill's setup runs the file
   it brought with `add <address of the skill>`. Started from anywhere, the program puts itself into the shared
   folder if there is none there or an older one (by `VERSION`, a number at the top), and passes the command on
@@ -27,7 +27,7 @@ compatible with it.
 | Command | What it does |
 |---|---|
 | none | the dialogue |
-| `add <address> [--safe-days N] [--force-install]` | turn on, or change the settings, and check at once; an argument without `://` is a name and leads to the question of the source |
+| `add <address> [--safe-days N] [--force-install]` | turn on, or change the settings, and check at once; an argument without `://` is a name, and the source is found by the rule of `add-all` |
 | `add-all [--safe-days N]` | the same for every skill found, without questions |
 | `status` | what is updated, from where, which version waits and until when, the last error |
 | `remove <skill>` | turn off and delete all that is kept about it; without a name an error with the list |
@@ -35,7 +35,8 @@ compatible with it.
 | `uninstall` | `remove-all`, then the program itself and its name in PATH |
 | `run <skill>` | for the scheduler; silent |
 
-Without a terminal it never asks: an error with the exact command to run. In `curl … | sh` the answers are read
+Only the dialogue asks. A command never does, not in a terminal either: some agents run their commands in a real one and would
+hang on a question. If something has to be chosen, `add` names what it has found, with a ready command for each. In `curl … | sh` the answers are read
 from `/dev/tty`, and the whole script is one function called on the last line, so that half a download does
 nothing.
 
@@ -48,12 +49,13 @@ gets the skill when the command is repeated.
 
 ## Turning on
 
-1. Find the copies of the skill in the 96 folders. None, and no `--force-install`: an error, "install it first".
+1. Find the copies of the skill in the known folders. None, and no `--force-install`: an error, "install it first".
 2. The source: the address given; else what the installer wrote down, or the clone's remote; else the search.
 3. The search. `find.sh` beside this file is a trial of it in plain sh: 5 to 7 seconds.
    - Candidates come from three places asked at once: skills.sh, a skill of exactly this name; GitHub's and
-     GitLab's own search by the name of a repository, which need not be equal (`shorts` is in `claude-shorts`). A
-     place that does not answer is left out. To these come the repositories that SKILL.md itself links to and those
+     GitLab's own search by the name of a repository, which need not be equal (`shorts` is in `claude-shorts`). If
+     skills.sh or GitHub does not answer, nobody is chosen; GitLab's search is left out then, it refuses the address of a VPN
+     for an hour. To these come the repositories that SKILL.md itself links to and those
      already read for other skills.
    - Asked are the first five of the catalogue by installs, the first five by stars and the first five by the
      repository's birthday, and the first five of each host's search; the others only if none of these is proved. By
@@ -62,7 +64,7 @@ gets the skill when the command is repeated.
    - In each, find the skill: the same file; a folder of its name; the same `name:` inside; the only SKILL.md. Then
      go through all versions of the file, the newest first, following the folder where it moved: a match makes the
      source proved.
-   - A fork gives way to its parent. If by the dates of commits a fork had this version earlier than every proved
+   - A fork gives way to its parent, also to one that has removed the skill, and to nobody else. If by the dates of commits a fork had this version earlier than every proved
      source that is no fork, its parent is looked up and asked too: some authors are found only so.
    - **The choice** (the reasons, the numbers and how to ask the log: `mechanisms/choice.md`):
      1. a proved source that SKILL.md links to;
@@ -70,7 +72,7 @@ gets the skill when the command is repeated.
         of the skill, both by the host's own log, and has had it for 30 days;
      3. else nobody: a person chooses.
      Installs and stars play no part: they are bought. A host that gives no answer is no "no": then nobody is chosen.
-   - `add-all`, and `add <name>` without a terminal, take the chosen one; if there is none they leave the skill off,
+   - `add-all` and `add <name>` take the chosen one; if there is none they leave the skill off,
      name the proved sources and print the command to complete. In the dialogue the question stays: the chosen one
      stands first, with the reason in plain words, the other proved ones after it with their owner and installs; if
      none is proved, those that passed the quick question are shown under the word "similar", with a warning. `?`
@@ -81,7 +83,7 @@ gets the skill when the command is repeated.
      history from the Atom feed, which is not counted, and from the API only beyond its 20 changes. When they run
      out, stop and say when to go on: `add-all` repeated takes up what is left.
 4. A copy whose SKILL.md is not in the source's history is another skill of the same name or was changed by hand:
-   ask, and without a terminal leave it and say so. The state keeps the folders that were taken, and of those left
+   the dialogue asks, a command leaves it and says so. The state keeps the folders that were taken, and of those left
    alone the hash of SKILL.md, so as not to go through the history for them every day.
 5. The first update. If by the host's own log the skill's files were the same N days ago, it comes at once,
    otherwise the wait starts. On GitLab the log is its list of pushes: the last one to the main branch before that
@@ -99,6 +101,8 @@ main branch is followed.
 
 1. Not today's turn by the state: exit. Look over the known folders: drop those that are gone, take a new one with
    the skill by the check of step 4 above. Ask for the latest commit; the same as last time and no new folder: done.
+   Another one: on GitHub ask the feed of the skill's folder, which is not counted, for the last commit that touched it;
+   the same as last time: done too.
    A new folder is brought to the version that is installed in the others.
 2. Take the list of the skill's files with their hashes. The version is the hash of this list, so one request
    gives both the version and what to compare. GitHub and GitLab are asked by the repository's number, written down
@@ -121,7 +125,9 @@ A file of the skill that a person has edited is overwritten, a shipped settings 
 complain of that in other tools. Marks of outside auditors are not asked for. A clone goes by git, as
 now. Attempts: three, after 1 and 10 minutes; a file that cannot be replaced is tried again the next day.
 
-A skill that its author has removed from the repository is no error: the copies stay as they are, nothing is tried
+A skill whose folder is no longer there is looked for in the same repository: the same file, else the one folder of its name, else
+the one SKILL.md with its name inside; authors move folders often (36 of 153). It goes on from the new place, and what has not changed
+does not wait anew. Another skill of the same name that was already there while ours was still in its place is not taken for it. A skill that its author has removed from the repository is no error: the copies stay as they are, nothing is tried
 again that day, `status` and the dialogue say so. This is common, one popular skill in six.
 
 The program renews itself from its own repository by the same steps; the first run of the day does it.
@@ -131,7 +137,7 @@ mounted, so the check for lost links goes away.
 
 ## Scheduler
 
-A task for each skill, by the user's decision: they see its name and can switch it off there. At login, at once,
+A task for each skill, by the developer's decision: the user sees its name and can switch it off there. At login, at once,
 and at 12:00.
 
 - Windows: starts at login are spread by the trigger's delay, 20 seconds a skill.
@@ -166,4 +172,4 @@ it into every harness and keeps it up to date with the rest; `npx skills add` fi
 
 ## README
 
-`readme-draft-ru.md`: the text by the user's edits, in Russian; the English one is made from it.
+`readme-draft-ru.md`: the text by the developer's edits, in Russian; the English one is made from it.

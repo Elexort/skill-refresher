@@ -5,7 +5,7 @@ gitlab.com and codeberg.org, asked without a login.
 
 ## What the hosts answer
 
-**The latest commit**, 54 bytes, no limit on the number of requests. The same for the three hosts; the plain
+**The latest commit**, 54 bytes, not counted in the 60, but see "Git's questions have a limit too" below. The same for the three hosts; the plain
 `info/refs` gives the same in 5 to 918 KB.
 
 ```
@@ -14,13 +14,23 @@ curl -H 'Git-Protocol: version=2' -H 'Content-Type: application/x-git-upload-pac
      --data-binary @- "$REPO.git/git-upload-pack"
 ```
 
+With `000csymrefs\n` after the second line the answer names the main branch as well. The time is in the `Date` header.
+
 **The list of a folder's files with git's hash of each**, so that a folder can be compared without downloading
 it (488 bytes for a skill of one file). The hash is sha1 of `blob <size>\0<content>`. One request for each:
 
 - `https://api.github.com/repos/{owner}/{repo}/git/trees/{commit}:{path}?recursive=1`; 60 requests an hour.
 - `https://gitlab.com/api/v4/projects/{owner%2Frepo}/repository/tree?path={path}&ref={commit}&recursive=true&per_page=100`
-- `https://codeberg.org/api/v1/repos/{owner}/{repo}/git/trees/{commit}?recursive=true&per_page=1000`: the whole
-  repository.
+- `https://codeberg.org/api/v1/repos/{owner}/{repo}/git/trees/{commit}:{path}?recursive=true&per_page=1000`
+
+In place of the commit all three take `HEAD`, and `HEAD^` or `{commit}^` for the one before. GitLab answers 404 for a
+folder that is not there, an empty list never. GitHub cuts a very large list and says `"truncated": true`; the list of one
+folder in it (`{commit}:{path}`) comes whole.
+
+**By number.** `api.github.com/repositories/{id}/…` and `gitlab.com/api/v4/projects/{id}/…` go on after the repository is
+renamed. Ask by number with `HEAD:{path}`, not with a commit found by name: GitHub shows commits of a fork under the
+original too. The API answers 301 to the old name; git, raw addresses and the Atom feed serve the renamed repository
+under its old name with 200, until somebody takes the name. Git answers 401, not 404, where there is no public repository.
 
 **A single file of a commit**. Not counted in GitHub's 60 (72 downloads in a row left the counter where it was); a
 limit was announced in May 2025 without a number and has not been met:
@@ -29,14 +39,21 @@ limit was announced in May 2025 without a number and has not been met:
 - `https://gitlab.com/{owner}/{repo}/-/raw/{commit}/{path}`
 - `https://codeberg.org/{owner}/{repo}/raw/commit/{commit}/{path}`
 
-**The changes of a folder or a file, with their dates**: `commits?path=…`, as `ask` in the script does. On GitHub also
+**The changes of a folder or a file, with their dates**: `commits?path=…`, as `history` in the script does. On GitHub also
 `https://github.com/{owner}/{repo}/commits/{commit}/{path}.atom`, not counted: the 20 latest changes and no further
-pages. That is the whole history for 82% of popular skills; 99% have at most 100 changes.
+pages, but it can be asked again from the last commit in it, and takes `HEAD%40%7B2.days.ago%7D` for the commit. `<updated>`
+in it is the committer's date. That is the whole history for 82% of popular skills; 99% have at most 100 changes.
+Of a folder, the newest entry at a commit is the commit that gave the folder what it has now: it differs whenever the folder's list
+does, and stays when only the rest of the repository changes. Checked on 28 December 2026 on neighbouring states of the main branch of
+microsoft/skills, github/awesome-copilot (more than half of its pushes are merges), sickn33/antigravity-awesome-skills,
+wshobson/agents and anthropics/skills: some 280 changed folders and 110 unchanged ones, no exception; each time the entry was that
+of `git log -1 {commit} -- {folder}`. A folder that is gone answers with its removal, one that never was with 404, a renamed
+repository with 301.
 
 **GitHub's limits without a login** belong to the internet address, not to the repository: 60 API requests an hour
 and, apart from them, 10 searches a minute. For git requests it advises at most 15 a second to one repository.
 
-**"Do you have exactly this file, now or ever?"**, 0.4 s, no limit:
+**"Do you have exactly this file, now or ever?"**, 0.4 s, not counted either:
 
 ```
 printf '0012command=fetch\n00010010no-progress\n0032want %s\n0009done\n0000' "$hash" | curl … as above
@@ -52,26 +69,43 @@ of a commit, both for the list of files and for the commits, and answer by their
 with the official log (`/activity?ref=refs/heads/main`) in 224 comparisons of 224, 53 repositories, 1 to 30 days; a
 commit with a forged date did not deceive it. It is not in their documentation. A branch or a repository younger
 than the time asked for answers with its oldest known state, so what was made anew an hour ago looks old: the
-repository's birthday is the limit. Of a version that has been replaced since, ask for a time between its commit
-and the next one. GitLab answers 404, but gives its list of pushes without a login,
+repository's birthday is the limit. For the branch: if `HEAD@{9999.days.ago}` is the same commit, ask
+`/repositories/{id}/activity?ref=refs/heads/{branch}&activity_type=branch_creation` for the day it was made (counted in the 60).
+That log begins on 7 March 2023, older branches are not in it, nor those that a fork was made with: an empty answer for 5 forks
+of 5 and 7 repositories of 7 from before. Of a version that has been replaced since, ask for a time between its commit and the next one. The
+Atom feed takes it too, uncounted: `https://github.com/{owner}/{repo}/commits/HEAD%40%7B3.days.ago%7D.atom`, the first commit in it. GitLab answers 404, but gives its list of pushes without a login,
 `/projects/…/events?action=pushed&per_page=100&before={YYYY-MM-DD}`: `created_at`, `push_data.ref`,
 `push_data.commit_to`, the pushes to other branches among them (tried on 4 projects).
 
 The same for a single file, not counted in the 60: `https://raw.githubusercontent.com/{owner}/{repo}/HEAD@%7B30.days.ago%7D/{path}`,
-200 or 404. 371 such questions in ten seconds brought one 429, which is no answer, not a "no".
+200 or 404. Minutes work too, `HEAD%40%7B43200.minutes.ago%7D`, and Codeberg takes both in its raw addresses. 371 such questions in ten seconds brought one 429, which is no answer, not a "no".
 
 **The stars and the birthday of many repositories at once**, one of the 10 searches a minute (40 asked, 40 answered):
 `https://api.github.com/search/repositories?q=repo:{a}/{b}+repo:{c}/{d}+fork:true&per_page=100`; `created_at` is GitHub's own.
 
+**Git's questions have a limit too.** After some 4,000 "do you have this file?" in three minutes GitHub answered 401
+"Repository not found" to every `POST …/git-upload-pack` for about nine minutes, for repositories that are there too, and the
+same to the question for the latest commit. `GET {repo}.git/info/refs?service=git-upload-pack` (191 bytes with `Git-Protocol:
+version=2`), raw addresses, Atom and the API went on. So a 401 to a POST means "no such repository" only if this GET says 401
+or 404 too (Codeberg says 404). Which number brings it is not known.
+
 GitLab and Codeberg give a file's git hash without the file, in the headers of a HEAD request: `x-gitlab-blob-id`
 at `/projects/…/repository/files/{path}?ref=`, `etag` at the raw address. GitHub's `etag` is something else.
+
+GitLab counts what it is asked without a login by the internet address too, 500 a minute, but refused one address, the way out of a
+VPN, everything with 429 and `Retry-After: 3600` for as long as it was tried.
 
 Searching by a file's content needs a login on all three.
 
 ## Where an installed skill came from
 
-- `npx skills` writes the origin into `~/.agents/.skill-lock.json`; `gh skill` into the head of SKILL.md; a clone
-  has its remote.
+- `npx skills` writes the origin into `~/.agents/.skill-lock.json` (`sourceUrl`, `skillPath`; `sourceType` `well-known`
+  is an ordinary website); `gh skill` into the head of SKILL.md, under `metadata:`: `github-repo`, `github-path`,
+  `github-ref`, `github-tree-sha`, the last one being the exact list of files that was installed; a clone has its remote.
+- One search request, `q=repo:a/b+repo:c/d+fork:true`, gives the stars and `created_at` of many repositories at once and
+  is counted among the 10 searches a minute, not the 60 requests.
+- Installs on skills.sh can be faked and were (JFrog, December 2026: copies of popular skills from repositories made the
+  same day, pushed up by false installs).
 - Otherwise the catalogue skills.sh, run by Vercel: `https://skills.sh/api/search?q={name}&limit=100` gives name,
   owner/repo and installs, but no path. It goes by `name:` in SKILL.md. The address is the one its own installer
   uses, without a key 30 requests a minute (then 429), and is not described: the described API, `/api/v1/`, wants a
@@ -86,8 +120,9 @@ Searching by a file's content needs a login on all three.
   and the like have 60% of the 600 most installed skills.
 - Which of several proved sources is the author's? The one that by the host's own log was the first to show this
   very version, if it has the oldest folder of the skill too. In 202 cases (120 skills, 82 of them also in an older
-  version) right in 195, wrong in 2, 5 not found by any search; with a fork giving way to its parent. No copy wins
-  against an author who is among the found: it is always later than the original. Each sign alone has a hole: a
+  version) right in 195, wrong in 2, 5 not found by any search; forks were left out there, so these numbers say
+  nothing of them. No copy wins against an author who is among the found: in the log it is later than the original,
+  unless the author has made the repository or its main branch anew. Each sign alone has a hole: a
   contributor whose change the author has merged had the version first, and a folder of a fitting name can be kept
   ready before the author has his. Installs, then stars, is right as often, but takes every copy with bought
   installs. No weighted sum of ages, stars and installs is right more often than 196 (1,771 sets of weights tried),
@@ -157,6 +192,13 @@ library of data, `.venv`. `npx skills update` deletes all that.
 - Windows by default refuses a `.ps1` started by its path, but not text handed to `iex`, nor `-ExecutionPolicy
   Bypass -File`, nor a `.cmd` that does so. An administrator's policy refuses the last two as well.
 - Windows does not move a folder in which a terminal stands, but replaces a file in it.
+- PowerShell prefers a `.ps1` to a `.cmd` of the same name in PATH, and by default refuses to run it.
+- A `.cmd` survives its own deletion if it leaves the file first: `@(goto) 2>nul & program …`, all on one line. The exit
+  code still comes through. `& exit /b` at the end does not help.
+- A `.ps1` text started by `irm | iex` or `[scriptblock]::Create` has an empty `ScriptBlock.File`: so a script can tell that
+  there is no file to copy.
+- `/usr/bin/git` on a Mac without the developer tools is a stub that opens a window; `xcode-select -p` tells.
+- Codeberg is often slow (12 s for the latest commit) or answers 504: no answer from it is an everyday thing.
 
 ## Other tools
 

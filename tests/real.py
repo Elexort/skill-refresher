@@ -1,0 +1,154 @@
+"""What the stand-in cannot show: the real hosts, and the real scheduler with the real home folder.
+
+The scheduler works for one skill, test-skill, whose repository is the stand-in's, and everything is taken away
+afterwards. The user's real PATH is touched only on GitHub's machines (the variable CI).
+"""
+import os, pathlib, subprocess, time
+import __main__ as t
+
+HOME = pathlib.Path.home()
+SKILL = 'test-skill'
+PLACES = [('github.com', 'https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search', 'exa-search'),
+          ('gitlab.com', 'https://gitlab.com/gitlab-org/cli/-/tree/main/internal/commands/skills/bundled/assets/glab', 'glab'),
+          ('codeberg.org', 'https://codeberg.org/caution/agentic-skills/src/branch/main/fj-codeberg', 'fj-codeberg')]
+
+
+def program(name, web, stubs):
+    p = t.WORK / name / t.SCRIPT.name
+    p.parent.mkdir()
+    p.write_text(t.patched(web=web, stubs=stubs), encoding='utf-8', newline='\n')
+    return p
+
+
+def asked(h, *args, script=None):
+    """Runs the command; false if the host would not answer: the machines of GitHub share their addresses with others,
+    and Codeberg is often overloaded. That is said, not passed over."""
+    for _ in range(3):
+        h.do(*args, script=script)
+        if 'too many requests' not in h.out and 'did not answer' not in h.out:
+            return True
+        if 'too many' in h.out:
+            break
+    print(f'skip  {args[1]}: {h.out.strip()}')
+    return False
+
+
+def the_hosts(check):
+    script = program('real-hosts', 'https://', True)
+    for host, page, name in PLACES:
+        h = t.Home()
+        if not asked(h, 'add', page, '--force-install', script=script):
+            continue
+        s = h.state(name)
+        check(f'{host}: the latest version is installed from nothing', h.code == 0 and s and s['version'] and 'up to date' in h.out
+              and f'name: {name}' in h.path(t.AGENTS, name, 'SKILL.md').read_text(encoding='utf-8'), h.out)
+        if not s:
+            continue
+        h.edit(name, day='2000-01-01', version='0' * 40, head='', touched='')   # as if it were another one
+        h.do('run', name)
+        check(f'{host}: a version that is new waits', h.code == 0 and h.state(name)['waiting'] == s['version'] and abs(int(h.state(name)['seen']) - time.time()) < 600, h.state(name))
+        h = t.Home()
+        h.put(t.AGENTS, {'SKILL.md': 'x'}, name)
+        if asked(h, 'add', page, script=script):
+            check(f'{host}: another skill of the same name is left alone', h.code == 1 and h.has(t.AGENTS, {'SKILL.md': 'x'}, name) and 'never published' in h.out, h.out)
+    # The search, with a copy that is as published: of a skill that few have, and of one with dozens of copies.
+    for page, name in (PLACES[0][1], 'exa-search'), ('https://github.com/remotion-dev/skills/tree/main/skills/remotion-render', 'remotion-render'):
+        h = t.Home()
+        h.do('add', page, '--force-install', script=script)
+        if h.state(name):
+            h.do('remove', name)
+            start = time.time()
+            if asked(h, 'add', name):
+                owner = page.split('/')[3]
+                check(f'the real search finds the author of {name}, in {time.time() - start:.0f} s', h.code == 0 and h.state(name)['repo'].split('/')[0] == owner, h.out)
+
+
+def quiet(*args):
+    return subprocess.run(args, capture_output=True, text=True, errors='replace')
+
+
+def task(start=False):
+    """Is the task there? With start: has it started by its own means?"""
+    if t.WINDOWS:
+        name = f'{t.NAME}.{SKILL}.{os.environ["USERNAME"]}'
+        verb = 'Start-ScheduledTask' if start else 'Get-ScheduledTask'
+        return quiet(*t.POWERSHELL, '-Command', f"$ErrorActionPreference = 'Stop'; {verb} -TaskName '{name}'").returncode == 0
+    if t.MAC:
+        label = f'{t.NAME}.{SKILL}'
+        return quiet('launchctl', *(['kickstart', f'gui/{os.getuid()}/{label}'] if start else ['list', label])).returncode == 0
+    unit = f'{t.NAME}.{SKILL}'
+    return quiet('systemctl', '--user', *(['start', f'{unit}.service'] if start else ['is-active', f'{unit}.timer'])).returncode == 0
+
+
+def left():
+    """What the program could leave behind."""
+    p = [HOME / f'.{t.NAME}']
+    if t.MAC:
+        p += list((HOME / 'Library/LaunchAgents').glob(f'{t.NAME}*'))
+    elif not t.WINDOWS:
+        p += [*(HOME / '.config/systemd/user').glob(f'**/{t.NAME}*'), *(HOME / '.local/share/systemd/timers').glob(f'*{t.NAME}*')]
+    if not t.WINDOWS:
+        p.append(HOME / '.local/bin' / t.NAME)
+    return [str(x) for x in p if x.exists() or x.is_symlink()] + (['the task'] if task() else [])
+
+
+def real_path():
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment') as k:
+        try:
+            return winreg.QueryValueEx(k, 'Path')
+        except OSError:
+            return None
+
+
+def the_scheduler(check):
+    skill = HOME / t.AGENTS / SKILL
+    if left() or skill.exists():
+        check('the real home has nothing of the program', False, f'{left()} {skill}: the scheduler is not tried here')
+        return
+    ci = bool(os.environ.get('CI'))
+    script = program('real-home', t.world.web, False)
+    before = real_path() if t.WINDOWS else None
+    made = [p for p in (HOME / '.agents/skills', HOME / '.agents') if not p.exists()]
+    h = t.Home()   # only for the words of the script; the home is the real one
+    h.dir, h.root = HOME, HOME / f'.{t.NAME}'
+    h.env = lambda terminal=False: dict(os.environ)
+    r = t.world.repo('maker/skills', t.under(f'skills/{SKILL}', {**t.V1, 'SKILL.md': t.md(SKILL, 'one')}))
+    r.push(t.under(f'skills/{SKILL}', {**t.V2, 'SKILL.md': t.md(SKILL, 'one', 'two')}))
+    try:
+        h.put(t.AGENTS, {**t.V1, 'SKILL.md': t.md(SKILL, 'one')}, SKILL)
+        h.do('add', f'https://github.com/maker/skills/tree/main/skills/{SKILL}', script=script)
+        check('the scheduler has taken the task', h.code == 0 and task(), h.out)
+        time.sleep(3)
+        t.world.later(4)
+        h.edit(SKILL, day='2000-01-01')
+        check('it starts', task(start=True))
+        for _ in range(60):   # the version is written down before the files are put in place, the day when all is done
+            if (h.state(SKILL) or {}).get('day', '2000-01-01') != '2000-01-01':
+                break
+            time.sleep(1)
+        check('and its own start updates the skill', h.has(t.AGENTS, {**t.V2, 'SKILL.md': t.md(SKILL, 'one', 'two')}, SKILL), h.state(SKILL))
+        if t.WINDOWS and ci:
+            now = real_path()
+            check('the real PATH has the folder', now and now[0].endswith(rf'%USERPROFILE%\.{t.NAME}\.bin') and now[0].startswith((before or ('',))[0].rstrip(';')), now)
+            code = quiet(*t.POWERSHELL, '-Command', "$env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path; " + f'{t.NAME} status')
+            check('and the name works in a new terminal', SKILL in code.stdout, code)
+        elif not t.WINDOWS:
+            check('the name works', SKILL in quiet(str(HOME / '.local/bin' / t.NAME), 'status').stdout)
+        time.sleep(2)
+    finally:
+        h.do('uninstall')
+        t.wipe(skill)
+        for p in made:
+            p.rmdir()
+    time.sleep(1)
+    check('uninstall leaves nothing', h.code == 0 and not left(), f'{h.out} {left()}')
+    if t.WINDOWS and ci:
+        now = real_path()
+        check('and PATH is as it was', now is None and not before or now[0].rstrip(';') == (before or ('',))[0].rstrip(';'), now)
+
+
+def main(check):
+    for f in (the_hosts, the_scheduler):
+        print(f'---- {f.__name__.replace("_", " ")}, for real', flush=True)
+        f(check)

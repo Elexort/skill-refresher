@@ -4,11 +4,17 @@ What changes for those who use it. No version has been released yet.
 
 ## Unreleased
 
-The first version: a script that a skill's author puts into the skill's repository and that, once installed,
-keeps this skill up to date on Windows 10 1809 and newer, macOS, and Linux with systemd.
-
-- Finds the skill in 96 folders of known harnesses and replaces it in each.
-- Installs a version only after it has stayed the latest for a week.
-- Works with public repositories on GitHub, GitLab and Codeberg.
-- Updates a git clone by git and leaves links into checkouts alone.
-- Removes itself when the skill has been deleted everywhere.
+- One program with commands and a dialogue instead of a script for each skill: `add`, `add-all`, `status`, `remove`,
+  `remove-all`, `uninstall`.
+- Finds out where an installed skill is from: only from sources that have published that very copy, and of these the one
+  that was the first and has had the skill the longest. Stars and installs do not count.
+- Asks once a day. A new version is installed when it has waited 2 days, or 0 to 30 of your choice.
+- Follows a skill that its author has moved to another folder of the repository.
+- `status` says so if a skill's task was switched off in the system's scheduler.
+- Compares files and replaces only those that have changed. Files of your own in the skill's folder stay.
+- Updates only copies from the source given; another skill of the same name is left alone.
+- `--force-install` for authors: puts the skill into every program on the computer at once.
+- Renews itself.
+- A small skill tells agents how to use the program.
+- Works on Windows 10 1809 and newer, macOS, and Linux with systemd, with public repositories on GitHub, GitLab and
+  Codeberg.

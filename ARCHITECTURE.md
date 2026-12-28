@@ -1,48 +1,135 @@
 # Architecture
 
-Two scripts that do the same, one for each family of systems. An installed copy looks after one skill.
+One program, written twice: two scripts that do the same, one for each family of systems.
 
-- `skilldir-refresh.sh`: macOS and Linux; POSIX sh, curl, tar.
-- `skilldir-refresh.ps1`: Windows; PowerShell 5.1.
-- `tests/`: the same scenarios for each.
+- `skill-refresher.sh`: macOS and Linux; POSIX sh, curl and the usual small tools.
+- `skill-refresher.ps1`: Windows; PowerShell 5.1.
+- `skills/skill-refresher/SKILL.md`: the skill that tells agents how to use the program.
+- `tests/`: one suite for both, and `demo.py`, the dialogue to try by hand.
 
-Both files are laid out alike: settings, folder lists, state, the git host, folders, commands. The names
-below are those of the sh script; its twin has the same parts under Verb-Noun names.
+Both scripts are laid out alike: constants and folder lists, state, the hosts, the history of a SKILL.md, the search, the
+choice, folders, an update, the scheduler, commands, the dialogue, the start. The names below are those of the sh script; its twin has the
+same parts under Verb-Noun names.
+
+## Where things are on the user's machine
+
+- `~/.skill-refresher/`: the program, `skill-refresher.sh`, and the link `~/.local/bin/skill-refresher` to it. On Windows it
+  is `.program\skill-refresher.ps1`, and `.bin\`, which is in the user's PATH, has the starters: `skill-refresher.cmd` and,
+  for Git Bash, `skill-refresher`.
+- `~/.skill-refresher/.program/`: the program's own state. The folder `fresh` is there until the first skill is on, with a
+  mark for each start that is going on; if none is turned on, the last of them leaves nothing.
+- `~/.skill-refresher/<skill>/`: `state`; `SKILL.md`, the last one installed; `lock`; on macOS `<skill> updates`, a link to
+  the program under the name that System Settings show.
+- One task of the scheduler for each skill.
 
 ## A run
 
-The scheduler starts `~/.skilldir-refresh/<skill>/skilldir-refresh.* run` at login and at 12:00.
+The scheduler starts `run <skill>` at login and at noon.
 
-1. `state` says it is too early: exit. Almost every start ends here.
-2. `ask`: the latest commit, and the last commit that changed the skill's folder. The second one is the
-   version, so changes elsewhere in the repository do not count.
-3. A version not seen before is only written down.
-4. One that has stayed the latest for a week is downloaded, checked and put in every place where the skill
-   is. Then the script renews its own copy from it.
-5. The date of the next look is written down: in a week, or in a day after a failure.
+1. `state` has today's date: exit, before anything else is done. Almost every start ends here.
+2. `renew`: the program itself, by the steps below.
+3. `learn`: the latest commit of the repository; if it is another one than last time, the last commit of the skill's folder, by a
+   feed that is not counted; if that is another one too, the repository's present name and the list of the skill's files. The hash of that list is the version. A new one is only written down, with the host's time.
+4. `look`: which folders have this very skill.
+5. `settle`: when the version has waited, compare, download what differs, check by hash, put in place.
+6. The date is written down. After a network failure it is not: two more attempts, then the next start.
 
 ## Mechanisms
 
-- **Folder lists** (`SHARED`, `OWN`, `ALSO`): the only place where harnesses are named; a new one is a line
-  in both scripts. `OWN` is not known to read the shared folder; `ALSO` reads it too, so a second copy there
-  would show twice.
-- **State** (`read_state`, `write_state`): one line, `next seen installed version`. `next` goes by the
-  machine's clock and only decides when to ask; `seen` goes by the host's.
-- **Real paths** (`real_path`, `find_targets`): everything is done to the real folder behind the links, once
-  for each. A link into a git checkout is left alone: somebody develops skills there.
-- **Swap** (`replace`, `finish_swap`): the new folder is prepared beside the old one, then come two renames.
-  What was cut short is undone or finished at the next start.
-- **Clones** (`replace`): a skill that is a git clone is updated by git, fast-forward only.
-- **Lock** (`lock`): one run at a time. `remove` deletes the script's own file, and a run that is waiting
-  stops when it sees that.
-- **Scheduler** (`schedule_mac`, `schedule_linux`, `Register-Task`): launchd, a systemd user timer, Task
-  Scheduler, without administrator rights. A missed start is made up once. On Windows the task goes through
-  `conhost --headless`, or a console window flashes.
-- **Refusal** (`install`): whatever a silent run needs is checked before anything is installed, because
-  later nobody would see an error.
+- **Folder lists** (`SHARED`, `OWN`, `ALSO`): the only place where harnesses are named; a new one is a line in both
+  scripts. `OWN` is not known to read the shared folder, so `--force-install` puts the skill there too; `ALSO` reads it,
+  so a second copy there would show twice.
+- **Folders that a variable moves** (`MOVED`, `note_moved`, `folders`; `Save-Moved`, `Get-Folders`): a start by the scheduler has no
+  variables of a shell, so `add`, `add-all` and the dialogue write the folders down in `.program/folders`. Whatever goes over the
+  folders asks `folders`, not the lists.
+- **The name** (`NAME`) and **the hosts' address** (`WEB`) are one constant each. The tests replace `WEB`.
+- **State** (`load`, `save`): lines "key value" after the number of the format; the comment above them says what each key
+  means. `save` writes nothing once the skill has been removed, even if it was turned on anew: this is how `remove` stops a
+  run that is going on.
+- **The hosts** (`api`, `raw`, `refs`, `list`, `logged`, `pushed`, `branch_born`): all that differs between the three is here. GitHub and GitLab are
+  asked by the repository's number, Codeberg's is compared (`about`): so a renamed one goes on, and one made anew under the
+  old name does not.
+- **Many files at once** (`many`, `codes`; `Send-Many`): the only way to ask for more than one. Half an answer counts as none: what
+  broke off is deleted, and `unanswered` names whatever got neither 200 nor 404. Whoever calls it looks there.
+- **One moment** (`moment`, `current`): the commit and the list come from different requests, and the author may push between
+  them. Whatever needs both asks here, not `refs` and `list` by itself; otherwise a version passes for as old as the
+  commit before it.
+- **Is there no such repository?** (`no_repository`): after too many questions GitHub says 401 to a POST of git for all of them.
+  So a 401 or 404 to a POST counts only if a GET says so too, else it is a refusal, like 429.
+- **Has the folder changed?** (`touch_of`, the state's `touched`): in a busy collection there is a new commit every day, and two
+  counted requests a skill for each would be too many. Only the same entry of GitHub's feed as last time ends the check; anything
+  else, no answer too, goes the long way. The feed is asked at the commit, not at the branch, so it cannot lag behind.
+- **A skill that has moved** (`moved`, the state's `there`): looked for in its repository, once for each new commit: the
+  same file, a folder of its name, its name inside. Of several that fit equally well none is taken, "the only skill there"
+  is never enough, and one with another text that was already there beside ours is another skill (`newcomers`; this is why
+  every check moves `version_at` or `waiting_at` on). Rather "removed" than somebody else's skill over the user's copy.
+  `path` is the folder of the installed version, `there` that of the latest one: until the latest is installed, unfinished
+  copies are completed from the old folder. What has only been moved has the same version and does not wait.
+- **Who asks** (`asking`): only the dialogue. A command never does, not in a terminal either: agents run commands in a real one
+  and would hang.
+- **How old is it** (`before`, `old_enough`): by the host's own log only. It answers with the oldest state for a repository
+  or a branch younger than the time asked for, so the age of both is checked too. GitLab's log is its list of pushes (`pushed`).
+- **How long to wait** (`WAIT`, `wait_ends`): the default is one constant. The wait ends three hours short of whole days: with
+  one check a day, a few minutes earlier than the day before, it would end a day late.
+- **Proof** (`proved`): is this SKILL.md a version that the source ever had? Its history, then each version's hash. The
+  quick question of `had_it` ("do you have this file?") only drops candidates: GitHub answers yes for forks as well. What was read of a history stays (`$T/past.*`; `$G.Past`) and is
+  read on from there (`further`): the choice needs the same.
+- **Candidates** (`candidates`; `Get-Candidates`): the first five of the catalogue by installs, by stars and by the repository's
+  birthday, the first five of each host's search, the links in SKILL.md, the repositories already read for another skill. By
+  installs alone, five copies with bought installs would push the author out. The rest are asked only if none of these is
+  proved, because the quick question has a limit too; of those that have the file, again the first five by each sign.
+- **Reading ahead** (`read_ahead`): the first part of the history of all candidates at once, from addresses that are not counted
+  among GitHub's 60 requests an hour. A repository may keep the skill in several folders, each with its own text: all folders of
+  its name are looked at (`other_folders` does it for the unusual ones). Reading ahead only fills what `locate` and `proved` would read one by one; without it the result is
+  the same, but slower and dearer.
+- **A list cut short** (`cut_short`): GitHub does not name all files of a very large repository. What it names is searched, the
+  recorded folder is asked for by itself; a file missing from such a list does not mean that it is gone.
+- **The choice of the source** (`choose`; `Select-Proved`): given the proved sources, it names one or nobody. One that SKILL.md
+  links to; else the one that was the first to show this very version, if its owner has the oldest folder of the skill too, and
+  has had it for 30 days; else nobody, and a person chooses.
+  - A fork gives way to its parent (`give_way`), also to one that has removed the skill, and to nobody else: an author may publish in a fork of somebody's collection. It
+    costs a counted request, so only those forks are asked that would be chosen, that claim to be earlier than all others, or, when
+    nobody would be chosen, that may be the reason.
+  - Both signs are needed. The first with this version may be a contributor whose change the author has merged later: the
+    younger folder gives them away. The oldest folder may be one kept ready under a fitting name: it did not have this version
+    first. No copy can be earlier than the original in the host's own log, unless the author has made the repository or its main
+    branch anew: then the log begins there. A main branch made anew is noticed (`young_branch`), and with older commits in it than
+    the winner's a person chooses; a repository made anew is not.
+  - Installs and stars decide nothing, not even between equals: they are bought. Nor do the dates of commits, which anyone
+    writes at will: they only say at what time to ask the log (`claims`), and the log's answer counts (`had_then`).
+  - Of a version that has been replaced since, the log is asked for a time while it was the present one. "This version or a
+    later one" is not enough: it can be forged.
+  - No answer is not a no: with one of them silent nobody is chosen, or the author's bad minute would be a copy's chance. So
+    whoever has the file, by the quick question, leaves the search only as `proved`, `similar`, `lost`, `unseen` (too many files) or
+    silent (`mute`); what the log does not tell is `untold`. Dropping a candidate in any other way lets a copy win.
+- **Which copies are ours** (`ours`): a SKILL.md of a known version; one that a person has edited, if most of the lines
+  are still there; the record left by `gh skill`; else the proof. The answer for a folder left alone is kept by
+  the hash of its SKILL.md, or its history would be gone through every day.
+- **Placing** (`prepare`, `plan`, `place`): the new version is written into the state before the first file is replaced, and
+  folders are marked `new` until they have it: so what was cut short is finished by the next run, even if a newer version
+  has come out. Files are prepared in `<skill>/.skill-refresher/` and moved one by one, SKILL.md last. Only files of a
+  version's list are ever replaced, and only unchanged ones of an earlier list deleted.
+- **Clones** (`pull`): git updates them, fast-forward only, after the list has been checked.
+- **Checkouts behind a link** (`by_link`) are left alone: somebody develops skills there.
+- **Lock** (`lock`): one for each skill and one for the program. Nothing is locked while a run waits between attempts.
+- **Scheduler** (`schedule`, `unschedule`): launchd, a systemd user timer, Task Scheduler, without administrator rights.
+  `TASK` is the number of the task's form: with another one every run makes its task anew. `off` tells `status` that it will
+  not start; where the scheduler cannot be asked, as over ssh, nothing is claimed.
+- **Refusal** (`able`): whatever a silent run needs is checked before anything is installed, because later nobody would
+  see an error.
+- **The start**: started from anywhere, the script puts itself into the shared folder if there is none there or an older
+  one (`VERSION`), and hands the command over to that copy.
 
-## Until the second version is written
+## Easy to break
 
-The item `second-version` in `ROADMAP.md` replaces much of this. Do not build on what goes away: settings at
-the top of the file, `INSTALL_ALL` and the split into `OWN` and `ALSO`, a copy of the script for each skill,
-the swap of a whole folder, the archive of a whole repository.
+- The sh script has no local variables: a function that calls another must not count on `h`, `n`, `k`, `f`, `d`, `p`, `r`, `t`, `i`
+  after the call, and work on another skill begins with `new_skill`. In PowerShell a parameter hides a constant of the same name from everything that is called
+  (`-Own` hid the list `$Own`), whatever the case of its letters; and a list that holds only the number 0 is false: ask `.Count`.
+- The whole script is one block, so that half a download does nothing. In `irm | iex` it runs inside the user's own
+  session: no `exit`, no `$script:` variables, no preferences changed outside the block.
+- On Windows only the starters may lie in the PATH folder. Not the script: PowerShell takes a `.ps1` of the same name first,
+  and the usual policy forbids it. Not the skills' folders: one of them has the program's name, and so has the starter for
+  Git Bash, which finds no `.cmd` by its bare name. WSL sees that one too, through Windows's PATH, and it refuses there.
+  The `.cmd` begins with `(goto)`, which ends the file before the program starts; else `uninstall` makes cmd complain that
+  the batch file cannot be found.
+- On macOS a run started by launchd must not load its own task anew: that ends the run. It only rewrites the file.
