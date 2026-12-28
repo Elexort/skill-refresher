@@ -614,7 +614,7 @@ had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 1: r
                 u=${u%.git/*}; [ "$code" = 429 ] || ! no_repository "$u" || continue
                 host=${u%%/*} limit=0; u=${u#*/}; [ "$host" = gitlab.com ] || return 1
                 # Left out, as its search is; but not one that SKILL.md links to, or that is known to have the file.
-                if grep -qixF "$host $u" "$T/by.link"; then mute 1; elif grep -qixF "$host $u" "$T/by.hand"; then mute; fi
+                if grep -qixF "$host $u" "$T/by.link"; then mute 1; elif grep -qixF "$host $u" "$T/by.hand"; then mute; fi; limit=
             done < "$T/refused"
             awk 'FILENAME == ARGV[1] { if ($1 !~ /^[24]/) { sub(/\.git\/git-upload-pack$/, "", $3); no[$3] = 1 } next } ($7 "/" $8) in no' "$T/codes" "$T/left" > "$T/still"
             [ -s "$T/still" ] || break

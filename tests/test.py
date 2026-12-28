@@ -1539,6 +1539,12 @@ def the_choice_no_answer():
     world.instead = refuse
     h.do('add-all')
     check('not one that SKILL.md links to; and add-all goes on to the next skill', not h.state() and 'demo: gitlab.com refuses' in h.out and (h.state('second') or {}).get('repo') == 'maker/second', h.out)
+    h = world_of({'SKILL.md': md('demo', 'of my own')})
+    world.repo('other/demo', {'README.md': 'x'}, host='gitlab.com', age=100)
+    world.repo('some/demo', {'README.md': 'x'}, age=100)
+    world.instead = refuse
+    out = h.talk('demo', '')
+    check('what was left out does not pass for a refusal of GitHub', h.code == 0 and 'refuses' not in out and 'not found where' in out, out)
     world.instead = None
 
 
