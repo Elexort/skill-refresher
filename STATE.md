@@ -13,11 +13,13 @@ the 30 days too. The review found that this does not keep out somebody who has h
 name. So a link no longer chooses anything (`c8795b2`): the log does, and if the skill links to another owner who has published it
 too, a person chooses. On the 15 real cases with a link nothing changes. It can be turned back on their word.
 
-**Version 4 of both scripts is pushed (`c542f17`):** the findings of four rounds of review are fixed, each with a test that fails on the
+**Version 5 of both scripts is pushed (`c26501b`):** the findings of four rounds of review are fixed, each with a test that fails on the
 version before; the last round found nothing that is still open. The worst one was the lead's own, of the same morning, and was
-public for about an hour: on macOS and Linux a stranger's repository could be chosen in a rare case. Suites: Windows 473 ok, WSL 449
-ok. GitHub's run 52265414495: Linux, Windows and macOS 15 passed, the newest macOS waits for a free machine. All 202 real cases with the
-Linux script: as before, but for one that a huge collection of copies now keeps open (a person chooses).
+public for about an hour: on macOS and Linux a stranger's repository could be chosen in a rare case. Version 5 only takes away a
+harmless line ("cat: stdout: Broken pipe") that the newest macOS once showed in the dialogue. Suites: Windows 473 ok (version 4),
+WSL 450 ok. GitHub: version 4 passed on Linux, Windows and macOS 15; version 5 (run 52271407894) on Linux and Windows, both macOS are
+running. All 202 real cases with version 4, both scripts alike: 191 right, 2 wrong, 9 to a person. It was 193, 2 and 7: the two more
+are the 30 days for a source that the skill links to, as the developer was told beforehand.
 
 **Owed to the developer in the next answer** («Покажи и спроси все заново»):
 - README in Russian and the dialogue sent once more, with the questions about them asked anew.

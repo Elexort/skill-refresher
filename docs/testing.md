@@ -22,7 +22,8 @@ after the command runs only the scenarios with it in their names; a whole name r
   one that Debian packs as `original-awk`: run it before a push, it wants parentheses around a comparison in `print`.
 
 A push runs everything on GitHub on the three systems (`.github/workflows/test.yml`), unless it changes only documents or its
-last commit says `[skip ci]`. macOS can be tried only there. For a public repository the runs are free.
+last commit says `[skip ci]`. macOS can be tried only there. For a public repository the runs are free. A macOS job that is
+cancelled after 15 minutes without a line of output has got no machine: `gh run rerun <run> --failed`.
 
 ## Traps
 
