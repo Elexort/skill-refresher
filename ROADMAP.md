@@ -5,9 +5,9 @@ Items stand in the order in which they will be taken up.
 ## second-version
 
 One program in `~/.skill-refresher/` for all skills instead of a copy embedded in each. It is turned on by
-one command with the skill's address, or by a dialogue that explains every step. It only updates; putting a
-skill into every harness is a flag for authors who bring the program along in their skill. It replaces files one by one and keeps those that are not the skill's,
-waits 2 days by default and asks once a day. README is rewritten by the developer's edits, tests get the script's
+one command with the skill's address, or by a dialogue that explains every step. It updates what is there; a
+new skill is put into the programs of one's choice by the command `install`, which authors can give people in place of an installer of their
+own. It replaces files one by one and keeps those that are not the skill's, waits 2 days by default and asks once a day. README is rewritten by the developer's edits, tests get the script's
 own renewal and macOS 15. The design: `work/second-version/design.md`.
 
 ## first-real-use
@@ -16,13 +16,19 @@ After `second-version`, and on the developer's word: turn it on for `exa-search`
 after two weeks whether an update came and whether anything bothered them. `browser-use` next, if its new
 version suits the installed program. Not `unity-cli`: that skill is built into Unity's own tool and is
 renewed with it.
-If it often says that nobody could be chosen because a source gave no answer (GitLab refuses many addresses, a collection has too
-many files): such a source matters only if its repository is older than the time since when the found one has had the skill.
+If it often says that nobody could be chosen because of a collection with too many files: such a one matters only if its repository is
+older than the time since when the found one has had the skill. For a source that gave no answer this is done already.
 
 ## antivirus
 
 After `second-version`. Try it on a machine with an active antivirus: a script that comes from the web and
 puts itself into the scheduler may be taken for malware.
+
+## one-way-to-find
+
+Debt. Which SKILL.md of a repository is meant is decided in three places by nearly the same ranking (`where`, `moved`, `find_given`); `name_it` and
+`name_new` overlap, and so do the loops of `add_all` and `many_on`. Whoever changes one has to think of the others, in both scripts. Make one of
+each; the tests hold the behaviour. At the latest before the next change of the search or of `install`.
 
 ## release
 

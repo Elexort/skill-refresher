@@ -3,32 +3,34 @@
 **In progress:** `second-version`. Version 0.5.0 is in `main`; the repository has been public since 28 December 2026 by the
 developer's word («Для прогонов можем сделать репозиторий публичным, но не релиз»): no release, no tag, no announcement.
 
-**Version 0.6.0, the new dialogue and the command `install`:** agreed with the developer on 28 December, being built on the branch
-`dialogue` by one agent on Opus from `work/second-version/menu/brief.md`; this checkout stands on that branch. The text for the developer:
-`work/second-version/dialogue-ru.md`; their words: `work/second-version/menu/developer.md`. `main` stays as it is until the work is accepted.
-When the report comes: look at the key places (the address that a person pastes, another skill of the same name, the way back of the
-terminal, the lists with names), at `screens.md`, at README and its Russian draft; then merge, push, look at GitHub's run, tell the
-developer how to try it (the command from README; `python tests/demo.py` with made-up skills).
+**Version 0.6.0, the new dialogue and the command `install`,** is on the branch `dialogue`, where this checkout stands. Built by one agent (Opus), accepted as
+`7b3ef31`: the suite was green here, in WSL and on GitHub's four machines (run 52352832213), and I went through the dialogue on a copy of
+the developer's own skills with the real hosts.
 
-**Told to the agent while it works:** `--force-install` goes (the developer said yes); a group of skills none of which is on goes straight
-to turning on, like a single one; "all" takes git clones too, except those with commits of the user's own (the developer asked why they
-were left out: there was no good reason); a real `--help`.
+**The second round is with the same agent:** the developer's fourth answer (28 December, end of `work/second-version/menu/developer.md`) and one fault that
+I found, a silent copy on GitLab that keeps the author from being chosen. Brief: the top of `work/second-version/menu/brief.md`; the text
+of the dialogue as it has to be: `work/second-version/dialogue-ru.md`. When its report comes:
+- look at the choice first (a candidate wrongly left out lets a copy win), then at the breaking of lines, `screens.md`, README, the skill for agents;
+- go through the dialogue once more on the copy of the developer's skills: `browser-use` must now find its author by itself also while GitLab refuses;
+- bring `ARCHITECTURE.md` and `docs/choice.md` in line with what was built (the agent leaves them to me; its lines are in the report), and the Russian
+  README, `work/second-version/readme-draft-ru.md`;
+- show the developer the result and ask whether 0.6.0 may go into `main`.
 
-**The developer wants to look once more** at the dialogue and at all commands and flags («мне надо будет взглянуть на режим с вопросами и
-все флаги еще раз»): both are in `work/second-version/dialogue-ru.md`, sent to them on 28 December; do not merge into `main` before their word.
+**Not into `main` before the developer's word.** They asked to look at the dialogue and at all commands and flags once more; I promised: «Пока вы его не
+посмотрите, пользователям 0.6 не отправлю». They have read the text and corrected it. After their yes: merge, push, look at GitHub's run (the commands
+of README for `install` run against the real `main` there for the first time), delete the branch, tell them the command from README.
 
-**Decided by the developer on 28 December:** `uninstall` stays beside `remove-all`; back is `-1`, and Esc if it can be caught (it can); `2-5` is 2 and 5; no
-question into which other programs to put a skill that is being turned on; a command for installing, which takes the programs as
-parameters and tells an agent without a terminal which there are; a link in the skill chooses nothing (the stricter rule stays);
-README says who makes the program. README itself they will read when the version in progress is finished: ask then whether its words
-about hacked skills ("With protection") are to be softened too, as they wanted in the dialogue.
+**To tell the developer with the result:** the debt in `ROADMAP.md`, `one-way-to-find`; what was not tried: a visible window (Windows Terminal,
+JetBrains, iTerm, Git Bash), since trials run in a console without a window; names of programs known from one source only (Baidu Comate, PureCode AI,
+Verdent, Moxby, LM Studio's folder).
 
-**Then:** move what is lasting out of `work/second-version`, delete the folder and the item. Next is `first-real-use`, on the developer's
-word; they want to try the dialogue on the real program themselves.
+**README** they will read when the version in progress is finished: ask then whether its words about hacked skills ("With protection") are to be
+softened too, as they wanted in the dialogue.
 
-**Owed:**
-- GitHub's run 52293592320 (0.5.0): Linux, Windows and the newest macOS passed; macOS 15 got no machine and was started once more.
-- Rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md`
-  and `local/test-in-wsl.sh`.
+**Then:** move what is lasting out of `work/second-version`, delete the folder and the item, `local/npx-skills` and `%TEMP%\answers` with it. Next is `first-real-use`, on the
+developer's word; they want to try the dialogue on the real program themselves.
+
+**Owed:** rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md` and
+`local/test-in-wsl.sh`.
 
 **Nothing is installed or scheduled on the developer's computer.**
