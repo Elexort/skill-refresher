@@ -119,7 +119,9 @@ The scheduler starts `run <skill>` at login and at noon.
 - **Refusal** (`able`): whatever a silent run needs is checked before anything is installed, because later nobody would
   see an error.
 - **The start**: started from anywhere, the script puts itself into the shared folder if there is none there or an older
-  one (`VERSION`), and hands the command over to that copy.
+  one (`VERSION`), and hands the command over to that copy. So raise `VERSION` in both scripts with every push to `main` that
+  changes one of them: with the same number whoever starts the new one from the web goes on with the old copy, until that
+  has renewed itself.
 
 ## Easy to break
 

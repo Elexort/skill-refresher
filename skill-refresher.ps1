@@ -1716,7 +1716,11 @@ function Select-Source {   # $false: the person has left
         Write-Out "Looking for where $($X.Skill) is from..."
         $G.Limit = $null
         $chosen = if (Search-Source "$c\SKILL.md") { Select-Proved }
-        if ($chosen) { $first = "$($X.host)/$($X.repo)" } elseif ($null -eq $chosen) { Write-Out "$(Get-WhyNot)." }
+        if ($chosen) { $first = "$($X.host)/$($X.repo)" } elseif ($null -eq $chosen) {
+            # GitHub's limit is the end of it: turning on needs GitHub too.
+            if ($X.host -eq 'github.com' -and $null -ne $G.Limit) { throw "$(Get-WhyNot). Nothing was changed." }
+            Write-Out "$(Get-WhyNot)."
+        }
         if (-not $G.GoneFrom -and -not $G.Proved -and $G.Lost) { $G.GoneFrom = Get-Label $G.Lost[0] }
         if ($G.GoneFrom) { Write-Out "$($G.GoneFrom) had it, but has no such skill now." }
         $offer = @($G.Proved)

@@ -1580,6 +1580,10 @@ remark() {   # remark SKILL: the line for it in the list
 }
 nothing() { say "Nothing was changed."; exit 0; }
 big() { [ "$1" = 0 ] || echo "$1 $2" | awk '{ for (s = ""; $1 >= 1000; $1 = int($1 / 1000)) s = sprintf(",%03d", $1 % 1000) s; print ", " $1 s " " $2 }'; }   # big 102078 installs: ", 102,078 installs"
+no_way_on() {   # says why the host did not answer; GitHub's limit is the end of it: turning on needs GitHub too
+    case $host:$limit in github.com:?*) die "$(why_not). Nothing was changed." ;; esac
+    say "$(why_not)."
+}
 choose_source() {
     new_skill "$skill"; c=$(copy_of "$skill"); say ""
     first=; : > "$T/offer"
@@ -1591,7 +1595,11 @@ choose_source() {
     else
         say "Looking for where $skill is from..."
         limit=; if search "$c/SKILL.md"; then choose; else false; fi
-        case $? in 0) first="$host $repo" ;; 1) [ -z "$limit" ] || say "$(why_not)." ;; 2) say "$(why_not)." ;; esac
+        case $? in
+            0) first="$host $repo" ;;
+            1) [ -z "$limit" ] || no_way_on ;;
+            2) no_way_on ;;
+        esac
         [ -n "$gone_from" ] || [ -s "$T/proved" ] || [ ! -s "$T/lost" ] || { take "$(head -n 1 "$T/lost")"; gone_from=$(label); }
         [ -z "$gone_from" ] || say "$gone_from had it, but has no such skill now."
         if [ -s "$T/proved" ]; then cp "$T/proved" "$T/offer"; say "Where is $skill from?"

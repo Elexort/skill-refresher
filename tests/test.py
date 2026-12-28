@@ -2023,6 +2023,10 @@ def dialogue():
     out = h.talk('demo', '1', '3')
     check('no answer to the last question is a no too', h.state() and 'Nothing was changed' not in out, out)
     h.do('uninstall')
+    world.left = 0
+    out = h.talk('demo')
+    check('GitHub refuses: it says until when and asks no more', h.code == 1 and re.search(r'refuses until \d\d:\d\d.*\n+Nothing was changed', out) and 'Where is' not in out and not h.root.exists(), out)
+    world.left = 60
     h.talk('')
     check('looked in and left: nothing stays', h.code == 0 and not h.root.exists() and not h.path('.local/bin', NAME).exists(), h.out)
     h.do()
