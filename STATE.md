@@ -13,10 +13,11 @@ the 30 days too. The review found that this does not keep out somebody who has h
 name. So a link no longer chooses anything (`c8795b2`): the log does, and if the skill links to another owner who has published it
 too, a person chooses. On the 15 real cases with a link nothing changes. It can be turned back on their word.
 
-**Under way:** the findings of the second and third review are fixed (version 4 of both scripts), each with a test that fails on the
-version before. `main` on GitHub still has version 3 (`ac788d5`), in which macOS and Linux can choose a stranger's repository: push
-version 4 as soon as both suites have passed. Then the three systems: on `ac788d5` all passed but the newest macOS, which ran out of
-its 15 minutes (now 30; the tests name a scenario whose start and end are slow).
+**Version 4 of both scripts is pushed (`c542f17`):** the findings of four rounds of review are fixed, each with a test that fails on the
+version before; the last round found nothing that is still open. The worst one was the lead's own, of the same morning, and was
+public for about an hour: on macOS and Linux a stranger's repository could be chosen in a rare case. Suites: Windows 473 ok, WSL 449
+ok. GitHub's run 52265414495: Linux, Windows and macOS 15 passed, the newest macOS waits for a free machine. All 202 real cases with the
+Linux script: as before, but for one that a huge collection of copies now keeps open (a person chooses).
 
 **Owed to the developer in the next answer** («Покажи и спроси все заново»):
 - README in Russian and the dialogue sent once more, with the questions about them asked anew.

@@ -16,6 +16,8 @@ After `second-version`, and on the developer's word: turn it on for `exa-search`
 after two weeks whether an update came and whether anything bothered them. `browser-use` next, if its new
 version suits the installed program. Not `unity-cli`: that skill is built into Unity's own tool and is
 renewed with it.
+If it often says that nobody could be chosen because a source gave no answer (GitLab refuses many addresses, a collection has too
+many files): such a source matters only if its repository is older than the time since when the found one has had the skill.
 
 ## antivirus
 
