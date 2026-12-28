@@ -58,11 +58,12 @@ The scheduler starts `run <skill>` at login and at noon.
 - **Has the folder changed?** (`touch_of`, the state's `touched`): in a busy collection there is a new commit every day, and two
   counted requests a skill for each would be too many. Only the same entry of GitHub's feed as last time ends the check; anything
   else, no answer too, goes the long way. The feed is asked at the commit, not at the branch, so it cannot lag behind.
-- **A skill that has moved** (`moved`, the state's `there`): looked for in its repository, once for each new commit: the same file, a
-  folder of its name, its name inside. Of several that fit equally well none is taken, "the only skill there" is never enough, and
-  one with another text that was already there beside ours is another skill (`newcomers`; this is why every check moves
-  `version_at` or `waiting_at` on). Rather "removed" than somebody else's skill over the user's copy. `path` is the folder of the installed version, `there` that of the latest one: until the latest is
-  installed, unfinished copies are completed from the old folder. What has only been moved has the same version and does not wait.
+- **A skill that has moved** (`moved`, the state's `there`): looked for in its repository, once for each new commit: the
+  same file, a folder of its name, its name inside. Of several that fit equally well none is taken, "the only skill there"
+  is never enough, and one with another text that was already there beside ours is another skill (`newcomers`; this is why
+  every check moves `version_at` or `waiting_at` on). Rather "removed" than somebody else's skill over the user's copy.
+  `path` is the folder of the installed version, `there` that of the latest one: until the latest is installed, unfinished
+  copies are completed from the old folder. What has only been moved has the same version and does not wait.
 - **Who asks** (`asking`): only the dialogue. A command never does, not in a terminal either: agents run commands in a real one
   and would hang.
 - **How old is it** (`before`, `old_enough`): by the host's own log only. It answers with the oldest state for a repository

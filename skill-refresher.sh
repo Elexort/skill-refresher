@@ -130,7 +130,8 @@ json() {
 
 # ---- State: "key value" lines in one file for each skill; the first line is the number of the format ----
 # version, waiting: the version is the hash of the list of the skill's files; _at is a commit to take it from, the
-# latest one known to have it. waiting_at is empty if the latest version is the installed one.
+# latest one known to have it. waiting_at is empty if the latest version is the installed one, and is left as it was if
+# what is there now has no SKILL.md: the one of the two that is asked first is where the skill was last seen in its place.
 # seen: when we first saw the version that waits, by the host's clock: this machine's may be wrong, and the date in
 # a commit is set by its author. day: when we last asked, by this machine's clock; it only decides when to ask.
 # dir: a folder that is kept up to date; "new" is one that does not have the version yet, "add" one still to be made.
@@ -1024,9 +1025,11 @@ touch_of() {   # sets entry, the last commit that touched the folder there: GitH
 }
 is_skill() { grep -q '^[0-9]* [0-9a-f]* SKILL\.md$' "$1"; }   # is_skill LIST
 newcomers() {   # leaves in $T/both what was not there yet when the skill was last seen in its place: another skill of the name may have been beside it all along. 1: no answer
-    seen_at=${waiting_at:-$version_at}; : > "$T/part"
+    seen_at=${waiting_at:-$version_at} seen_in=$path; [ -z "$waiting_at" ] || seen_in=$there; : > "$T/part"
+    # A host that has dropped the commit says 404 to everything.
+    [ -z "$seen_at" ] || web "$T/page" "$(raw "$seen_at" "${seen_in:+$seen_in/}SKILL.md")" -I || { [ "$code" = 404 ] || { limit=; return 1; }; seen_at=; }
     [ -z "$seen_at" ] || while IFS= read -r d; do   # it was not on yet: nothing is known
-        web "$T/page" "$(raw "$seen_at" "${d:+$d/}SKILL.md")" -I || { [ "$code" = 404 ] || return 1; printf '%s\n' "$d" >> "$T/part"; }
+        web "$T/page" "$(raw "$seen_at" "${d:+$d/}SKILL.md")" -I || { [ "$code" = 404 ] || { limit=; return 1; }; printf '%s\n' "$d" >> "$T/part"; }
     done < "$T/both"
     mv "$T/part" "$T/both"
 }
@@ -1072,7 +1075,7 @@ learn() {   # asks what is new. 1: no answer
             if [ "$v" = "$version" ]; then waiting= waiting_at= refused= version_at=$commit path=$there
             else
                 [ "$v" = "$waiting" ] || { waiting=$v seen=$host_now refused=$(unfit "$T/now"); }
-                waiting_at=$commit
+                ! is_skill "$T/now" || waiting_at=$commit
             fi
         fi
     fi
@@ -1665,7 +1668,7 @@ talk() {
 }
 switch_on() (   # in a process of its own: a refusal ends only this. 3: the person said no
     turn_on
-    if [ -z "$command" ]; then say "Done. $skill: $(outcome)."; else say "$skill is kept up to date from $(label)$([ "$there" = "$new_path" ] || echo ", now in folder $(shown "$there")"): $(outcome)."; fi
+    if [ -z "$command" ]; then say "Done. $skill: $(outcome)."; else say "$skill is kept up to date from $(label)$(alike_names "$there" "$new_path" || echo ", now in ${there:+folder }$(shown "${there:-the root of the repository}")"): $(outcome)."; fi
     left_alone ""
 )
 left_alone() {   # left_alone INDENT

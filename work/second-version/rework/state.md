@@ -131,5 +131,6 @@ with over 200 skills is not searched by the name inside; the old folder still th
 **The third review** (same reviewer; on `2bed1d7`): A1, a skill of the same name that had been beside ours all along was taken for the moved one;
 A2, `refused` was not cleared when SKILL.md came back; B1-B3 small. All built in, with tests; A1 by `newcomers`, not with `version_at` as it was but
 with the last commit at which ours was seen in its place (else a namesake added after the last update would pass): so a skill that its author first
-copies and rewrites, and removes from the old folder at a later check, counts as removed. The two fixes inside `06cfdfc` were found right. Next: a look at the
-fixes, the last full tests, clean up, the report.
+copies and rewrites, and removes from the old folder at a later check, counts as removed. The two fixes inside `06cfdfc` were found right. The look
+at the fixes found two states in which that commit was not what it was taken for, and three small things: built in as the reviewer had tried them.
+Next: clean up, the report. After the report: a run on GitHub, when the lead says so (macOS has seen none of this).

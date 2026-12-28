@@ -97,7 +97,8 @@ function Join-File($Folder, $File) { Join-Path $Folder ($File -replace '/', '\')
 
 # ---- State: "key value" lines in one file for each skill; the first line is the number of the format ----
 # Version, Waiting: the version is the hash of the list of the skill's files; _at is a commit to take it from, the
-# latest one known to have it. waiting_at is empty if the latest version is the installed one.
+# latest one known to have it. waiting_at is empty if the latest version is the installed one, and is left as it was if
+# what is there now has no SKILL.md: the one of the two that is asked first is where the skill was last seen in its place.
 # Seen: when we first saw the version that waits, by the host's clock: this machine's may be wrong, and the date in
 # a commit is set by its author. Day: when we last asked, by this machine's clock; it only decides when to ask.
 # dir: a folder that is kept up to date; "new" is one that does not have the version yet, "add" one still to be made.
@@ -1100,9 +1101,11 @@ function Test-Skill($List) { [bool]@($List | Where-Object { $_.File -ceq 'SKILL.
 function Select-Newcomer($Folders) {   # those that were not there yet when the skill was last seen in its place: another skill of the name may have been beside it all along. $null: no answer
     $at = if ($X.waiting_at) { $X.waiting_at } else { $X.version_at }
     if (-not $at) { return , @() }   # it was not on yet: nothing is known
-    $answers = @(Send-Many @($Folders | ForEach-Object { Get-Raw $at (Get-FileIn $_) }) -Method HEAD)
+    $own = if ($X.waiting_at) { $X.there } else { $X.path }
+    $answers = @(Send-Many @(@($own) + $Folders | ForEach-Object { Get-Raw $at (Get-FileIn $_) }) -Method HEAD)
     if (@($answers | Where-Object { $_.Code -notin 200, 404 })) { $G.Limit = $null; return $null }
-    , @(for ($i = 0; $i -lt $answers.Count; $i++) { if ($answers[$i].Code -eq 404) { @($Folders)[$i] } })
+    if ($answers[0].Code -ne 200) { return , @() }   # a host that has dropped the commit says 404 to everything
+    , @(for ($i = 1; $i -lt $answers.Count; $i++) { if ($answers[$i].Code -eq 404) { @($Folders)[$i - 1] } })
 }
 function Find-Moved {   # to where has its author moved the skill? Sets there and returns the list; $false: nowhere, or it may be any of several, $null: no answer
     # A clone is always the whole repository, wherever the skill is in it.
@@ -1159,7 +1162,7 @@ function Update-Knowledge {   # asks what is new. $false: no answer
             if ($v -eq $X.version) { $X.waiting = ''; $X.waiting_at = ''; $X.refused = ''; $X.version_at = $X.Commit; $X.path = $X.there }
             else {
                 if ($v -ne $X.waiting) { $X.waiting = $v; $X.seen = $X.HostNow; $X.refused = "$(Get-Unfit $list)" }
-                $X.waiting_at = $X.Commit
+                if (Test-Skill $list) { $X.waiting_at = $X.Commit }
             }
         }
     }
@@ -1572,7 +1575,7 @@ function Get-Page($C) {   # the address of the skill's page
     "https://$($C.host)/$($C.repo)$(if ($C.path) { $tree + (ConvertTo-Address $C.path) })"
 }
 function Write-Result {
-    Write-Out $(if (-not $command) { "Done. $($X.Skill): $(Get-Outcome)." } else { "$($X.Skill) is kept up to date from $(Get-Label)$(if ($X.there -ne $X.Given) { ", now in folder $(Get-Shown $X.there)" }): $(Get-Outcome)." })
+    Write-Out $(if (-not $command) { "Done. $($X.Skill): $(Get-Outcome)." } else { "$($X.Skill) is kept up to date from $(Get-Label)$(if ($X.there -ne $X.Given) { ", now in $(if ($X.there) { "folder $(Get-Shown $X.there)" } else { 'the root of the repository' })" }): $(Get-Outcome)." })
     Write-LeftAlone
 }
 function Write-LeftAlone($Indent) {
