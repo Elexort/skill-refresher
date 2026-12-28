@@ -29,6 +29,9 @@ puts itself into the scheduler may be taken for malware.
 Debt. Which SKILL.md of a repository is meant is decided in three places by nearly the same ranking (`where`, `moved`, `find_given`); `name_it` and
 `name_new` overlap, and so do the loops of `add_all` and `many_on`. Whoever changes one has to think of the others, in both scripts. Make one of
 each; the tests hold the behaviour. At the latest before the next change of the search or of `install`.
+In the same place: with several skills at once one that was not found is not looked for again among the repositories that were read after it, so whether
+it is found depends on the order (`tests/demo.py --first`, "Choose all": `frontend-design` lies in the repository of `pdf`). Look there once more before a
+person is asked; it costs no request.
 
 ## release
 
