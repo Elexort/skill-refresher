@@ -160,7 +160,7 @@ class World:
 
     def downloads(self):
         """What was taken of the files themselves since the last call of asked.clear()"""
-        return [a for a in self.asked if re.search(r'raw|git-upload-pack fetch|/archive', a)]
+        return [a for a in self.asked if re.search(r'raw|git-upload-pack fetch|/archive', a) and not a.endswith(' HEAD')]
 
     # ---- answers ----
     def answer(self, h):
@@ -176,7 +176,7 @@ class World:
         q = {k: v[0] for k, v in urllib.parse.parse_qs(query).items()}
         host, _, path = path.partition('/')
         self.asked.append(f'{host}/{urllib.parse.unquote(path)}{"?" + query if query else ""}'
-                          + (' fetch' if b'command=fetch' in body else ''))
+                          + (' fetch' if b'command=fetch' in body else '') + (' HEAD' if h.command == 'HEAD' else ''))
         if self.hook:
             self.hook(self.asked[-1])
         code, data, more = 404, b'Not Found', {}

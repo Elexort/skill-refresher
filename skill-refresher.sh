@@ -129,7 +129,8 @@ json() {
 }
 
 # ---- State: "key value" lines in one file for each skill; the first line is the number of the format ----
-# version, waiting: the version is the hash of the list of the skill's files; _at is a commit to take it from.
+# version, waiting: the version is the hash of the list of the skill's files; _at is a commit to take it from, the
+# latest one known to have it. waiting_at is empty if the latest version is the installed one.
 # seen: when we first saw the version that waits, by the host's clock: this machine's may be wrong, and the date in
 # a commit is set by its author. day: when we last asked, by this machine's clock; it only decides when to ask.
 # dir: a folder that is kept up to date; "new" is one that does not have the version yet, "add" one still to be made.
@@ -877,8 +878,8 @@ give_way() {   # give_way ROW. 2: no answer
         [ -z "$silent" ] || { host=$silent_host limit=$silent_limit; return 2; }
     }
     [ -n "$parent" ] && grep -qi " github.com $parent " "$T/proved" && stays= || stays=1
-    gone=; [ -z "$parent" ] || gone=$(grep -i " github.com $parent$" "$T/lost" | head -n 1)
-    [ -z "$gone" ] || { take "$gone $fork_path"; proved "$wanted"; case $? in 0) stays= ;; 2) return 2 ;; esac; }
+    had_once=; [ -z "$parent" ] || had_once=$(grep -i " github.com $parent$" "$T/lost" | head -n 1)
+    [ -z "$had_once" ] || { take "$had_once $fork_path"; proved "$wanted"; case $? in 0) stays= ;; 2) return 2 ;; esac; }
     R=$fork_name awk -v stays="$stays" '$7 == "github.com" && tolower($8) == tolower(ENVIRON["R"]) { if (!stays) next; $5 = 2 } { print }' "$T/proved" > "$T/part"; mv "$T/part" "$T/proved"
 }
 
@@ -1022,6 +1023,13 @@ touch_of() {   # sets entry, the last commit that touched the folder there: GitH
     ! web "$T/feed" "github.com/$repo/commits/$commit/$(encode "$there").atom" || grep -qi '^location:' "$T/headers" || entry=$(grep -o 'Commit/[0-9a-f]\{40\}' "$T/feed" | head -n 1 | cut -d/ -f2)
 }
 is_skill() { grep -q '^[0-9]* [0-9a-f]* SKILL\.md$' "$1"; }   # is_skill LIST
+newcomers() {   # leaves in $T/both what was not there yet when the skill was last seen in its place: another skill of the name may have been beside it all along. 1: no answer
+    seen_at=${waiting_at:-$version_at}; : > "$T/part"
+    [ -z "$seen_at" ] || while IFS= read -r d; do   # it was not on yet: nothing is known
+        web "$T/page" "$(raw "$seen_at" "${d:+$d/}SKILL.md")" -I || { [ "$code" = 404 ] || return 1; printf '%s\n' "$d" >> "$T/part"; }
+    done < "$T/both"
+    mv "$T/part" "$T/both"
+}
 moved() {   # to where has its author moved the skill? Sets there and $T/now. 1: no answer, 2: nowhere, or it may be any of several
     entry=
     # A clone is always the whole repository, wherever the skill is in it.
@@ -1035,9 +1043,9 @@ moved() {   # to where has its author moved the skill? Sets there and $T/now. 1:
           same = index(h, "|" $2 "|"); named = (tolower(b) == tolower(n)); rank = 4 - named - 2 * (same > 0); if (d == ENVIRON["R"]) rank = 0
           if (rank < 4 && (!c || rank < best)) { best = rank; c = 0 }
           if (rank < 4 && rank == best) found[++c] = d }
-        END { for (i = 1; i <= c; i++) print found[i] }' "$T/all" > "$T/both"
+        END { for (i = 1; i <= c; i++) print found[i]; exit (c && best == 3) }' "$T/all" > "$T/both" || newcomers || return 1
     # The folder may have another name than the skill. In a big collection every push would have hundreds of files read.
-    [ -s "$T/both" ] || [ "$(grep -c '[ /]SKILL\.md$' "$T/all")" -gt 200 ] || by_name free || return 1
+    [ -s "$T/both" ] || [ "$(grep -c '[ /]SKILL\.md$' "$T/all")" -gt 200 ] || { by_name free && newcomers; } || return 1
     [ "$(wc -l < "$T/both")" -eq 1 ] || return 2
     IFS= read -r there < "$T/both"
     list HEAD "$there" "$T/now"
@@ -1046,21 +1054,22 @@ learn() {   # asks what is new. 1: no answer
     error= there=${there:-$path}
     refs || case $code in 401|404) commit= ;; *) return 1 ;; esac
     entry=$touched at_first=$commit; [ "$commit" = "$head" ] || touch_of
-    if [ -n "$entry" ] && [ "$entry" = "$touched" ] && ! due; then head=$commit   # whatever was pushed, it was not this skill
+    if [ -n "$entry" ] && [ "$entry" = "$touched" ] && ! due; then   # whatever was pushed, it was not this skill
+        head=$commit; if [ -n "$waiting" ]; then waiting_at=$commit; else version_at=$commit; fi
     elif [ -z "$commit" ] || [ "$commit" != "$head" ] || due; then
         # The commit was asked for by name, and the name may be a stranger's by now.
         current "$there" "$T/now"; case $? in
             0) is_skill "$T/now" || { moved; [ $? != 1 ] || return 1; }; gone= ;;
             1) return 1 ;;
-            2) moved; case $? in 0) gone= ;; 1) return 1 ;; *) gone="its author has removed it from the repository" ;; esac ;;
+            2) moved; case $? in 0) gone= ;; 1) return 1 ;; *) gone="its author has removed it, or has moved it and it is not certain where" ;; esac ;;
             3) gone="the repository is no longer there" commit= ;;
         esac
         head=$commit touched=
         [ -n "$gone" ] || [ "$commit" != "$at_first" ] || touched=$entry
-        if [ -n "$gone" ]; then waiting=
+        if [ -n "$gone" ]; then waiting= refused=
         else
             v=$(version_of "$T/now")
-            if [ "$v" = "$version" ]; then waiting= version_at=$commit path=$there
+            if [ "$v" = "$version" ]; then waiting= waiting_at= refused= version_at=$commit path=$there
             else
                 [ "$v" = "$waiting" ] || { waiting=$v seen=$host_now refused=$(unfit "$T/now"); }
                 waiting_at=$commit
@@ -1083,7 +1092,7 @@ settle() {   # brings the folders to the version whose time has come. 1: no answ
         # Written down before the first file is replaced: whatever is cut short now is finished at the next start,
         # even if a newer version has come out by then.
         cp "$T/now" "$T/file" && [ "$(version_of "$T/file")" = "$waiting" ] || die "there is no room for temporary files."
-        was_at=${version_at:-$proof} version=$waiting version_at=$waiting_at path=$there waiting=
+        was_at=${version_at:-$proof} version=$waiting version_at=$waiting_at path=$there waiting= waiting_at=
         changed=${was_at:+$was_at...$version_at}
         sed 's/^ok /new /' "$T/dir" > "$T/dir.new"; mv "$T/dir.new" "$T/dir"
         save
@@ -1381,7 +1390,8 @@ old_enough() {   # by the host's own log, were the files the same when the wait 
     [ "$old" != "$commit" ] || return 0
     # When the whole repository was asked for, for the search, one request more serves all its skills.
     [ ! -s "$T/tree.$(printf %s "$host/$repo@HEAD" | tr / _)" ] || list "$old" '' "$T/then"
-    list "$old" "$path" "$T/then" && [ "$(version_of "$T/then")" = "$waiting" ]
+    list "$old" "$there" "$T/then" && [ "$(version_of "$T/then")" = "$waiting" ] && return 0
+    [ "$there" != "$path" ] && list "$old" "$path" "$T/then" && [ "$(version_of "$T/then")" = "$waiting" ]   # moved since
 }
 outcome() {   # what a person wants to know about a skill, in a line
     if [ -n "$gone" ]; then echo "$gone; your copies stay as they are"
@@ -1655,7 +1665,7 @@ talk() {
 }
 switch_on() (   # in a process of its own: a refusal ends only this. 3: the person said no
     turn_on
-    if [ -z "$command" ]; then say "Done. $skill: $(outcome)."; else say "$skill is kept up to date from $(label): $(outcome)."; fi
+    if [ -z "$command" ]; then say "Done. $skill: $(outcome)."; else say "$skill is kept up to date from $(label)$([ "$there" = "$new_path" ] || echo ", now in folder $(shown "$there")"): $(outcome)."; fi
     left_alone ""
 )
 left_alone() {   # left_alone INDENT
