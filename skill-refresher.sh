@@ -2180,7 +2180,8 @@ is_on() { [ -f "$ROOT/$1/state" ]; }
 turn_off() {   # turn_off FILE: the skills named in it, those that are on
     : > "$T/gone"; note_break
     while [ -z "$broken" ] && read -r skill <&4; do ! is_on "$skill" || { busy "$skill: turning updates off"; (remove "$skill"); is_on "$skill" || echo "$skill" >> "$T/gone"; }; done 4< "$1"
-    if several "$T/gone"; then tell "" "Done. Automatic updates are off: $(listed_in "$T/gone"). The skills themselves stay in their places."
+    if [ ! -s "$T/gone" ]; then :
+    elif several "$T/gone"; then tell "" "Done. Automatic updates are off: $(listed_in "$T/gone"). The skills themselves stay in their places."
     else tell "" "Done. Automatic updates of $(cat "$T/gone") are off. The skill itself stays in its place."; fi
     heed_break
 }
@@ -2329,7 +2330,6 @@ parse() {
         case $1 in
             --safe-days) good_days "${2-}" || die "--safe-days takes a number from 0 to 30. Nothing was changed."; want_days=$2; shift ;;
             --all) to_all=1 ;;
-            --help|-h) usage; exit 0 ;;
             -*) misused ;;
             *) if [ -z "$target" ]; then target=$1; elif [ "$command" = install ]; then programs_given="$programs_given $1"; else misused; fi ;;
         esac
@@ -2350,7 +2350,8 @@ bring_itself() {   # the program goes into its folder, if there is none there or
     settle_in "$from" || die "cannot write to $ROOT. Nothing was installed."
 }
 
-case $* in --version) say "$NAME $VERSION"; exit 0 ;; --help|-h|help) usage; exit 0 ;; esac
+case $* in --version) say "$NAME $VERSION"; exit 0 ;; help) usage; exit 0 ;; esac
+for word in "$@"; do case $word in --help|-h) usage; exit 0 ;; esac; done
 parse "$@"
 [ -n "$HOME" ] && [ -d "$HOME" ] || die "there is no home folder."
 [ "$command" != run ] || ! grep -qx "day $(date +%Y-%m-%d)" "$ROOT/$target/state" 2>/dev/null || exit 0

@@ -1970,8 +1970,8 @@ def the_program_itself():
     h.do('add', PAGE, script=newer)
     check('a newer one takes its place', h.code == 0 and h.installed().read_bytes() == newer.read_bytes(), h.out)
     check('it tells its version', h.do('--version') == f'{NAME} 0.12.0\n' and h.code == 0 and h.do('status').endswith(f'\n\n{NAME} 0.12.0\n'), h.out)
-    for ask in '--help', '-h', 'help':
-        out = h.do(ask)
+    for ask in '--help', '-h', 'help', 'add demo --help', '-h status':
+        out = h.do(*ask.split())
         check(f'{ask}: every command and flag', h.code == 0 and all(f'{NAME} {c}' in out for c in ('add <skill>', 'add-all', 'install <address>', 'status', 'remove <skill>', 'remove-all', 'uninstall', '--version'))
               and '--safe-days N' in out and '  --all ' in out and max(map(len, out.splitlines())) < 120, out)
     for wrong in ['none-such'], ['add'], ['status', 'demo'], ['add', 'demo', '--all'], ['add-all', '--none-such'], ['add', 'demo', 'universal']:

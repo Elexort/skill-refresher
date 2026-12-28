@@ -1219,7 +1219,7 @@ function Test-Alike($Ours, $File) {   # is more than half of it there? What ever
 }
 function Get-NoRoom($Skills) {   # why the skill cannot be put into this folder of skills; nothing if it can
     $p = $Skills; $can = $false; while ($p -and -not (Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue)) { $p = [IO.Path]::GetDirectoryName($p) }
-    if ($p -and (Test-Folder $p)) { try { $probe = [IO.Directory]::CreateDirectory("$p\.$Name-$PID"); $probe.Delete(); $can = $true } catch { } }   # Windows does not tell in any other way whether one may write there
+    if ($p -and (Test-Folder $p)) { try { $probe = [IO.Directory]::CreateDirectory("$p\.$Name-$PID"); $can = $true; $probe.Delete() } catch { } }   # Windows does not tell in any other way whether one may write there
     if (-not $can) { return "$(Get-Short $Skills) cannot be written to, so $($X.Skill) is not there." }
     $t = @(Get-Places $X.Skill | Where-Object { $_.At -eq "$Skills\$($X.Skill)" })[0]
     if ($t -and (Test-ByLink (Get-RealPath $t.At) $t.Straight)) { "$(Get-Short $Skills) is a link into a git checkout, so it is left alone and $($X.Skill) is not there." }
@@ -1470,7 +1470,7 @@ function Invoke-Git($Folder, $Arguments) {
     try { $p = [Diagnostics.Process]::Start($i) } catch { return @{ Code = -1; Out = '' } }
     $p.StandardInput.Close(); [void]$p.StandardError.ReadToEndAsync(); $out = $p.StandardOutput.ReadToEndAsync()
     # A clone is whole at any moment, so git may be broken off by a Ctrl+C, even where nothing else may.
-    try { while (-not $p.WaitForExit(200)) { if ($G.Held -and (Test-Break)) { break } } } finally { if (-not $p.HasExited) { & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $p.Id 2>&1 | Out-Null } }   # with its helpers: they would go on, and hold the folder
+    try { while (-not $p.WaitForExit(200)) { if ($G.Held -and (Test-Break)) { break } } } finally { $ErrorActionPreference = 'Continue'; if (-not $p.HasExited) { & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $p.Id 2>&1 | Out-Null } }   # with its helpers: they would go on, and hold the folder. It complains of those that have just ended by themselves, and in 5.1 a complaint is thrown
     $p.WaitForExit()
     @{ Code = $p.ExitCode; Out = $out.Result }
 }
@@ -2306,7 +2306,7 @@ function Read-Days($Before) {   # Before: lines to be said first. $false: back
 function Test-Days($N) { "$N" -match '^([0-9]|[12][0-9]|30)$' }
 function Disable-Skills($Skills) {
     $gone = @(foreach ($s in $Skills) { if (-not $G.Broken -and (Test-On $s)) { Show-Busy "$($s): turning updates off"; Remove-Skill $s; if (-not (Test-On $s)) { $s } } })
-    Write-Out '', $(if ($gone.Count -gt 1) { "Done. Automatic updates are off: $($gone -join ', '). The skills themselves stay in their places." } else { "Done. Automatic updates of $gone are off. The skill itself stays in its place." })
+    if ($gone) { Write-Out '', $(if ($gone.Count -gt 1) { "Done. Automatic updates are off: $($gone -join ', '). The skills themselves stay in their places." } else { "Done. Automatic updates of $gone are off. The skill itself stays in its place." }) }
     Assert-NotBroken
 }
 function Set-One {   # one skill, which is not on. $false: back
