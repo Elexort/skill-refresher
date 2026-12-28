@@ -4,9 +4,8 @@
 developer's word («Для прогонов можем сделать репозиторий публичным, но не релиз»): no release, no tag, no announcement.
 
 **Version 0.6.0, the new dialogue and the command `install`,** is ready on the branch `dialogue`, where this checkout stands. Both rounds are accepted; the
-scripts and tests are those of `37afb45`. The whole suite without failures: Windows here 637 checks, WSL 609, GitHub's run 52395445431 on Linux, Windows
-and the newest macOS. macOS 15 got no machine there in the first attempts; the scripts before the last five small changes (`d932dcf`) passed on it. To try again:
-`gh run rerun 52395445431 -R Elexort/skill-refresher --failed`. I went through the dialogue on a copy of the developer's skills with the real hosts, also
+scripts and tests are those of `37afb45`. The whole suite without failures: Windows here 637 checks, WSL 609, GitHub's run 52395445431 on all four machines.
+I went through the dialogue on a copy of the developer's skills with the real hosts, also
 while GitLab refused: `browser-use` finds its author by itself.
 
 **Waiting for the developer's word: may 0.6.0 go into `main`?** Asked on 29 December, with the command that starts it from this checkout: they wanted to look
