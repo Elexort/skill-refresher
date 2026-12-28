@@ -30,12 +30,13 @@ cancelled after 15 minutes without a line of output has got no machine: `gh run 
 a window whose screen is read back. It types an answer whenever the prompt stands there, Esc when there are no more answers, and
 returns the screen with `.code`, `.green` (what is painted), `.moved` (what the busy line said) and `.restored`. In place of
 an answer: `ESC`, `CTRL_C`, `UP`, or `when(text or file, keys)`, which waits for something else than a prompt. `cmd=` starts another
-command than the dialogue. Open no window for a test: the person at the computer may be typing.
+command than the dialogue. The window is 300 columns wide, so that a paragraph is one line; `columns=60` shows how lines are broken. Open no window for a test: the person at the computer may be typing.
 
 ## Traps
 
-- The tests change the script by replacing its constants `WEB` / `$Web`, `$Terminal` and the registry key; they stop if
-  one is not found exactly once.
+- The tests change the script by replacing its constants `WEB` / `$Web`, the registry key and, on Windows, where it asks for the
+  width of the window: a console without one cannot be wider than the screen, so a wide one is told in `SR_WIDTH`. They stop if one
+  is not found exactly once.
 - An answer too few or too many shifts all that follow, and the check that fails is then a later one: read the screen from its top.
 - A Ctrl+C on Windows is sent by `terminal.py` as a signal only where the console would send one itself: while the program puts files
   in place, it takes this key as an ordinary one.
@@ -53,6 +54,9 @@ command than the dialogue. Open no window for a test: the person at the computer
 - `real.py` starts the commands of README as they are, and what is on `main` answers: a command there must be one that changes nothing in
   an empty home folder, so `install` stands there without programs in the commands for the web.
 - In PowerShell compare with `-cmatch` when looking for `PACK` in a host's answer: a refusal holds the words `upload-pack`.
+
+- `tests/names.py` reads the scripts themselves: names of variables that one function spoils for another. If it complains, give the
+  variable another name.
 
 ## Not covered
 

@@ -1,6 +1,11 @@
-"""The sh script has no local variables. Finds every function that reads a one-letter name after calling another that sets it: it reads
+"""Names of variables that one function spoils for another.
+
+The sh script has no local variables. overwritten finds every function that reads a one-letter name after calling another that sets it: it reads
 what the other has left there. So a result goes from one function to another under a longer name only, and those are not looked at. A
-rough reading of the text, enough for the manner this script is written in; it does not see a name that is set anew only sometimes."""
+rough reading of the text, enough for the manner this script is written in; it does not see a name that is set anew only sometimes.
+
+In PowerShell whatever a function calls sees the function's own variables before those of the script, whatever the case of the letters. hidden finds
+every function that has a parameter or sets a variable with the name of a constant, or of what the start of the script sets for the functions."""
 import re
 
 
@@ -85,6 +90,26 @@ def overwritten(text):
                     yield f'{f}, line {outer.count(chr(10), 0, at) + 1}: {g} overwrites ${v}'
 
 
+def hidden(text):
+    text = re.sub(r"(?m)@'\n[\s\S]*?^'@|'[^'\n]*'|(?:(?<=\s)|^)#.*", lambda m: blank(m[0]), text)
+    functions = list(re.finditer(r'(?m)^function ([\w-]+)(.*\{.*\} *$|[\s\S]*?^\})', text))
+    rest = ''.join(text[a:b] for a, b in zip([0] + [f.end() for f in functions], [f.start() for f in functions] + [len(text)]))
+
+    def sets(part):
+        of_lists = re.finditer(r'((?:\$\w+, *)+\$\w+) *=(?!=)', part)
+        return {v.lower() for v in re.findall(r'(?<![\w`])\$(\w+) *(?:[-+*/]?=|\+\+|--)', part) + re.findall(r'\bforeach *\(\$(\w+) in\b', part)
+                + [v for m in of_lists for v in re.findall(r'\w+', m[1])]}
+    own = []
+    for f in functions:
+        head = re.match(r' *\(((?:[^()]|\([^()]*\))*)\) *\{', f[2])
+        own.append((f[1], sets(f[2]) | {v.lower() for v in re.findall(r'(?:^|[,\]]) *\$(\w+)', head[1] if head else '')}, {v.lower() for v in re.findall(r'\$\{?(\w+)', f[2])}))
+    shared = {v.lower() for v in re.findall(r'(?m)^\$(\w+) *=', rest)} | {v for v in sets(rest) if any(v in read and v not in has for _, has, read in own)}
+    for f, has, _ in own:
+        for v in sorted(has & shared - {'erroractionpreference'}):   # that one is meant for what is called
+            yield f'{f} hides ${v}'
+
+
 if __name__ == '__main__':
     import sys
-    print('\n'.join(overwritten(open(sys.argv[1], encoding='utf-8').read())))
+    for script in sys.argv[1:]:
+        print('\n'.join((hidden if script.endswith('.ps1') else overwritten)(open(script, encoding='utf-8').read())))

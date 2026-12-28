@@ -44,7 +44,8 @@ or type the full path: `~/.local/bin/skill-refresher`, on Windows
 - `skill-refresher`: the easy way, for people. Shows your skills and turns updates on and off, changes the wait. You choose by
   numbers, `?` explains every question, Esc or -1 leads back.
 - `skill-refresher install <address of the skill's page>`: install a new skill and keep it up to date. It asks into which programs.
-  To do without the question, name them in the command, for example `universal claude-code`, or write `--all`: every program found.
+  To do without the question, name them in the command, as they stand in the list and without quotes, for example
+  `Universal Antigravity LM Studio`, or write `--all`: every program found.
 - `skill-refresher add <skill>`: turn on updates of a skill that you have already. Instead of its name you can give the address of its page.
 - `skill-refresher add-all`: turn on updates of all skills found. If one cannot be turned on, it says why. What you develop
   yourself, a clone with commits of yours, it leaves out.
@@ -59,7 +60,7 @@ or type the full path: `~/.local/bin/skill-refresher`, on Windows
 `--safe-days 5` goes with `install`, `add` and `add-all`: how many days to hold a new version before installing it, from 0 to 30.
 Without it, 2.
 
-`universal` is the universal folder of skills, `~/.agents/skills`: Codex, Cline and dozens of other programs read it. Claude Code and
+`Universal` is the folder of skills that programs share, `~/.agents/skills`: Codex, Cline and dozens of others read it. Claude Code and
 some others do not, and need the skill in a folder of their own.
 
 Turning updates off and deleting the program leave the skills themselves alone.
@@ -86,7 +87,7 @@ repeat the command.
 A new skill is installed by the same command with `install` in place of `add`:
 
 ```
-install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search universal claude-code
+install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search Universal Antigravity LM Studio
 ```
 
 It never asks when the programs are named. Without them, if there is no terminal, it changes nothing and answers with the programs
@@ -115,7 +116,7 @@ Windows:
 powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search"
 ```
 
-The latest version is installed at once, only the later ones wait. If a program can already read the universal folder, no needless
+The latest version is installed at once, only the later ones wait. If a program can already read the folder of `Universal`, no needless
 copy is made in its own. Another skill of the same name is not replaced without a yes. Agents get on with the same command: see
 "For an agent".
 
@@ -164,6 +165,8 @@ the skill's folder.
   open catalogue skills.sh, on GitHub and on GitLab. Only a repository that has your very copy in its history will do.
 - Of these it takes the one that was the first to publish this very version and has had the skill the longest, for at least 30
   days. This is read in the site's own log, not in the dates of the commits, which anyone can forge.
+- If one of those that have the skill does not answer, somebody is still chosen only if that one cannot be the author: its
+  repository was made after this version had been published elsewhere.
 - If the author is not certain, or the skill itself links to somebody else, nothing is chosen for you: it shows whom it has
   found.
 - The skills themselves are not sent anywhere: the search needs only their names and checksums.

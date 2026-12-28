@@ -7,13 +7,16 @@ What changes for those who use it. Nothing has been released yet: the versions b
 - A new dialogue: you choose by numbers, several skills at once if you like; Esc or -1 leads back from every question; ? helps
   with each of them. Updates can be changed and turned off there too. While the program is busy, it says with what.
 - `install`: puts a new skill into the programs that you name, or into all with `--all`, and keeps it up to date. In a terminal it
-  asks where to. It takes the place of `--force-install`, which is gone.
+  asks where to. It takes the place of `--force-install`, which is gone. The programs are named as the list shows them, without
+  quotes: `Universal Antigravity LM Studio`.
 - An address that you paste is checked at once: only this very skill is looked for there, and you are told if your copy is
   not like it.
 - Ctrl+C at any moment leaves the terminal as it was and nothing half done.
 - `add-all` and "choose all" take skills installed with `git clone` too, and leave out only those that you work on yourself: the
   clones with commits of yours.
-- `--help` explains the commands.
+- `--help` explains the commands. `add` with the name of a skill that you do not have says how to install it.
+- Long lines end between words, where the window ends.
+- A copy on GitLab that does not answer no longer keeps the author from being chosen, if it was made after the author had published.
 - Sources are written as `GitHub: owner/repository`.
 
 ## 0.5.0
