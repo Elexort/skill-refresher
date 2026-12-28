@@ -3,7 +3,7 @@
 Answers from real git repositories, in the form in which the hosts were seen to answer (docs/research.md). The
 scripts reach it because the tests replace their one constant "https://" by the address of this server.
 """
-import datetime, http.server, json, os, re, shutil, stat, subprocess, threading, time, urllib.parse
+import datetime, http.server, json, os, re, shutil, socketserver, stat, subprocess, threading, time, urllib.parse
 
 DAY = 86400
 
@@ -105,6 +105,14 @@ class Repo:
             return None
 
 
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self):   # Python's own also asks for the full name of this machine: half a minute on GitHub's newest macOS
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class World:
     def __init__(self, root):
         self.root = root
@@ -125,8 +133,7 @@ class World:
 
             def log_message(self, *args):
                 pass
-        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-        self.server.daemon_threads = True
+        self.server = Server(('127.0.0.1', 0), Handler)
         self.server.handle_error = lambda *a: None   # a client that was killed
         self.web = f'http://127.0.0.1:{self.server.server_address[1]}/'
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
