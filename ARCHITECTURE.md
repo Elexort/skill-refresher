@@ -82,7 +82,8 @@ The scheduler starts `run <skill>` at login and at noon.
   new folder gets what the others have, and nothing is looked at that waits. From another source than now it is refused.
 - **Ctrl+C** (`hold`, `release`; `Suspend-Break`, `Resume-Break`): all that needs the network is downloaded before the skill is written
   down, so until then a break leaves nothing; from there until the files are in place, and while a skill is being turned off, it is held:
-  what was begun is finished, the dialogue says how it went and leaves (`note_break`, `heed_break`; `Assert-NotBroken`).
+  what was begun is finished, the dialogue says how it went and leaves (`note_break`, `heed_break`; `Assert-NotBroken`). Only git may be broken off there: a
+  clone is whole at any moment, and `outcome` says "not finished" until the next start.
 - **An address that a person pastes** (`find_given`): only the skill in hand is looked for there, by its text, then by its name;
   `judge` says which copies are not from there, and only a person may have them replaced (`agree`).
 - **A command to be copied** (`how`): every text that shows one asks here. While nothing is on yet it is the one from the web: the

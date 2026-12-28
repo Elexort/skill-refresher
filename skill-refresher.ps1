@@ -1218,8 +1218,9 @@ function Test-Alike($Ours, $File) {   # is more than half of it there? What ever
     @($a | Where-Object { $b.ContainsKey($_) }).Count * 2 -gt $a.Count
 }
 function Get-NoRoom($Skills) {   # why the skill cannot be put into this folder of skills; nothing if it can
-    $p = $Skills; while ($p -and -not (Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue)) { $p = [IO.Path]::GetDirectoryName($p) }
-    if (-not $p -or -not (Test-Folder $p)) { return "$(Get-Short $Skills) cannot be written to, so $($X.Skill) is not there." }
+    $p = $Skills; $can = $false; while ($p -and -not (Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue)) { $p = [IO.Path]::GetDirectoryName($p) }
+    if ($p -and (Test-Folder $p)) { try { $probe = [IO.Directory]::CreateDirectory("$p\.$Name-$PID"); $probe.Delete(); $can = $true } catch { } }   # Windows does not tell in any other way whether one may write there
+    if (-not $can) { return "$(Get-Short $Skills) cannot be written to, so $($X.Skill) is not there." }
     $t = @(Get-Places $X.Skill | Where-Object { $_.At -eq "$Skills\$($X.Skill)" })[0]
     if ($t -and (Test-ByLink (Get-RealPath $t.At) $t.Straight)) { "$(Get-Short $Skills) is a link into a git checkout, so it is left alone and $($X.Skill) is not there." }
 }
@@ -1469,8 +1470,8 @@ function Invoke-Git($Folder, $Arguments) {
     try { $p = [Diagnostics.Process]::Start($i) } catch { return @{ Code = -1; Out = '' } }
     $p.StandardInput.Close(); [void]$p.StandardError.ReadToEndAsync(); $out = $p.StandardOutput.ReadToEndAsync()
     # A clone is whole at any moment, so git may be broken off by a Ctrl+C, even where nothing else may.
-    $held = $G.Held; if ($held) { $G.Held = 1; Resume-Break }
-    try { while (-not $p.WaitForExit(200)) { }; $p.WaitForExit() } finally { if (-not $p.HasExited) { $p.Kill() }; if ($held) { Suspend-Break; $G.Held = $held } }
+    try { while (-not $p.WaitForExit(200)) { if ($G.Held -and (Test-Break)) { break } } } finally { if (-not $p.HasExited) { & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $p.Id 2>&1 | Out-Null } }   # with its helpers: they would go on, and hold the folder
+    $p.WaitForExit()
     @{ Code = $p.ExitCode; Out = $out.Result }
 }
 function Update-Clone($Folder) {   # a clone belongs to git: it refuses by itself where there are changes of the user's own. Returns why not
@@ -1664,6 +1665,7 @@ function Get-Outcome {   # what a person wants to know about a skill, in a line
     elseif ($X.error) { "not finished, it will be tried again by itself: $($X.error)" }
     elseif ($X.waiting -and $X.refused) { "the latest version cannot be installed: $($X.refused); waiting for the next one" }
     elseif ($X.waiting) { "a new version waits until $(Get-Text (Get-WaitEnd) 'yyyy-MM-dd HH:mm')" }
+    elseif (@($X.dir | Where-Object { $_.Was -ne 'ok' })) { 'not finished, it will be tried again by itself: it was broken off' }
     elseif ($X.missing) { 'it is in no folder now; after a month this turns itself off' }
     else { 'up to date' }
 }
@@ -1791,7 +1793,7 @@ function Add-One($What) {   # an address or a name
             if (-not $found) { throw "$(if ($X.Elsewhere) { "$(Get-Foreign), so it cannot be kept up to date." } else { (Get-Unknown) -join "`r`n" }) Nothing was changed." }
         }
     }
-    Enable-Skill; Write-Result; Write-Out "To see how it goes: $(Get-How status)"
+    Enable-Skill; Write-Result; Assert-NotBroken; Write-Out "To see how it goes: $(Get-How status)"
 }
 function Get-SourceInFull { "$(Get-Label)$(if ($X.path) { ", folder $(Get-Shown $X.path)" })" }
 function Write-Result {   # what a command says when a skill is on
@@ -1821,7 +1823,7 @@ function Install-Skill {   # install: the address is $target, the names of progr
         throw "where to install $($X.Skill)? Name the programs in the command, or start it in a terminal. $(Get-OnThisComputer)`r`nFor example: $example`r`nTo install it into all of them write --all in place of the names. Nothing was changed."
     } elseif (-not (Read-Where $example)) { return }
     if ($G.Asking) { if (-not (Start-Updates 'Write-Places')) { $G.Exit = 1 } }
-    else { Enable-Skill; if (Write-Places) { Write-Out "To see how it goes: $(Get-How status)" } else { $G.Exit = 1 } }
+    else { Enable-Skill; $well = Write-Places; Assert-NotBroken; if ($well) { Write-Out "To see how it goes: $(Get-How status)" } else { $G.Exit = 1 } }
 }
 function Get-OnThisComputer { (@('On this computer there are:') + @(Get-Installable | ForEach-Object { '  {0,-13} {1}' -f (Get-Word $_.Name), (Get-Line $_.Name) })) -join "`r`n" }
 function Get-Line($Name) { if ($Name -eq $Universal) { "the universal folder ~\$($Shared -replace '/', '\'): Codex, Cline and dozens of other programs read it" } else { $Name } }
@@ -1839,7 +1841,7 @@ function Set-NewName {   # the skill at the address, which is not known yet: set
         $now = Get-List 'HEAD' $X.path; if (-not $now) { Stop-Unchanged (Get-WhyNot) }
     }
     # One that is on from there has a name already, and its latest version may have to wait: it is not looked at.
-    $s = Get-OnFrom; if ($s) { $X.Skill = $s; return }
+    $s = Get-OnFrom; if ($null -eq $s) { Stop-Unchanged (Get-WhyNot) }; if ($s) { $X.Skill = $s; return }
     $refused = Get-Unfit $now; if ($refused) { Stop-Unchanged "this skill cannot be installed: $refused" }
     # It is about to be installed, so its latest version may be looked at.
     $r = Send-One (Get-Raw $X.Commit (Get-FileIn $X.path)); if (-not $r) { Stop-Unchanged (Get-WhyNot) }
@@ -1852,13 +1854,19 @@ function Set-NewName {   # the skill at the address, which is not known yet: set
         Stop-Unchanged "$s is kept up to date already, from $(Get-SourceInFull), and a skill can have only one source. To take it from $new instead, turn that off first: $(Get-How remove $s)"
     }
 }
-function Get-OnFrom {   # the skill that is on from this very folder, if there is one
-    $keep = $X.Clone()
+function Get-OnFrom {   # the skill that is on from this very folder; '' if there is none, $null: no answer
+    $keep = $X.Clone(); $same = @()
     try {
         foreach ($s in Get-TurnedOn) {
-            if ((Read-State "$Root\$s") -and "$($X.host) $($X.repo)" -eq "$($keep.host) $($keep.repo)" -and $keep.path -in $X.path, $X.there) { return $s }
+            if ((Read-State "$Root\$s") -and $X.host -eq $keep.host -and $keep.path -in $X.path, $X.there) { $same += @{ Skill = $s; Repo = $X.repo; Id = $X.id } }
         }
     } finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }
+    foreach ($s in $same) { if ($s.Repo -eq $X.repo) { return $s.Skill } }
+    if (-not $same) { return '' }
+    # The same folder of a repository with another name: it may be the same one, renamed. Its number tells.
+    if (-not (Get-About -Known)) { return $null }
+    foreach ($s in $same) { if ($s.Id -eq $X.id) { $X.repo = $s.Repo; return $s.Skill } }
+    $X.repo = $keep.repo; ''
 }
 function Set-Targets {   # the folders of the programs of $G.Meant into $G.Into, with their programs into $G.NamedFor, and what is to be told of them into $G.Notes
     $all = @(Get-Programs); $G.Into = @(); $G.NamedFor = @(); $G.Notes = @()
@@ -2004,6 +2012,7 @@ function Add-All {
             if (-not $found) { Write-Out $(if ($X.Elsewhere) { "$($s): $(Get-Foreign), so it cannot be kept up to date." } elseif ($G.GoneFrom) { "$($s): $($G.GoneFrom) had it, but has no such skill now. Your copy stays as it is." } else { $lines = @(Get-Unknown); $lines[0] = "$($s): $($lines[0])"; $lines }); continue }
         }
         try { Enable-Skill; Write-Out "$s is kept up to date from $(Get-Label). $(Get-Standing)" } catch { Write-Refusal $_ }
+        Assert-NotBroken
     }
 }
 function Show-Status {
@@ -2085,9 +2094,10 @@ function Suspend-Break { $G.Held++; if ($G.Held -eq 1) { try { [Console]::TreatC
 function Resume-Break {
     $G.Held--; if ($G.Held -gt 0) { return }
     # The dialogue has noted the key: it says how it went, and leaves (Assert-NotBroken).
-    if ($G.Asking) { try { while ([Console]::KeyAvailable) { if ([int][Console]::ReadKey($true).KeyChar -eq 3) { $G.Broken = $true } } } catch { } }
+    if ($G.Asking) { [void](Test-Break) }
     try { [Console]::TreatControlCAsInput = $false } catch { }
 }
+function Test-Break { try { while ([Console]::KeyAvailable) { if ([int][Console]::ReadKey($true).KeyChar -eq 3) { $G.Broken = $true } } } catch { }; $G.Broken }   # was Ctrl+C pressed while it is held?
 function Assert-NotBroken { if ($G.Broken) { throw [OperationCanceledException]::new() } }
 
 # A question: "New-Question LINES", then an "Add-Row" for each answer that has a number, $G.Ask.Under for what stands below them, and
@@ -2295,7 +2305,7 @@ function Read-Days($Before) {   # Before: lines to be said first. $false: back
 }
 function Test-Days($N) { "$N" -match '^([0-9]|[12][0-9]|30)$' }
 function Disable-Skills($Skills) {
-    $gone = @(foreach ($s in $Skills) { if (-not $G.Broken -and (Test-On $s)) { Show-Busy "$($s): turning updates off"; Remove-Skill $s; $s } })
+    $gone = @(foreach ($s in $Skills) { if (-not $G.Broken -and (Test-On $s)) { Show-Busy "$($s): turning updates off"; Remove-Skill $s; if (-not (Test-On $s)) { $s } } })
     Write-Out '', $(if ($gone.Count -gt 1) { "Done. Automatic updates are off: $($gone -join ', '). The skills themselves stay in their places." } else { "Done. Automatic updates of $gone are off. The skill itself stays in its place." })
     Assert-NotBroken
 }
@@ -2358,7 +2368,10 @@ function Select-Everyone($Mine) {   # all skills, but as Add-All does: without t
 }
 function Get-LeftOut($Mine, $Picked) {
     $out = @($Mine | Where-Object { $_ -cnotin $Picked })
-    if ($out) { "Left out: $($out -join ', '). You work on $(if ($out.Count -gt 1) { 'them' } else { 'it' }) yourself. To turn one on all the same, choose its number." } else { '' }
+    if (-not $out) { return '' }
+    # A link into a checkout cannot be turned on in any way.
+    $can = @($out | Where-Object { Get-Copy $_ -Straight }); $one = $out.Count -eq 1
+    "Left out: $($out -join ', '). You work on $(if ($one) { 'it' } else { 'them' }) yourself.$(if ($can) { " To turn $(if ($one) { 'it' } else { 'a clone' }) on all the same, choose its number." })"
 }
 function Edit-Many($Picked) {   # what to do with several skills. $false: back
     $on = @($Picked | Where-Object { Test-On $_ }); $note = @(if ($G.LeftOut) { $G.LeftOut })
@@ -2462,7 +2475,7 @@ $usage = "$Name $Version keeps the skills of AI agents up to date, in the backgr
     "                                                 most programs read. Without any, install lists those found here",
     "  --all                                          with install: all programs found here",
     "  --safe-days N                                  with install, add, add-all: how many days a new version waits,",
-    "                                                 from 0 to 30; without it 2"
+    "                                                 from 0 to 30; without it $Wait"
 function Start-Copy($Given) {   # hands the command over to the copy in its folder, and waits for its end even after a Ctrl+C: it has to clear up, and to write to this very screen. Returns the exit code
     $list = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Self) + $Given | ForEach-Object { if ($_ -match '[\s"]|^$') { "`"$($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1')`"" } else { $_ } }
     $i = New-Object Diagnostics.ProcessStartInfo $Shell, ($list -join ' '); $i.UseShellExecute = $false
@@ -2477,7 +2490,7 @@ try {
     if ($PSVersionTable.PSVersion.Major -lt 6) { $env:PSModulePath = "$PSHOME\Modules" }
     $given = @($args | Where-Object { $null -ne $_ } | ForEach-Object { "$_" }); $command = "$($given[0])"; $target = ''; $programs = @(); $toAll = $false; $bad = $false
     if ("$given" -ceq '--version') { Write-Out "$Name $Version"; return }
-    if ("$given" -in '--help', '-h', 'help') { Write-Out $usage; return }
+    if ("$given" -ceq 'help' -or $given -ccontains '--help' -or $given -ccontains '-h') { Write-Out $usage; return }
     for ($i = 1; $i -lt $given.Count; $i++) {
         if ($given[$i] -eq '--safe-days') { $i++; if (-not (Test-Days $given[$i])) { throw '--safe-days takes a number from 0 to 30. Nothing was changed.' }; $G.Days = $given[$i] }
         elseif ($given[$i] -eq '--all') { $toAll = $true }

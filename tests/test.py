@@ -2223,7 +2223,7 @@ def dialogue_several():
     check('Esc at an unclear one ends it, and what is on stays on', 'Where to update lost' in out and 'Done. Kept up to date now: demo, second.' in out, out)
     check('turning several off: those that are on', not h.state() and not h.tasks() and 'The skills themselves stay' in out, out)
     out = SHOWN['choose all'] = h.talk('7', '2', ESC)
-    check('"Choose all" leaves out what the user works on, and says so', 'Turning automatic updates on: demo, lost, own, second, zz.\nLeft out: cloned. You work on it yourself.' in out and 'What to do' not in out and not h.state('cloned') and h.state(), out)
+    check('"Choose all" leaves out what the user works on, and says so', 'Turning automatic updates on: demo, lost, own, second, zz.\nLeft out: cloned. You work on it yourself. To turn it on all the same, choose its number.\n' in out and 'What to do' not in out and not h.state('cloned') and h.state(), out)
     out = h.talk('7 1')
     check('unless it is chosen by its number too', 'Chosen skills: cloned, demo, lost, own, second, zz. Kept up to date already: demo, second. What' in out and 'Left out' not in out, out)
     h.do('remove-all')
@@ -2304,6 +2304,27 @@ def breaking_off():
         for shell in ['cmd', '/c'], [POWERSHELL[0], '-NoProfile', '-Command']:
             out = h.talk(CTRL_C, cmd=[*shell, NAME], env={'PATH': f'{h.root / ".bin"};{os.environ["PATH"]}'})
             check(f'through the starter in {shell[0][-14:]}: no question about a batch job', 'Installed skills' in out and 'Terminate' not in out and out.restored is True, out)
+
+
+@scenario
+def breaking_off_git():
+    h, r = Home(), world.repo('maker/demo', V1)
+    clone, mark = h.path(AGENTS, 'demo'), h.path('now')
+    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/maker/demo.git'], check=True)
+    r.push(V2, ago=5)
+
+    def slowly(what):
+        if ' fetch' in what and h.tasks() and not mark.exists():
+            mark.write_text('')
+            time.sleep(4)
+    world.hook = slowly
+    out = h.talk('1', '2', when(mark, CTRL_C))
+    world.hook = None
+    check('Ctrl+C while git fetches: it is said that this is not finished, and then it leaves', mark.exists() and out.code and re.search(r'\nDemo: not finished, it will be tried again by itself: [^\n]*\n*$', out) and out.restored is True and h.has(AGENTS, {'tool.sh': None}), (out, out.code))
+    check('and status says so', 'not finished' in h.do('status'), h.out)
+    h.daily(0)
+    check('the next start finishes it', (clone / 'tool.sh').exists() and 'up to date' in h.do('status'), (h.out, h.state()))
 
 
 @scenario
@@ -2394,6 +2415,13 @@ def install_of_one_that_is_on():
     check('another program gets the version that is installed, and the later one goes on waiting', h.code == 0 and h.has(CLAUDE, LATER | {'new.txt': None}) and h.has(AGENTS, LATER | {'new.txt': None}) and h.state()['waiting'] == waits
           and 'installed in Claude Code' in out and 'A new version waits until' in out, out)
     check('nor is it downloaded now', not [a for a in asked if 'new.txt' in a], asked)
+    world.rename(r, 'better/name')
+    asked.clear()
+    out = h.do('install', 'https://github.com/better/name/tree/main/skills/demo', 'trae')
+    check('the same under the new name of its repository', h.code == 0 and h.has('.trae/skills', LATER | {'new.txt': None}) and h.state()['waiting'] == waits and not [a for a in asked if r.head in a and '/SKILL.md' in a and 'raw' in a], (out, asked))
+    world.repo('maker/other', under('skills/demo', V1))
+    h.do('install', 'https://github.com/maker/other/tree/main/skills/demo', 'trae')
+    check('but not a stranger with the same folder', h.code == 1 and 'can have only one source' in h.out, h.out)
     world.hook = None
     h.daily(2.1)
     check('and comes when it has waited', h.has(CLAUDE, {'new.txt': 'n'}) and h.has(AGENTS, {'new.txt': 'n'}), h.state())
@@ -2428,13 +2456,20 @@ def install_where_it_cannot_be():
     check('after a refusal there are no new folders either', h.code == 1 and not h.path('.kode/skills').exists() and not h.path(AGENTS).exists(), h.out)
     world.hook = None
     world.down.clear()
-    if not WINDOWS:
-        h.path('dotfiles/skills').mkdir(parents=True)
-        hosts.git(h.path('dotfiles'), 'init', '-q')
-        h.path('.kode/skills').symlink_to(h.path('dotfiles/skills'))
-        out = h.do('install', PAGE, 'kode', 'universal')
-        check('a folder of skills that is a link into a checkout is left alone, and it is said', h.code == 0 and h.has(AGENTS, LATER) and not h.path('dotfiles/skills/demo').exists() and 'is a link into a git checkout' in out, out)
-        h.do('uninstall')
+    h.path('dotfiles/skills').mkdir(parents=True)
+    subprocess.run(['git', 'init', '-q', str(h.path('dotfiles'))], check=True)
+    link(h.path('.kode/skills'), h.path('dotfiles/skills'))
+    out = h.do('install', PAGE, 'kode', 'universal')
+    check('a folder of skills that is a link into a checkout is left alone, and it is said', h.code == 0 and h.has(AGENTS, LATER) and not h.path('dotfiles/skills/demo').exists() and 'is a link into a git checkout' in out, out)
+    h.do('uninstall')
+    if WINDOWS or os.getuid():
+        closed = h.path('.adal/skills')
+        closed.mkdir(parents=True)
+        deny = lambda on: subprocess.run(['icacls', str(closed), *(['/deny', '*S-1-1-0:(W)'] if on else ['/remove:d', '*S-1-1-0'])], check=True, capture_output=True) if WINDOWS else closed.chmod(0o555 if on else 0o755)
+        deny(True)
+        out = h.do('install', PAGE, 'adal')
+        deny(False)
+        check('nor is it put where nothing may be written', h.code == 1 and 'cannot be written to' in out and not h.root.exists() and not h.tasks() and not list(closed.iterdir()), out)
     h.path('.claude2/x').mkdir(parents=True)
     out = h.do('install', PAGE, env={'CLAUDE_CONFIG_DIR': str(h.path('.claude2'))})
     check('a program with two folders is in the list once', len(re.findall('(?m)^  claude-code ', out)) == 1, out)
@@ -2468,6 +2503,13 @@ def two_starts_at_once():
 
 @scenario
 def a_yes_is_kept():
+    h, r = Home(), two_versions(0)
+    h.put(AGENTS, V1)
+    h.put(CLAUDE, {'SKILL.md': md('demo', 'foreign')})
+    h.talk('1', PAGE, '1', '2')
+    h.put(CLAUDE, {'SKILL.md': md('demo', 'something else')})
+    h.daily(2.1)
+    check('a yes is for the text that was there, and for no other', h.has(AGENTS, LATER) and h.has(CLAUDE, {'SKILL.md': md('demo', 'something else'), 'tool.sh': None}) and len(h.state()['other']) == 1, h.state())
     for first in AGENTS, CLAUDE:
         h, r = Home(), two_versions(0)
         foreign = {'SKILL.md': md('demo', 'foreign'), 'x': 'y'}
@@ -2568,7 +2610,8 @@ def together(n, chosen):
         return p
     with concurrent.futures.ThreadPoolExecutor(n) as pool:
         for f, p in zip(chosen, pool.map(alone, chosen)):
-            out = p.stdout.decode('utf-8', 'replace').replace('\r\n', '\n').rpartition('failures:')[0]
+            out = p.stdout.decode('utf-8', 'replace').replace('\r\n', '\n')
+            out = out.rpartition('failures:')[0] or f'FAIL  {f.__name__} was broken off\n{out}'
             own = re.search(r' (\d+) s\n$', out)   # without starting Python and deleting the folders: slow on some machines
             print(out + (f'     {p.took:.0f} s in all\n' if own and p.took > int(own[1]) + 10 else ''), end='', flush=True)
             if p.returncode:

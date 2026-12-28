@@ -1374,7 +1374,7 @@ pull() {   # a clone belongs to git: it refuses by itself where there are change
     git_works || { why="git is not installed"; return 1; }
     # A clone is whole at any moment, so this one may be broken off, even where nothing else may.
     (trap - HUP INT TERM; GIT_TERMINAL_PROMPT=0 exec git -C "$1" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 fetch -q "$WEB$host/$repo.git" "$version_at") >/dev/null 2>&1 </dev/null ||
-        { [ $? -le 128 ] || stopped=1; why="git could not fetch the new version"; return 1; }
+        { why="git could not fetch the new version"; return 1; }
     git -C "$1" ls-tree -r -z "$version_at" 2>/dev/null | tr '\0' '\n' | sed 's/^\([0-9]*\) [a-z]* \([0-9a-f]*\)	/\1 \2 /' | sort -k3 > "$T/then"
     [ "$(version_of "$T/then")" = "$version" ] || { why="git has fetched something else than the version expected"; return 1; }
     git -C "$1" merge -q --ff-only "$version_at" >/dev/null 2>&1 </dev/null || { why="git refused: there are changes of your own in it"; return 1; }
@@ -1570,7 +1570,6 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
     { [ "$late" != 1 ] && settle && [ -z "$unasked" ]; } || { error=$(why_not); save; }
     [ -n "$error" ] || { day=$(date +%Y-%m-%d); save; }
     release
-    [ -z "$stopped" ] || exit 1
 }
 old_enough() {   # by the host's own log, were the files the same when the wait would have begun?
     [ "$days" -gt 0 ] || return 0
@@ -1588,6 +1587,7 @@ outcome() {   # what a person wants to know about a skill, in a line
     elif [ -n "$error" ]; then echo "not finished, it will be tried again by itself: $error"
     elif [ -n "$waiting" ] && [ -n "$refused" ]; then echo "the latest version cannot be installed: $refused; waiting for the next one"
     elif [ -n "$waiting" ]; then echo "a new version waits until $(date_of "$(wait_ends)" '+%Y-%m-%d %H:%M')"
+    elif grep -q -e '^new ' -e '^add ' "$T/dir"; then echo "not finished, it will be tried again by itself: it was broken off"
     elif [ -n "$missing" ]; then echo "it is in no folder now; after a month this turns itself off"
     else echo "up to date"; fi
 }
@@ -1741,7 +1741,8 @@ name_new() {   # the skill at the address, which is not known yet: sets path, sk
         list HEAD "$path" "$T/now" || die "$(why_not). Nothing was changed."
     fi
     # One that is on from there has a name already, and its latest version may have to wait: it is not looked at.
-    skill=$(on_from); [ -z "$skill" ] || return 0
+    on_from || die "$(why_not). Nothing was changed."
+    [ -z "$skill" ] || return 0
     refused=$(unfit "$T/now"); [ -z "$refused" ] || die "this skill cannot be installed: $refused. Nothing was changed."
     # It is about to be installed, so its latest version may be looked at.
     web "$T/skill.md" "$(raw "$commit" "${path:+$path/}SKILL.md")" || die "$(why_not). Nothing was changed."
@@ -1750,12 +1751,20 @@ name_new() {   # the skill at the address, which is not known yet: sets path, sk
     { [ -z "$(copy_of "$own_name")" ] && under_another_name; } || skill=$own_name
     ! is_on "$skill" || die "$skill is kept up to date already, from $(T=$T/was; mkdir -p "$T"; load "$ROOT/$skill"; source_in_full), and a skill can have only one source. To take it from $(source_in_full) instead, turn that off first: $(how remove "$skill"). Nothing was changed."
 }
-on_from() {   # the skill that is on from this very folder, if there is one
+on_from() {   # the skill that is on from this very folder, into skill; empty if there is none. 1: no answer
+    skill= renamed_ones=
     for n in $(turned_on); do
-        [ "$(sed -n 's/^host //p' "$ROOT/$n/state")" = "$host" ] && alike_names "$(sed -n 's/^repo //p' "$ROOT/$n/state")" "$repo" || continue
-        ! sed -n 's/^path //p; s/^there //p' "$ROOT/$n/state" | grep -qixF -e "$path" || { echo "$n"; return; }
+        [ "$(noted "$n" host)" = "$host" ] && { noted "$n" path; noted "$n" there; } | grep -qixF -e "$path" || continue
+        if alike_names "$(noted "$n" repo)" "$repo"; then skill=$n; return 0; fi
+        renamed_ones="$renamed_ones $n"
     done
+    [ -n "$renamed_ones" ] || return 0
+    # The same folder of a repository with another name: it may be the same one, renamed. Its number tells.
+    asked_for=$repo; about known || return 1
+    for n in $renamed_ones; do [ "$(noted "$n" id)" != "$id" ] || { skill=$n repo=$(noted "$n" repo); return 0; }; done
+    repo=$asked_for
 }
+noted() { sed -n "s/^$2 //p" "$ROOT/$1/state"; }   # noted SKILL KEY: from its state, without loading it over the skill in hand
 targets() {   # the folders of the programs of $T/meant into $T/into, "name<TAB>folder" into $T/named_for, and what is to be told of them into $T/notes
     programs > "$T/programs"; : > "$T/into"; : > "$T/named_for"; : > "$T/notes"
     awk '!was[$0]++' "$T/meant" > "$T/part"; mv "$T/part" "$T/meant"
@@ -2170,7 +2179,7 @@ good_days() { case $1 in [0-9]|[12][0-9]|30) ;; *) return 1 ;; esac; }
 is_on() { [ -f "$ROOT/$1/state" ]; }
 turn_off() {   # turn_off FILE: the skills named in it, those that are on
     : > "$T/gone"; note_break
-    while [ -z "$broken" ] && read -r skill <&4; do ! is_on "$skill" || { busy "$skill: turning updates off"; (remove "$skill"); echo "$skill" >> "$T/gone"; }; done 4< "$1"
+    while [ -z "$broken" ] && read -r skill <&4; do ! is_on "$skill" || { busy "$skill: turning updates off"; (remove "$skill"); is_on "$skill" || echo "$skill" >> "$T/gone"; }; done 4< "$1"
     if several "$T/gone"; then tell "" "Done. Automatic updates are off: $(listed_in "$T/gone"). The skills themselves stay in their places."
     else tell "" "Done. Automatic updates of $(cat "$T/gone") are off. The skill itself stays in its place."; fi
     heed_break
@@ -2229,7 +2238,12 @@ everyone() {   # all skills into $T/picked, but as add-all does: without those t
         if is_on "$skill" || ! own_work "$skill"; then echo "$skill" >> "$T/picked"; else echo "$skill" >> "$T/left"; fi
     done < "$T/mine"
 }
-name_left() { while read -r n; do grep -qxF "$n" "$T/picked" || echo "$n"; done < "$T/left" > "$T/part"; left_out=; [ ! -s "$T/part" ] || left_out="Left out: $(listed_in "$T/part"). You work on $(several "$T/part" && echo them || echo it) yourself. To turn one on all the same, choose its number."; }
+name_left() { while read -r n; do grep -qxF "$n" "$T/picked" || echo "$n"; done < "$T/left" > "$T/part"; left_out=
+    [ -s "$T/part" ] || return 0
+    left_out="Left out: $(listed_in "$T/part"). You work on $(several "$T/part" && echo them || echo it) yourself."
+    # A link into a checkout cannot be turned on in any way.
+    while read -r n; do [ -z "$(copy_of "$n" own)" ] || { left_out="$left_out To turn $(several "$T/part" && echo "a clone" || echo it) on all the same, choose its number."; break; }; done < "$T/part"
+}
 several_picked() {   # what to do with the skills of $T/picked, which are more than one. 1: back
     : > "$T/on"; while read -r skill; do ! is_on "$skill" || echo "$skill" >> "$T/on"; done < "$T/picked"
     skill=
@@ -2306,7 +2320,7 @@ usage() {
         "                                                 most programs read. Without any, install lists those found here" \
         "  --all                                          with install: all programs found here" \
         "  --safe-days N                                  with install, add, add-all: how many days a new version waits," \
-        "                                                 from 0 to 30; without it 2"
+        "                                                 from 0 to 30; without it $WAIT"
 }
 misused() { usage >&2; exit 2; }
 parse() {
@@ -2315,6 +2329,7 @@ parse() {
         case $1 in
             --safe-days) good_days "${2-}" || die "--safe-days takes a number from 0 to 30. Nothing was changed."; want_days=$2; shift ;;
             --all) to_all=1 ;;
+            --help|-h) usage; exit 0 ;;
             -*) misused ;;
             *) if [ -z "$target" ]; then target=$1; elif [ "$command" = install ]; then programs_given="$programs_given $1"; else misused; fi ;;
         esac

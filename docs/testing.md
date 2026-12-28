@@ -14,7 +14,7 @@ after the command runs only the scenarios with it in their names; a whole name r
   on the real hosts, and the real scheduler with the real home folder, for one skill, `test-skill`; it cleans up after itself.
   The user's real PATH is touched only where `CI` is set. Run it in WSL before the push of a change to the state's keys or to
   where files lie: nothing else shows that `real.py` still fits.
-- `--show`: prints the dialogues as a person sees them.
+- `--show`: prints the dialogues as a person sees them; only without `--together`.
 - `python tests/demo.py`: the dialogue by hand, with made-up skills, home folder and hosts, started by the command from README.
   `--first`, `--many` and `--install` show other screens; its head says more.
 - `AWK=mawk python3 tests/test.py`: with another awk, by name or path. Debian and Ubuntu have mawk, others gawk, macOS the
