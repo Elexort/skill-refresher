@@ -10,8 +10,12 @@ When the report comes: look at the key places (the address that a person pastes,
 terminal, the lists with names), at `screens.md`, at README and its Russian draft; then merge, push, look at GitHub's run, tell the
 developer how to try it (the command from README; `python tests/demo.py` with made-up skills).
 
-**Asked, waits for the answer:** does `install … --all` take the place of `--force-install`, which the developer had agreed to before? The
-agent builds it so; if they want the old flag kept, tell the agent.
+**Told to the agent while it works:** `--force-install` goes (the developer said yes); a group of skills none of which is on goes straight
+to turning on, like a single one; "all" takes git clones too, except those with commits of the user's own (the developer asked why they
+were left out: there was no good reason); a real `--help`.
+
+**The developer wants to look once more** at the dialogue and at all commands and flags («мне надо будет взглянуть на режим с вопросами и
+все флаги еще раз»): both are in `work/second-version/dialogue-ru.md`, sent to them on 28 December; do not merge into `main` before their word.
 
 **Decided by the developer on 28 December:** `uninstall` stays beside `remove-all`; back is `-1`, and Esc if it can be caught (it can); `2-5` is 2 and 5; no
 question into which other programs to put a skill that is being turned on; a command for installing, which takes the programs as
