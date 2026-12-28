@@ -1,7 +1,7 @@
 #!/bin/sh
 # skill-refresher: keeps the skills of AI agents up to date in the folders of every harness, in the background.
 # macOS and Linux. Windows has its twin, skill-refresher.ps1: change both together. How it works: ARCHITECTURE.md.
-VERSION=2
+VERSION=3
 { # Read whole before anything runs: half a download does nothing, and the file may be replaced while it runs.
 NAME=skill-refresher
 OWNER=Elexort NUMBER=1513520631   # the repository the program renews itself from; the number outlives a renaming

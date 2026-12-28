@@ -28,7 +28,6 @@ machine at GitHub; Windows not finished yet.
 is `first-real-use`, on the developer's word.
 
 **Owed:**
-- `VERSION` is 2 in both scripts. Raise it with every push to `main` that changes a script, once the developer has the program.
 - Rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md`
   and `local/test-in-wsl.sh`.
 
