@@ -35,15 +35,16 @@ powershell -c "irm https://raw.githubusercontent.com/Elexort/skill-refresher/mai
 The program finds your skills and explains at every step what to do. Until you turn something on, nothing on the computer
 changes. From then on you can call it by its name, `skill-refresher`. If the terminal does not know the name, open a new one
 or type the full path: `~/.local/bin/skill-refresher`, on Windows
-`& "$env:USERPROFILE\.skill-refresher\skill-refresher.cmd"`.
+`& "$env:USERPROFILE\.skill-refresher\.bin\skill-refresher.cmd"`.
 
 ## Commands
 
 - `skill-refresher`: the easy way, for people. There is nothing to write, every step is explained in plain words.
 - `skill-refresher add <skill>`: turn on updates of a skill. Instead of its name you can give the address of its page.
 - `skill-refresher add-all`: turn on updates of all skills found. If one cannot be turned on, it says why.
-- `skill-refresher status`: what is updated and from where, whether a new version is waiting and until what day. For GitHub
-  also a link to what the last update changed.
+- `skill-refresher status`: what is updated and from where, whether a new version is waiting and until what day, whether all
+  is well: it notices, for example, that updates were switched off in the system's scheduler. For GitHub also a link to
+  what the last update changed.
 - `skill-refresher remove <skill>`: turn off updates of a skill.
 - `skill-refresher remove-all`: turn off updates of all skills.
 - `skill-refresher uninstall`: delete the program itself.
@@ -135,8 +136,8 @@ own: instead of a file give the user the command from "For an agent" with the ad
 - The skills themselves are not sent anywhere: the search needs only their names and checksums.
 - GitHub answers a limited number of questions an hour, enough to find the sources of some 13 skills. If you have more,
   `add-all` says when to repeat it, and goes on from there.
-- If the author has moved the skill to another folder of the repository, it is found there. If the author has removed it,
-  your copy stays, and `status` tells you.
+- If the author has moved the skill to another folder of the repository, it is usually found there. If it is not certain
+  where it is now, or the author has removed it, your copy stays, and `status` tells you.
 
 **What stays on the computer**
 

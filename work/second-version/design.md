@@ -5,9 +5,9 @@ compatible with it.
 
 ## What it is
 
-- One program in `~/.skill-refresher/`, called by name. Windows: the folder in the user's PATH and a `.cmd`
-  starter. macOS and Linux: a link in `~/.local/bin`, no shell profile is edited. Where the name is not found,
-  messages give the full path.
+- One program in `~/.skill-refresher/`, called by name. Windows: `.bin` in it is in the user's PATH and holds a
+  `.cmd` starter, and one without an extension for Git Bash. macOS and Linux: a link in `~/.local/bin`, no shell profile
+  is edited. Where the name is not found, messages give the full path.
 - It comes from the web, or inside a skill whose author wants it to renew itself: the skill's setup runs the file
   it brought with `add <address of the skill>`. Started from anywhere, the program puts itself into the shared
   folder if there is none there or an older one (by `VERSION`, a number at the top), and passes the command on
@@ -101,6 +101,8 @@ main branch is followed.
 
 1. Not today's turn by the state: exit. Look over the known folders: drop those that are gone, take a new one with
    the skill by the check of step 4 above. Ask for the latest commit; the same as last time and no new folder: done.
+   Another one: on GitHub ask the feed of the skill's folder, which is not counted, for the last commit that touched it;
+   the same as last time: done too.
    A new folder is brought to the version that is installed in the others.
 2. Take the list of the skill's files with their hashes. The version is the hash of this list, so one request
    gives both the version and what to compare. GitHub and GitLab are asked by the repository's number, written down
@@ -125,7 +127,7 @@ now. Attempts: three, after 1 and 10 minutes; a file that cannot be replaced is 
 
 A skill whose folder is no longer there is looked for in the same repository: the same file, else the one folder of its name, else
 the one SKILL.md with its name inside; authors move folders often (36 of 153). It goes on from the new place, and what has not changed
-does not wait anew. A skill that its author has removed from the repository is no error: the copies stay as they are, nothing is tried
+does not wait anew. Another skill of the same name that was already there while ours was still in its place is not taken for it. A skill that its author has removed from the repository is no error: the copies stay as they are, nothing is tried
 again that day, `status` and the dialogue say so. This is common, one popular skill in six.
 
 The program renews itself from its own repository by the same steps; the first run of the day does it.

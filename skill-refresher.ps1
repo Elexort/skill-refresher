@@ -43,11 +43,12 @@ $ProgressPreference = 'SilentlyContinue'
 $UserHome = $env:USERPROFILE
 $Root = Join-Path $UserHome ".$Name"
 $Itself = Join-Path $Root '.program'          # the program and its own state; no skill has a name that begins with a dot
-# Not beside the starter: PowerShell prefers a .ps1 to a .cmd of the same name, and the usual policy forbids it.
 $Self = Join-Path $Itself "$Name.ps1"
-$Starter = Join-Path $Root "$Name.cmd"
+$Bin = Join-Path $Root '.bin'                  # in the user's PATH: only what the name starts. PowerShell would take a .ps1 of the name first, and its policy forbids that
+$Starter = Join-Path $Bin "$Name.cmd"
+$BashStarter = Join-Path $Bin $Name            # Git Bash, where many agents are, finds no .cmd by its bare name; cmd and PowerShell do not take this one
 $EnvKey = 'HKCU:\Environment'
-$PathEntry = "%USERPROFILE%\.$Name"           # holds whatever the home folder's name has in it
+$PathEntry = "%USERPROFILE%\.$Name\.bin"      # holds whatever the home folder's name has in it
 $Shell = "$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\powershell.exe"
 $Terminal = -not ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected)
 $Day = 86400; $Month = 30 * $Day
@@ -74,7 +75,9 @@ function Read-Answer($Question) {
     $a
 }
 function Get-Called {   # how to call the program from here
-    if ($env:Path -split ';' -contains $Root) { $Name } elseif ($Starter -match '^[\w:\\.-]+$') { $Starter } else { "& `"$Starter`"" }
+    if ($env:Path -split ';' -contains $Bin) { return $Name }
+    if ($env:MSYSTEM) { $p = $BashStarter -replace '\\', '/'; return $(if ($p -match '^[\w:/.-]+$') { $p } else { "'$($p -replace "'", "'\''")'" }) }   # it is Git Bash that will read it
+    if ($Starter -match '^[\w:\\.-]+$') { $Starter } else { "& `"$Starter`"" }
 }
 function Get-Now { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 function Get-Text($Seconds, $Format) { [DateTimeOffset]::FromUnixTimeSeconds($Seconds).LocalDateTime.ToString($Format, [Globalization.CultureInfo]::InvariantCulture) }
@@ -1489,8 +1492,15 @@ function Get-Outcome {   # what a person wants to know about a skill, in a line
 }
 function Set-InPlace {   # the first skill is on: the program stays, and gets its name
     Remove-Folder "$Itself\fresh"
+    [void][IO.Directory]::CreateDirectory($Bin)
     # "(goto)" ends the file before the program starts, so it may be deleted meanwhile.
-    if (-not (Test-File $Starter)) { [IO.File]::WriteAllText($Starter, "@(goto) 2>nul & `"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0.program\$Name.ps1`" %*`r`n") }
+    if (-not (Test-File $Starter)) { [IO.File]::WriteAllText($Starter, "@(goto) 2>nul & `"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0..\.program\$Name.ps1`" %*`r`n") }
+    if (-not (Test-File $BashStarter)) {
+        [IO.File]::WriteAllText($BashStarter, (@('#!/bin/sh'
+            'command -v cygpath >/dev/null || { echo "NAME: this one is for Windows. In WSL install the one for Linux." >&2; exit 1; }'   # Windows's PATH is seen there too
+            'exec "$SYSTEMROOT/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$(dirname "$0")/../.program/NAME.ps1")" "$@"'
+            '') -join "`n").Replace('NAME', $Name))
+    }
     $old = Get-UserPath
     if (($old -split ';') -notcontains $PathEntry) { Set-UserPath $(if ($old) { $old.TrimEnd(';') + ";$PathEntry" } else { $PathEntry }) }
 }
@@ -1653,7 +1663,7 @@ function Uninstall-Program {
     if ($new -cne $old) { Set-UserPath $new }
     foreach ($i in 1..10) { try { Remove-Folder $Itself; break } catch { Start-Sleep -Seconds 1 } }
     if (Test-Folder $Itself) { throw "$Itself is in use and could not be deleted. Repeat the command in a few minutes." }
-    [IO.File]::Delete($Starter)
+    Remove-Folder $Bin
     Remove-Rest "$Root\.none"
     Write-Out 'The program is gone. The skills stay where they are.'
 }

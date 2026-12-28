@@ -13,8 +13,9 @@ same parts under Verb-Noun names.
 
 ## Where things are on the user's machine
 
-- `~/.skill-refresher/`: the program (`skill-refresher.sh`; on Windows the starter `skill-refresher.cmd`, the script is in
-  `.program\`), and the link `~/.local/bin/skill-refresher` or the folder's entry in the user's PATH.
+- `~/.skill-refresher/`: the program, `skill-refresher.sh`, and the link `~/.local/bin/skill-refresher` to it. On Windows it
+  is `.program\skill-refresher.ps1`, and `.bin\`, which is in the user's PATH, has the starters: `skill-refresher.cmd` and,
+  for Git Bash, `skill-refresher`.
 - `~/.skill-refresher/.program/`: the program's own state. The folder `fresh` is there until the first skill is on, with a
   mark for each start that is going on; if none is turned on, the last of them leaves nothing.
 - `~/.skill-refresher/<skill>/`: `state`; `SKILL.md`, the last one installed; `lock`; on macOS `<skill> updates`, a link to
@@ -126,7 +127,9 @@ The scheduler starts `run <skill>` at login and at noon.
   (`-Own` hid the list `$Own`), whatever the case of its letters; and a list that holds only the number 0 is false: ask `.Count`.
 - The whole script is one block, so that half a download does nothing. In `irm | iex` it runs inside the user's own
   session: no `exit`, no `$script:` variables, no preferences changed outside the block.
-- On Windows only the `.cmd` may lie in the PATH folder: PowerShell takes a `.ps1` of the same name first, and the usual
-  policy forbids it. The `.cmd` begins with `(goto)`, which ends the file before the program starts; else `uninstall`
-  makes cmd complain that the batch file cannot be found.
+- On Windows only the starters may lie in the PATH folder. Not the script: PowerShell takes a `.ps1` of the same name first,
+  and the usual policy forbids it. Not the skills' folders: one of them has the program's name, and so has the starter for
+  Git Bash, which finds no `.cmd` by its bare name. WSL sees that one too, through Windows's PATH, and it refuses there.
+  The `.cmd` begins with `(goto)`, which ends the file before the program starts; else `uninstall` makes cmd complain that
+  the batch file cannot be found.
 - On macOS a run started by launchd must not load its own task anew: that ends the run. It only rewrites the file.

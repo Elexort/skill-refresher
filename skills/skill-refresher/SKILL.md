@@ -12,7 +12,7 @@ is installed and installs nothing by itself. A new version waits 2 days before i
 
 | Command | What it does |
 |---|---|
-| `skill-refresher status` | what is updated and from where, whether a new version waits and until when, for GitHub a link to the last changes, the last error |
+| `skill-refresher status` | what is updated and from where, whether a new version waits and until when, for GitHub a link to the last changes, the last error, whether the task was switched off in the system's scheduler |
 | `skill-refresher add <skill>` | turns updates of an installed skill on, or changes the settings if they are on; the address of its page may stand in place of the name |
 | `skill-refresher add-all` | turns them on for every skill found, and says why for those it leaves out |
 | `skill-refresher remove <skill>` | turns them off for a skill; the skill stays |
@@ -24,8 +24,8 @@ is installed and installs nothing by itself. A new version waits 2 days before i
 If the terminal does not know the name yet, give the full path:
 
 - macOS, Linux: `~/.local/bin/skill-refresher status`
-- Windows, PowerShell: `& "$env:USERPROFILE\.skill-refresher\skill-refresher.cmd" status`; Git Bash:
-  `~/.skill-refresher/skill-refresher.cmd status`
+- Windows, PowerShell: `& "$env:USERPROFILE\.skill-refresher\.bin\skill-refresher.cmd" status`; Git Bash:
+  `~/.skill-refresher/.bin/skill-refresher status`
 
 If the program is not there at all, this gets it and turns a skill on. macOS and Linux:
 

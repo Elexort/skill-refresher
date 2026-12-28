@@ -1730,6 +1730,10 @@ def user_path():
         return None
 
 
+def git_bash():   # an agent on Windows often has it for a shell
+    return str(next(p / 'bin/bash.exe' for p in pathlib.Path(shutil.which('git')).parents if (p / 'bin/bash.exe').exists()))
+
+
 @scenario
 def turning_off():
     h, r = Home(), two_versions(5)
@@ -1756,11 +1760,16 @@ def turning_off():
         check('the program is called by its name', h.path('.local/bin', NAME).resolve() == h.installed().resolve())
         h.do('uninstall')
     else:
-        check('the folder is in PATH, and what was there is as it was', user_path() == (f'{before}%USERPROFILE%\\.{NAME}', winreg.REG_EXPAND_SZ), user_path())
-        check('the program does not lie beside the starter', [p.name for p in h.root.iterdir() if p.is_file()] == [f'{NAME}.cmd'])
-        p = subprocess.run([str(h.root / f'{NAME}.cmd'), 'status'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+        check('the folder is in PATH, and what was there is as it was', user_path() == (f'{before}%USERPROFILE%\\.{NAME}\\.bin', winreg.REG_EXPAND_SZ), user_path())
+        names = h.root / '.bin'
+        check('the program does not lie beside the starters', sorted(p.name for p in names.iterdir()) == [NAME, f'{NAME}.cmd'])
+        p = subprocess.run([str(names / f'{NAME}.cmd'), 'status'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
         check('the starter starts it', p.returncode == 0 and b'second' in p.stdout, p)
-        p = subprocess.run([str(h.root / f'{NAME}.cmd'), 'uninstall'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+        named = h.do('add', 'second', env={'MSYSTEM': 'MINGW64'}).split('To see how it goes: ')[-1].strip()
+        for what, line in ('the command it names', named), ('the bare name', f'PATH="$(cygpath -u "$USERPROFILE")/.{NAME}/.bin:$PATH" {NAME} status'):
+            p = subprocess.run([git_bash(), '-c', line], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+            check(f'in Git Bash {what} starts it', p.returncode == 0 and b'second' in p.stdout, (line, p))
+        p = subprocess.run([str(names / f'{NAME}.cmd'), 'uninstall'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
         h.out, h.code = (p.stdout + p.stderr).decode('utf-8', 'replace'), p.returncode
         check('and bears it that the program removes it', p.returncode == 0 and b'batch file' not in p.stderr + p.stdout, p)
         check('PATH is again as it was', user_path()[0].rstrip(';') == before.rstrip(';'), user_path())
@@ -2015,9 +2024,9 @@ def both_scripts():
     check('so is the version', re.search(r'(?m)^VERSION=(\d+)', sh)[1] == re.search(r'(?m)^\$Version = (\d+)', ps)[1])
     check('the .ps1 is ASCII', ps.isascii())
     skill = (HERE / f'skills/{NAME}/SKILL.md').read_text(encoding='utf-8')
-    if WINDOWS:   # an agent there may have Git Bash and take the command for macOS and Linux
-        h, shell = Home(), next(p / 'bin/sh.exe' for p in pathlib.Path(shutil.which('git')).parents if (p / 'bin/sh.exe').exists())
-        p = subprocess.run([str(shell), str(HERE / f'{NAME}.sh'), 'add', 'demo', '--safe-days', '3'], env={**h.env(), 'HOME': str(h.dir)},
+    if WINDOWS:   # somebody there may take the command for macOS and Linux
+        h = Home()
+        p = subprocess.run([git_bash(), str(HERE / f'{NAME}.sh'), 'add', 'demo', '--safe-days', '3'], env={**h.env(), 'HOME': str(h.dir)},
                            cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
         check('in Git Bash the other script names the command for Windows', p.returncode == 1 and b'skill-refresher.ps1))) add demo --safe-days 3"' in p.stderr and not h.root.exists(), p.stderr)
     check('the skill of its own has a name and a description', re.match(rf'---\nname: {NAME}\ndescription: [^\n]{{50,1024}}\n---\n', skill))
