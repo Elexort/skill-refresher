@@ -71,27 +71,27 @@ The scheduler starts `run <skill>` at login and at noon.
   or a branch younger than the time asked for, so the age of both is checked too. GitLab's log is its list of pushes (`pushed`).
 - **How long to wait** (`WAIT`, `wait_ends`): the default is one constant. The wait ends three hours short of whole days: with
   one check a day, a few minutes earlier than the day before, it would end a day late.
-- **Proof** (`proved`): is this SKILL.md a version that the source ever had? Its history, then each version's hash. The
-  quick question of `had_it` ("do you have this file?") only drops candidates: GitHub answers yes for forks as well. What was read of a history stays (`$T/past.*`; `$G.Past`) and is
-  read on from there (`further`): the choice needs the same.
+- **Proof** (`proved`): is this SKILL.md a version that the source ever had? Its history, then each version's hash. The quick
+  question of `had_it` ("do you have this file?") only drops candidates: GitHub answers yes for forks as well. What was read of a
+  history stays (`$T/past.*`; `$G.Past`) and is read on from there (`further`): the choice needs the same.
 - **Candidates** (`candidates`; `Get-Candidates`): the first five of the catalogue by installs, by stars and by the repository's
   birthday, the first five of each host's search, the links in SKILL.md, the repositories already read for another skill. By
   installs alone, five copies with bought installs would push the author out. The rest are asked only if none of these is
   proved, because the quick question has a limit too; of those that have the file, again the first five by each sign.
 - **Reading ahead** (`read_ahead`): the first part of the history of all candidates at once, from addresses that are not counted
   among GitHub's 60 requests an hour. A repository may keep the skill in several folders, each with its own text: all folders of
-  its name are looked at (`other_folders` does it for the unusual ones). Reading ahead only fills what `locate` and `proved` would read one by one; without it the result is
-  the same, but slower and dearer.
+  its name are looked at (`other_folders` does it for the unusual ones). Reading ahead only fills what `locate` and `proved` would
+  read one by one; without it the result is the same, but slower and dearer.
 - **A list cut short** (`cut_short`): GitHub does not name all files of a very large repository. What it names is searched, the
   recorded folder is asked for by itself; a file missing from such a list does not mean that it is gone.
-- **The choice of the source** (`choose`; `Select-Proved`): it names one of the proved sources or nobody: the
-  one that was the first to show this very version, if its owner has the oldest folder of the skill too, and has had it for 30
-  days. Else a person chooses.
-  - What SKILL.md links to does not decide: the author may have another name now, and the old one be a stranger's. But if
-    somebody that it links to has published the skill too and the log names another owner, nobody is chosen.
-  - A fork gives way to its parent (`give_way`), also to one that has removed the skill, and to nobody else: an author may publish in a fork of somebody's collection. It
-    costs a counted request, so only those forks are asked that would be chosen, that claim to be earlier than all others, or, when
-    nobody would be chosen, that may be the reason.
+- **The choice of the source** (`choose`; `Select-Proved`): it names one of the proved sources or nobody: the one that was the
+  first to show this very version, if its owner has the oldest folder of the skill too, and has had it for 30 days. Else a person
+  chooses.
+  - What SKILL.md links to does not decide: the author may have another name now, and the old one be a stranger's. But if somebody
+    that it links to has published the skill too and the log names another owner, nobody is chosen.
+  - A fork gives way to its parent (`give_way`), also to one that has removed the skill, and to nobody else: an author may publish
+    in a fork of somebody's collection. It costs a counted request, so only those forks are asked that would be chosen, that claim
+    to be earlier than all others, or, when nobody would be chosen, that may be the reason.
   - Both signs are needed. The first with this version may be a contributor whose change the author has merged later: the
     younger folder gives them away. The oldest folder may be one kept ready under a fitting name: it did not have this version
     first. No copy can be earlier than the original in the host's own log, unless the author has made the repository or its main

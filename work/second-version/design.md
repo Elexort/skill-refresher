@@ -53,10 +53,10 @@ gets the skill when the command is repeated.
 2. The source: the address given; else what the installer wrote down, or the clone's remote; else the search.
 3. The search. `find.sh` beside this file is a trial of it in plain sh: 5 to 7 seconds.
    - Candidates come from three places asked at once: skills.sh, a skill of exactly this name; GitHub's and
-     GitLab's own search by the name of a repository, which need not be equal (`shorts` is in `claude-shorts`). If
-     skills.sh or GitHub does not answer, nobody is chosen; GitLab's search is left out then, it refuses the address of a VPN
-     for an hour. To these come the repositories that SKILL.md itself links to and those
-     already read for other skills.
+     GitLab's own search by the name of a repository, which need not be equal (`shorts` is in
+     `claude-shorts`). If skills.sh or GitHub does not answer, nobody is chosen; GitLab's search is left out
+     then, it refuses the address of a VPN for an hour. To these come the repositories that SKILL.md itself
+     links to and those already read for other skills.
    - Asked are the first five of the catalogue by installs, the first five by stars and the first five by the
      repository's birthday, and the first five of each host's search; the others only if none of these is proved. By
      installs alone, five copies with bought installs would push the author out before any comparison.
@@ -64,8 +64,9 @@ gets the skill when the command is repeated.
    - In each, find the skill: the same file; a folder of its name; the same `name:` inside; the only SKILL.md. Then
      go through all versions of the file, the newest first, following the folder where it moved: a match makes the
      source proved.
-   - A fork gives way to its parent, also to one that has removed the skill, and to nobody else. If by the dates of commits a fork had this version earlier than every proved
-     source that is no fork, its parent is looked up and asked too: some authors are found only so.
+   - A fork gives way to its parent, also to one that has removed the skill, and to nobody else. If by the
+     dates of commits a fork had this version earlier than every proved source that is no fork, its parent is
+     looked up and asked too: some authors are found only so.
    - **The choice** (the reasons, the numbers and how to ask the log: `mechanisms/choice.md`):
      1. the one that was the first to show this very version of SKILL.md, if its owner also has the oldest folder
         of the skill, both by the host's own log, and has had it for 30 days, and if SKILL.md does not link to

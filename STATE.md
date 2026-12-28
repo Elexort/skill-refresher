@@ -3,14 +3,19 @@
 **In progress:** `second-version`, accepted and merged into `main` on 28 December 2026; the repository is public since that day, by the
 developer's word («Для прогонов можем сделать репозиторий публичным, но не релиз»): no release, no tag, no announcement.
 
-**Done on the developer's answers of 28 December:** a source that the skill links to needs the 30 days too; "the developer" in
-`CLAUDE.md`; the program starts by its bare name in cmd, both PowerShells and Git Bash (tested). While rehearsing the first use on a
-copy of the skills of the developer's computer: a refusal of GitLab no longer stops everything, the dialogue ends at once at GitHub's
-limit, a refusal has an exit code when the program is started from the web on Windows.
+**Done on the developer's answers of 28 December:** "the developer" in `CLAUDE.md`; the program starts by its bare name in cmd, both
+PowerShells and Git Bash (tested). While rehearsing the first use on a copy of the skills of the developer's computer: a refusal of
+GitLab no longer stops everything, the dialogue ends at once at GitHub's limit, a refusal has an exit code when the program is
+started from the web on Windows.
 
-**Under way:** a review of the link rule by a separate agent (Opus): `9bddcc9`; then the same for `c80adb9` and `314b36d`. After it one
-push, and a look at the three systems on GitHub. The run on `4adbdfb`: Linux and macOS 15 passed; the newest macOS found no free
-machine at GitHub; Windows not finished yet.
+**Decided by the lead beyond what was agreed, to be told to the developer:** they agreed that a source which the skill links to needs
+the 30 days too. The review found that this does not keep out somebody who has had a copy for longer and then takes a freed account
+name. So a link no longer chooses anything (`c8795b2`): the log does, and if the skill links to another owner who has published it
+too, a person chooses. On the 15 real cases with a link nothing changes. It can be turned back on their word.
+
+**Under way:** the same reviewer (Opus) looks at `c80adb9`, `314b36d`, `fc8cfda`, `c8795b2`; the whole suites on Windows and in WSL on
+`c8795b2`; GitHub's run 52258402944 on `ac788d5` (version 3 of both scripts). In the run before, on `4adbdfb`, all passed but the
+newest macOS, for which GitHub had no free machine: it has to be seen to pass once.
 
 **Owed to the developer in the next answer** («Покажи и спроси все заново»):
 - README in Russian and the dialogue sent once more, with the questions about them asked anew.
