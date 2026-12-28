@@ -620,10 +620,10 @@ USUAL="skills/N N . .claude/skills/N .agents/skills/N .agent/skills/N .openclaw/
 # Asks everyone at once who may have the skill, keeps those that ever had this very file, and proves them by their
 # history. Leaves rows in $T/proved, $T/similar (had it, not proved), $T/lost (had it, but have no such skill now) and $T/unseen
 # (too many files to look through).
-# silent: somebody gave no answer. 1: a limit of requests stopped it.
+# silent: a search gave no answer. $T/muted: a candidate gave none. 1: GitHub's limit of requests stopped it.
 search() {   # search FILE
     wanted=$(hashes "$1" | paste -sd'|' -); cp "$1" "$T/want.a"; tr -d '\r' < "$1" > "$T/want.b"
-    silent=; for f in proved similar lost unseen; do : > "$T/$f"; done
+    silent=; for f in proved similar lost unseen muted; do : > "$T/$f"; done
     candidates "$1"
     for later in 0 1; do
         grep "^$later " "$T/named" > "$T/found"
@@ -634,7 +634,13 @@ search() {   # search FILE
     done
 }
 # No answer is not a no. Whoever has the file, by the quick question, leaves the search only as proved, similar, lost, unseen or muted.
-mute() { [ -n "$silent" ] || { silent=1 silent_host=$host silent_limit=$limit; }; }
+mute() { [ -n "$silent" ] || { silent=1 silent_host=$host silent_limit=$limit; }; }   # a search: whoever it knows is not known here, so nobody can be chosen
+hush() { echo "${limit:--} $1" >> "$T/muted"; limit=; }   # hush ROW: this candidate alone. Whether it matters is for the choice to say (in_the_way)
+in_the_way() {   # in_the_way [MINUTES|all]: may one of those that gave no answer be the author? Not if its host made it after the chosen one had both the version and the folder, so many minutes ago. A fork's parent is not known, and a link counts for itself. Sets host and limit. 1: none
+    awk -v s="$1" -v now="$now" 's == "all" || $7 || $6 || !$5 || (s != "" && (now - $5) / 60 >= s + 0) { print; exit }' "$T/muted" > "$T/part"
+    [ -s "$T/part" ] && read -r limit _ _ _ _ _ _ host _ < "$T/part" || return 1
+    [ "$limit" != - ] || limit=
+}
 candidates() {   # into $T/named, whoever may have it: three searches by name, the links in FILE, the repositories at hand
     now=
     for try in 1 2; do
@@ -712,15 +718,15 @@ had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 1: r
             grep '^4' "$T/codes" > "$T/refused"
             while read -r code _ u; do
                 u=${u%.git/*}; [ "$code" = 429 ] || ! no_repository "$u" || continue
-                host=${u%%/*} limit=0; u=${u#*/}; [ "$host" = gitlab.com ] || return 1
-                # Left out, as its search is; but not one that SKILL.md links to, or that is known to have the file.
-                ! grep -qixF "$host $u" "$T/by.link" "$T/by.hand" || mute; limit=
+                host=${u%%/*} limit=0; u=${u#*/}; [ "$host" != github.com ] || return 1
+                # Left out, as GitLab's search is; but not one that SKILL.md links to, or that is known to have the file.
+                ! grep -qixF "$host $u" "$T/by.link" "$T/by.hand" || hush "$(grep -F " $host $u" "$T/left" | R=$u awk '$8 == ENVIRON["R"]')"; limit=
             done < "$T/refused"
             awk 'FILENAME == ARGV[1] { if ($1 !~ /^[24]/) { sub(/\.git\/git-upload-pack$/, "", $3); no[$3] = 1 } next } ($7 "/" $8) in no' "$T/codes" "$T/left" > "$T/still"
             [ -s "$T/still" ] || break
             cp "$T/still" "$T/left"
         done
-        while read -r _ _ _ _ _ _ host repo; do limit=; mute; done < "$T/still"
+        while read -r row; do limit=; hush "$row"; done < "$T/still"
     done 6< "$T/hashes"
     sort -u "$T/yes" | sort -k2,2nr -k8 > "$T/maybe"
 }
@@ -729,7 +735,11 @@ had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 1: r
 # texts younger than the wait: they are hashed and thrown away.
 read_ahead() {
     : > "$T/places"; n=${want_days:-$WAIT} at=HEAD; [ "$n" -eq 0 ] || at=HEAD%40%7B$n.days.ago%7D
-    clock "$T/maybe" || { limit=; mute; return 0; }
+    clock "$T/maybe" || {   # nobody tells the time, so none of them can be looked into
+        asked_last=$host limit_there=$limit
+        while read -r row; do take "$row"; limit=; [ "$host" = github.com ] || [ "$host" != "$asked_last" ] || limit=$limit_there; hush "$row"; done < "$T/maybe"
+        : > "$T/maybe"; return 0
+    }
     awk -v t=$((now - n * 86400 - 3600)) '$7 == "github.com" && $4 && $4 < t { print 1000 + NR, $8 }' "$T/maybe" > "$T/ahead"
     k=100000; rm -f "${T:?}"/v1* "${T:?}"/a1*; : > "$T/map"
     while read -r i repo; do for d in $USUAL; do
@@ -759,14 +769,14 @@ read_ahead() {
         [ "$(wc -l < "$past")" -lt 20 ] || echo "more $(tail -n 1 "$past" | cut -d' ' -f2) $path" > "$past.next"
     done < "$T/ahead"
 }
-sift() {   # proves those of $T/maybe. 1: a limit of requests stopped it
+sift() {   # proves those of $T/maybe. 1: GitHub's limit of requests stopped it; that of another host silences the one that was asked
     while read -r row <&3; do
-        take "$row"
+        take "$row"; limit=
         hit=; while [ "$host" = github.com ] && [ -z "$hit" ] && read -r r path <&7; do
             [ "$r" != "$repo" ] || { past=$(past_of); in_past "$wanted"; }
         done 7< "$T/places"
         [ -z "$hit" ] || { echo "$row $path" >> "$T/proved"; continue; }
-        path=; locate "$wanted"; case $? in 1) [ -z "$limit" ] || return 1; mute; continue ;; 2) echo "$row" >> "$T/lost"; continue ;; 3) echo "$row" >> "$T/unseen"; continue ;; esac
+        path=; locate "$wanted"; case $? in 1) [ -z "$limit" ] || [ "$host" != github.com ] || return 1; hush "$row"; continue ;; 2) echo "$row" >> "$T/lost"; continue ;; 3) echo "$row" >> "$T/unseen"; continue ;; esac
         if [ "$born" -gt $((now - MONTH)) ]; then   # too young to be chosen, so its history is not worth counted requests: is the file there now?
             # One that SKILL.md links to is not passed over, even if it may only have had the file: it keeps others from being chosen.
             if [ "$link" = 1 ] || P="${path:+$path/}SKILL.md" awk -v w="|$wanted|" 'substr($0, 49) == ENVIRON["P"] && index(w, "|" $2 "|") { yes = 1 } END { exit !yes }' "$T/all"; then f=proved; else f=similar; fi
@@ -776,7 +786,7 @@ sift() {   # proves those of $T/maybe. 1: a limit of requests stopped it
         case $found in
             0) echo "$row $path" >> "$T/proved" ;;
             1) echo "$row $path" >> "$T/similar" ;;
-            2) [ -z "$limit" ] || return 1; mute ;;
+            2) [ -z "$limit" ] || [ "$host" != github.com ] || return 1; hush "$row" ;;
         esac
     done 3< "$T/maybe"
 }
@@ -791,7 +801,7 @@ other_folders() {   # does the repository keep the skill in other folders too, o
 }
 clock() {   # clock FILE of rows: sets now, by the clock of a host: this machine's may be wrong. 1: none of the first three answers
     [ -z "$now" ] && [ -s "$1" ] || return 0
-    head -n 3 "$1" > "$T/clocks"
+    { grep ' github\.com ' "$1"; grep -v ' github\.com ' "$1"; } | head -n 3 > "$T/clocks"   # GitLab may refuse for hours
     while read -r row <&8; do take "$row"; ! refs || { now=$host_now; return 0; }; done 8< "$T/clocks"
     return 1
 }
@@ -813,12 +823,13 @@ choose() {   # sets the source and reason. 1: nobody, a person has to choose, 2:
         untold= fork_won=; by_log; case $? in 0) return 0 ;; 2) [ -n "$untold" ] || return 2 ;; esac
         # A fork gives way to its parent: one that would be chosen, and those that may keep the others from it.
         [ -n "$fork_won" ] || [ -s "$T/hidden" ] || [ $forks -ge 5 ] || fork_won=$(awk -v t=$((${now:-0} - MONTH)) '$5 == 1 && $4 < t' "$T/proved" | head -n 1)
-        [ -n "$fork_won" ] || return 1
+        [ -n "$fork_won" ] || { in_the_way all || return 1; return 2; }   # then whoever gave no answer may be the author
         forks=$((forks + 1)); give_way "$fork_won" || return 2
     done
 }
 by_log() {
     [ -z "$silent" ] || { host=$silent_host limit=$silent_limit; return 2; }
+    ! in_the_way || return 2
     awk -v t=$((${now:-0} - MONTH)) '$6 || $4 < t' "$T/unseen" > "$T/hidden"   # those that may be the source
     [ -s "$T/proved" ] && [ ! -s "$T/hidden" ] || return 1
     settled "$T/proved" || return $?
@@ -826,16 +837,16 @@ by_log() {
     cp "$T/proved" "$T/pool"; clock "$T/pool" || return 2
     awk -v t=$((now - MONTH)) '$4 < t' "$T/pool" > "$T/part"; mv "$T/part" "$T/pool"
     : > "$T/followed"; : > "$T/branches"; : > "$T/remade"
-    for try in 1 2 3 4 5 6; do
+    tries=0; while [ $tries -lt 6 ]; do tries=$((tries + 1))
         [ -s "$T/pool" ] || return 1
         # Had they the folder 30 days ago, and is it in the first state that the log knows?
-        awk '{ print NR, 43200, "month"; print NR, 14398560, "start" }' "$T/pool" > "$T/questions"; had_then || return 2
+        awk '{ print NR, 43200, "month"; print NR, 14398560, "start" }' "$T/pool" > "$T/questions"; had_then || { pass_over && continue; return 2; }
         awk '$2 == "month" && $3 { print $1 }' "$T/told" > "$T/month"; grep ' start ' "$T/told" > "$T/start"
         a= b= since_a=0
-        if [ "$(wc -l < "$T/month")" -eq 1 ] && [ "$(wc -l < "$T/pool")" -eq 1 ] && [ ! -s "$T/remade" ]; then a=1 b=1
+        if [ "$(wc -l < "$T/month")" -eq 1 ] && [ "$(wc -l < "$T/pool")" -eq 1 ] && [ ! -s "$T/remade" ] && [ ! -s "$T/muted" ]; then a=1 b=1
         elif [ -s "$T/month" ]; then
-            first_of version; case $? in 0) a=$held since_a=$since ;; 2) return 2 ;; esac
-            first_of folder; case $? in 0) b=$held since_b=$since ;; 2) return 2 ;; esac
+            first_of version; case $? in 0) a=$held since_a=$since ;; 2) pass_over && continue; return 2 ;; esac
+            first_of folder; case $? in 0) b=$held since_b=$since ;; 2) pass_over && continue; return 2 ;; esac
             [ -n "$a" ] && [ -n "$b" ] || return 1
         fi
         follow; case $? in 0) continue ;; 2) return 2 ;; esac
@@ -850,9 +861,14 @@ by_log() {
         awk '$6' "$T/proved" | owners > "$T/linked"; [ ! -s "$T/linked" ] || owner_of "$a" | grep -qxFf "$T/linked" || return 1
         # Whose main branch was made anew may be the author: of the time before it the log does not tell.
         O=$(owner_of "$a") awk -v s="$since_a" '$1 > s && $2 != ENVIRON["O"] { yes = 1 } END { exit yes }' "$T/remade" || return 1
+        [ ! -s "$T/muted" ] || ! in_the_way $((since_a < since_b ? since_a : since_b)) || return 2
         take "$(sed -n "${a}p" "$T/pool")"; reason="the first to publish this version, and has had the skill the longest"; return 0
     done
     return 1
+}
+pass_over() {   # one of $T/pool on another host than GitHub gave no answer, shy: it goes over to those that gave none. 1: it was not so
+    [ -n "$shy" ] && [ -z "$untold" ] || return 1
+    hush "$(sed -n "${shy}p" "$T/pool")"; sed "${shy}d" "$T/pool" > "$T/part"; mv "$T/part" "$T/pool"; tries=$((tries - 1))
 }
 owners() { awk '{ sub(/\/.*/, "", $8); print tolower($7 "/" $8) }'; }
 owner_of() { sed -n "${1}p" "$T/pool" | owners; }
@@ -918,16 +934,16 @@ first_of() {   # first_of version|folder, among $T/month. 1: the log confirms no
     done
     held=$(head -n 1 "$T/held") since=$lo
 }
-had_then() {   # for each line "number minutes point" of $T/questions "number point state" into $T/told: 2, it had this very version so many minutes ago; 1, another one; 0, none. 1: no answer
-    awk 'NR == FNR { row[FNR] = $0; next } { split(row[$1], r, " "); print $1, $2, $3, r[4], r[7], r[8] }' "$T/pool" "$T/questions" > "$T/asked"
+had_then() {   # for each line "number minutes point" of $T/questions "number point state" into $T/told: 2, it had this very version so many minutes ago; 1, another one; 0, none. 1: no answer; shy: its number, if it was not GitHub
+    shy=; awk 'NR == FNR { row[FNR] = $0; next } { split(row[$1], r, " "); print $1, $2, $3, r[4], r[7], r[8] }' "$T/pool" "$T/questions" > "$T/asked"
     n=100000; : > "$T/map"
     while read -r i m p born host repo <&5; do
         at=HEAD%40%7B$m.minutes.ago%7D; [ "$m" -gt 0 ] || at=HEAD
         # Before its birthday a repository answers with its first state.
         if [ "$p" != start ]; then [ $((now - m * 60)) -gt "$born" ] || continue; elif [ "$host" = gitlab.com ]; then continue; fi
         if [ "$host" = gitlab.com ]; then id= branch=
-            if [ "$p" = month ]; then pushed "$now" || return 1; [ -n "$logged" ] || { untold=1; return 1; }; fi   # its list of pushes tells nothing
-            pushed $((now - m * 60)) || return 1; at=$logged; [ -z "$gave_up" ] || { untold=1; return 1; }; [ -n "$at" ] || continue; fi
+            if [ "$p" = month ]; then pushed "$now" || { shy=$i; return 1; }; [ -n "$logged" ] || { untold=1; return 1; }; fi   # its list of pushes tells nothing
+            pushed $((now - m * 60)) || { shy=$i; return 1; }; at=$logged; [ -z "$gave_up" ] || { untold=1; return 1; }; [ -n "$at" ] || continue; fi
         path=$(sed -n "${i}p" "$T/pool" | cut -d' ' -f9-)
         cut -d' ' -f4- "$(past_of)" | sort -u > "$T/folders"
         while IFS= read -r d; do n=$((n + 1)); echo "v$n $(raw "$at" "${d:+$d/}SKILL.md")"; echo "v$n $i $p" >> "$T/map"; done < "$T/folders"
@@ -935,7 +951,7 @@ had_then() {   # for each line "number minutes point" of $T/questions "number po
     for try in 1 2; do
         rm -f "${T:?}"/v1*; cp "$T/wish" "$T/get"; many 20 -m 30
         bad=$(unanswered | head -n 1); [ -n "$bad" ] || break
-        [ $try = 1 ] || { limit=; case $bad in 4*) limit=0 ;; esac; u=${bad##* }; host=${u%%/*}; case $host in raw.*) host=github.com ;; esac; return 1; }
+        [ $try = 1 ] || { limit=; case $bad in 4*) limit=0 ;; esac; u=${bad##* }; host=${u%%/*}; case $host in raw.*) host=github.com ;; *) shy=$(echo "$bad" | awk 'NR == FNR { v = $2; next } $1 == v { print $2 }' - "$T/map") ;; esac; return 1; }
         sleep 3
     done
     while read -r v i p; do
@@ -985,8 +1001,10 @@ give_way() {   # give_way ROW: a fork leaves the field to its parent, if that is
     web "$T/page" "$(api)" || [ "$code" = 404 ] || return 2
     [ "$code" = 404 ] || json '@ stargazers_count created_at fork full_name' < "$T/page" | sed -n 's/^parent	//p' | born > "$T/part"
     [ "$code" = 404 ] || ! read -r stars born fork parent < "$T/part" || grep -qi " github.com $parent\( \|$\)" "$T/proved" "$T/similar" "$T/lost" || {
+        cp "$T/muted" "$T/muted.kept"; : > "$T/muted"
         echo "0 0 $stars $born $fork 0 github.com $parent" > "$T/found"; had_it && read_ahead && sift || return 2
-        [ -z "$silent" ] || { host=$silent_host limit=$silent_limit; return 2; }
+        ! in_the_way all || return 2
+        cp "$T/muted.kept" "$T/muted"
     }
     [ -n "$parent" ] && grep -qi " github.com $parent " "$T/proved" && stays= || stays=1
     had_once=; [ -z "$parent" ] || had_once=$(grep -i " github.com $parent$" "$T/lost" | head -n 1)

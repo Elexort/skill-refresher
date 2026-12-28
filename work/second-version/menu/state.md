@@ -1,6 +1,12 @@
 # State of the work on 0.6.0
 
-Done: 7b3ef31 is the version handed over, reviewed three times, green here, in WSL and on GitHub's four machines. The report is `report.md`, the screens `screens.md`.
+**The second round** (top of `brief.md`, sections A to E) is in progress; the first (7b3ef31) was reviewed three times and accepted. ARCHITECTURE.md, CLAUDE.md and docs/choice.md are being
+edited by the lead: not touched, lines for them go into `report.md`, which is written anew for 0.6.0 as a whole. Not more than 8 scenarios at once here, WSL and the reviewer's included.
+Order: C (choice), A, B, D in both scripts; tests; E; suites; reviewer (Opus, high; C first, A5); push `dialogue`, CI; screens.md anew; report.
+Done so far: C in both scripts with the scenario `the_choice_and_silent_candidates` (uncommitted). Scratch: `$TMP/sr2` (ed.py: exact replacements).
+Decided: a line is broken only where both outputs are a terminal; spaces inside a command or a path are marked (`NB`), so that they stay together; "Nothing was changed." stands in the same paragraph.
+For the report: GitLab does not tell an unknown asker whether a repository is a fork; a silent one younger than 30 days but older than the version still stops the choice, as the brief says, though it could not be chosen.
+
 Decided after the review: `install` of a skill that is on from another source is refused (with the command `remove`); of one that is on from here the new folder gets
 the installed version, the waiting one goes on waiting; after a held Ctrl+C both say how it went and leave.
 

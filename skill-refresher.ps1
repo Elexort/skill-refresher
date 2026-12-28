@@ -667,10 +667,10 @@ function Get-Record($Folder, $Key) {
 $Usual = 'skills/N N . .claude/skills/N .agents/skills/N .agent/skills/N .openclaw/skills/N skills/engineering/N skills/.curated/N plugins/N/skills/N' -split ' '   # where skills mostly are
 
 # Asks everyone at once who may have the skill, keeps those that ever had this very file, and proves them by their
-# history. Leaves in $G: Proved, Similar (had it, not proved) and Lost (had it, but have no such skill now), and Silent, if somebody
-# gave no answer: no answer is not a no.
-function Search-Source($File) {   # $false: a limit of requests stopped it
-    $G.Wanted = @(Get-Hashes $File); $G.Proved = @(); $G.Similar = @(); $G.Lost = @(); $G.Unseen = @(); $G.Silent = $null
+# history. Leaves in $G: Proved, Similar (had it, not proved) and Lost (had it, but have no such skill now), Silent, if a search
+# gave no answer, and Muted, the candidates that gave none: no answer is not a no.
+function Search-Source($File) {   # $false: GitHub's limit of requests stopped it
+    $G.Wanted = @(Get-Hashes $File); $G.Proved = @(); $G.Similar = @(); $G.Lost = @(); $G.Unseen = @(); $G.Muted = @(); $G.Silent = $null
     $all = @(Get-Candidates $File)
     foreach ($later in $false, $true) {
         if (-not (Add-Proved @($all | Where-Object { $_.Later -eq $later }) -Few:$later)) { return $false }
@@ -679,9 +679,17 @@ function Search-Source($File) {   # $false: a limit of requests stopped it
     $true
 }
 # No answer is not a no. Whoever has the file, by the quick question, leaves the search only as proved, similar, lost, unseen
-# (too many files to look through) or silent.
-function Set-Silent($On = $X.host, $Limit = $G.Limit) {
+# (too many files to look through) or muted.
+function Set-Silent($On, $Limit = $G.Limit) {   # a search: whoever it knows is not known here, so nobody can be chosen
     if (-not $G.Silent) { $G.Silent = @{ host = $On; Limit = $Limit } }
+}
+function Add-Muted($C, $Limit) { $G.Muted += @{ C = $C; Limit = $Limit }; $G.Limit = $null }   # this candidate alone. Whether it matters is for the choice to say (Test-InTheWay)
+function Test-InTheWay($Minutes, [switch]$All) {   # may one of those that gave no answer be the author? Not if its host made it after the chosen one had both the version and the folder, so many minutes ago. A fork's parent is not known, and a link counts for itself. Sets host and Limit
+    foreach ($m in $G.Muted) {
+        $c = $m.C; if (-not $All -and -not $c.Link -and -not $c.Fork -and $c.Born -and ($null -eq $Minutes -or ($G.Now - $c.Born) / 60 -lt $Minutes)) { continue }
+        $X.host = $c.host; $G.Limit = $m.Limit; return $true
+    }
+    $false
 }
 # Born: the birthday in seconds, 0 if not known; Link: SKILL.md itself links to it; Later: it is asked only when nobody of the first is proved;
 # Stays: a fork that has been asked for its parent and is still there; Orphan: its parent had the version and has removed it.
@@ -762,23 +770,27 @@ function Get-Holders($Found) {   # which of them have a file that is wanted? $nu
                 if ($c -eq 200) { if ($Latin.GetString($a[$i].Bytes, 0, [Math]::Min(64, $a[$i].Bytes.Length)) -cmatch 'PACK') { $yes[$of] = 1 } }
                 elseif ($c -lt 400 -or $c -ge 500) { $still += $left[$i] }
                 elseif ($c -eq 429 -or -not (Test-NoRepository $of)) {
-                    if ($left[$i].host -ne 'gitlab.com') { $X.host = $left[$i].host; $G.Limit = 0L; return $null }
-                    # Left out, as its search is; but not one that SKILL.md links to, or that is known to have the file.
-                    if ($left[$i].Link -or $left[$i].Hand) { Set-Silent 'gitlab.com' 0L }
+                    if ($left[$i].host -eq 'github.com') { $X.host = 'github.com'; $G.Limit = 0L; return $null }
+                    # Left out, as GitLab's search is; but not one that SKILL.md links to, or that is known to have the file.
+                    if ($left[$i].Link -or $left[$i].Hand) { Add-Muted $left[$i] 0L }
                 }
             }
             $left = $still
         }
-        foreach ($c in $left) { Set-Silent $c.host $null }
+        foreach ($c in $left) { Add-Muted $c $null }
     }
     , @($Found | Where-Object { $yes["$($_.host)/$($_.repo)"] })
 }
 # Reads the first part of the history of all of them at once, where the skill is in a usual folder: so nothing of it is counted, and
 # it takes seconds. Whoever is left out here is asked one by one by Find-Skill and Find-Proof. Of a branch made anew it may read texts
 # younger than the wait: they are hashed and thrown away.
-function Read-Ahead($Maybe) {
+function Read-Ahead($Maybe) {   # $false: nobody tells the time, so none of them can be looked into
     $G.Places = @{}; $n = if ("$($G.Days)") { [int]$G.Days } else { $Wait }; $at = if ($n) { "HEAD%40%7B$n.days.ago%7D" } else { 'HEAD' }
-    if (-not (Set-Clock $Maybe)) { Set-Silent $X.host $null; return }
+    if (-not (Set-Clock $Maybe)) {
+        $last = $X.host; $limit = if ($last -ne 'github.com') { $G.Limit }
+        foreach ($c in $Maybe) { Add-Muted $c $(if ($c.host -eq $last) { $limit }) }
+        return $false
+    }
     $ahead = @($Maybe | Where-Object { $_.host -eq 'github.com' -and $_.Born -and $_.Born -lt $G.Now - $n * $Day - 3600 })
     $folders = @($Usual | ForEach-Object { if ($_ -eq '.') { '' } else { $_ -creplace 'N', $X.Skill } })
     $a = @(Send-Many @(foreach ($c in $ahead) { foreach ($d in $folders) { "raw.githubusercontent.com/$($c.repo)/$at/$(ConvertTo-Address (Get-FileIn $d))" } })); $i = 0
@@ -801,19 +813,20 @@ function Read-Ahead($Maybe) {
         $G.Places[$t.repo] += @($t.path); $key = "github.com/$($t.repo)/$($t.path)"
         if (-not $G.Past.ContainsKey($key)) { $G.Past[$key] = @{ All = $rows; Next = $(if ($rows.Count -ge 20) { @{ From = $rows[-1].Commit; Folder = $t.path; More = $true } }); First = $rows[-1]; Young = $false } }
     }
+    $true
 }
-function Add-Proved($Found, [switch]$Few) {   # finds out which of them had the file, and proves them. $false: a limit of requests stopped it
+function Add-Proved($Found, [switch]$Few) {   # finds out which of them had the file, and proves them. $false: GitHub's limit of requests stopped it; that of another host silences the one that was asked
     $maybe = Get-Holders $Found
     if ($null -eq $maybe) { return $false }
     if (-not $maybe) { return $true }
     if ($Few) { $maybe = @(Get-FirstFive $maybe) }   # there may be dozens, and each can cost several of the 60 requests
-    Read-Ahead $maybe
+    if (-not (Read-Ahead $maybe)) { return $true }
     foreach ($c in $maybe) {
-        Use-Source $c
+        Use-Source $c; $G.Limit = $null
         $in = @($G.Places[$c.repo] | Where-Object { $null -ne $_ -and $c.host -eq 'github.com' -and @($G.Past["github.com/$($c.repo)/$_"].All | Where-Object { $_.Hash -in $G.Wanted }) })
         if ($in) { $c.path = $in[0]; $G.Proved += $c; continue }
         $there = Find-Skill $G.Wanted
-        if ($null -eq $there) { if ($null -ne $G.Limit) { return $false }; Set-Silent; continue }
+        if ($null -eq $there) { if ($null -ne $G.Limit -and $c.host -eq 'github.com') { return $false }; Add-Muted $c $G.Limit; continue }
         if (-not $there) { if ($G.TooMany) { $G.Unseen += $c } else { $G.Lost += $c }; continue }
         $c.path = $X.path
         if ($c.Born -gt $G.Now - $Month) {   # too young to be chosen, so its history is not worth counted requests: is the file there now?
@@ -824,7 +837,7 @@ function Add-Proved($Found, [switch]$Few) {   # finds out which of them had the 
         }
         $proof = Find-Proof $G.Wanted
         if ($proof -eq $false) { $proof = Find-InOtherFolders $c; $X.path = $c.path }
-        if ($null -eq $proof) { if ($null -ne $G.Limit) { return $false }; Set-Silent }
+        if ($null -eq $proof) { if ($null -ne $G.Limit -and $c.host -eq 'github.com') { return $false }; Add-Muted $c $G.Limit }
         elseif ($proof) { $G.Proved += $c } else { $G.Similar += $c }
     }
     $true
@@ -841,7 +854,9 @@ function Find-InOtherFolders($C) {   # does the repository keep the skill in oth
 }
 function Set-Clock($Rows) {   # sets $G.Now by the clock of a host: this machine's may be wrong. $false: none of the first three answers
     if ($G.Now) { return $true }
-    foreach ($c in @($Rows | Select-Object -First 3)) { Use-Source $c; if (Get-Refs) { $G.Now = $X.HostNow; return $true } }
+    foreach ($c in @(@($Rows | Where-Object { $_.host -eq 'github.com' }) + @($Rows | Where-Object { $_.host -ne 'github.com' }) | Select-Object -First 3)) {   # GitLab may refuse for hours
+        Use-Source $c; if (Get-Refs) { $G.Now = $X.HostNow; return $true }
+    }
     $false
 }
 function Use-Source($C) { $X.host = $C.host; $X.repo = $C.repo; $X.path = "$($C.path)"; $X.id = ''; $X.Created = ''; $X.Branch = ''; $X.HostNow = 0L }
@@ -859,12 +874,13 @@ function Select-Proved {   # sets the source and $G.Reason. $false: nobody, a pe
         # A fork gives way to its parent: one that would be chosen, and those that may keep the others from it.
         $fork = $G.ForkWon
         if (-not $fork -and -not $G.Hidden -and $forks -lt 5) { $fork = $G.Proved | Where-Object { $_.Fork -and -not $_.Stays -and $_.Born -lt $G.Now - $Month } | Select-Object -First 1 }
-        if (-not $fork) { return $false }
+        if (-not $fork) { if (Test-InTheWay -All) { return $null }; return $false }   # then whoever gave no answer may be the author
         $forks++; if (-not (Step-Fork $fork)) { return $null }
     }
 }
 function Select-ByLog {
     if ($G.Silent) { $X.host = $G.Silent.host; $G.Limit = $G.Silent.Limit; return $null }
+    if (Test-InTheWay) { return $null }
     $G.Hidden = [bool]@($G.Unseen | Where-Object { $_.Link -or $_.Born -lt $G.Now - $Month })   # those that may be the source
     if (-not $G.Proved -or $G.Hidden) { return $false }
     foreach ($try in 1..4) {
@@ -878,17 +894,17 @@ function Select-ByLog {
     if (-not (Set-Clock $pool)) { return $null }
     $pool = @($pool | Where-Object { $_.Born -lt $G.Now - $Month })
     $G.Followed = @{}; $G.Branches = @{}; $G.Remade = @()
-    foreach ($try in 1..6) {
+    for ($try = 1; $try -le 6; $try++) {
         if (-not $pool) { return $false }
         # Had they the folder 30 days ago, and is it in the first state that the log knows?
         $told = Get-Then $pool @(for ($i = 0; $i -lt $pool.Count; $i++) { @{ Of = $i; Minutes = 43200; Point = 'month' }; @{ Of = $i; Minutes = 14398560; Point = 'start' } })
-        if ($null -eq $told) { return $null }
+        if ($null -eq $told) { if (Skip-Shy) { $pool = @($pool | Where-Object { $_ -ne $G.Shy }); $try--; continue }; return $null }
         $had = @($told | Where-Object { $_.Point -eq 'month' -and $_.State } | ForEach-Object { $_.Of }); $G.Start = @{}; $told | Where-Object { $_.Point -eq 'start' } | ForEach-Object { $G.Start[$_.Of] = $_.State }
         $a = $b = $null
-        if ($had.Count -eq 1 -and $pool.Count -eq 1 -and -not $G.Remade) { $a = $b = @{ Of = 0; Since = 0 } }
+        if ($had.Count -eq 1 -and $pool.Count -eq 1 -and -not $G.Remade -and -not $G.Muted) { $a = $b = @{ Of = 0; Since = 0 } }
         elseif ($had.Count) {   # not "if ($had)": a list of the one number 0 is no
-            $a = Find-First $pool $had 'version'; if ($null -eq $a) { return $null }
-            $b = Find-First $pool $had 'folder'; if ($null -eq $b) { return $null }
+            $a = Find-First $pool $had 'version'; if ($null -ne $a) { $b = Find-First $pool $had 'folder' }
+            if ($null -eq $b) { if (Skip-Shy) { $pool = @($pool | Where-Object { $_ -ne $G.Shy }); $try--; continue }; return $null }
             if (-not $a -or -not $b) { return $false }
         }
         $more = Read-Moves $pool $a $b
@@ -904,9 +920,14 @@ function Select-ByLog {
         $linked = @($G.Proved | Where-Object { $_.Link } | ForEach-Object { Get-Owner $_ }); if ($linked -and $owner -notin $linked) { return $false }
         # Whose main branch was made anew may be the author: of the time before it the log does not tell.
         if (@($G.Remade | Where-Object { $_.Since -gt $a.Since -and $_.Owner -ne $owner })) { return $false }
+        if ($G.Muted -and (Test-InTheWay ([Math]::Min($a.Since, $b.Since)))) { return $null }
         Use-Source $pool[$a.Of]; $G.Reason = 'the first to publish this version, and has had the skill the longest'; return $true
     }
     $false
+}
+function Skip-Shy {   # one of the pool on another host than GitHub gave no answer, $G.Shy: it goes over to those that gave none. $false: it was not so
+    if (-not $G.Shy -or $G.Untold) { return $false }
+    Add-Muted $G.Shy $G.Limit; $true
 }
 function Get-Owner($C) { "$($C.host)/$(($C.repo -split '/')[0])".ToLowerInvariant() }
 function Get-Settled($Rows) {   # gives those without a birthday theirs, and each repository one row. $null: no answer
@@ -972,15 +993,16 @@ function Find-First($Pool, $Numbers, $Kind) {   # Of, a number, and Since, for h
     }
     @{ Of = $held[0]; Since = $lo }
 }
-function Get-Then($Pool, $Questions) {   # what had they so many Minutes ago? Adds State: 2, this very version, 1, another one, 0, none. $null: no answer
+function Get-Then($Pool, $Questions) {   # what had they so many Minutes ago? Adds State: 2, this very version, 1, another one, 0, none. $null: no answer; $G.Shy: who gave none, if it was not GitHub
+    $G.Shy = $null
     $wish = @(foreach ($q in $Questions) {
         $q.State = 0; $c = $Pool[$q.Of]; $at = if ($q.Minutes -gt 0) { "HEAD%40%7B$($q.Minutes).minutes.ago%7D" } else { 'HEAD' }
         # Before its birthday a repository answers with its first state.
         if ($q.Point -ne 'start') { if ($G.Now - $q.Minutes * 60 -le $c.Born) { continue } } elseif ($c.host -eq 'gitlab.com') { continue }
         Use-Source $c
         if ($c.host -eq 'gitlab.com') {
-            if ($q.Point -eq 'month') { $at = Get-Pushed $G.Now; if ($null -eq $at) { return $null }; if (-not $at) { $G.Untold = $true; return $null } }   # its list of pushes tells nothing
-            $at = Get-Pushed ($G.Now - $q.Minutes * 60); if ($null -eq $at) { return $null }; if ($G.GaveUp) { $G.Untold = $true; return $null }; if (-not $at) { continue }
+            if ($q.Point -eq 'month') { $at = Get-Pushed $G.Now; if ($null -eq $at) { $G.Shy = $c; return $null }; if (-not $at) { $G.Untold = $true; return $null } }   # its list of pushes tells nothing
+            $at = Get-Pushed ($G.Now - $q.Minutes * 60); if ($null -eq $at) { $G.Shy = $c; return $null }; if ($G.GaveUp) { $G.Untold = $true; return $null }; if (-not $at) { continue }
         }
         foreach ($d in @($G.Past[(Get-PastKey)].All | ForEach-Object { $_.Folder } | Sort-Object -Unique -CaseSensitive)) { @{ Of = $q; host = $c.host; Url = Get-Raw $at (Get-FileIn $d) } }
     })
@@ -989,7 +1011,7 @@ function Get-Then($Pool, $Questions) {   # what had they so many Minutes ago? Ad
         for ($i = 0; $i -lt $wish.Count; $i++) {
             $q = $wish[$i].Of
             if ($a[$i].Code -eq 200) { $q.State = [Math]::Max($q.State, $(if ((Get-Blob $a[$i].Bytes) -in $G.Wanted) { 2 } else { 1 })) }
-            elseif ($a[$i].Code -ne 404) { $still += $wish[$i]; if (-not $bad) { $bad = $a[$i].Code; $X.host = $wish[$i].host } }
+            elseif ($a[$i].Code -ne 404) { $still += $wish[$i]; if (-not $bad) { $bad = $a[$i].Code; $X.host = $wish[$i].host; $G.Shy = if ($X.host -ne 'github.com') { $Pool[$q.Of] } } }
         }
         if (-not $still) { return , @($Questions) }
         $G.Limit = if ($bad -ge 400 -and $bad -lt 500) { 0L }; $wish = $still
@@ -1036,9 +1058,9 @@ function Step-Fork($Fork) {   # a fork leaves the field to its parent, if that i
     $j = if ($r) { (Get-Json $r)['parent'] }
     $same = { $_.host -eq 'github.com' -and $_.repo -eq $j['full_name'] }
     if ($j -and -not @($G.Proved + $G.Similar + $G.Lost | Where-Object $same)) {
-        $c = New-Candidate 'github.com' $j['full_name']; Set-Details $c $j
-        if (-not (Add-Proved @($c))) { return $false }
-        if ($G.Silent) { $X.host = $G.Silent.host; $G.Limit = $G.Silent.Limit; return $false }
+        $c = New-Candidate 'github.com' $j['full_name']; Set-Details $c $j; $muted = $G.Muted; $G.Muted = @()
+        if (-not (Add-Proved @($c)) -or (Test-InTheWay -All)) { return $false }
+        $G.Muted = $muted
     }
     $had = $j -and @($G.Proved | Where-Object $same)
     $gone = $G.Lost | Where-Object { $j -and (& $same) } | Select-Object -First 1

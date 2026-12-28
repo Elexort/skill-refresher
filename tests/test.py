@@ -1597,6 +1597,86 @@ def the_choice_no_answer():
     world.instead = None
 
 
+def refusing(*repos, but=('fetch',), code=429):
+    """These repositories say that they have the file, and refuse everything else."""
+    return lambda what: (code, b'') if any(what.startswith((f'{r}.git/', f'{r}/')) or r.split('/', 1)[1] in what and '/projects/' in what for r in repos) and not what.endswith(but) else None
+
+
+@scenario
+def the_choice_and_silent_candidates():
+    lab = 'gitlab.com/other/demo'
+    asks = 'GitLab asks to wait'
+
+    def silent(name='other/demo', age=60, host='gitlab.com', copy=V1, **more):
+        return world.repo(name, under('demo', copy), host=host, age=age, **more)
+    h = world_of(); author(); silent()
+    world.instead = refusing(lab)
+    picks(h, 'maker/skills', 'a copy on GitLab refuses to be looked into: made after the author had published, it is no reason to choose nobody')
+    h = world_of(); author(); copies(2, 50); silent(); silent('third/demo', 45)
+    world.instead = refusing(lab, 'gitlab.com/third/demo')
+    picks(h, 'maker/skills', 'two of them beside other copies')
+    h = world_of(); author(); silent(age=150)
+    world.instead = refusing(lab)
+    picks(h, None, 'made before: it may be the author', asks)
+    h = world_of(); author(); copies(2, 50); silent(age=150); silent('third/demo', 45)
+    world.instead = refusing(lab, 'gitlab.com/third/demo')
+    picks(h, None, 'one before and one after', asks)
+    h = world_of()
+    r = world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=300)
+    r.push(under('skills/demo', V1), ago=50)
+    world.catalogue.append(('demo', r.name, 3))
+    silent(age=100)
+    world.instead = refusing(lab)
+    picks(h, None, 'made after the folder, but before this version', asks)
+    linked = {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://gitlab.com/other/demo.\n'}
+    h = world_of(linked)
+    world.repo('maker/skills', under('skills/demo', linked), age=100)
+    world.catalogue.append(('demo', 'maker/skills', 3))
+    silent(copy=linked)
+    world.instead = refusing(lab)
+    picks(h, None, 'SKILL.md links to it', asks)
+    h = world_of(); silent()
+    world.instead = refusing(lab)
+    picks(h, None, 'there is nobody else', asks)
+    h = world_of()
+    for i in range(2):   # two that are equal: the version in one minute
+        world.catalogue.append(('demo', world.repo(f'twin{i}/skills', under('skills/demo', V1), age=100).name, 9))
+    for r in list(world.names.values()):
+        r.created = r.log[0][0]
+    silent(age=20)
+    world.instead = refusing(lab)
+    picks(h, None, 'nobody would be chosen anyway: then it may be the author', asks)
+    h = world_of()
+    world.repo('zed/demo', under('demo', V1), age=100, stars=1)
+    for i in range(3):
+        silent(f'a{i}/demo', 60 + i)
+    world.instead = refusing(*(f'gitlab.com/a{i}/demo' for i in range(3)))
+    picks(h, 'zed/demo', 'the author is known to one search only, and the first ones that are asked for the time refuse')
+    # A candidate on GitHub, and one that is a fork.
+    broken = lambda name: lambda what: (503, b'') if name in what and 'fetch' not in what and '/search/' not in what else None
+    h = world_of(); author(); copies(1, 60)
+    world.instead = broken('thief0')
+    picks(h, 'maker/skills', 'one on GitHub that breaks off')
+    base = world.repo('some/base', {'README.md': 'x'}, age=300)
+    h = world_of(); author()
+    world.catalogue.append(('demo', world.repo('fan/fork', under('demo', V1), age=60, parent=base).name, 9))
+    world.instead = broken('fan/fork')
+    picks(h, None, 'a fork: its parent may be the author, and is not known', 'GitHub did not answer')
+    # The silence comes only when its log is asked for.
+    pushes = lambda what: (429, b'') if '/events' in what else None
+    h = world_of(); author(); copies(2, 50); silent()
+    world.instead = pushes
+    picks(h, 'maker/skills', 'a proved copy on GitLab does not show its list of pushes, and was made after')
+    h = world_of(); author(); copies(2, 50); silent(age=150)
+    world.instead = pushes
+    picks(h, None, 'and one that was made before', asks)
+    raw = lambda what: (503, b'') if '/-/raw/' in what else None
+    h = world_of(); author(); silent()
+    world.instead = raw
+    picks(h, 'maker/skills', 'nor its files of that time')
+    world.instead = None
+
+
 @scenario
 def the_choice_and_authors_in_forks():
     h = world_of()
