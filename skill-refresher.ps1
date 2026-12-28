@@ -704,9 +704,9 @@ function Set-Silent($On, $Limit = $G.Limit) {   # a search: whoever it knows is 
     if (-not $G.Silent) { $G.Silent = @{ host = $On; Limit = $Limit } }
 }
 function Add-Muted($C, $Limit) { $G.Muted += @{ C = $C; Limit = $Limit }; $G.Limit = $null }   # this candidate alone. Whether it matters is for the choice to say (Test-InTheWay)
-function Test-InTheWay($Minutes, [switch]$All) {   # may one of those that gave no answer be the author? Not if its host made it after the chosen one had both the version and the folder, so many minutes ago. A fork's parent is not known, and a link counts for itself. Sets host and Limit
+function Test-InTheWay($Minutes, [switch]$All) {   # may one of those that gave no answer be the author? Not if its host made it after the chosen one had both the version and the folder, so many minutes ago; an hour is left, because the log counts back from the moment it is asked, which is later than Now. A fork's parent is not known, and a link counts for itself. Sets host and Limit
     foreach ($m in $G.Muted) {
-        $c = $m.C; if (-not $All -and -not $c.Link -and -not $c.Fork -and $c.Born -and ($null -eq $Minutes -or ($G.Now - $c.Born) / 60 -lt $Minutes)) { continue }
+        $c = $m.C; if (-not $All -and -not $c.Link -and -not $c.Fork -and $c.Born -and ($null -eq $Minutes -or ($G.Now - $c.Born) / 60 -lt $Minutes - 60)) { continue }
         $X.host = $c.host; $G.Limit = $m.Limit; return $true
     }
     $false
@@ -754,7 +754,7 @@ function Get-Candidates($File) {   # whoever may have it: three searches by name
     foreach ($try in 1, 2) {
         if (-not $q) { break }
         $r = Send-One "api.github.com/search/repositories?q=$($q)fork:true&per_page=100"
-        if ($r) { $G.Now = Get-Seconds $r.Headers['Date']; foreach ($e in (Get-Json $r)['items']) { $c = $all["github.com/$($e['full_name'])".ToLowerInvariant()]; if ($c) { Set-Details $c $e } }; break }
+        if ($r) { $G.Now = Get-Seconds $r.Headers['Date']; $G.NowHere = Get-Now; foreach ($e in (Get-Json $r)['items']) { $c = $all["github.com/$($e['full_name'])".ToLowerInvariant()]; if ($c) { Set-Details $c $e } }; break }
         if ($G.Code -eq 422) { break }
         if ($null -eq $G.Limit -or -not $G.Patient -or $try -eq 2) { Set-Silent 'github.com'; break }
         Start-Sleep -Seconds 61
@@ -875,7 +875,7 @@ function Find-InOtherFolders($C) {   # does the repository keep the skill in oth
 function Set-Clock($Rows) {   # sets $G.Now by the clock of a host: this machine's may be wrong. $false: none of the first three answers
     if ($G.Now) { return $true }
     foreach ($c in @(@($Rows | Where-Object { $_.host -eq 'github.com' }) + @($Rows | Where-Object { $_.host -ne 'github.com' }) | Select-Object -First 3)) {   # GitLab may refuse for hours
-        Use-Source $c; if (Get-Refs) { $G.Now = $X.HostNow; return $true }
+        Use-Source $c; if (Get-Refs) { $G.Now = $X.HostNow; $G.NowHere = Get-Now; return $true }
     }
     $false
 }
@@ -943,7 +943,8 @@ function Select-ByLog {
         if ($G.Muted) {
             if (Test-InTheWay) { return $null }
             $later = [Math]::Min($a.Since, $b.Since)
-            if ((Test-InTheWay $later) -and -not (Test-Before $pool $a.Of $b.Of)) { [void](Test-InTheWay $later); return $null }
+            $before = -not (Test-InTheWay $later) -or (Test-Before $pool $a.Of $b.Of)
+            if (-not $before -or (Get-Now) - $G.NowHere -ge 1800) { if (-not (Test-InTheWay $later)) { [void](Test-InTheWay -All) }; return $null }   # the computer may have slept meanwhile
         }
         Use-Source $pool[$a.Of]; $G.Reason = 'the first to publish this version, and has had the skill the longest'; return $true
     }
@@ -980,14 +981,14 @@ function Get-Claims($Pool, $Numbers, $Kind) {   # Of, Since, Until, Last: minute
         @{ Of = $i; Since = [long][Math]::Truncate(($G.Now - $s) / 60); Until = $(if ($j) { [long][Math]::Truncate(($G.Now - $v[$j - 1].At) / 60) + 2 } else { 0L }); Last = $last }
     }
 }
-# The dates of commits say where to look, the log whether it is true: all are asked at a day after the oldest claim, then that day is
-# narrowed down among those who had it. "This version or a later one" is not enough, it can be forged: so a version is asked for while
-# it was the present one.
 function Test-Before($Pool, $A, $B) {   # had the one the version and the other the folder before any of those that gave no answer was made? Find-First tells the moment only to within a day
-    $oldest = [long](@($G.Muted | ForEach-Object { [Math]::Floor(($G.Now - $_.C.Born) / 60) + 1 }) | Measure-Object -Maximum).Maximum
+    $oldest = [long](@($G.Muted | ForEach-Object { [Math]::Floor(($G.Now - $_.C.Born) / 60) + 60 }) | Measure-Object -Maximum).Maximum
     $told = Get-Then $Pool @(@{ Of = $A; Minutes = $oldest; Point = 'version' }, @{ Of = $B; Minutes = $oldest; Point = 'folder' })
     $null -ne $told -and $told[0].State -eq 2 -and $told[1].State -ge 1
 }
+# The dates of commits say where to look, the log whether it is true: all are asked at a day after the oldest claim, then that day is
+# narrowed down among those who had it. "This version or a later one" is not enough, it can be forged: so a version is asked for while
+# it was the present one.
 function Find-First($Pool, $Numbers, $Kind) {   # Of, a number, and Since, for how many minutes it has had it at least. $false: the log confirms nobody, or two are equal, $null: no answer
     $claims = @(Get-Claims $Pool $Numbers $Kind); $need, $sure = $(if ($Kind -eq 'folder') { 1, 44640 } else { 2, 0 })   # at the last they had it for certain
     $held = @(); $hi = $null

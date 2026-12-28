@@ -655,8 +655,8 @@ search() {   # search FILE
 # No answer is not a no. Whoever has the file, by the quick question, leaves the search only as proved, similar, lost, unseen or muted.
 mute() { [ -n "$silent" ] || { silent=1 silent_host=$host silent_limit=$limit; }; }   # a search: whoever it knows is not known here, so nobody can be chosen
 hush() { echo "${limit:--} $1" >> "$T/muted"; limit=; }   # hush ROW: this candidate alone. Whether it matters is for the choice to say (in_the_way)
-in_the_way() {   # in_the_way [MINUTES|all]: may one of those that gave no answer be the author? Not if its host made it after the chosen one had both the version and the folder, so many minutes ago. A fork's parent is not known, and a link counts for itself. Sets host and limit. 1: none
-    awk -v s="$1" -v now="$now" 's == "all" || $7 || $6 || !$5 || (s != "" && (now - $5) / 60 >= s + 0) { print; exit }' "$T/muted" > "$T/part"
+in_the_way() {   # in_the_way [MINUTES|all]: may one of those that gave no answer be the author? Not if its host made it after the chosen one had both the version and the folder, so many minutes ago; an hour is left, because the log counts back from the moment it is asked, which is later than now. A fork's parent is not known, and a link counts for itself. Sets host and limit. 1: none
+    awk -v s="$1" -v now="$now" 's == "all" || $7 || $6 || !$5 || (s != "" && (now - $5) / 60 >= s - 60) { print; exit }' "$T/muted" > "$T/part"
     [ -s "$T/part" ] && read -r limit _ _ _ _ _ _ host _ < "$T/part" || return 1
     [ "$limit" != - ] || limit=
 }
@@ -693,7 +693,7 @@ END
     : > "$T/by.more"
     for try in 1 2; do
         [ -s "$T/ask" ] || break
-        web "$T/page" "api.github.com/search/repositories?q=$(sed 's/^/repo:/' "$T/ask" | paste -sd+ -)+fork:true&per_page=100"; now=$(seconds_of "$(header date)")
+        web "$T/page" "api.github.com/search/repositories?q=$(sed 's/^/repo:/' "$T/ask" | paste -sd+ -)+fork:true&per_page=100"; now=$(seconds_of "$(header date)") now_here=$(date +%s)
         case $code in 200) json 'stargazers_count created_at fork full_name' < "$T/page" | born > "$T/by.more"; break ;; 422) break ;; esac
         [ -n "$limit" ] && [ -n "$patient" ] && [ $try = 1 ] || { host=github.com; mute; break; }
         sleep 61
@@ -821,7 +821,7 @@ other_folders() {   # does the repository keep the skill in other folders too, o
 clock() {   # clock FILE of rows: sets now, by the clock of a host: this machine's may be wrong. 1: none of the first three answers
     [ -z "$now" ] && [ -s "$1" ] || return 0
     { grep ' github\.com ' "$1"; grep -v ' github\.com ' "$1"; } | head -n 3 > "$T/clocks"   # GitLab may refuse for hours
-    while read -r row <&8; do take "$row"; ! refs || { now=$host_now; return 0; }; done 8< "$T/clocks"
+    while read -r row <&8; do take "$row"; ! refs || { now=$host_now now_here=$(date +%s); return 0; }; done 8< "$T/clocks"
     return 1
 }
 take() {   # take ROW: makes it the source
@@ -883,7 +883,7 @@ by_log() {
         if [ -s "$T/muted" ]; then
             ! in_the_way || return 2
             [ "$since_a" -lt "$since_b" ] || since_a=$since_b   # the later of the two
-            ! in_the_way "$since_a" || was_before "$a" "$b" || { in_the_way "$since_a"; return 2; }
+            { ! in_the_way "$since_a" || was_before "$a" "$b"; } && now_holds || { in_the_way "$since_a" || in_the_way all; return 2; }   # the computer may have slept meanwhile
         fi
         take "$(sed -n "${a}p" "$T/pool")"; reason="the first to publish this version, and has had the skill the longest"; return 0
     done
@@ -925,14 +925,15 @@ claims() {   # claims version|folder: for each number read in, "number since unt
             }' "$past"
     done
 }
-# Sets held, a number, and since, for how many minutes it has had it at least. The dates of commits say where to look, the log
-# whether it is true: all are asked at a day after the oldest claim, then that day is narrowed down among those who had it.
-# "This version or a later one" is not enough, it can be forged: so a version is asked for while it was the present one.
+now_holds() { this_time=$(date +%s); [ $((this_time - now_here)) -lt 1800 ]; }   # is it still about now? By this machine's clock, which is good enough for that
 was_before() {   # was_before NUMBER NUMBER, of $T/pool: had the first the version and the second the folder before any of those that gave no answer was made? first_of tells the moment only to within a day
-    oldest=$(awk -v now="$now" '{ m = int((now - $5) / 60) + 1; if (m > s) s = m } END { print s }' "$T/muted")
+    oldest=$(awk -v now="$now" '{ m = int((now - $5) / 60) + 60; if (m > s) s = m } END { print s }' "$T/muted")
     printf '%s %s version\n%s %s folder\n' "$1" "$oldest" "$2" "$oldest" > "$T/questions"
     had_then && awk '$3 >= ($2 == "version" ? 2 : 1) { n++ } END { exit n != 2 }' "$T/told"
 }
+# Sets held, a number, and since, for how many minutes it has had it at least. The dates of commits say where to look, the log
+# whether it is true: all are asked at a day after the oldest claim, then that day is narrowed down among those who had it.
+# "This version or a later one" is not enough, it can be forged: so a version is asked for while it was the present one.
 first_of() {   # first_of version|folder, among $T/month. 1: the log confirms nobody, or two are equal, 2: no answer
     claims "$1" < "$T/month" > "$T/claims"; need=1 sure=44640; [ "$1" = folder ] || need=2 sure=0   # at the last they had it for certain
     # Nothing younger than the wait is read, unless the copy at hand is itself so young.

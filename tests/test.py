@@ -1683,6 +1683,23 @@ def the_choice_and_silent_candidates():
         silent(age=age)
         world.instead = pushes = lambda what: (429, b'') if '/events' in what else None
         picks(h, who, what, *([] if who else [asks]))
+    # The log counts back from the moment it is asked, and the search takes its time.
+    h = world_of()
+    r = world.repo('thief0/skills', {'README.md': 'x'}, age=90)
+    r.push(under('demo', V1), ago=62 - 3 / 1440)
+    world.catalogue.append(('demo', r.name, 3))
+    silent(age=62)
+    world.instead = pushes
+    begun = []
+
+    def slowly(what):
+        if 'minutes.ago' in what and not begun:
+            begun.append(what)
+            world.later(5 / 1440)
+    world.hook = slowly
+    picks(h, None, 'a copy that has it since some minutes after a silent one was made', asks)
+    check('that was tried with a search that takes minutes', begun)
+    world.hook = None
     # The silence comes only when its log is asked for.
     h = world_of(); author(); copies(2, 50); silent()
     world.instead = pushes

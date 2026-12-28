@@ -100,7 +100,7 @@ def hidden(text):
         of_lists = re.finditer(r'((?:\$\w+, *)+\$\w+) *=(?!=)', part)
         return {v.lower() for v in re.findall(r'(?<![\w`])\$(\w+) *(?:[-+*/]?=|\+\+|--)', part) + re.findall(r'\bforeach *\(\$(\w+) in\b', part)
                 + [v for m in of_lists for v in re.findall(r'\w+', m[1])]
-                + [v for m in re.finditer(r'(?:\bparam *|\bfunction [\w-]+ *)\(((?:[^()]|\([^()]*\))*)\)', part) for v in re.findall(r'(?:^|[,\]]) *\$(\w+)', m[1])]}
+                + [v for m in re.finditer(r'(?i:\bparam\s*|\bfunction [\w-]+ *)\(((?:[^()]|\([^()]*\))*)\)', part) for v in re.findall(r'(?:^|[,\]])\s*\$(\w+)', m[1])]}
     own = []
     for f in functions:
         head = re.match(r' *\(((?:[^()]|\([^()]*\))*)\) *\{', f[2])
