@@ -2,7 +2,7 @@
 # Windows 10 and newer, the built-in PowerShell 5.1. macOS and Linux have its twin, skill-refresher.sh: change both
 # together. How it works: ARCHITECTURE.md. The file stays ASCII: PowerShell 5.1 reads it in the local code page.
 & {   # One block: half a download does nothing, and "irm ... | iex" leaves nothing behind in the user's session.
-$Version = 3
+$Version = 4
 $Name = 'skill-refresher'
 $Owner = 'Elexort'; $Number = 1513520631   # the repository the program renews itself from; the number outlives a renaming
 $Web = 'https://'
@@ -197,7 +197,11 @@ function Send-Many($Addresses, $AtOnce = 20, $Seconds = 300, $Method = 'GET', [b
         $stop.Dispose()
     }
 }
-function Get-Limit($Answer) { if ($Answer.Code -in 403, 429) { [long]"0$($Answer.Headers['x-ratelimit-reset'])" } }   # until when it refuses; nothing if it does not
+function Get-Limit($Answer) {   # until when it refuses, 0 if it does not say; nothing if it does not refuse. By this machine's clock: a person looks at that one, right or wrong
+    if ($Answer.Code -notin 403, 429) { return }
+    $until = [long]"0$($Answer.Headers['x-ratelimit-reset'])"; $answered = Get-Seconds $Answer.Headers['Date']
+    if ($until -and $answered) { $until - $answered + (Get-Now) } else { $until }
+}
 function Send-One($Address, [byte[]]$Body) {   # the answer if it is 200, else nothing; $G.Code tells
     $r = Send-Many $Address -Seconds 120 -Body $Body
     $G.Code = $r.Code; $G.Limit = Get-Limit $r
@@ -581,8 +585,8 @@ function Set-Silent($On = $X.host, $Limit = $G.Limit) {
     if (-not $G.Silent) { $G.Silent = @{ host = $On; Limit = $Limit } }
 }
 # Born: the birthday in seconds, 0 if not known; Link: SKILL.md itself links to it; Later: it is asked only when nobody of the first is proved;
-# Stays: a fork whose parent is not proved.
-function New-Candidate($On, $Repo) { [pscustomobject]@{ Later = $true; Installs = 0L; Stars = 0L; Born = 0L; Fork = $false; Stays = $false; Link = $false; Hand = $false; host = $On; repo = "$Repo"; path = '' } }
+# Stays: a fork that has been asked for its parent and is still there; Orphan: its parent had the version and has removed it.
+function New-Candidate($On, $Repo) { [pscustomobject]@{ Later = $true; Installs = 0L; Stars = 0L; Born = 0L; Fork = $false; Stays = $false; Orphan = $false; Link = $false; Hand = $false; host = $On; repo = "$Repo"; path = '' } }
 function Set-Details($C, $J) { $C.Stars = [long]$J[$(if ($C.host -eq 'gitlab.com') { 'star_count' } else { 'stargazers_count' })]; $C.Born = Get-Seconds $J['created_at']; $C.Fork = [bool]$J['fork'] }
 function Get-Candidates($File) {   # whoever may have it: three searches by name, the links in the file, the repositories at hand
     $n = $X.Skill; $G.Now = 0L; $all = @{}
@@ -792,7 +796,7 @@ function Select-ByLog {
         if ($null -eq $more) { return $null } elseif ($more) { continue }
         if (-not $a) { return $false }
         $G.ForkWon = $pool[$a.Of], $pool[$b.Of] | Where-Object { $_.Fork -and -not $_.Stays } | Select-Object -First 1
-        if ($G.ForkWon) { return $false }
+        if ($G.ForkWon -or $pool[$a.Of].Orphan -or $pool[$b.Of].Orphan) { return $false }   # of an orphan there is no parent any more to compare it with
         $young = Get-YoungBranch $pool $a.Of 2; if ($false -eq $young) { $young = Get-YoungBranch $pool $b.Of 1 }
         if ($null -eq $young) { return $null }
         if ($young) { $pool = @($pool | Where-Object { $_.Born -lt $G.Now - $Month }); continue }
@@ -939,7 +943,7 @@ function Step-Fork($Fork) {   # a fork leaves the field to its parent, if that i
     }
     $had = $j -and @($G.Proved | Where-Object $same)
     $gone = $G.Lost | Where-Object { $j -and (& $same) } | Select-Object -First 1
-    if ($gone) { Use-Source $gone; $X.path = $Fork.path; $proof = Find-Proof $G.Wanted; if ($null -eq $proof) { return $false }; if ($proof) { $had = $true } }
+    if ($gone) { Use-Source $gone; $X.path = $Fork.path; $proof = Find-Proof $G.Wanted; if ($null -eq $proof) { return $false }; if ($proof) { $had = $Fork.Orphan = $true } }
     if ($had -and -not $Fork.Link) { $G.Proved = @($G.Proved | Where-Object { $_ -ne $Fork }) } else { $Fork.Stays = $true }
     $true
 }
@@ -1397,7 +1401,7 @@ function Invoke-Run($Skill) {   # what the scheduler calls
         try {
             if (-not (Read-State $folder) -or $X.day -eq $today) { $G.Exit = 0; return }
             if ($X.task -ne $Task) { Register-Task; $X.task = $Task; Save-State }
-            $G.Trees.Clear(); $G.Past.Clear(); $G.Before.Clear(); $G.Repos.Clear(); $G.Pushes.Clear()   # what was read a while ago
+            $G.Trees.Clear(); $G.Past.Clear(); $G.Before.Clear(); $G.Repos.Clear(); $G.BranchBorn.Clear(); $G.Pushes.Clear()   # what was read a while ago
             if ((Update-Knowledge) -and (Update-Copies) -and -not $X.Unasked) {
                 $G.Exit = 0
                 if ($X.missing -and $X.HostNow - [long]$X.missing -ge 30 * $Day) { [IO.File]::Delete($file); Unregister-Task $Skill; return }

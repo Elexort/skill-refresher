@@ -89,7 +89,8 @@ The scheduler starts `run <skill>` at login and at noon.
   chooses.
   - What SKILL.md links to does not decide: the author may have another name now, and the old one be a stranger's. But if somebody
     that it links to has published the skill too and the log names another owner, nobody is chosen. For that such a source stays
-    among the proved ones whatever comes: young, a fork, or found under its present name as well.
+    among the proved ones whatever comes: young, a fork, or found under its present name as well. A fork that stays so is not
+    chosen itself if its parent had the version and has removed it: then there is nothing to compare it with.
   - A fork on GitHub gives way to its parent (`give_way`), also to one that has removed the skill, and to nobody else: an author may
     publish in a fork of somebody's collection. It costs a counted request, so only those forks are asked that would be chosen, that
     claim to be earlier than all others, or, when nobody would be chosen, that may be the reason.
@@ -129,10 +130,10 @@ The scheduler starts `run <skill>` at login and at noon.
 
 ## Easy to break
 
-- The sh script has no local variables: a function that calls another must not count on a one-letter name after the call
-  (`tests/names.py` looks for it), and work on another skill begins with `new_skill`. In PowerShell a parameter hides a constant
-  of the same name from everything that is called (`-Own` hid the list `$Own`), whatever the case of its letters; and a list that
-  holds only the number 0 is false: ask `.Count`.
+- The sh script has no local variables: a function that calls another must not count on a one-letter name after the call, and
+  gives a result back only under a longer one (`tests/names.py` looks for it), and work on another skill begins with `new_skill`.
+  In PowerShell a parameter hides a constant of the same name from everything that is called (`-Own` hid the list `$Own`),
+  whatever the case of its letters; and a list that holds only the number 0 is false: ask `.Count`.
 - The whole script is one block, so that half a download does nothing. In `irm | iex` it runs inside the user's own
   session: no `exit`, no `$script:` variables, no preferences changed outside the block.
 - On Windows only the starters may lie in the PATH folder. Not the script: PowerShell takes a `.ps1` of the same name first,

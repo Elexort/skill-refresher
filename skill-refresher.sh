@@ -1,7 +1,7 @@
 #!/bin/sh
 # skill-refresher: keeps the skills of AI agents up to date in the folders of every harness, in the background.
 # macOS and Linux. Windows has its twin, skill-refresher.ps1: change both together. How it works: ARCHITECTURE.md.
-VERSION=3
+VERSION=4
 { # Read whole before anything runs: half a download does nothing, and the file may be replaced while it runs.
 NAME=skill-refresher
 OWNER=Elexort NUMBER=1513520631   # the repository the program renews itself from; the number outlives a renaming
@@ -71,7 +71,7 @@ date_of() {   # date_of SECONDS FORMAT
 seconds_of() {   # "Sun, 27 Dec 2026 08:09:20 GMT"
     if [ "$OS" = Darwin ]; then date -j -u -f '%a, %d %b %Y %H:%M:%S GMT' "$1" +%s; else date -u -d "$1" +%s; fi 2>/dev/null
 }
-blob() { { printf 'blob %s\0' "$(wc -c < "$1" | tr -d ' ')"; cat "$1"; } | $SHA1 | cut -c1-40; }   # git's hash of a file
+blob() { { printf 'blob %s\0' "$(wc -c < "$1" | tr -d ' ')"; cat "$1"; } 2>/dev/null | $SHA1 | cut -c1-40; }   # git's hash of a file; if it cannot be read, that of something else
 hashes() {   # "hash", or "hash|hash": a clone made on Windows has other line ends than the repository
     blob "$1"
     ! grep -q "$(printf '\r')" "$1" || { tr -d '\r' < "$1" > "$T/lf"; blob "$T/lf"; }
@@ -183,7 +183,8 @@ web() {   # web FILE ADDRESS [OPTION…]: sets code; true if it is 200
     f=$1 u=$WEB$2; shift 2; : > "$f"
     code=$(fetch --max-time 120 -D "$T/headers" -o "$f" -w '%{http_code}' "$@" "$u" 2>/dev/null) || code=000   # half an answer is none
     limit=
-    case $code in 403|429) limit=$(header x-ratelimit-reset); limit=${limit:-0} ;; esac
+    case $code in 403|429) limit=$(header x-ratelimit-reset) answered=$(seconds_of "$(header date)")   # told by this machine's clock: a person looks at that one, right or wrong
+        limit=$((${limit:-0} ? ${limit:-0} - ${answered:-$(date +%s)} + $(date +%s) : 0)) ;; esac
     [ "$code" = 200 ]
 }
 header() { tr -d '\r' < "$T/headers" | awk -v h="$1:" 'tolower($1) == h { sub(/^[^ ]* */, ""); v = $0 } END { print v }'; }
@@ -741,6 +742,7 @@ by_log() {
         [ -n "$a" ] || return 1
         fork_won=$(sed -n "${a}p;${b}p" "$T/pool" | awk '$5 == 1' | head -n 1)
         [ -z "$fork_won" ] || return 1
+        ! sed -n "${a}p;${b}p" "$T/pool" | awk '$5 == 3' | grep -q . || return 1   # there is no parent any more to compare it with
         young_branch "$a" 2 || { [ $? = 1 ] && continue; return 2; }
         young_branch "$b" 1 || { [ $? = 1 ] && continue; return 2; }
         [ "$(owner_of "$a")" = "$(owner_of "$b")" ] || return 1
@@ -888,8 +890,8 @@ give_way() {   # give_way ROW: a fork leaves the field to its parent, if that is
     }
     [ -n "$parent" ] && grep -qi " github.com $parent " "$T/proved" && stays= || stays=1
     had_once=; [ -z "$parent" ] || had_once=$(grep -i " github.com $parent$" "$T/lost" | head -n 1)
-    [ -z "$had_once" ] || { take "$had_once $fork_path"; proved "$wanted"; case $? in 0) stays= ;; 2) return 2 ;; esac; }
-    R=$fork_name awk -v stays="$stays" '$7 == "github.com" && tolower($8) == tolower(ENVIRON["R"]) { if (!stays && !$6) next; $5 = 2 } { print }' "$T/proved" > "$T/part"; mv "$T/part" "$T/proved"
+    [ -z "$had_once" ] || { take "$had_once $fork_path"; proved "$wanted"; case $? in 0) stays= ;; 1) had_once= ;; 2) return 2 ;; esac; }
+    R=$fork_name awk -v stays="$stays" -v mark="${had_once:+3}" '$7 == "github.com" && tolower($8) == tolower(ENVIRON["R"]) { if (!stays && !$6) next; $5 = mark ? 3 : 2 } { print }' "$T/proved" > "$T/part"; mv "$T/part" "$T/proved"
 }
 
 # ---- Folders ----
@@ -957,25 +959,25 @@ look() {   # sets unasked, if there was no answer about a new one: it is asked a
         if by_link "$real" "$(straight "$d")/$skill"; then echo "link $real" >> "$T/other.new"; continue; fi
         ours "$real"; case $? in
             0) echo "${was:-new} $real" >> "$T/dir.new" ;;
-            1) echo "${h:--} $real" >> "$T/other.new" ;;
+            1) echo "${its_hash:--} $real" >> "$T/other.new" ;;
             2) unasked=1 ;;
         esac
     done 5< "$T/folders"
     mv "$T/dir.new" "$T/dir"; mv "$T/other.new" "$T/other"
 }
-ours() {   # ours FOLDER: is the skill in it the one from the source? 1: no, 2: no answer. Sets h, the hash of its SKILL.md
+ours() {   # ours FOLDER: is the skill in it the one from the source? 1: no, 2: no answer. Sets its_hash, of its SKILL.md
     [ -f "$1/SKILL.md" ] || return 0
-    [ -r "$1/SKILL.md" ] || { h=-; [ -n "$was" ]; return $?; }
-    h=$(hashes "$1/SKILL.md" | paste -sd'|' -) all=$h h=${h%%|*}
+    [ -r "$1/SKILL.md" ] || { its_hash=-; [ -n "$was" ]; return $?; }
+    its_hash=$(hashes "$1/SKILL.md" | paste -sd'|' -) all=$its_hash its_hash=${its_hash%%|*}
     if [ -e "$1/.git" ]; then
         [ -z "$path" ] && git_works || return 1
         [ -z "$was" ] || return 0
-        all=$(git -C "$1" rev-parse HEAD:SKILL.md 2>/dev/null || echo "$h")
+        all=$(git -C "$1" rev-parse HEAD:SKILL.md 2>/dev/null || echo "$its_hash")
     fi
     ! cat "$T/file" "$T/old" "$T/now" | grep -qE "(^| )($all) SKILL\.md$" || return 0
     # A person has edited it, or has put another skill in its place? It is the same one while most of its lines are there.
     [ -z "$was" ] || ! alike "$S/SKILL.md" "$1/SKILL.md" || return 0
-    [ -n "$adding" ] || ! grep -qxF "$h $1" "$T/other" || return 1
+    [ -n "$adding" ] || ! grep -qxF "$its_hash $1" "$T/other" || return 1
     # gh writes lines of its own into the file, so its hash is in no history, but these lines tell where it is from.
     e=$(record "$1" github-repo) p=$(record "$1" github-path)
     if [ "$(printf %s "${e#*://}" | tr A-Z a-z)" = "$(printf %s "$host/$repo" | tr A-Z a-z)" ] && [ "${p##*/}" = "${path##*/}" ]; then

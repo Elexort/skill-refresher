@@ -1,5 +1,6 @@
-"""The sh script has no local variables. Finds every function that sets a one-letter name, calls another that sets it too, and reads
-it afterwards: it reads what the other has left there. A rough reading of the text, enough for the manner this script is written in."""
+"""The sh script has no local variables. Finds every function that reads a one-letter name after calling another that sets it: it reads
+what the other has left there. So a result goes from one function to another under a longer name only, and those are not looked at. A
+rough reading of the text, enough for the manner this script is written in; it does not see a name that is set anew only sometimes."""
 import re
 
 
@@ -42,7 +43,7 @@ def read(s):
             elif m[0] == 'esac':
                 top[2].pop()
         whole.append(s[i:j] if keep else blank(s[i:j]))
-        outer.append(s[i:j] if keep and not inside and not double else blank(s[i:j]))
+        outer.append(s[i:j] if keep and not inside and not double else re.sub(r'[^\n]', '\1', s[i:j]) if keep or s[i] == '"' else blank(s[i:j]))
         i = j
     return ''.join(whole), ''.join(outer)
 
@@ -50,20 +51,37 @@ def read(s):
 def overwritten(text):
     whole, outer = read(text)
     bodies = {m[1]: m.span(2) for m in re.finditer(r'(?m)^([a-z_]\w*)\(\) ([{(](?:.*[})] *$|[\s\S]*?^[})]))', outer)}
-    sets, calls = {}, {}
+    sets, calls, loops = {}, {}, {}
     for f, span in bodies.items():
         sets[f] = [(m.start(), v) for m in re.compile(r'(?<![\w$./{-])(?<!-v )([a-z])=|\bread -r ([\w ]+)|\bfor ([a-z]) in\b').finditer(outer, *span)
                    for v in (m[1] or m[3] or m[2]).split() if len(v) == 1 and v != '_']
-        calls[f] = [(m.start(1), m[1]) for m in re.compile(r'(?:[;&|{!\n]|\b(?:do|then|else|if|while|until))\s*([a-z_]\w*)(?=[\s;])').finditer(outer, *span)
+        calls[f] = [(m.start(1), m[1]) for m in re.compile(r'(?:[;&|{!)\n]|\b(?:do|then|else|if|elif|while|until))\s*(?:\w+=\S*\s+)*(?!(?:if|elif|while|until|then|do|else)\b)([a-z_]\w*)(?=[\s;])').finditer(outer, *span)
                     if m[1] in bodies and m[1] != f]
+        loops[f], begun = [], []
+        for m in re.compile(r'(?:[;&|{!)\n]|\b(?:do|then|else))\s*(while|until|for)\b|\bdone\b').finditer(outer, *span):
+            if m[1]:
+                begun.append(m.start(1))
+            else:
+                loops[f].append((begun.pop(), m.start()))
 
     def every(f, seen):
         return {v for _, v in sets[f]}.union(*(every(g, seen | {g}) for _, g in calls[f] if g not in seen))
+
+    def reads(v, start, end):   # is it read there before it is set anew? What it is set to may read it too
+        again = re.compile(rf'(?<![\w$./{{-])(?<!-v ){v}=|\bread -r [\w ]*(?<!\w){v}\b|\bfor {v} in\b').search(whole, start, end)
+        if again:
+            own = outer[again.start()] == v   # "n=$((n + 1))", and not in $( )
+            end = re.compile(r'\S*').match(outer, again.start()).end() if own else again.end()
+        part = whole[start:end]
+        return re.search(rf'\$\{{?{v}\b', part) or any(re.search(rf'(?<![\w$]){v}\b', m[1]) for m in re.finditer(r'\$\(\((.*?)\)\)', part))
     for f, (_, end) in bodies.items():
         for at, g in calls[f]:
-            for v in sorted(every(g, {f, g}) & {v for p, v in sets[f] if p < at}):
-                after = re.compile(r'[;&|\n]').search(outer, at).start()   # its own arguments are read before it runs
-                if re.compile(rf'\$\{{?{v}\b').search(whole, after, min((p for p, w in sets[f] if w == v and p > after), default=max(end, after))):
+            for v in sorted(every(g, {f, g})):
+                found = reads(v, re.compile(r'[;&|\n]').search(outer, at).start(), end)   # not its own arguments: they are read before it runs
+                for a, z in loops[f]:   # and in the next round
+                    if a < at < z and not found and not any(w == v and at < p < z for p, w in sets[f]):
+                        found = reads(v, a, at)
+                if found:
                     yield f'{f}, line {outer.count(chr(10), 0, at) + 1}: {g} overwrites ${v}'
 
 

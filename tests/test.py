@@ -37,7 +37,7 @@ def check(what, ok, more=''):
 
 
 # The shell, or a tool that the script has started, complains: the script has tripped over its own text, even if what it did looks right.
-COMPLAINT = re.compile(r'(?m)^.*(Illegal number|integer expression|operator expected|unexpected operator|[Ss]yntax error|[Bb]ad substitution|: (command )?not found$|No such file or directory|'
+COMPLAINT = re.compile(r'(?m)^.*(Illegal number|integer expression|operator expected|unexpected operator|[Ss]yntax error|[Bb]ad substitution|: (command )?not found$|No such file or directory|Permission denied|'
                        r'^(awk|sed|grep|cut|sort|cat|mv|cp|rm|tr|head|tail|date|wc|paste|find|mkdir|ls|ln|chmod): |CategoryInfo|FullyQualifiedErrorId).*$')
 
 
@@ -1489,6 +1489,11 @@ def the_choice_and_links():
     world.repo('fan/fork', {'README.md': 'x'}, age=100, parent=base).push(under('skills/demo', forked), ago=60)
     base.push(under('skills/demo', forked), ago=40)
     picks(h, 'fan/fork', 'it links to a fork that had the skill before its parent')
+    h = world_of(forked)
+    r = world.repo('real/author', under('skills/demo', forked), age=100)
+    world.repo('fan/fork', under('skills/demo', forked), age=60, parent=r)
+    r.push({**under('skills/demo', {k: None for k in forked}), 'README.md': 'x'}, ago=5)
+    picks(h, None, 'it links to a fork, and the parent had the skill first and has removed it', 'not certain', 'fan/fork')
     there = {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://codeberg.org/fan/fork.\n'}
     h = world_of(there)
     base = world.repo('base/collection', {'README.md': 'x'}, age=300, host='codeberg.org')
@@ -2121,17 +2126,22 @@ def dialogue():
     check('no answer to the last question is a no too', h.state() and 'Nothing was changed' not in out, out)
     h.do('uninstall')
     world.left = 0
+    world.later(-0.125)   # this machine's clock is three hours ahead
     out = h.talk('demo')
-    check('GitHub refuses: it says until when and asks no more', h.code == 1 and re.search(r'refuses until \d\d:\d\d.*\n+Nothing was changed', out) and 'Where is' not in out and not h.root.exists(), out)
+    said = re.search(r'refuses until (\d\d:\d\d).*\n+Nothing was changed', out)
+    check('GitHub refuses: it says until when and asks no more', h.code == 1 and said and 'Where is' not in out and not h.root.exists(), out)
+    check('by the clock of this machine, though that is wrong', said and said[1] in {time.strftime('%H:%M', time.localtime(time.time() + s)) for s in range(1700, 1861, 20)}, out)
     world.left = 60
+    world.later(0.25)   # three hours behind
     for q, what in ('demo', 'the search by name'), ('repo:', 'the one for the birthdays'):
-        world.instead = lambda a: (403, b'', {'x-ratelimit-reset': str(int(time.time()) + 40)}) if f'search/repositories?q={q}' in a else None
+        world.instead = lambda a: (403, b'', {'x-ratelimit-reset': str(int(world.now()) + 40)}) if f'search/repositories?q={q}' in a else None
         out = h.talk('demo', '1', '3')
         check(f'GitHub refuses {what}: that is over in a minute, so it goes on', re.search(r'refuses until \d\d:\d\d', out) and 'Where is' in out and h.state(), out)
         h.do('uninstall')
         h.do('add', 'demo')
         check('a command says until when', h.code == 1 and re.search(r'refuses until \d\d:\d\d', h.out) and not h.state(), h.out)
     world.instead = None
+    world.later(-0.125)
     h.talk('')
     check('looked in and left: nothing stays', h.code == 0 and not h.root.exists() and not h.path('.local/bin', NAME).exists(), h.out)
     h.do()
@@ -2183,10 +2193,15 @@ def both_scripts():
 def together(n, chosen):
     """So many at once, each scenario in a process with a world of its own; the output comes in their order."""
     def alone(f):
-        return subprocess.run([sys.executable, '-X', 'utf8', __file__, f.__name__], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        t = time.time()
+        p = subprocess.run([sys.executable, '-X', 'utf8', __file__, f.__name__], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        p.took = time.time() - t
+        return p
     with concurrent.futures.ThreadPoolExecutor(n) as pool:
         for f, p in zip(chosen, pool.map(alone, chosen)):
-            print(p.stdout.decode('utf-8', 'replace').replace('\r\n', '\n').rpartition('failures:')[0], end='', flush=True)
+            out = p.stdout.decode('utf-8', 'replace').replace('\r\n', '\n').rpartition('failures:')[0]
+            own = re.search(r' (\d+) s\n$', out)   # without starting Python and deleting the folders: slow on some machines
+            print(out + (f'     {p.took:.0f} s in all\n' if own and p.took > int(own[1]) + 10 else ''), end='', flush=True)
             if p.returncode:
                 fails.append(f.__name__)
 
