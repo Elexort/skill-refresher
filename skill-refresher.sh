@@ -655,8 +655,8 @@ search() {   # search FILE
 # No answer is not a no. Whoever has the file, by the quick question, leaves the search only as proved, similar, lost, unseen or muted.
 mute() { [ -n "$silent" ] || { silent=1 silent_host=$host silent_limit=$limit; }; }   # a search: whoever it knows is not known here, so nobody can be chosen
 hush() { echo "${limit:--} $1" >> "$T/muted"; limit=; }   # hush ROW: this candidate alone. Whether it matters is for the choice to say (in_the_way)
-in_the_way() {   # in_the_way [MINUTES|all]: may one of those that gave no answer be the author? Not if its host made it after the chosen one had both the version and the folder, so many minutes ago; an hour is left, because the log counts back from the moment it is asked, which is later than now. A fork's parent is not known, and a link counts for itself. Sets host and limit. 1: none
-    awk -v s="$1" -v now="$now" 's == "all" || $7 || $6 || !$5 || (s != "" && (now - $5) / 60 >= s - 60) { print; exit }' "$T/muted" > "$T/part"
+in_the_way() {   # in_the_way [MINUTES|all]: may one of those that gave no answer be the author? With MINUTES not if it is too young to be chosen, answer or not, nor if its host made it after the chosen one had both the version and the folder, so many minutes ago; an hour is left, because the log counts back from the moment it is asked, which is later than now. A fork's parent is not known, and a link counts for itself. Sets host and limit. 1: none
+    awk -v s="$1" -v now="$now" -v month=$MONTH 's == "all" || $7 || $6 || !$5 || (s != "" && $5 < now - month && (now - $5) / 60 >= s - 60) { print; exit }' "$T/muted" > "$T/part"
     [ -s "$T/part" ] && read -r limit _ _ _ _ _ _ host _ < "$T/part" || return 1
     [ "$limit" != - ] || limit=
 }
@@ -1776,8 +1776,8 @@ on_this_computer() {
     places | while IFS='	' read -r name _; do if [ "$name" = "$UNIVERSAL" ]; then printf '  %-13s %s\n' "$name" "$(what_universal_is)"; else echo "  $name"; fi; done
 }
 what_universal_is() { echo "the folder ~/$SHARED: Codex, Cline and dozens of other programs read it"; }
-example() {   # programs of this computer, in the order that teaches how to write them: one word after Universal, so that it does not read as a part of the next name; then one with a blank in its name
-    places | cut -f1 | awk 'NR == 1 { print; next } / / { if (long == "") long = $0; next } word == "" { word = $0 } END { if (word != "") print word; if (long != "") print long }' | paste -sd' ' -
+example() {   # programs of this computer, in the order that teaches how to write them: one word after Universal, so that it does not read as a part of the next name; then the last one with a blank in its name
+    places | cut -f1 | awk 'NR == 1 { print; next } / / { long = $0; next } word == "" { word = $0 } END { if (word != "") print word; if (long != "") print long }' | paste -sd' ' -
 }
 name_new() {   # the skill at the address, which is not known yet: sets path, skill and $T/now, and sees that it can be installed
     reach || die "$wrong. Nothing was changed."
@@ -1824,7 +1824,7 @@ targets() {   # the folders of the programs of $T/meant into $T/into, "name<TAB>
         cut -f3 "$T/of_it" | while IFS= read -r place; do ! is_here "$place" || printf '%s\n' "$place"; done > "$T/here"
         if [ ! -s "$T/own_ones" ]; then
             printf '%s\n' "$HOME/$SHARED" > "$T/part"
-            [ "$meant" = "$UNIVERSAL" ] || { grep -q "$TAB-$" "$T/of_it" || [ -s "$T/here" ] || note "$meant was not found on this computer."; note "$meant reads the folder of $UNIVERSAL, so the skill has no copy of its own there."; } >> "$T/notes"
+            [ "$meant" = "$UNIVERSAL" ] || { grep -q "$TAB-$" "$T/of_it" || [ -s "$T/here" ] || note "$meant was not found on this computer."; note "$meant reads the universal folder, so the skill has no copy of its own there."; } >> "$T/notes"
             meant=$UNIVERSAL
         elif grep -xFf "$T/own_ones" "$T/here" > "$T/part"; then :
         else head -n 1 "$T/own_ones" > "$T/part"; note "$meant was not found on this computer. The skill is there for it all the same, in $(short "$(cat "$T/part")")." >> "$T/notes"; fi
@@ -2167,7 +2167,7 @@ offers() {   # offers RESULT_OF_from_search: keeps what is to be shown in $found
     [ -n "$first" ] || not_seen >> "$T/before"
     R=$first awk '{ print ((tolower($7 " " $8) == tolower(ENVIRON["R"])) ? 0 : 1), $0 }' "$T/offer" | sort -k1,1n -k3,3nr | cut -d' ' -f2- > "$T/part"; mv "$T/part" "$T/offer"
     while read -r _ installs stars born fork link host repo _; do
-        l=$(big "$installs" installs)$(big "$stars" stars)
+        l=$(big "$installs" install)$(big "$stars" star)
         if [ "$born" != 0 ]; then l=$l$(date_of "$born" '+, since %Y-%b'); [ "$born" -lt $((now - MONTH)) ] || l="$l, new"; fi
         [ "$fork" = 0 ] || l="$l, a fork"
         [ "$link" = 0 ] || l="$l, your copy links to it"
@@ -2176,7 +2176,7 @@ offers() {   # offers RESULT_OF_from_search: keeps what is to be shown in $found
     done < "$T/offer" > "$found/rows"
     cp "$T/offer" "$T/before" "$found"
 }
-big() { [ "$1" = 0 ] || echo "$1 $2" | awk '{ for (s = ""; $1 >= 1000; $1 = int($1 / 1000)) s = sprintf(",%03d", $1 % 1000) s; print ", " $1 s " " $2 }'; }   # big 102078 installs: ", 102,078 installs"
+big() { [ "$1" = 0 ] || echo "$1 $2" | awk '{ if ($1 != 1) $2 = $2 "s"; for (s = ""; $1 >= 1000; $1 = int($1 / 1000)) s = sprintf(",%03d", $1 % 1000) s; print ", " $1 s " " $2 }'; }   # big 102078 install: ", 102,078 installs"
 set_source() {   # set_source [skip]: finds out, with the person, where the skill is updated from; skip: it is one of several. 1: back, 3: this one is passed over, 4: it cannot be done, it has been said why
     found=$T/found.$skill asked_source=
     if [ ! -d "$found" ] || [ -n "$1" ]; then
@@ -2230,7 +2230,8 @@ is_on() { [ -f "$ROOT/$1/state" ]; }
 turn_off() {   # turn_off FILE: the skills named in it, those that are on
     : > "$T/gone"; note_break
     while [ -z "$broken" ] && read -r skill <&4; do ! is_on "$skill" || { busy "$skill: turning updates off"; (remove "$skill"); is_on "$skill" || echo "$skill" >> "$T/gone"; }; done 4< "$1"
-    [ ! -s "$T/gone" ] || tell "" "Done. Automatic updates are off: $(listed_in "$T/gone"). The skills themselves stay in their places."
+    if [ "$(grep -c . "$T/gone")" = 1 ]; then stay="The skill itself stays in its place."; else stay="The skills themselves stay in their places."; fi
+    [ ! -s "$T/gone" ] || tell "" "Done. Automatic updates are off: $(listed_in "$T/gone"). $stay"
     heed_break
 }
 one() {   # one skill, which is not on. 1: back

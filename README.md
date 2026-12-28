@@ -116,7 +116,7 @@ Windows:
 powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search"
 ```
 
-The latest version is installed at once, only the later ones wait. If a program can already read the folder of `Universal`, no needless
+The latest version is installed at once, only the later ones wait. If a program can already read the universal folder, no needless
 copy is made in its own. Another skill of the same name is not replaced without a yes. Agents get on with the same command: see
 "For an agent".
 

@@ -1674,6 +1674,23 @@ def the_choice_and_silent_candidates():
         world.catalogue.append(('demo', world.repo('fan/fork', under('demo', V1), age=60, parent=base).name, 9))
         world.instead = lambda a: (503, b'') if silent_part(a) else None
         picks(h, None, f'the parent of a fork gives no answer, {what}: the fork is not taken for the author', 'GitHub did not answer')
+    # One that is too young to be chosen even if it answered, though older than this version.
+    def lately(copy=V1):
+        h = world_of(copy)
+        r = world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=100)
+        r.push(under('skills/demo', copy), ago=5)
+        world.catalogue.append(('demo', r.name, 3))
+        return h
+    for age, copy, who, what in ((20, V1, 'maker/skills', 'older than this version, but too young to be chosen itself'), (20, linked, None, 'as young, but SKILL.md links to it'),
+                                 (29.9, V1, 'maker/skills', 'some hours short of 30 days'), (30.1, V1, None, 'some hours more than 30 days')):
+        h = lately(copy); silent(age=age, copy=copy)
+        world.instead = refusing(lab)
+        picks(h, who, what, *([] if who else [asks]))
+    base = world.repo('some/base', {'README.md': 'x'}, age=300)
+    h = lately()
+    world.catalogue.append(('demo', world.repo('fan/fork', under('demo', V1), age=20, parent=base).name, 9))
+    world.instead = broken('fan/fork')
+    picks(h, None, 'a young fork: its parent may be older', 'GitHub did not answer')
     # Its moment is asked for exactly, not to within a day.
     for age, who, what in (61.8, 'maker/skills', 'made some hours after this version'), (62.2, None, 'and some hours before it'):
         h = world_of()
@@ -2194,7 +2211,7 @@ def dialogue():
     out = h.talk('2', ESC)
     out = SHOWN['one that is on'] = h.talk('1', '1', '7', '1', '2')
     check('one that is on: its days', '\ndemo is kept up to date from GitHub: maker/skills\nThe latest version is installed. New versions wait 2 days.\n' in out and '\nDone. New versions now wait 7 days: demo.\n' in out, out)
-    check('and turning it off', not h.state() and h.state('noted') and h.has(AGENTS, LATER) and '\nDone. Automatic updates are off: demo. The skills themselves stay in their places.\n' in out, out)
+    check('and turning it off', not h.state() and h.state('noted') and h.has(AGENTS, LATER) and '\nDone. Automatic updates are off: demo. The skill itself stays in its place.\n' in out, out)
     h.do('uninstall')
     out = h.talk('1', '1', '3', '1')
     check('a yes puts the program\'s own skill at once', h.has(AGENTS, {'SKILL.md': skill}, NAME) and h.state(NAME) and h.state()['days'] == '3' and h.state(NAME)['days'] == '2', out)
@@ -2206,6 +2223,11 @@ def dialogue():
     out = h.talk('1', '1', '3', '2', env={'NO_COLOR': '1'})
     check('without colour if one wants none', h.state() and not out.green, out.green)
     h.do('uninstall')
+    world.catalogue[1], world.names['github.com', 'copy/cat'].stars = ('demo', 'copy/cat', 1), 1
+    wipe(h.path(AGENTS, 'demo'))
+    h.put(AGENTS, V1)   # the other one has only this version
+    out = h.talk('1')
+    check('one install and one star are not several', re.search(r'GitHub: copy/cat +1 install, 1 star, since', out), out)
     world.left = 0
     world.later(-0.125)   # this machine's clock is three hours ahead
     out = SHOWN['GitHub asks to wait'] = h.talk('1')
@@ -2488,14 +2510,14 @@ def install():
     h.path('.adal').mkdir()
     h.path('.adal/.DS_Store').write_text('x')
     h.do('add', PAGE)
-    check('add of a skill that is not installed names the ready command', h.code == 1 and re.search(rf'in no folder of a known program\. Nothing was changed\. To install it and keep it up to date: .*install {re.escape(PAGE)} Universal Antigravity Claude Code"?\n', h.out), h.out)
+    check('add of a skill that is not installed names the ready command', h.code == 1 and re.search(rf'in no folder of a known program\. Nothing was changed\. To install it and keep it up to date: .*install {re.escape(PAGE)} Universal Antigravity LM Studio"?\n', h.out), h.out)
     h.do('add', 'demo')
     check('and by its name: it says how to get it', h.code == 1 and re.search(r'^skill-refresher: demo is in no folder of a known program\. .*: .*install <address of its page>"?\n$', h.out) and not h.root.exists(), h.out)
     check('and nothing of the program is left', not h.root.exists() and not h.tasks() and not h.path('.local/bin', NAME).exists())
     out = SHOWN['install without a terminal'] = h.do('install', PAGE)
     listed = re.findall(r'(?m)^  (\w+(?: \w+)*)', out)
     check('without programs and without a terminal: what there is, by the names that the command takes', h.code == 1 and listed == ['Universal', 'Claude Code', 'Antigravity', 'LM Studio', 'Trae'] and '\n  Universal     the folder ~' in out and not h.root.exists(), out)
-    check('and a command ready to be copied', re.search(rf'(?m)^For example: .*install {re.escape(PAGE)} Universal Antigravity Claude Code"?$', out) and '--all' in out, out)
+    check('and a command ready to be copied', re.search(rf'(?m)^For example: .*install {re.escape(PAGE)} Universal Antigravity LM Studio"?$', out) and '--all' in out, out)
     h.do('install', PAGE, 'claude-code', 'word', 'Star', '--all')
     check('an unknown name is refused, with the list', h.code == 1 and 'there is no program word, Star.' in h.out and '\n  LM Studio\n' in h.out and not h.root.exists() and not h.path(CLAUDE, 'demo').exists(), h.out)
     for what, address, says in [('no such repository', 'https://github.com/no/such', 'was not found'), ('no such folder', PAGE + '2', 'no folder'), ('no skill', 'https://github.com/maker/empty', 'no SKILL.md'),
@@ -2509,7 +2531,7 @@ def install():
     h.put('.trae/skills', foreign)
     out = h.do('install', PAGE, 'Claude_Code', 'LM', 'Studio', 'codex', 'trae', 'Kode', '--safe-days', '5')
     check('the latest version is put at once into those that are named', h.code == 0 and all(h.has(d, now) for d in (AGENTS, CLAUDE, '.lmstudio/skills', '.kode/skills')) and h.state()['days'] == '5' and not h.state()['waiting'], out)
-    check('one that reads the shared folder gets no copy of its own', not h.path(CODEX).exists() and 'Codex reads the folder of Universal, so' in out, out)
+    check('one that reads the shared folder gets no copy of its own', not h.path(CODEX).exists() and 'Codex reads the universal folder, so' in out, out)
     check('one that is not found is served and it is said', 'Kode was not found on this computer' in out and 'Claude Code was not' not in out, out)
     check('another skill of the name is left alone, and it is said', h.has('.trae/skills', {**foreign, 'tool.sh': None}) and 'Left alone' in out, out)
     check('nobody else gets it', not h.path('.gemini/config/skills').exists())
@@ -2684,7 +2706,7 @@ def install_in_a_terminal():
     foreign = {'SKILL.md': md('demo', 'foreign'), 'x': 'y'}
     out = h.talk(ESC, args=('install', PAGE))
     check('it asks where to; Esc leaves, and nothing stays', re.search(r'Where to install demo\?\n  -1\) Exit \(or Esc\)\n   1\) Universal   the folder ~.\.agents.skills: Codex, Cline and dozens of other programs read it\n   2\) Claude Code\n   3\) LM Studio\n   4\) Choose all\n', out) and h.code == 0 and not h.root.exists() and out.restored is True, out)
-    check('the same without questions is shown for agents', re.search(rf'The same without questions: .*install {re.escape(PAGE)} Universal Claude Code"?\n', out), out)
+    check('the same without questions is shown for agents', re.search(rf'The same without questions: .*install {re.escape(PAGE)} Universal LM Studio"?\n', out), out)
     out = SHOWN['install'] = h.talk('1, 2', args=('install', PAGE, '--safe-days', '4'))
     check('into those that are chosen', h.has(AGENTS, now) and h.has(CLAUDE, now) and not h.path('.lmstudio/skills').exists() and h.state()['days'] == '4' and '\nDone. demo is installed: Universal, Claude Code. It will update itself from now on.\n' in out, out)
     check('then it leaves: neither the list nor the skill for agents', h.code == 0 and '1) Yes' not in out and 'Installed skills' not in out and out.count('> ') == 1, out)

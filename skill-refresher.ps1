@@ -704,9 +704,9 @@ function Set-Silent($On, $Limit = $G.Limit) {   # a search: whoever it knows is 
     if (-not $G.Silent) { $G.Silent = @{ host = $On; Limit = $Limit } }
 }
 function Add-Muted($C, $Limit) { $G.Muted += @{ C = $C; Limit = $Limit }; $G.Limit = $null }   # this candidate alone. Whether it matters is for the choice to say (Test-InTheWay)
-function Test-InTheWay($Minutes, [switch]$All) {   # may one of those that gave no answer be the author? Not if its host made it after the chosen one had both the version and the folder, so many minutes ago; an hour is left, because the log counts back from the moment it is asked, which is later than Now. A fork's parent is not known, and a link counts for itself. Sets host and Limit
+function Test-InTheWay($Minutes, [switch]$All) {   # may one of those that gave no answer be the author? With Minutes not if it is too young to be chosen, answer or not, nor if its host made it after the chosen one had both the version and the folder, so many minutes ago; an hour is left, because the log counts back from the moment it is asked, which is later than Now. A fork's parent is not known, and a link counts for itself. Sets host and Limit
     foreach ($m in $G.Muted) {
-        $c = $m.C; if (-not $All -and -not $c.Link -and -not $c.Fork -and $c.Born -and ($null -eq $Minutes -or ($G.Now - $c.Born) / 60 -lt $Minutes - 60)) { continue }
+        $c = $m.C; if (-not $All -and -not $c.Link -and -not $c.Fork -and $c.Born -and ($null -eq $Minutes -or $c.Born -ge $G.Now - $Month -or ($G.Now - $c.Born) / 60 -lt $Minutes - 60)) { continue }
         $X.host = $c.host; $G.Limit = $m.Limit; return $true
     }
     $false
@@ -1879,9 +1879,9 @@ function Install-Skill {   # install: the address is $target, the names of progr
 }
 function Get-OnThisComputer { (@('On this computer there are:') + @(Get-Installable | ForEach-Object { if ($_.Name -eq $Universal) { '  {0,-13} {1}' -f $Universal, (Get-WhatUniversalIs) } else { "  $($_.Name)" } })) -join "`r`n" }
 function Get-WhatUniversalIs { "the folder ~\$($Shared -replace '/', '\'): Codex, Cline and dozens of other programs read it" }
-function Get-Example {   # programs of this computer, in the order that teaches how to write them: one word after Universal, so that it does not read as a part of the next name; then one with a blank in its name
+function Get-Example {   # programs of this computer, in the order that teaches how to write them: one word after Universal, so that it does not read as a part of the next name; then the last one with a blank in its name
     $here = @(Get-Installable | ForEach-Object { $_.Name })
-    $here[0]; $here | Select-Object -Skip 1 | Where-Object { $_ -notlike '* *' } | Select-Object -First 1; $here | Where-Object { $_ -like '* *' } | Select-Object -First 1
+    $here[0]; $here | Select-Object -Skip 1 | Where-Object { $_ -notlike '* *' } | Select-Object -First 1; $here | Select-Object -Skip 1 | Where-Object { $_ -like '* *' } | Select-Object -Last 1
 }
 function Set-NewName {   # the skill at the address, which is not known yet: sets path and Skill, and sees that it can be installed
     if (-not (Test-Reach)) { Stop-Unchanged $G.Wrong }
@@ -1932,7 +1932,7 @@ function Set-Targets {   # the folders of the programs of $G.Meant into $G.Into,
         if (-not $places) {
             if ($m -ne $Universal) {
                 if (-not $here -and -not @($its | Where-Object { -not $_.Folder })) { $G.Notes += "$m was not found on this computer." }
-                $G.Notes += "$m reads the folder of $Universal, so the skill has no copy of its own there."
+                $G.Notes += "$m reads the universal folder, so the skill has no copy of its own there."
             }
             $m = $Universal; $to = @("$UserHome\$($Shared -replace '/', '\')")
         } else {
@@ -2309,7 +2309,7 @@ function Save-Offers($Result) {   # Result of Find-Searched: keeps what is to be
     $us = [Globalization.CultureInfo]::InvariantCulture
     $offer = @($offer | Sort-Object @{ e = { "$($_.host)/$($_.repo)" -ne $first } }, @{ e = 'Installs'; Descending = $true }, repo)
     $rows = @($offer | ForEach-Object {
-        $l = @(if ($_.Installs) { "$($_.Installs.ToString('N0', $us)) installs" }; if ($_.Stars) { "$($_.Stars.ToString('N0', $us)) stars" }
+        $l = @(if ($_.Installs) { "$($_.Installs.ToString('N0', $us)) install$(if ($_.Installs -ne 1) { 's' })" }; if ($_.Stars) { "$($_.Stars.ToString('N0', $us)) star$(if ($_.Stars -ne 1) { 's' })" }
             if ($_.Born) { "since $(Get-Text $_.Born 'yyyy-MMM')"; if ($_.Born -ge $G.Now - $Month) { 'new' } }; if ($_.Fork) { 'a fork' }; if ($_.Link) { 'your copy links to it' }) -join ', '
         if ("$($_.host)/$($_.repo)" -eq $first) { $l += ": $($G.Reason)" }
         @{ Name = Get-Label $_; Remark = $l }
@@ -2364,7 +2364,7 @@ function Read-Days($Before) {   # Before: lines to be said first. $false: back
 function Test-Days($N) { "$N" -match '^([0-9]|[12][0-9]|30)$' }
 function Disable-Skills($Skills) {
     $gone = @(foreach ($s in $Skills) { if (-not $G.Broken -and (Test-On $s)) { Show-Busy "$($s): turning updates off"; Remove-Skill $s; if (-not (Test-On $s)) { $s } } })
-    if ($gone) { Write-Out '', "Done. Automatic updates are off: $($gone -join ', '). The skills themselves stay in their places." }
+    if ($gone) { Write-Out '', "Done. Automatic updates are off: $($gone -join ', '). $(if ($gone.Count -eq 1) { 'The skill itself stays in its place.' } else { 'The skills themselves stay in their places.' })" }
     Assert-NotBroken
 }
 function Set-One {   # one skill, which is not on. $false: back
