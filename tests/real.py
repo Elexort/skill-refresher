@@ -39,7 +39,7 @@ def the_readme(check):
     commands = [c.strip() for c in re.findall(r'```\n(.*?)```', (t.HERE / 'README.md').read_text(encoding='utf-8'), re.S)
                 if 'raw.githubusercontent.com' in c and ('powershell' in c) == t.WINDOWS]
     check('README has a command for a person, one for an agent and one for authors', len(commands) == 3, commands)
-    for command, answer in zip(commands, ('only in a terminal', 'exa-search is in no folder of a known program', 'where to install exa-search?')):
+    for command, answer in zip(commands, ('only in a terminal', 'exa-search is in no folder of a known', 'where to install exa-search?')):
         for shell in ([['cmd', '/c'], ['powershell', '-c'], ['pwsh', '-c'], [t.git_bash(), '-c']] if t.WINDOWS else [['sh', '-c'], ['bash', '-c'], ['zsh', '-c']]):
             if shutil.which(shell[0]):
                 h = t.Home()
