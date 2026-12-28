@@ -16,8 +16,7 @@ after the command runs only the scenarios with it in their names; a whole name r
   where files lie: nothing else shows that `real.py` still fits.
 - `--show`: prints the dialogues as a person sees them.
 - `python tests/demo.py`: the dialogue by hand, with made-up skills, home folder and hosts, started by the command from README.
-  With `--answers "1,1,,n"` it types them itself into a real Windows console, where the suite only has a pipe: run it there after
-  a change to the dialogue, also with `--shell pwsh`.
+  `--first`, `--many` and `--install` show other screens; its head says more.
 - `AWK=mawk python3 tests/test.py`: with another awk, by name or path. Debian and Ubuntu have mawk, others gawk, macOS the
   one that Debian packs as `original-awk`: run it before a push, it wants parentheses around a comparison in `print`.
 
@@ -25,10 +24,21 @@ A push runs everything on GitHub on the three systems (`.github/workflows/test.y
 last commit says `[skip ci]`. macOS can be tried only there. For a public repository the runs are free. A macOS job that is
 cancelled after 15 minutes without a line of output has got no machine: `gh run rerun <run> --failed`.
 
+## A person at the terminal
+
+`h.talk(answer, ...)` starts the dialogue in a real terminal (`tests/terminal.py`): a pseudo terminal, on Windows a console without
+a window whose screen is read back. It types an answer whenever the prompt stands there, Esc when there are no more answers, and
+returns the screen with `.code`, `.green` (what is painted), `.moved` (what the busy line said) and `.restored`. In place of
+an answer: `ESC`, `CTRL_C`, `UP`, or `when(text or file, keys)`, which waits for something else than a prompt. `cmd=` starts another
+command than the dialogue. Open no window for a test: the person at the computer may be typing.
+
 ## Traps
 
 - The tests change the script by replacing its constants `WEB` / `$Web`, `$Terminal` and the registry key; they stop if
   one is not found exactly once.
+- An answer too few or too many shifts all that follow, and the check that fails is then a later one: read the screen from its top.
+- A Ctrl+C on Windows is sent by `terminal.py` as a signal only where the console would send one itself: while the program puts files
+  in place, it takes this key as an ordinary one.
 - GitHub allows 60 lookups an hour for an internet address, shared with everything else on it. A host that refuses is
   printed as `skip`, not as a failure: look for that word.
 - In WSL copy the repository into Linux's own temporary folder and start with `wsl --cd '~'`. Run from a folder on a
@@ -40,6 +50,8 @@ cancelled after 15 minutes without a line of output has got no machine: `gh run 
   two of GitHub's machines each time. The script takes HTTP/1.1 there (`TOGETHER`).
 - Whatever a scenario prints is also searched for complaints of the shell itself ("Illegal number", "No such file"): then the
   script has tripped over its own text, even if it did the right thing. A new scenario gets this by calling `do` and `talk`.
+- `real.py` starts the commands of README as they are, and what is on `main` answers: a command there must be one that changes nothing in
+  an empty home folder, so `install` stands there without programs in the commands for the web.
 - In PowerShell compare with `-cmatch` when looking for `PACK` in a host's answer: a refusal holds the words `upload-pack`.
 
 ## Not covered

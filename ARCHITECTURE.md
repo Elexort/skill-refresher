@@ -5,10 +5,10 @@ One program, written twice: two scripts that do the same, one for each family of
 - `skill-refresher.sh`: macOS and Linux; POSIX sh, curl and the usual small tools.
 - `skill-refresher.ps1`: Windows; PowerShell 5.1.
 - `skills/skill-refresher/SKILL.md`: the skill that tells agents how to use the program.
-- `tests/`: one suite for both, and `demo.py`, the dialogue to try by hand.
+- `tests/`: one suite for both; `terminal.py`, a person at a terminal; `demo.py`, the dialogue to try by hand.
 
 Both scripts are laid out alike: constants and folder lists, state, the hosts, the history of a SKILL.md, the search, the
-choice, folders, an update, the scheduler, commands, the dialogue, the start. The names below are those of the sh script; its twin has the
+choice, folders, an update, the scheduler, commands, installing a new skill, the screen, the dialogue, the start. The names below are those of the sh script; its twin has the
 same parts under Verb-Noun names.
 
 ## Where things are on the user's machine
@@ -36,11 +36,13 @@ The scheduler starts `run <skill>` at login and at noon.
 
 ## Mechanisms
 
-- **Folder lists** (`SHARED`, `OWN`, `ALSO`): the only place where harnesses are named; a new one is a line in both
-  scripts. `OWN` is not known to read the shared folder, so `--force-install` puts the skill there too; `ALSO` reads it,
-  so a second copy there would show twice.
+- **The programs** (`SHARED`, `OWN`, `ALSO`): the only place where harnesses and their folders are named; a new one is a line in both
+  scripts, "folder name". `OWN` is not known to read the shared folder, so `install` offers it by its own name; `ALSO` reads it,
+  so a second copy there would show twice: such a program is given the shared folder. Whoever asks for a program goes by `programs`
+  (all), `places` (those `install` offers here), `match` (by the names a person writes) and `is_here`: a program is on this computer if
+  something besides skills lies in its folder, because installers of skills make the folders of programs that are not.
 - **Folders that a variable moves** (`MOVED`, `note_moved`, `folders`; `Save-Moved`, `Get-Folders`): a start by the scheduler has no
-  variables of a shell, so `add`, `add-all` and the dialogue write the folders down in `.program/folders`. Whatever goes over the
+  variables of a shell, so every command that turns something on writes the folders down in `.program/folders`, each with the folder of the list that it stands for. Whatever goes over the
   folders asks `folders`, not the lists.
 - **The name** (`NAME`) and **the hosts' address** (`WEB`) are one constant each. The tests replace `WEB`.
 - **State** (`load`, `save`): lines "key value" after the number of the format; the comment above them says what each key
@@ -65,8 +67,22 @@ The scheduler starts `run <skill>` at login and at noon.
   every check moves `version_at` or `waiting_at` on). Rather "removed" than somebody else's skill over the user's copy.
   `path` is the folder of the installed version, `there` that of the latest one: until the latest is installed, unfinished
   copies are completed from the old folder. What has only been moved has the same version and does not wait.
-- **Who asks** (`asking`): only the dialogue. A command never does, not in a terminal either: agents run commands in a real one
-  and would hang.
+- **Who asks** (`asking`): only the dialogue, and `install` when no program is named. No other command ever does, not in a terminal
+  either: agents run commands in a real one and would hang. `turn_on` itself never asks: what a person has agreed to replace is in
+  `$T/agreed` (`$G.Agreed`) before it is called, what is to be installed anew in `$T/into`.
+- **A question** (`question`, `row`, `under`, `reply`; `New-Question`, `Add-Row`, `$G.Ask`, `Read-Reply`): the only way to ask. It
+  numbers the rows, reads one number, several, days or an address, repeats itself after a wrong answer and gives back "back" for -1,
+  Esc and the end of the input; `help` names the function that explains the question. Each screen is a loop of its own in which
+  "back" returns 1 to the one before it. Something new to ask copies `ask_days`, the simplest.
+- **The screen** (`busy`, `calm`, `tell`; `Show-Busy`, `Hide-Busy`, `Write-Out`): `busy` says what is being done on a line that moves, and
+  does nothing where nobody asks. Whatever is written meanwhile goes through `tell`, or it lands in that line. Whatever may take more
+  than a second sets its own `busy`. `leave` gives the terminal back as it was.
+- **Ctrl+C** (`hold`, `release`; `Suspend-Break`, `Resume-Break`): all that needs the network is downloaded before the skill is written
+  down, so until then a break leaves nothing; from there until the files are in place it is passed over, for a second or so.
+- **An address that a person pastes** (`find_given`): only the skill in hand is looked for there, by its text, then by its name;
+  `judge` says which copies are not from there, and only a person may have them replaced (`agree`).
+- **A command to be copied** (`how`): every text that shows one asks here. While nothing is on yet it is the one from the web: the
+  program goes away when it ends.
 - **How old is it** (`before`, `old_enough`): by the host's own log only. It answers with the oldest state for a repository
   or a branch younger than the time asked for, so the age of both is checked too. GitLab's log is its list of pushes (`pushed`).
 - **How long to wait** (`WAIT`, `wait_ends`): the default is one constant. The wait ends three hours short of whole days: with
@@ -142,4 +158,6 @@ The scheduler starts `run <skill>` at login and at noon.
   Git Bash, which finds no `.cmd` by its bare name. WSL sees that one too, through Windows's PATH, and it refuses there.
   The `.cmd` begins with `(goto)`, which ends the file before the program starts; else `uninstall` makes cmd complain that
   the batch file cannot be found.
+- On Windows the question reads keys itself, and a starter's or `iex`'s own PowerShell stays above the program: it must outlive a
+  Ctrl+C (`Start-Copy`), or the prompt comes back while the program still writes.
 - On macOS a run started by launchd must not load its own task anew: that ends the run. It only rewrites the file.

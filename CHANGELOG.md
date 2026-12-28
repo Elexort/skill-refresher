@@ -2,6 +2,17 @@
 
 What changes for those who use it. Nothing has been released yet: the versions before 1.0 are for trying out.
 
+## 0.6.0
+
+- A new dialogue: you choose by numbers, several skills at once if you like; Esc or -1 leads back from every question; ? helps
+  with each of them. Updates can be changed and turned off there too. While the program is busy, it says with what.
+- `install`: puts a new skill into the programs that you name, or into all with `--all`, and keeps it up to date. In a terminal it
+  asks where to. It takes the place of `--force-install`, which is gone.
+- An address that you paste is checked at once: only this very skill is looked for there, and you are told if your copy is
+  not like it.
+- Ctrl+C at any moment leaves the terminal as it was and nothing half done.
+- Sources are written as `GitHub: owner/repository`.
+
 ## 0.5.0
 
 - One program with commands and a dialogue instead of a script for each skill: `add`, `add-all`, `status`, `remove`,

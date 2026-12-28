@@ -41,8 +41,11 @@ or type the full path: `~/.local/bin/skill-refresher`, on Windows
 
 ## Commands
 
-- `skill-refresher`: the easy way, for people. There is nothing to write, every step is explained in plain words.
-- `skill-refresher add <skill>`: turn on updates of a skill. Instead of its name you can give the address of its page.
+- `skill-refresher`: the easy way, for people. Shows your skills and turns updates on and off, changes the wait. You choose by
+  numbers, `?` explains every question, Esc or -1 leads back.
+- `skill-refresher install <address of the skill's page>`: install a new skill and keep it up to date. It asks into which programs.
+  To do without the question, name them in the command, for example `universal claude-code`, or write `--all`: every program found.
+- `skill-refresher add <skill>`: turn on updates of a skill that you have already. Instead of its name you can give the address of its page.
 - `skill-refresher add-all`: turn on updates of all skills found. If one cannot be turned on, it says why.
 - `skill-refresher status`: what is updated and from where, whether a new version is waiting and until what day, whether all
   is well: it notices, for example, that updates were switched off in the system's scheduler. For GitHub also a link to
@@ -52,8 +55,11 @@ or type the full path: `~/.local/bin/skill-refresher`, on Windows
 - `skill-refresher --version`: which version of the program you have.
 - `skill-refresher uninstall`: delete the program itself.
 
-`--safe-days 5` goes with `add` and `add-all`: how many days to hold a new version before installing it, from 0 to 30.
+`--safe-days 5` goes with `install`, `add` and `add-all`: how many days to hold a new version before installing it, from 0 to 30.
 Without it, 2.
+
+`universal` is the universal folder of skills, `~/.agents/skills`: Codex, Cline and dozens of other programs read it. Claude Code and
+some others do not, and need the skill in a folder of their own.
 
 Turning updates off and deleting the program leave the skills themselves alone.
 
@@ -76,29 +82,52 @@ updates on. If the author is not certain, it turns nothing on and shows a ready 
 user choose. If the address of the skill's page is known for certain, it can be given instead of the name. It is safe to
 repeat the command.
 
-To let your agents turn updates on and off themselves when you ask them to, give them the program's own small skill. The
-program offers it at the end of the first set-up with questions; later this command puts it into all programs at once:
+A new skill is installed by the same command with `install` in place of `add`:
 
 ```
-skill-refresher add https://github.com/Elexort/skill-refresher/tree/main/skills/skill-refresher --force-install
+install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search universal claude-code
+```
+
+It never asks when the programs are named. Without them, if there is no terminal, it changes nothing and answers with the programs
+found on this computer, by the names that the command takes, and with a command ready to be copied: let the user choose. `--all`
+means all of them.
+
+To let your agents turn updates on and off themselves when you ask them to, give them the program's own small skill. The
+program offers it in the first set-up with questions; later this command puts it into all programs at once:
+
+```
+skill-refresher install https://github.com/Elexort/skill-refresher/tree/main/skills/skill-refresher --all
 ```
 
 ## For authors of skills
 
-Your skill can keep itself up to date. Put the program's file into it and offer the user to turn updates on when they
-install the skill:
+You need no installer of your own. Give people this command with the address of your skill: it asks into which of their programs
+to put it, puts it there and keeps it up to date from then on. macOS and Linux:
+
+```
+curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search
+```
+
+Windows:
+
+```
+powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search"
+```
+
+The latest version is installed at once, only the later ones wait. If a program can already read the universal folder, no needless
+copy is made in its own. Another skill of the same name is not replaced without a yes. Agents get on with the same command: see
+"For an agent".
+
+If people get your skill in another way, it can still keep itself up to date. Put the program's file into it and offer the
+user to turn updates on:
 
 ```
 sh skill-refresher.sh add <address of your skill>
 powershell -ExecutionPolicy Bypass -File skill-refresher.ps1 add <address of your skill>
 ```
 
-The program settles in its shared folder by itself and schedules the updates; it puts nothing of its own into the skill's
-folder.
-
-Add `--force-install`, and the skill appears in every program on the computer at once, without the wait. If a program can
-already read the shared folder of skills, no needless copy is made in its own folder. This way you need no installer of your
-own: instead of a file give the user the command from "For an agent" with the address of your skill and this flag.
+The program settles in its own folder, `~/.skill-refresher`, by itself and schedules the updates; it puts nothing of its own into
+the skill's folder.
 
 ## Technical details
 
@@ -119,7 +148,7 @@ own: instead of a file give the user the command from "For an agent" with the ad
 - A file that comes with the skill is replaced by the new one even if you have edited it. Files that the skill does not have
   stay.
 - Updates only copies from the source given. Another skill of the same name is not touched.
-- Does not add a skill where it is not. If you copy it into the folder of a new program, it is updated there too.
+- Except by `install`, does not add a skill where it is not. If you copy it into the folder of a new program, it is updated there too.
 - Updates skills in the home folder, not inside separate projects or plugins.
 - If a variable such as `CLAUDE_CONFIG_DIR` or `CODEX_HOME` puts a program's folder elsewhere, the new place is noted when
   you turn a skill on. If you set the variable later, repeat `add`.
@@ -137,10 +166,16 @@ own: instead of a file give the user the command from "For an agent" with the ad
 - If the author is not certain, or the skill itself links to somebody else, nothing is chosen for you: it shows whom it has
   found.
 - The skills themselves are not sent anywhere: the search needs only their names and checksums.
-- GitHub answers a limited number of questions an hour, enough to find the sources of some 13 skills. If you have more,
-  `add-all` says when to repeat it, and goes on from there.
+- GitHub answers a limited number of questions an hour, enough to find the sources of some 13 skills. If you have more, the
+  program says when to come again, and goes on from there.
 - If the author has moved the skill to another folder of the repository, it is usually found there. If it is not certain
   where it is now, or the author has removed it, your copy stays, and `status` tells you.
+
+**Where it installs a new skill**
+
+- A program counts as found if its folder has anything besides skills in it. You may name one that was not found: the skill is
+  put into its folder all the same, and you are told.
+- If there is nothing with the skill's name in a program's folder yet, or it is this very skill, the latest version is put there.
 
 **What stays on the computer**
 

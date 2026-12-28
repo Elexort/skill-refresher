@@ -38,25 +38,32 @@ def the_readme(check):
     """Its commands word for word, in each shell they may be pasted into. What is on main answers, not what is being tested."""
     commands = [c.strip() for c in re.findall(r'```\n(.*?)```', (t.HERE / 'README.md').read_text(encoding='utf-8'), re.S)
                 if 'raw.githubusercontent.com' in c and ('powershell' in c) == t.WINDOWS]
-    check('README has a command for a person and one for an agent', len(commands) == 2, commands)
-    for command, answer in zip(commands, ('only in a terminal', 'exa-search is in no folder of a known harness')):
+    check('README has a command for a person, one for an agent and one for authors', len(commands) == 3, commands)
+    for command, answer in zip(commands, ('only in a terminal', 'exa-search is in no folder of a known harness', 'where to install exa-search?')):
         for shell in ([['cmd', '/c'], ['powershell', '-c'], ['pwsh', '-c'], [t.git_bash(), '-c']] if t.WINDOWS else [['sh', '-c'], ['bash', '-c'], ['zsh', '-c']]):
             if shutil.which(shell[0]):
                 h = t.Home()
                 line = f'cmd /c {command}' if shell[0] == 'cmd' else [*shell, command]   # a list would be quoted once more
                 p = subprocess.run(line, env=h.env(), cwd=t.WORK, stdin=subprocess.DEVNULL, capture_output=True, start_new_session=True)
-                name = 'a person' if command == commands[0] else 'an agent'
-                check(f'the command for {name}, in {pathlib.Path(shell[0]).stem}', answer in (p.stdout + p.stderr).decode('utf-8', 'replace') and not h.root.exists(), p)
+                out = (p.stdout + p.stderr).decode('utf-8', 'replace')
+                if 'install' in command and 'usage: ' in out and ' install <' not in out:
+                    print('skip  the program on main does not know `install` yet')
+                    break
+                if 'too many requests' in out or 'did not answer' in out:
+                    print(f'skip  {command}: {out.strip()}')
+                    continue
+                name = ('a person', 'an agent', 'authors')[commands.index(command)]
+                check(f'the command for {name}, in {pathlib.Path(shell[0]).stem}', answer in out and not h.root.exists(), p)
 
 
 def the_hosts(check):
     script = program('real-hosts', 'https://', True)
     for host, page, name in PLACES:
         h = t.Home()
-        if not asked(h, 'add', page, '--force-install', script=script):
+        if not asked(h, 'install', page, 'universal', script=script):
             continue
         s = h.state(name)
-        check(f'{host}: the latest version is installed from nothing', h.code == 0 and s and s['version'] and 'up to date' in h.out
+        check(f'{host}: the latest version is installed from nothing', h.code == 0 and s and s['version'] and not s['error']
               and f'name: {name}' in h.path(t.AGENTS, name, 'SKILL.md').read_text(encoding='utf-8'), h.out)
         if not s:
             continue
@@ -70,7 +77,7 @@ def the_hosts(check):
     # The search, with a copy that is as published: of a skill that few have, and of one with dozens of copies.
     for page, name in (PLACES[0][1], 'exa-search'), ('https://github.com/remotion-dev/skills/tree/main/skills/remotion-render', 'remotion-render'):
         h = t.Home()
-        h.do('add', page, '--force-install', script=script)
+        h.do('install', page, 'universal', script=script)
         if h.state(name):
             h.do('remove', name)
             start = time.time()
@@ -128,7 +135,7 @@ def the_scheduler(check):
     made = [p for p in (HOME / '.agents/skills', HOME / '.agents') if not p.exists()]
     h = t.Home()   # only for the words of the script; the home is the real one
     h.dir, h.root = HOME, HOME / f'.{t.NAME}'
-    h.env = lambda terminal=False: dict(os.environ)
+    h.env = lambda: dict(os.environ)
     r = t.world.repo('maker/skills', t.under(f'skills/{SKILL}', {**t.V1, 'SKILL.md': t.md(SKILL, 'one')}))
     r.push(t.under(f'skills/{SKILL}', {**t.V2, 'SKILL.md': t.md(SKILL, 'one', 'two')}))
     try:

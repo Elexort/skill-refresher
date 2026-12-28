@@ -202,6 +202,15 @@ library of data, `.venv`. `npx skills update` deletes all that.
 - `/usr/bin/git` on a Mac without the developer tools is a stub that opens a window; `xcode-select -p` tells.
 - Codeberg is often slow (12 s for the latest commit) or answers 504: no answer from it is an everyday thing.
 
+## Terminals
+
+- **Esc in sh.** With `stty eol <Esc>` the terminal's own line editing goes on, and Esc ends the line as Enter does; an arrow begins with
+  the same character, so what follows within a tenth of a second tells them apart. `read` of dash and bash does not give such a line
+  back, `dd bs=4096 count=1` does. Tried in dash and bash on Linux.
+- **Esc in PowerShell.** `Read-Host` and `[Console]::ReadLine` clear the line at Esc and tell nobody. `[Console]::ReadKey` tells, but
+  then the program does the editing. A Ctrl+C does not break off a `ReadKey` that waits: ask `KeyAvailable` every 20 ms.
+- **Ctrl+C on Windows** goes to every program of the console at once, the PowerShell above included.
+
 ## Other tools
 
 Some 60 were looked through, by their code or description; none was run. Most of what this program does somebody else
