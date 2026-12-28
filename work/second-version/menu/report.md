@@ -14,10 +14,9 @@ Branch `dialogue`. Both rounds of the brief are built in both scripts. The scree
 
 ## How it was checked
 
-- The whole suite on the final scripts (37afb45), no failure: Windows here 637 checks, WSL 609. On GitHub's machines (run 52395445431) ubuntu and windows are green; the two
-  macOS jobs had no machine yet when this was written. The scripts before the last changes (d932dcf, run 52386080963) were green on all four.
+- The whole suite on the final scripts (37afb45), no failure: Windows here 637 checks, WSL 609. On GitHub's machines (run 52395445431) ubuntu, macos-latest and windows are
+  green; macos-15 got no machine, three times. The scripts before the last changes (d932dcf, run 52386080963) were green on all four.
 - Each guard of the choice with silent sources was taken out by turns, and a check failed, but for `now_holds`: see below.
-
 - By hand, in the first round, in a console without a window, through the starter: interactive cmd, PowerShell 5.1 and pwsh; Ctrl+C at a question
   and while it searches. `irm | iex` in 5.1 and pwsh, Ctrl+C while something is downloaded, put in place, turned off and while git fetches are in the suite.
 - Not tried: a window that a person looks at (Windows Terminal, JetBrains, iTerm), the window of Git Bash, bash 3.2 by hand; the real hosts with
