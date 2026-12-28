@@ -17,8 +17,8 @@ too, a person chooses. On the 15 real cases with a link nothing changes. It can 
 version before; the last round found nothing that is still open. The worst one was the lead's own, of the same morning, and was
 public for about an hour: on macOS and Linux a stranger's repository could be chosen in a rare case. Version 5 only takes away a
 harmless line ("cat: stdout: Broken pipe") that the newest macOS once showed in the dialogue. Suites: Windows 473 ok (version 4),
-WSL 450 ok. GitHub: version 4 passed on Linux, Windows and macOS 15; version 5 (run 52271407894) on Linux and Windows, both macOS are
-running. All 202 real cases with version 4, both scripts alike: 191 right, 2 wrong, 9 to a person. It was 193, 2 and 7: the two more
+WSL 450 ok. GitHub: version 4 passed on Linux, Windows and macOS 15; version 5 (run 52271407894) on Linux, Windows and macOS 15;
+the newest macOS waits there for a free machine. All 202 real cases with version 4, both scripts alike: 191 right, 2 wrong, 9 to a person. It was 193, 2 and 7: the two more
 are the 30 days for a source that the skill links to, as the developer was told beforehand.
 
 **Owed to the developer in the next answer** («Покажи и спроси все заново»):
@@ -37,6 +37,9 @@ are the 30 days for a source that the skill links to, as the developer was told 
 is `first-real-use`, on the developer's word.
 
 **Owed:**
+- Look at the newest macOS in run 52271407894 (`gh run view`; if it was cancelled in the queue again, `gh run rerun … --failed`). On
+  version 4 all passed there but for the harmless line. Its job took 18 minutes against 8 on macOS 15: if it still does, the stand-in
+  server's question for the machine's name was not the cause, and the comment in `tests/hosts.py` (`Server`) is wrong.
 - Rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md`
   and `local/test-in-wsl.sh`.
 
