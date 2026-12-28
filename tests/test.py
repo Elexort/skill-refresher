@@ -1780,9 +1780,13 @@ def turning_off():
         p = subprocess.run([str(names / f'{NAME}.cmd'), 'status'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
         check('the starter starts it', p.returncode == 0 and b'second' in p.stdout, p)
         named = h.do('add', 'second', env={'MSYSTEM': 'MINGW64'}).split('To see how it goes: ')[-1].strip()
-        for what, line in ('the command it names', named), ('the bare name', f'PATH="$(cygpath -u "$USERPROFILE")/.{NAME}/.bin:$PATH" {NAME} status'):
-            p = subprocess.run([git_bash(), '-c', line], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
-            check(f'in Git Bash {what} starts it', p.returncode == 0 and b'second' in p.stdout, (line, p))
+        p = subprocess.run([git_bash(), '-c', named], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+        check('in Git Bash the command it names starts it', p.returncode == 0 and b'second' in p.stdout, (named, p))
+        by_name = {**h.env(), 'PATH': f'{names};{os.environ["PATH"]}'}
+        for shell in [git_bash(), '-c'], ['cmd', '/c'], [POWERSHELL[0], '-NoProfile', '-Command'], ['pwsh', '-NoProfile', '-Command']:
+            if shutil.which(shell[0]):
+                p = subprocess.run([*shell, f'{NAME} status'], env=by_name, cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+                check(f'by its bare name in {pathlib.Path(shell[0]).stem}', p.returncode == 0 and b'second' in p.stdout, p)
         p = subprocess.run([str(names / f'{NAME}.cmd'), 'uninstall'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
         h.out, h.code = (p.stdout + p.stderr).decode('utf-8', 'replace'), p.returncode
         check('and bears it that the program removes it', p.returncode == 0 and b'batch file' not in p.stderr + p.stdout, p)
