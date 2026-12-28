@@ -7,11 +7,12 @@ python3 tests/test.py                   macOS, Linux
 
 One suite, `tests/test.py`, runs the real script of the system it is on, in made-up home folders, against a stand-in for
 the hosts, `tests/hosts.py`: real git repositories, answers in the hosts' own form and a clock that can be moved. A word
-after the command runs only the scenarios with it in their names.
+after the command runs only the scenarios with it in their names; a whole name runs that one alone.
 
-- `--together 6`: in so many processes at once; in one the whole suite takes some seven minutes on Windows.
+- `--together 6`: so many scenarios at once; the whole suite then takes some five minutes on Windows, three in WSL.
 - `--real`: also `tests/real.py`, a few cases on the real hosts, and the real scheduler with the real home folder, for one
-  skill, `test-skill`; it cleans up after itself. The user's real PATH is touched only where `CI` is set.
+  skill, `test-skill`; it cleans up after itself. The user's real PATH is touched only where `CI` is set. Run it in WSL before
+  the push of a change to the state's keys or to where files lie: nothing else shows that `real.py` still fits.
 - `--show`: prints the dialogues as a person sees them.
 - `python tests/demo.py`: the dialogue by hand, with made-up skills, home folder and hosts, started by the command from README.
   With `--answers "1,1,,n"` it types them itself into a real Windows console, where the suite only has a pipe: run it there after
@@ -19,8 +20,9 @@ after the command runs only the scenarios with it in their names.
 - `AWK=mawk python3 tests/test.py`: with another awk, by name or path. Debian and Ubuntu have mawk, others gawk, macOS the
   one that Debian packs as `original-awk`: run it before a push, it wants parentheses around a comparison in `print`.
 
-A push runs everything on GitHub on the three systems (`.github/workflows/test.yml`); macOS can be tried only there, and
-its minutes count tenfold.
+A push runs everything on GitHub on the three systems (`.github/workflows/test.yml`), unless it changes only documents or its
+last commit says `[skip ci]`. macOS can be tried only there. While the repository is private, 2,000 minutes a month are free,
+macOS counts tenfold and Windows double, so one run costs almost a tenth of them: one push for a whole piece of work.
 
 ## Traps
 

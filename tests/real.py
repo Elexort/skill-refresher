@@ -44,7 +44,7 @@ def the_hosts(check):
               and f'name: {name}' in h.path(t.AGENTS, name, 'SKILL.md').read_text(encoding='utf-8'), h.out)
         if not s:
             continue
-        h.edit(name, day='2000-01-01', version='0' * 40, head='')   # as if it were another one
+        h.edit(name, day='2000-01-01', version='0' * 40, head='', touched='')   # as if it were another one
         h.do('run', name)
         check(f'{host}: a version that is new waits', h.code == 0 and h.state(name)['waiting'] == s['version'] and abs(int(h.state(name)['seen']) - time.time()) < 600, h.state(name))
         h = t.Home()
@@ -123,14 +123,14 @@ def the_scheduler(check):
         t.world.later(4)
         h.edit(SKILL, day='2000-01-01')
         check('it starts', task(start=True))
-        for _ in range(60):
-            if (h.state(SKILL) or {}).get('version'):
+        for _ in range(60):   # the version is written down before the files are put in place, the day when all is done
+            if (h.state(SKILL) or {}).get('day', '2000-01-01') != '2000-01-01':
                 break
             time.sleep(1)
         check('and its own start updates the skill', h.has(t.AGENTS, {**t.V2, 'SKILL.md': t.md(SKILL, 'one', 'two')}, SKILL), h.state(SKILL))
         if t.WINDOWS and ci:
             now = real_path()
-            check('the real PATH has the folder', now and now[0].endswith(rf'%USERPROFILE%\.{t.NAME}') and now[0].startswith((before or ('',))[0].rstrip(';')), now)
+            check('the real PATH has the folder', now and now[0].endswith(rf'%USERPROFILE%\.{t.NAME}\.bin') and now[0].startswith((before or ('',))[0].rstrip(';')), now)
             code = quiet(*t.POWERSHELL, '-Command', "$env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path; " + f'{t.NAME} status')
             check('and the name works in a new terminal', SKILL in code.stdout, code)
         elif not t.WINDOWS:
