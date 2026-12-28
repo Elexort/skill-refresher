@@ -5,7 +5,8 @@ what the other has left there. So a result goes from one function to another und
 rough reading of the text, enough for the manner this script is written in; it does not see a name that is set anew only sometimes.
 
 In PowerShell whatever a function calls sees the function's own variables before those of the script, whatever the case of the letters. hidden finds
-every function that has a parameter or sets a variable with the name of a constant, or of what the start of the script sets for the functions."""
+every function that has a parameter or sets a variable with the name of a constant, or of what the start of the script sets for the functions. It
+takes an apostrophe inside double quotes for the beginning of a string, so what follows it on the line may escape it."""
 import re
 
 
@@ -98,7 +99,8 @@ def hidden(text):
     def sets(part):
         of_lists = re.finditer(r'((?:\$\w+, *)+\$\w+) *=(?!=)', part)
         return {v.lower() for v in re.findall(r'(?<![\w`])\$(\w+) *(?:[-+*/]?=|\+\+|--)', part) + re.findall(r'\bforeach *\(\$(\w+) in\b', part)
-                + [v for m in of_lists for v in re.findall(r'\w+', m[1])]}
+                + [v for m in of_lists for v in re.findall(r'\w+', m[1])]
+                + [v for m in re.finditer(r'(?:\bparam *|\bfunction [\w-]+ *)\(((?:[^()]|\([^()]*\))*)\)', part) for v in re.findall(r'(?:^|[,\]]) *\$(\w+)', m[1])]}
     own = []
     for f in functions:
         head = re.match(r' *\(((?:[^()]|\([^()]*\))*)\) *\{', f[2])

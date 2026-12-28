@@ -3,7 +3,7 @@
 **The second round** (top of `brief.md`, sections A to E) is in progress; the first (7b3ef31) was reviewed three times and accepted. ARCHITECTURE.md, CLAUDE.md and docs/choice.md are being
 edited by the lead: not touched, lines for them go into `report.md`, which is written anew for 0.6.0 as a whole. Not more than 8 scenarios at once here, WSL and the reviewer's included.
 Order: C (choice), A, B, D in both scripts; tests; E; suites; reviewer (Opus, high; C first, A5); push `dialogue`, CI; screens.md anew; report.
-Done so far: C (9734c82); A, B, D written into both scripts and tests/test.py, tests/names.py (`hidden`), being tested; then E. Scratch: `$TMP/sr2` (ed.py: exact replacements).
+Done so far: C (9734c82), A, B, D, E's documents (a066de6); reviewed (review-2.md: 8 faults, being fixed, then the same reviewer looks at the change of C once more). Left: suites, push `dialogue`, CI, screens.md, report.md. Scratch: `$TMP/sr2` (ed.py: exact replacements).
 Decided: a line is broken only where both outputs are a terminal; spaces inside a command or a path are marked (`NB`), so that they stay together; "Nothing was changed." stands in the same paragraph.
 For the report: GitLab does not tell an unknown asker whether a repository is a fork; a silent one younger than 30 days but older than the version still stops the choice, as the brief says, though it could not be chosen.
 

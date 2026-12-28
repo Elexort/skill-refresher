@@ -940,7 +940,11 @@ function Select-ByLog {
         $linked = @($G.Proved | Where-Object { $_.Link } | ForEach-Object { Get-Owner $_ }); if ($linked -and $whose -notin $linked) { return $false }
         # Whose main branch was made anew may be the author: of the time before it the log does not tell.
         if (@($G.Remade | Where-Object { $_.Since -gt $a.Since -and $_.Owner -ne $whose })) { return $false }
-        if ($G.Muted -and (Test-InTheWay ([Math]::Min($a.Since, $b.Since)))) { return $null }
+        if ($G.Muted) {
+            if (Test-InTheWay) { return $null }
+            $later = [Math]::Min($a.Since, $b.Since)
+            if ((Test-InTheWay $later) -and -not (Test-Before $pool $a.Of $b.Of)) { [void](Test-InTheWay $later); return $null }
+        }
         Use-Source $pool[$a.Of]; $G.Reason = 'the first to publish this version, and has had the skill the longest'; return $true
     }
     $false
@@ -979,6 +983,11 @@ function Get-Claims($Pool, $Numbers, $Kind) {   # Of, Since, Until, Last: minute
 # The dates of commits say where to look, the log whether it is true: all are asked at a day after the oldest claim, then that day is
 # narrowed down among those who had it. "This version or a later one" is not enough, it can be forged: so a version is asked for while
 # it was the present one.
+function Test-Before($Pool, $A, $B) {   # had the one the version and the other the folder before any of those that gave no answer was made? Find-First tells the moment only to within a day
+    $oldest = [long](@($G.Muted | ForEach-Object { [Math]::Floor(($G.Now - $_.C.Born) / 60) + 1 }) | Measure-Object -Maximum).Maximum
+    $told = Get-Then $Pool @(@{ Of = $A; Minutes = $oldest; Point = 'version' }, @{ Of = $B; Minutes = $oldest; Point = 'folder' })
+    $null -ne $told -and $told[0].State -eq 2 -and $told[1].State -ge 1
+}
 function Find-First($Pool, $Numbers, $Kind) {   # Of, a number, and Since, for how many minutes it has had it at least. $false: the log confirms nobody, or two are equal, $null: no answer
     $claims = @(Get-Claims $Pool $Numbers $Kind); $need, $sure = $(if ($Kind -eq 'folder') { 1, 44640 } else { 2, 0 })   # at the last they had it for certain
     $held = @(); $hi = $null
@@ -1031,7 +1040,7 @@ function Get-Then($Pool, $Questions) {   # what had they so many Minutes ago? Ad
         for ($i = 0; $i -lt $wish.Count; $i++) {
             $q = $wish[$i].Of
             if ($a[$i].Code -eq 200) { $q.State = [Math]::Max($q.State, $(if ((Get-Blob $a[$i].Bytes) -in $G.Wanted) { 2 } else { 1 })) }
-            elseif ($a[$i].Code -ne 404) { $still += $wish[$i]; if (-not $bad) { $bad = $a[$i].Code; $X.host = $wish[$i].host; $G.Shy = if ($X.host -ne 'github.com') { $Pool[$q.Of] } } }
+            elseif ($a[$i].Code -ne 404) { $still += $wish[$i]; if ($null -eq $bad) { $bad = $a[$i].Code; $X.host = $wish[$i].host; $G.Shy = if ($X.host -ne 'github.com') { $Pool[$q.Of] } } }
         }
         if (-not $still) { return , @($Questions) }
         $G.Limit = if ($bad -ge 400 -and $bad -lt 500) { 0L }; $wish = $still
@@ -1815,7 +1824,7 @@ function Find-Given {   # the skill in hand at an address that a person has past
         $both = Find-ByName $all; if ($null -eq $both) { $G.Wrong = Get-WhyNot; return $false }
         if (-not $both.Count) { return $false }
     }
-    if ($both.Count -gt 1) { $G.Wrong = "$(Get-Label) has $($X.Skill) in several folders: $(Get-Shown ($both -join ', ')). Paste the address of one of them"; return $false }
+    if ($both.Count -gt 1) { $G.Wrong = "$(Get-Label) has $($X.Skill) in several folders: $(@($both | ForEach-Object { Get-Shown $_ }) -join ', '). Paste the address of one of them"; return $false }
     $X.path = $both[0]; $true
 }
 function New-Skill($Skill) { [void](Read-State (Join-Path $Root '.none')); $X.Skill = $Skill }
@@ -1922,7 +1931,7 @@ function Set-Targets {   # the folders of the programs of $G.Meant into $G.Into,
         if (-not $places) {
             if ($m -ne $Universal) {
                 if (-not $here -and -not @($its | Where-Object { -not $_.Folder })) { $G.Notes += "$m was not found on this computer." }
-                $G.Notes += "$m reads the universal folder, so the skill has no copy of its own there."
+                $G.Notes += "$m reads the folder of $Universal, so the skill has no copy of its own there."
             }
             $m = $Universal; $to = @("$UserHome\$($Shared -replace '/', '\')")
         } else {

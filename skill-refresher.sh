@@ -880,7 +880,11 @@ by_log() {
         awk '$6' "$T/proved" | owners > "$T/linked"; [ ! -s "$T/linked" ] || owner_of "$a" | grep -qxFf "$T/linked" || return 1
         # Whose main branch was made anew may be the author: of the time before it the log does not tell.
         O=$(owner_of "$a") awk -v s="$since_a" '$1 > s && $2 != ENVIRON["O"] { yes = 1 } END { exit yes }' "$T/remade" || return 1
-        [ ! -s "$T/muted" ] || ! in_the_way $((since_a < since_b ? since_a : since_b)) || return 2
+        if [ -s "$T/muted" ]; then
+            ! in_the_way || return 2
+            [ "$since_a" -lt "$since_b" ] || since_a=$since_b   # the later of the two
+            ! in_the_way "$since_a" || was_before "$a" "$b" || { in_the_way "$since_a"; return 2; }
+        fi
         take "$(sed -n "${a}p" "$T/pool")"; reason="the first to publish this version, and has had the skill the longest"; return 0
     done
     return 1
@@ -924,6 +928,11 @@ claims() {   # claims version|folder: for each number read in, "number since unt
 # Sets held, a number, and since, for how many minutes it has had it at least. The dates of commits say where to look, the log
 # whether it is true: all are asked at a day after the oldest claim, then that day is narrowed down among those who had it.
 # "This version or a later one" is not enough, it can be forged: so a version is asked for while it was the present one.
+was_before() {   # was_before NUMBER NUMBER, of $T/pool: had the first the version and the second the folder before any of those that gave no answer was made? first_of tells the moment only to within a day
+    oldest=$(awk -v now="$now" '{ m = int((now - $5) / 60) + 1; if (m > s) s = m } END { print s }' "$T/muted")
+    printf '%s %s version\n%s %s folder\n' "$1" "$oldest" "$2" "$oldest" > "$T/questions"
+    had_then && awk '$3 >= ($2 == "version" ? 2 : 1) { n++ } END { exit n != 2 }' "$T/told"
+}
 first_of() {   # first_of version|folder, among $T/month. 1: the log confirms nobody, or two are equal, 2: no answer
     claims "$1" < "$T/month" > "$T/claims"; need=1 sure=44640; [ "$1" = folder ] || need=2 sure=0   # at the last they had it for certain
     # Nothing younger than the wait is read, unless the copy at hand is itself so young.
@@ -1814,7 +1823,7 @@ targets() {   # the folders of the programs of $T/meant into $T/into, "name<TAB>
         cut -f3 "$T/of_it" | while IFS= read -r place; do ! is_here "$place" || printf '%s\n' "$place"; done > "$T/here"
         if [ ! -s "$T/own_ones" ]; then
             printf '%s\n' "$HOME/$SHARED" > "$T/part"
-            [ "$meant" = "$UNIVERSAL" ] || { grep -q "$TAB-$" "$T/of_it" || [ -s "$T/here" ] || note "$meant was not found on this computer."; note "$meant reads the universal folder, so the skill has no copy of its own there."; } >> "$T/notes"
+            [ "$meant" = "$UNIVERSAL" ] || { grep -q "$TAB-$" "$T/of_it" || [ -s "$T/here" ] || note "$meant was not found on this computer."; note "$meant reads the folder of $UNIVERSAL, so the skill has no copy of its own there."; } >> "$T/notes"
             meant=$UNIVERSAL
         elif grep -xFf "$T/own_ones" "$T/here" > "$T/part"; then :
         else head -n 1 "$T/own_ones" > "$T/part"; note "$meant was not found on this computer. The skill is there for it all the same, in $(short "$(cat "$T/part")")." >> "$T/notes"; fi
@@ -2105,7 +2114,7 @@ well() { [ -z "$error$gone$refused" ] && ! off "$skill"; }   # is there nothing 
 report_one() {
     if ! well; then say "$(capital "$skill"): $(outcome)."
     else
-        [ -n "$was_on" ] || turned_new=1; echo "$skill" > "$T/turned"
+        turned_new=; [ -n "$was_on" ] || turned_new=1; echo "$skill" > "$T/turned"
         say "$(closing)$([ -n "$was_on" ] || echo " $(standing)")"
     fi
     left_alone ""

@@ -1410,6 +1410,10 @@ def the_choice_and_links():
     h = world_of(linked)
     world.repo('small/tools', under('demo', linked), age=100); copy(60)
     world.instead = lambda what: (503, b'') if what.startswith('github.com/big/copy.git') else None
+    picks(h, 'small/tools', 'one that gives no answer and was made later is no reason to choose nobody')
+    h = world_of(linked)
+    world.repo('small/tools', under('demo', linked), age=100); copy(300)
+    world.instead = lambda what: (503, b'') if what.startswith('github.com/big/copy.git') else None
     picks(h, None, 'the link does not make up for one that gives no answer', 'did not answer')
     world.instead = None
     h = world_of(linked)
@@ -1643,8 +1647,8 @@ def the_choice_and_silent_candidates():
     h = world_of()
     for i in range(2):   # two that are equal: the version in one minute
         world.catalogue.append(('demo', world.repo(f'twin{i}/skills', under('skills/demo', V1), age=100).name, 9))
-    for r in list(world.names.values()):
-        r.created = r.log[0][0]
+    one, two = world.names.values()   # to the second: a minute may end between them
+    two.created, two.log = one.created, [(one.log[0][0], two.head)]
     silent(age=20)
     world.instead = refusing(lab)
     picks(h, None, 'nobody would be chosen anyway: then it may be the author', asks)
@@ -1664,8 +1668,22 @@ def the_choice_and_silent_candidates():
     world.catalogue.append(('demo', world.repo('fan/fork', under('demo', V1), age=60, parent=base).name, 9))
     world.instead = broken('fan/fork')
     picks(h, None, 'a fork: its parent may be the author, and is not known', 'GitHub did not answer')
+    for what, silent_part in ('its files', lambda what: 'real/collection' in what and ' fetch' not in what), ('all of it', lambda what: 'real/collection' in what):
+        h = world_of()
+        base = world.repo('real/collection', under('demo', V1), age=100)   # no search names it
+        world.catalogue.append(('demo', world.repo('fan/fork', under('demo', V1), age=60, parent=base).name, 9))
+        world.instead = lambda a: (503, b'') if silent_part(a) else None
+        picks(h, None, f'the parent of a fork gives no answer, {what}: the fork is not taken for the author', 'GitHub did not answer')
+    # Its moment is asked for exactly, not to within a day.
+    for age, who, what in (61.8, 'maker/skills', 'made some hours after this version'), (62.2, None, 'and some hours before it'):
+        h = world_of()
+        r = world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=87)
+        r.push(under('skills/demo', V1), ago=62)
+        world.catalogue.append(('demo', r.name, 3))
+        silent(age=age)
+        world.instead = pushes = lambda what: (429, b'') if '/events' in what else None
+        picks(h, who, what, *([] if who else [asks]))
     # The silence comes only when its log is asked for.
-    pushes = lambda what: (429, b'') if '/events' in what else None
     h = world_of(); author(); copies(2, 50); silent()
     world.instead = pushes
     picks(h, 'maker/skills', 'a proved copy on GitLab does not show its list of pushes, and was made after')
@@ -2299,6 +2317,9 @@ def dialogue_several():
     check('the question names those that are chosen, and not which of them are on; what stands first is -1', '\nChosen skills: demo, lost, own, second. What to do with them?\n  -1) Back (or Esc)\n   1) Turn automatic updates on\n   2) Turn automatic updates off\n> ' in out, out)
     check('first all that needs no question, with a row for each that is newly on, then the unclear ones', re.search(r'> 4\n\ndemo +kept up to date from GitHub: maker/skills\n\nWhere to update lost from\?', out) and out.index('Where to update lost') < out.index('Where to update own'), out)
     check('each can be skipped, after a wrong address too', not h.state('lost') and not h.state('own') and out.count('Skip this skill') == 2 and '\nDone. Automatic updates are on: demo, second.\n' in out, out)
+    h.do('remove', 'demo')
+    out = h.talk('2 5', '1', '5', '5', '1', '7')
+    check('of one after a group with a new one: only the wait has changed', '\nDone. New versions now wait 7 days: second.\n' in out and h.state('second')['days'] == '7' and h.state()['days'] == '5', out)
     out = h.talk('2 5', '1', '30')
     check('of several that are on: the wait, or off', '1) Change how long new versions wait' in out and h.state()['days'] == h.state('second')['days'] == '30' and '> 30\n\nDone. New versions now wait 30 days: demo, second.\n' in out, out)
     h.do('remove', 'second')
@@ -2469,7 +2490,7 @@ def install():
     h.put('.trae/skills', foreign)
     out = h.do('install', PAGE, 'Claude_Code', 'LM', 'Studio', 'codex', 'trae', 'Kode', '--safe-days', '5')
     check('the latest version is put at once into those that are named', h.code == 0 and all(h.has(d, now) for d in (AGENTS, CLAUDE, '.lmstudio/skills', '.kode/skills')) and h.state()['days'] == '5' and not h.state()['waiting'], out)
-    check('one that reads the shared folder gets no copy of its own', not h.path(CODEX).exists() and 'Codex reads the universal folder' in out, out)
+    check('one that reads the shared folder gets no copy of its own', not h.path(CODEX).exists() and 'Codex reads the folder of Universal, so' in out, out)
     check('one that is not found is served and it is said', 'Kode was not found on this computer' in out and 'Claude Code was not' not in out, out)
     check('another skill of the name is left alone, and it is said', h.has('.trae/skills', {**foreign, 'tool.sh': None}) and 'Left alone' in out, out)
     check('nobody else gets it', not h.path('.gemini/config/skills').exists())
