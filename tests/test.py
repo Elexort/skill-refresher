@@ -1526,6 +1526,20 @@ def the_choice_no_answer():
     r.stars = 0
     h.do('uninstall')
     picks(h, None, 'if that list tells nothing, a person chooses', 'not certain')
+    refuse = lambda what: (429, b'') if what.startswith('gitlab.com/other/demo') else None
+    h = world_of(); author(); copies(1, 60)
+    world.repo('other/demo', {'README.md': 'x'}, host='gitlab.com', age=100)
+    world.instead = refuse
+    picks(h, 'maker/skills', 'GitLab refuses after its search has answered: left out, as when it refuses the search')
+    h = world_of({**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://gitlab.com/other/demo.\n'})
+    world.repo('other/demo', under('skills/demo', {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://gitlab.com/other/demo.\n'}), host='gitlab.com', age=100)
+    world.repo('maker/second', under('second', {'SKILL.md': md('second')}), age=100)
+    world.catalogue.append(('second', 'maker/second', 3))
+    h.put(AGENTS, {'SKILL.md': md('second')}, 'second')
+    world.instead = refuse
+    h.do('add-all')
+    check('not one that SKILL.md links to; and add-all goes on to the next skill', not h.state() and 'demo: gitlab.com refuses' in h.out and (h.state('second') or {}).get('repo') == 'maker/second', h.out)
+    world.instead = None
 
 
 @scenario
@@ -1947,6 +1961,10 @@ def from_the_web():
             check(f'from {pathlib.Path(shell[0]).stem}: add with arguments', h.state() and h.state()['days'] == '4' and h.has(AGENTS, LATER) and 'after: 0' in out, out)
             check('it leaves nothing in the session and does not close it', 'left: Continue' in out and 'still here' in out, out)
             h.do('uninstall')
+            for what, args, code in ('a refusal gives a code', 'add no-such', 1), ('what went well gives none', f'add {PAGE}', 0):
+                p = subprocess.run([*shell, f"& ([scriptblock]::Create((irm {address}))) {args}; 'still here'"], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+                check(what, p.returncode == code and b'still here' in p.stdout, p)
+            h.do('uninstall')
     else:
         text = program().read_text()
         for part in (0.3, 0.8, 0.999):
@@ -1955,6 +1973,8 @@ def from_the_web():
         p = subprocess.run(f'curl -fsSL "{address}" | sh -s -- add {PAGE} --safe-days 4', shell=True, env=h.env(), cwd=WORK, capture_output=True, stdin=subprocess.DEVNULL)
         check('through a pipe: add with arguments', h.state() and h.state()['days'] == '4' and h.has(AGENTS, LATER), p.stdout + p.stderr)
         h.do('uninstall')
+        p = subprocess.run(f'curl -fsSL "{address}" | sh -s -- add no-such', shell=True, env=h.env(), cwd=WORK, capture_output=True, stdin=subprocess.DEVNULL)
+        check('a refusal gives a code', p.returncode == 1 and b'install it first' in p.stderr, p)
         p = subprocess.run(f'curl -fsSL "{address}" | sh', shell=True, env=h.env(), cwd=WORK, capture_output=True, stdin=subprocess.DEVNULL, start_new_session=True)
         check('through a pipe without a terminal it asks nothing', b'only in a terminal' in p.stderr and not h.root.exists(), p.stderr)
 

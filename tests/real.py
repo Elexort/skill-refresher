@@ -1,9 +1,10 @@
-"""What the stand-in cannot show: the real hosts, and the real scheduler with the real home folder.
+"""What the stand-in cannot show: the commands of README from the public address, the real hosts, and the real scheduler with
+the real home folder.
 
 The scheduler works for one skill, test-skill, whose repository is the stand-in's, and everything is taken away
 afterwards. The user's real PATH is touched only on GitHub's machines (the variable CI).
 """
-import os, pathlib, subprocess, time
+import os, pathlib, re, shutil, subprocess, time
 import __main__ as t
 
 HOME = pathlib.Path.home()
@@ -31,6 +32,21 @@ def asked(h, *args, script=None):
             break
     print(f'skip  {args[1]}: {h.out.strip()}')
     return False
+
+
+def the_readme(check):
+    """Its commands word for word, in each shell they may be pasted into. What is on main answers, not what is being tested."""
+    commands = [c.strip() for c in re.findall(r'```\n(.*?)```', (t.HERE / 'README.md').read_text(encoding='utf-8'), re.S)
+                if 'raw.githubusercontent.com' in c and ('powershell' in c) == t.WINDOWS]
+    check('README has a command for a person and one for an agent', len(commands) == 2, commands)
+    for command, answer in zip(commands, ('only in a terminal', 'exa-search is in no folder of a known harness')):
+        for shell in ([['cmd', '/c'], ['powershell', '-c'], ['pwsh', '-c'], [t.git_bash(), '-c']] if t.WINDOWS else [['sh', '-c'], ['bash', '-c'], ['zsh', '-c']]):
+            if shutil.which(shell[0]):
+                h = t.Home()
+                line = f'cmd /c {command}' if shell[0] == 'cmd' else [*shell, command]   # a list would be quoted once more
+                p = subprocess.run(line, env=h.env(), cwd=t.WORK, stdin=subprocess.DEVNULL, capture_output=True, start_new_session=True)
+                name = 'a person' if command == commands[0] else 'an agent'
+                check(f'the command for {name}, in {pathlib.Path(shell[0]).stem}', answer in (p.stdout + p.stderr).decode('utf-8', 'replace') and not h.root.exists(), p)
 
 
 def the_hosts(check):
@@ -149,6 +165,6 @@ def the_scheduler(check):
 
 
 def main(check):
-    for f in (the_hosts, the_scheduler):
+    for f in (the_readme, the_hosts, the_scheduler):
         print(f'---- {f.__name__.replace("_", " ")}, for real', flush=True)
         f(check)

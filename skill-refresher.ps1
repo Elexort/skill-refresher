@@ -581,7 +581,7 @@ function Set-Silent($On = $X.host, $Limit = $G.Limit, [switch]$Link) {   # -Link
 }
 # Born: the birthday in seconds, 0 if not known; Link: SKILL.md itself links to it; Later: it is asked only when nobody of the first is proved;
 # Stays: a fork whose parent is not proved.
-function New-Candidate($On, $Repo) { [pscustomobject]@{ Later = $true; Installs = 0L; Stars = 0L; Born = 0L; Fork = $false; Stays = $false; Link = $false; host = $On; repo = "$Repo"; path = '' } }
+function New-Candidate($On, $Repo) { [pscustomobject]@{ Later = $true; Installs = 0L; Stars = 0L; Born = 0L; Fork = $false; Stays = $false; Link = $false; Hand = $false; host = $On; repo = "$Repo"; path = '' } }
 function Set-Details($C, $J) { $C.Stars = [long]$J[$(if ($C.host -eq 'gitlab.com') { 'star_count' } else { 'stargazers_count' })]; $C.Born = Get-Seconds $J['created_at']; $C.Fork = [bool]$J['fork'] }
 function Get-Candidates($File) {   # whoever may have it: three searches by name, the links in the file, the repositories at hand
     $n = $X.Skill; $G.Now = 0L; $all = @{}
@@ -606,7 +606,7 @@ function Get-Candidates($File) {   # whoever may have it: three searches by name
     }
     # A repository read for another skill may have this very file: no search names it, but it is at hand.
     foreach ($k in @($G.TreeAt.Keys)) {
-        if (@($G.Trees[$k] | Where-Object { $_.Hash -in $G.Wanted -and $_.File -cmatch '(^|/)SKILL\.md$' })) { $h, $r = ($k -replace '@HEAD$') -split '/', 2; $c = Add $h $r; if ($c) { $c.Later = $false } }
+        if (@($G.Trees[$k] | Where-Object { $_.Hash -in $G.Wanted -and $_.File -cmatch '(^|/)SKILL\.md$' })) { $h, $r = ($k -replace '@HEAD$') -split '/', 2; $c = Add $h $r; if ($c) { $c.Later = $false; $c.Hand = $true } }
     }
     foreach ($i in 0, 1) {
         if ($j[$i] -is [Collections.IDictionary] -and $j[$i].ContainsKey(('skills', 'items')[$i])) { continue }
@@ -657,7 +657,11 @@ function Get-Holders($Found) {   # which of them have a file that is wanted? $nu
                 $c = $a[$i].Code; $of = "$($left[$i].host)/$($left[$i].repo)"
                 if ($c -eq 200) { if ($Latin.GetString($a[$i].Bytes, 0, [Math]::Min(64, $a[$i].Bytes.Length)) -cmatch 'PACK') { $yes[$of] = 1 } }
                 elseif ($c -lt 400 -or $c -ge 500) { $still += $left[$i] }
-                elseif ($c -eq 429 -or -not (Test-NoRepository $of)) { $X.host = $left[$i].host; $G.Limit = 0L; return $null }
+                elseif ($c -eq 429 -or -not (Test-NoRepository $of)) {
+                    if ($left[$i].host -ne 'gitlab.com') { $X.host = $left[$i].host; $G.Limit = 0L; return $null }
+                    # Left out, as its search is; but not one that SKILL.md links to, or that is known to have the file.
+                    if ($left[$i].Link -or $left[$i].Hand) { Set-Silent 'gitlab.com' 0L -Link:$left[$i].Link }
+                }
             }
             $left = $still
         }
@@ -1628,6 +1632,7 @@ function Add-All {
             $found = Find-Source
             if ($null -eq $found) {
                 if ($null -eq $G.Limit) { Write-Out "$($s): $(Get-WhyNot). Try again later."; continue }
+                if ($X.host -in 'gitlab.com', 'codeberg.org') { Write-Out "$($s): $(Get-WhyNot)."; continue }   # the other skills hardly ever need it
                 Write-Out "$($s): $(Get-WhyNot).", 'The same command will go on from here.'; $G.Exit = 1; return
             }
             if (-not $found) { Write-Out $(if ($X.Elsewhere) { "$($s): $(Get-Foreign)" } elseif ($G.GoneFrom) { "$($s): $($G.GoneFrom) had it, but has no such skill now. Your copy stays as it is." } else { $lines = @(Get-Unknown); $lines[0] = "$($s): $($lines[0])"; $lines }); continue }
@@ -1867,5 +1872,11 @@ try {
     }
 } catch {
     if ("$_" -ne 'left') { Write-Refusal $_ }; $G.Exit = 1
-} finally { if ($Itself) { try { Remove-Mark } catch { } }; $env:PSModulePath = $modules; if ($Me) { exit $G.Exit } }
+} finally {
+    if ($Itself) { try { Remove-Mark } catch { } }; $env:PSModulePath = $modules
+    if ($Me) { exit $G.Exit }
+    # From the web it runs inside a session that must not be closed. Only "powershell -c" is told of a refusal: it ends by itself.
+    $line = [Environment]::GetCommandLineArgs() -join ' '
+    if ($G.Exit -and $line -match ' -c(ommand)? ' -and $line -notmatch ' -noe') { $Host.SetShouldExit($G.Exit) }
+}
 } @args

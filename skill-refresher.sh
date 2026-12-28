@@ -611,7 +611,10 @@ had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 1: r
             n=100000; while read -r row; do n=$((n + 1)); head -c 64 "$T/v$n" 2>/dev/null | grep -aq PACK && echo "$row"; done < "$T/left" >> "$T/yes"
             grep '^4' "$T/codes" > "$T/refused"
             while read -r code _ u; do
-                [ "$code" != 429 ] && no_repository "${u%.git/*}" || { host=${u%%/*} limit=0; return 1; }
+                u=${u%.git/*}; [ "$code" = 429 ] || ! no_repository "$u" || continue
+                host=${u%%/*} limit=0; u=${u#*/}; [ "$host" = gitlab.com ] || return 1
+                # Left out, as its search is; but not one that SKILL.md links to, or that is known to have the file.
+                if grep -qixF "$host $u" "$T/by.link"; then mute 1; elif grep -qixF "$host $u" "$T/by.hand"; then mute; fi
             done < "$T/refused"
             awk 'FILENAME == ARGV[1] { if ($1 !~ /^[24]/) { sub(/\.git\/git-upload-pack$/, "", $3); no[$3] = 1 } next } ($7 "/" $8) in no' "$T/codes" "$T/left" > "$T/still"
             [ -s "$T/still" ] || break
@@ -1515,6 +1518,7 @@ add_all() {
         else find_source; case $? in
             1) if [ -n "$elsewhere" ]; then say "$skill: $(foreign)"; elif [ -n "$gone_from" ]; then say "$skill: $gone_from had it, but has no such skill now. Your copy stays as it is."; else say "$skill: $(unknown)"; fi; continue ;;
             2) [ -n "$limit" ] || { say "$skill: $(why_not). Try again later."; continue; }
+                case $host in gitlab.com|codeberg.org) say "$skill: $(why_not)."; continue ;; esac   # the other skills hardly ever need it
                 say "$skill: $(why_not). The same command will go on from here."; exit 1 ;;
         esac; fi
         (turn_on >/dev/null && say "$skill: from $(label): $(outcome).")

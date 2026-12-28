@@ -10,9 +10,10 @@ the hosts, `tests/hosts.py`: real git repositories, answers in the hosts' own fo
 after the command runs only the scenarios with it in their names; a whole name runs that one alone.
 
 - `--together 6`: so many scenarios at once; the whole suite then takes some five minutes on Windows, three in WSL.
-- `--real`: also `tests/real.py`, a few cases on the real hosts, and the real scheduler with the real home folder, for one
-  skill, `test-skill`; it cleans up after itself. The user's real PATH is touched only where `CI` is set. Run it in WSL before
-  the push of a change to the state's keys or to where files lie: nothing else shows that `real.py` still fits.
+- `--real`: also `tests/real.py`: the commands of README from the public address (what is on `main` answers them), a few cases
+  on the real hosts, and the real scheduler with the real home folder, for one skill, `test-skill`; it cleans up after itself.
+  The user's real PATH is touched only where `CI` is set. Run it in WSL before the push of a change to the state's keys or to
+  where files lie: nothing else shows that `real.py` still fits.
 - `--show`: prints the dialogues as a person sees them.
 - `python tests/demo.py`: the dialogue by hand, with made-up skills, home folder and hosts, started by the command from README.
   With `--answers "1,1,,n"` it types them itself into a real Windows console, where the suite only has a pipe: run it there after
@@ -40,5 +41,5 @@ last commit says `[skip ci]`. macOS can be tried only there. For a public reposi
 
 ## Not covered
 
-- The program's renewal from its real repository, and the first command from the web: tried only with the stand-in.
+- The program's renewal from its real repository: tried only with the stand-in.
 - A real wait of days, Windows 10, macOS before 15, folders kept in OneDrive, an active antivirus, a real power cut.
