@@ -14,7 +14,7 @@ only by the command `install`. A new version waits 2 days before it is put in pl
 |---|---|
 | `skill-refresher status` | what is updated and from where, whether a new version waits and until when, for GitHub a link to the last changes, the last error, whether the task was switched off in the system's scheduler |
 | `skill-refresher add <skill>` | turns updates of an installed skill on, or changes the settings if they are on; the address of its page may stand in place of the name |
-| `skill-refresher add-all` | turns them on for every skill found, and says why for those it leaves out |
+| `skill-refresher add-all` | turns them on for every skill found, and says why for those it leaves out, such as clones that the user works on |
 | `skill-refresher install <address> <program> ...` | installs a new skill from the address of its page into the programs named, and turns its updates on; `--all` in place of the names: into all found |
 | `skill-refresher remove <skill>` | turns them off for a skill; the skill stays |
 | `skill-refresher remove-all` | turns them off for all |

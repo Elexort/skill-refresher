@@ -11,6 +11,9 @@ What changes for those who use it. Nothing has been released yet: the versions b
 - An address that you paste is checked at once: only this very skill is looked for there, and you are told if your copy is
   not like it.
 - Ctrl+C at any moment leaves the terminal as it was and nothing half done.
+- `add-all` and "choose all" take skills installed with `git clone` too, and leave out only those that you work on yourself: the
+  clones with commits of yours.
+- `--help` explains the commands.
 - Sources are written as `GitHub: owner/repository`.
 
 ## 0.5.0

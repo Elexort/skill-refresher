@@ -69,7 +69,8 @@ The scheduler starts `run <skill>` at login and at noon.
   copies are completed from the old folder. What has only been moved has the same version and does not wait.
 - **Who asks** (`asking`): only the dialogue, and `install` when no program is named. No other command ever does, not in a terminal
   either: agents run commands in a real one and would hang. `turn_on` itself never asks: what a person has agreed to replace is in
-  `$T/agreed` (`$G.Agreed`) before it is called, what is to be installed anew in `$T/into`.
+  `$T/agreed` (`$G.Agreed`) before it is called, what is to be installed anew in `$T/into`. The yes is kept in the state (`yes`, by the
+  hash of what was there) until it is done: the version may have to wait.
 - **A question** (`question`, `row`, `under`, `reply`; `New-Question`, `Add-Row`, `$G.Ask`, `Read-Reply`): the only way to ask. It
   numbers the rows, reads one number, several, days or an address, repeats itself after a wrong answer and gives back "back" for -1,
   Esc and the end of the input; `help` names the function that explains the question. Each screen is a loop of its own in which
@@ -77,8 +78,11 @@ The scheduler starts `run <skill>` at login and at noon.
 - **The screen** (`busy`, `calm`, `tell`; `Show-Busy`, `Hide-Busy`, `Write-Out`): `busy` says what is being done on a line that moves, and
   does nothing where nobody asks. Whatever is written meanwhile goes through `tell`, or it lands in that line. Whatever may take more
   than a second sets its own `busy`. `leave` gives the terminal back as it was.
+- **Installing** (`install`, `survey`, `room`, `on_from`): the latest version comes at once only to one that is not on yet; to one that is, a
+  new folder gets what the others have, and nothing is looked at that waits. From another source than now it is refused.
 - **Ctrl+C** (`hold`, `release`; `Suspend-Break`, `Resume-Break`): all that needs the network is downloaded before the skill is written
-  down, so until then a break leaves nothing; from there until the files are in place it is passed over, for a second or so.
+  down, so until then a break leaves nothing; from there until the files are in place, and while a skill is being turned off, it is held:
+  what was begun is finished, the dialogue says how it went and leaves (`note_break`, `heed_break`; `Assert-NotBroken`).
 - **An address that a person pastes** (`find_given`): only the skill in hand is looked for there, by its text, then by its name;
   `judge` says which copies are not from there, and only a person may have them replaced (`agree`).
 - **A command to be copied** (`how`): every text that shows one asks here. While nothing is on yet it is the one from the web: the
@@ -131,7 +135,8 @@ The scheduler starts `run <skill>` at login and at noon.
   folders are marked `new` until they have it: so what was cut short is finished by the next run, even if a newer version
   has come out. Files are prepared in `<skill>/.skill-refresher/` and moved one by one, SKILL.md last. Only files of a
   version's list are ever replaced, and only unchanged ones of an earlier list deleted.
-- **Clones** (`pull`): git updates them, fast-forward only, after the list has been checked.
+- **Clones** (`pull`): git updates them, fast-forward only, after the list has been checked. "All" takes them like any other skill,
+  but for what the person works on (`own_work`): a clone with a commit of theirs, and nothing but a link into a checkout.
 - **Checkouts behind a link** (`by_link`) are left alone: somebody develops skills there.
 - **Lock** (`lock`): one for each skill and one for the program. Nothing is locked while a run waits between attempts.
 - **Scheduler** (`schedule`, `unschedule`): launchd, a systemd user timer, Task Scheduler, without administrator rights.
@@ -139,7 +144,7 @@ The scheduler starts `run <skill>` at login and at noon.
   not start; where the scheduler cannot be asked, as over ssh, nothing is claimed.
 - **Refusal** (`able`): whatever a silent run needs is checked before anything is installed, because later nobody would
   see an error.
-- **The start**: started from anywhere, the script puts itself into the shared folder if there is none there or an older
+- **The start**: started from anywhere, the script puts itself into the program's folder if there is none there or an older
   one (`VERSION`), and hands the command over to that copy. So raise `VERSION` in both scripts with every push to `main` that
   changes one of them: with the same number whoever starts the new one from the web goes on with the old copy, until that
   has renewed itself. The last part goes up for a fix, the middle one for something new; `CHANGELOG.md` has a heading for

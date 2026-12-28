@@ -59,7 +59,8 @@ function Register-ScheduledTask { param($TaskName, $Action, $Trigger, $Settings,
 function New-TestScheduler { $o = New-Object PSObject; $o | Add-Member ScriptMethod Connect { }; $o | Add-Member ScriptMethod GetFolder { $this }
     $o | Add-Member ScriptMethod GetTask { if (-not (Test-Path -LiteralPath "$Test\$($args[0])")) { throw [IO.FileNotFoundException]'none' }; @{ Enabled = -not (Test-Path -LiteralPath "$Test-off\$($args[0])") } }; $o }
 function Get-ScheduledTask { param($TaskName, $ErrorAction) if (Test-Path -LiteralPath "$Test\$TaskName") { @{ TaskName = $TaskName } } }
-function Unregister-ScheduledTask { param($TaskName, [switch]$Confirm, $ErrorAction) [IO.File]::Delete("$Test\$TaskName") }
+function Unregister-ScheduledTask { param($TaskName, [switch]$Confirm, $ErrorAction)
+    if (Test-Path "$env:USERPROFILE\slow-tasks") { [IO.File]::WriteAllText("$env:USERPROFILE\now", ''); [Threading.Thread]::Sleep(1500) }; [IO.File]::Delete("$Test\$TaskName") }
 function Start-Sleep { param($Seconds) if ($Seconds -gt 30 -and (Test-Path "$env:USERPROFILE\on-sleep.cmd")) { & "$env:USERPROFILE\on-sleep.cmd" | Out-Null }
     if ($Seconds -lt 30) { [Threading.Thread]::Sleep(1000 * $Seconds) } }
 '''
@@ -68,14 +69,14 @@ STUBS = {
 shift; case $1 in
     show-environment) ;; daemon-reload) ;;
     enable) [ ! -e "$HOME/no-tasks" ] || exit 1; [ ! -e "$HOME/slow-tasks" ] || { : > "$HOME/now"; /bin/sleep 1.5; }; mkdir -p "$HOME/.tasks"; cp "$HOME/.config/systemd/user/$3" "$HOME/.tasks/${3%.timer}"; rm -f "$HOME/.tasks-off/${3%.timer}" ;;
-    disable) rm -f "$HOME/.tasks/${3%.timer}" ;;
+    disable) [ ! -e "$HOME/slow-tasks" ] || { : > "$HOME/now"; /bin/sleep 1.5; }; rm -f "$HOME/.tasks/${3%.timer}" ;;
     is-active) [ -e "$HOME/.tasks/${3%.timer}" ] || exit 4; [ ! -e "$HOME/.tasks-off/${3%.timer}" ] || exit 3 ;;
 esac
 ''',
     'launchctl': '''#!/bin/sh
 case $1 in
     bootstrap|load) [ ! -e "$HOME/no-tasks" ] || exit 1; [ ! -e "$HOME/slow-tasks" ] || { : > "$HOME/now"; /bin/sleep 1.5; }; mkdir -p "$HOME/.tasks"; n=${3##*/}; cp "$3" "$HOME/.tasks/${n%.plist}"; rm -f "$HOME/.tasks-off/${n%.plist}" ;;
-    bootout) rm -f "$HOME/.tasks/${2##*/}" ;;
+    bootout) [ ! -e "$HOME/slow-tasks" ] || { : > "$HOME/now"; /bin/sleep 1.5; }; rm -f "$HOME/.tasks/${2##*/}" ;;
     list) [ -e "$HOME/.tasks/$2" ] ;;
     print) case $2 in gui/*/*) [ -e "$HOME/.tasks/${2##*/}" ] && [ ! -e "$HOME/.tasks-off/${2##*/}" ] ;; esac ;;
 esac
@@ -183,10 +184,10 @@ class Home:
         f = self.root / name / 'state'
         if not f.exists():
             return None
-        s = {'dir': [], 'other': [], 'file': [], 'old': []}
+        s = {'dir': [], 'other': [], 'yes': [], 'file': [], 'old': []}
         for line in f.read_text(encoding='utf-8').splitlines()[1:]:
             k, _, v = line.partition(' ')
-            if k in ('dir', 'other', 'file', 'old'):
+            if k in ('dir', 'other', 'yes', 'file', 'old'):
                 s[k].append(v)
             else:
                 s[k] = v
@@ -557,8 +558,17 @@ def links_and_clones():
     git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
     git('remote', 'set-url', 'origin', 'git@github.com:maker/demo.git')
     r.push(V2)
+    git('config', 'user.email', 'Me+.*@example.com')
+    git('-c', 'user.name=Me', 'commit', '-q', '--allow-empty', '-m', 'mine')
     h.do('add-all')
-    check('add-all leaves a clone out', not h.state() and 'clone' in h.out, h.out)
+    check('add-all leaves out a clone with a commit of the user\'s own', not h.state() and 'demo: left out, you work on it yourself' in h.out, h.out)
+    out = h.talk('2')
+    check('and "Choose all" does, and says so', 'Left out: demo. You work on it yourself.' in out and not h.state(), out)
+    git('reset', '-q', '--hard', 'HEAD^')
+    git('config', 'user.email', '.*')   # it is a text, not a pattern
+    h.do('add-all')
+    check('any other clone is taken', bool(h.state()), h.out)
+    h.do('remove', 'demo')
     h.do('add', 'demo')
     check('a clone is turned on by its remote', bool(h.state()) and not h.has(AGENTS, {'tool.sh': V2['tool.sh']}), h.out)
     h.daily(2.1)
@@ -1192,6 +1202,8 @@ def moved_and_added():
     h.do('add', 'https://github.com/maker/skills/tree/main/new/demo')
     check('either address again changes nothing', h.code == 0 and h.state()['waiting'] and h.state()['version'] and h.has(AGENTS, V1), h.state())
     h.do('install', 'https://github.com/maker/skills/tree/main/new/demo', 'universal')
+    check('nor does install', h.code == 0 and h.state()['waiting'] and h.has(AGENTS, V1), h.out)
+    h.do('add', 'demo', '--safe-days', '0')
     check('unless it is wanted at once', h.has(AGENTS, LATER) and h.state()['there'] == 'new/demo', h.out)
     h, r = on()
     r.push(under('other/demo', V1), ago=9)
@@ -1958,6 +1970,12 @@ def the_program_itself():
     h.do('add', PAGE, script=newer)
     check('a newer one takes its place', h.code == 0 and h.installed().read_bytes() == newer.read_bytes(), h.out)
     check('it tells its version', h.do('--version') == f'{NAME} 0.12.0\n' and h.code == 0 and h.do('status').endswith(f'\n\n{NAME} 0.12.0\n'), h.out)
+    for ask in '--help', '-h', 'help':
+        out = h.do(ask)
+        check(f'{ask}: every command and flag', h.code == 0 and all(f'{NAME} {c}' in out for c in ('add <skill>', 'add-all', 'install <address>', 'status', 'remove <skill>', 'remove-all', 'uninstall', '--version'))
+              and '--safe-days N' in out and '  --all ' in out and max(map(len, out.splitlines())) < 120, out)
+    for wrong in ['none-such'], ['add'], ['status', 'demo'], ['add', 'demo', '--all'], ['add-all', '--none-such'], ['add', 'demo', 'universal']:
+        check(f'{" ".join(wrong)}: the same, and an error', h.do(*wrong) == out and h.code == 2, h.out)
 
     h, r = Home(), two_versions(5)
     own = world.repo(f'Elexort/{NAME}', {SCRIPT.name: old.read_bytes(), 'README.md': 'x'}, id=OWN_ID)
@@ -2115,13 +2133,12 @@ def dialogue_answers():
     for n in 'a1', 'b2':
         h.put(AGENTS, {'SKILL.md': md(n, 'x')}, n)
     h.put(AGENTS, V1)
-    asks = 'What to do with them?'
     out = SHOWN['answers of every kind'] = h.talk('', '   ', 'demo', '3 5', '0', '1) and 03).', '-1', '1-3', ESC, '2,2;1', ESC, '-1')
     check('an empty answer and one of blanks do nothing', '> \n>\n> demo\n' in re.sub('> +\n', '>\n', out).replace('>\n>', '> \n>', 1), out)
     check('what is no number is explained', '> demo\nType the numbers from the list.\n' in out, out)
     check('a number that is not in the list: it is named, and nothing is chosen', '> 3 5\nThere is no 5 in the list, so nothing was chosen.' in out and '> 0\nThere is no 0 in the list' in out, out)
-    chosen = re.findall(r'Chosen skills: (.*)\. ' + re.escape(asks), out)
-    check('every run of digits is a number: 2-5 is 2 and 5; -1 and Esc lead back', chosen == ['a1, demo', 'a1, demo', 'a1, b2'] and h.code == 0 and not h.root.exists(), (chosen, out))
+    chosen = re.findall(r'Turning automatic updates on: (.*)\.\nNew versions', out)
+    check('every run of digits is a number: 2-5 is 2 and 5; -1 and Esc lead back', chosen == ['a1, demo', 'a1, demo', 'a1, b2'] and 'What to do with them' not in out and h.code == 0 and not h.root.exists(), (chosen, out))
     out = h.talk('3', '1 1', '2 1', '-1', '1', '31', '1 2', 'two', '-1', '1', '0')
     check('days: only 0 to 30, and -1 leads back to the question before', out.count('> 31\nType a number from 0 to 30.') == 1 and '> two\nType a number from 0 to 30.' in out and out.count('Where to update demo') == 3 and h.state()['days'] == '0', out)
     out = h.talk('3', 'https://github.com/maker/skills', '1 2', '2')
@@ -2192,7 +2209,8 @@ def dialogue_several():
     for n in 'lost', 'own', 'zz':
         h.put(AGENTS, {'SKILL.md': md(n, 'x')}, n)
     h.put(AGENTS, {'SKILL.md': md('cloned', 'x')}, 'cloned')
-    hosts.git(h.path(AGENTS, 'cloned'), 'init', '-q')
+    for a in ['init', '-q'], ['config', 'user.email', 'me@example.com'], ['config', 'user.name', 'me'], ['commit', '-q', '--allow-empty', '-m', 'x']:
+        subprocess.run(['git', '-C', str(h.path(AGENTS, 'cloned')), *a], check=True)
     h.do('add', 'https://github.com/maker/skills/tree/main/second', '--safe-days', '9')
     out = SHOWN['several at once'] = h.talk('2 5 3 4', '1', '4', '1', 'https://github.com/maker/skills', '1')
     check('several: the days are asked once and count for those that are on too', out.count('How many days') == 1 and h.state()['days'] == h.state('second')['days'] == '4', out)
@@ -2204,13 +2222,13 @@ def dialogue_several():
     out = h.talk('2 3 5', '1', '2', ESC, '2 5', '2')
     check('Esc at an unclear one ends it, and what is on stays on', 'Where to update lost' in out and 'Done. Kept up to date now: demo, second.' in out, out)
     check('turning several off: those that are on', not h.state() and not h.tasks() and 'The skills themselves stay' in out, out)
-    out = SHOWN['choose all'] = h.talk('7', '1', '2', ESC)
-    check('"Choose all" leaves out a clone and says so', 'Left out: cloned.' in out and 'Chosen skills: demo, lost, own, second, zz.' in out and not h.state('cloned') and h.state(), out)
+    out = SHOWN['choose all'] = h.talk('7', '2', ESC)
+    check('"Choose all" leaves out what the user works on, and says so', 'Turning automatic updates on: demo, lost, own, second, zz.\nLeft out: cloned. You work on it yourself.' in out and 'What to do' not in out and not h.state('cloned') and h.state(), out)
     out = h.talk('7 1')
-    check('unless it is chosen by its number too', 'Chosen skills: cloned, demo' in out, out)
+    check('unless it is chosen by its number too', 'Chosen skills: cloned, demo, lost, own, second, zz. Kept up to date already: demo, second. What' in out and 'Left out' not in out, out)
     h.do('remove-all')
-    before = h.talk('1')
-    check('one by itself is asked about its source', 'Where to update cloned from?' in before or 'cloned' in before, before)
+    out = h.talk('1')
+    check('one by itself is asked about its source', 'Where to update cloned from? It was not found.' in out, out)
 
     h = Home()
     names = [f's{i}' for i in range(6)]
@@ -2219,7 +2237,7 @@ def dialogue_several():
         world.catalogue.append((n, f'maker/{n}', 9))
         h.put(AGENTS, {'SKILL.md': md(n, 'x')}, n)
     world.left = 12
-    out = SHOWN['the limit of GitHub in the middle'] = h.talk('7', '1', '2')
+    out = SHOWN['the limit of GitHub in the middle'] = h.talk('7', '2')
     on = [n for n in names if h.state(n)]
     check('when the requests have run out: what is on, and until when to wait', 0 < len(on) < 6 and re.search(rf'GitHub asks to wait until (\d\d:\d\d).*\nKept up to date now: {", ".join(on)}\. Choose the rest again after \1', out), out)
     world.left = 60
@@ -2274,9 +2292,14 @@ def breaking_off():
     check('Ctrl+C during the download: nothing was changed', mark.exists() and clean(), (h.out, h.out.restored, h.root.exists()))
     mark.unlink()
     h.path('slow-tasks').write_text('')
-    out = h.talk('1', '1', '2', when(mark, CTRL_C), '2', env=tmp)
-    check('Ctrl+C while it is put in place: that is brought to its end', mark.exists() and h.has(AGENTS, LATER) and h.state()['error'] == '' and h.state()['day'] and len(h.tasks()) == 1 and out.restored is True, (out, h.state()))
+    out = h.talk('1', '1', '2', when(mark, CTRL_C), env=tmp)
+    check('Ctrl+C while it is put in place: that is brought to its end, it is said, and then it leaves', out.code and re.search(r'\nDone\. demo is up to date[^\n]*\n*$', out) and mark.exists() and h.has(AGENTS, LATER) and h.state()['error'] == '' and h.state()['day'] and len(h.tasks()) == 1 and out.restored is True, (out, h.state()))
+    h.do('add', PAGE)
+    mark.unlink()
+    out = h.talk('1', '2', when(mark, CTRL_C), env=tmp)
+    check('Ctrl+C while updates are turned off: nothing of them is left', out.code and re.search(r'\nDone\. Automatic updates of demo are off[^\n]*\n*$', out) and mark.exists() and not h.state() and not h.tasks() and out.restored is True, (out, h.tasks()))
     h.path('slow-tasks').unlink()
+    h.do('add', PAGE)
     if WINDOWS:
         for shell in ['cmd', '/c'], [POWERSHELL[0], '-NoProfile', '-Command']:
             out = h.talk(CTRL_C, cmd=[*shell, NAME], env={'PATH': f'{h.root / ".bin"};{os.environ["PATH"]}'})
@@ -2328,8 +2351,6 @@ def install():
     h.path('.pi').mkdir()
     h.do('install', PAGE, '--all')
     check('--all: every program that is found', h.has('.gemini/config/skills', {'new.txt': 'n'}) and h.has(CLAUDE, {'new.txt': 'n'}) and h.state()['days'] == '5', h.out)
-    h.do('add', PAGE, '--force-install')
-    check('--force-install is no more', h.code == 2, h.out)
 
     h = Home()
     world.repo('maker/one-skill', {'SKILL.md': md('short', 'x')})
@@ -2345,12 +2366,118 @@ def install():
     h.put(AGENTS, V1)
     h.do('add', PAGE)
     h.do('install', 'https://github.com/new/home', 'claude-code')
-    check('from another source than until now: it is said what is not updated any more', h.state()['repo'] == 'new/home' and h.has(CLAUDE, {'SKILL.md': LATER['SKILL.md']}), h.out)
+    check('one that is on from another source: it stays so, and what to do is said', h.code == 1 and h.state()['repo'] == 'maker/skills' and not h.path(CLAUDE).exists()
+          and 'already, from GitHub: maker/skills, folder skills/demo, and' in h.out and 'To take it from GitHub: new/home, folder demo instead' in h.out and re.search('remove demo"?\\. *\nNothing was changed|remove demo"?\\. Nothing was changed', h.out), h.out)
     h = Home()
     r = two_versions(5)
     world.left = 0
     h.do('install', PAGE, 'universal')
-    check('without an answer nothing is left', h.code == 1 and 'asks to wait' in h.out and not h.root.exists() and not h.path(AGENTS, 'demo').exists(), h.out)
+    check('without an answer nothing is left', h.code == 1 and 'asks to wait' in h.out and not h.root.exists() and not h.path('.agents').exists(), h.out)
+    world.left = 60
+
+
+@scenario
+def install_of_one_that_is_on():
+    h, r = Home(), two_versions(5)
+    h.put(AGENTS, V1)
+    for d in '.claude', '.trae':
+        h.path(d).mkdir()
+        h.path(d, 'settings').write_text('x')
+    h.do('add', PAGE)
+    r.push({'skills/demo/SKILL.md': md('demo', 'not yet'), 'skills/demo/new.txt': 'n'})
+    h.daily()
+    waits, asked = h.state()['waiting'], []
+    world.hook = asked.append
+    h.do('install', PAGE)
+    check('the list of programs downloads nothing of a version that waits', 'where to install demo?' in h.out and waits and not [a for a in asked if r.head in a and ('SKILL.md' in a or 'new.txt' in a)], asked)
+    out = h.do('install', PAGE, 'claude-code')
+    check('another program gets the version that is installed, and the later one goes on waiting', h.code == 0 and h.has(CLAUDE, LATER | {'new.txt': None}) and h.has(AGENTS, LATER | {'new.txt': None}) and h.state()['waiting'] == waits
+          and 'installed in Claude Code' in out and 'A new version waits until' in out, out)
+    check('nor is it downloaded now', not [a for a in asked if 'new.txt' in a], asked)
+    world.hook = None
+    h.daily(2.1)
+    check('and comes when it has waited', h.has(CLAUDE, {'new.txt': 'n'}) and h.has(AGENTS, {'new.txt': 'n'}), h.state())
+
+    h, r = Home(), two_versions(0)
+    h.put(AGENTS, V1)
+    h.path('.claude').mkdir()
+    h.path('.claude/settings').write_text('x')
+    h.do('add', PAGE)
+    out = h.do('install', PAGE, 'claude-code')
+    check('while the first version still waits, the other program waits too', h.code == 0 and h.has(AGENTS, V1) and not h.path(CLAUDE).exists() and 'as soon as its version has waited' in out, out)
+    h.daily(2.1)
+    check('and gets it with the others', h.has(CLAUDE, LATER) and h.has(AGENTS, LATER), h.state())
+
+
+@scenario
+def install_where_it_cannot_be():
+    h, r = Home(), two_versions(5)
+    for d in '.claude', '.trae', '.kode':
+        h.path(d).mkdir()
+        h.path(d, 'settings').write_text('x')
+    h.put(CLAUDE, {'notes.txt': 'mine'})
+    h.path('.trae/skills').write_text('a file')
+    out = h.do('install', PAGE, 'universal', 'claude-code', 'trae')
+    check('a program that is left out is named, and why', h.code == 0 and h.has(AGENTS, LATER) and h.has(CLAUDE, {'notes.txt': 'mine', 'SKILL.md': None}) and 'has no SKILL.md: left alone' in out and re.search(r'trae.skills cannot be written to', out), out)
+    out = h.do('install', PAGE, 'trae')
+    check('by itself it is an error', h.code == 1 and 'cannot be written to' in out and 'demo was not installed' in out and 'install it first' not in out, out)
+    h.do('uninstall')
+    wipe(h.path(AGENTS))
+    world.hook = lambda what: world.down.add('raw.githubusercontent.com') if 'tool.sh' in what else None
+    h.do('install', PAGE, 'kode', 'universal')
+    check('after a refusal there are no new folders either', h.code == 1 and not h.path('.kode/skills').exists() and not h.path(AGENTS).exists(), h.out)
+    world.hook = None
+    world.down.clear()
+    if not WINDOWS:
+        h.path('dotfiles/skills').mkdir(parents=True)
+        hosts.git(h.path('dotfiles'), 'init', '-q')
+        h.path('.kode/skills').symlink_to(h.path('dotfiles/skills'))
+        out = h.do('install', PAGE, 'kode', 'universal')
+        check('a folder of skills that is a link into a checkout is left alone, and it is said', h.code == 0 and h.has(AGENTS, LATER) and not h.path('dotfiles/skills/demo').exists() and 'is a link into a git checkout' in out, out)
+        h.do('uninstall')
+    h.path('.claude2/x').mkdir(parents=True)
+    out = h.do('install', PAGE, env={'CLAUDE_CONFIG_DIR': str(h.path('.claude2'))})
+    check('a program with two folders is in the list once', len(re.findall('(?m)^  claude-code ', out)) == 1, out)
+    h.do('install', PAGE, 'Курсор', 'claude-code')
+    check('a word in other letters is not passed over', h.code == 1 and 'there is no program Курсор.' in h.out, h.out)
+    world.repo('maker/odd', {"my skills/de'mo & 1/SKILL.md": md('odd', 'x')})
+    out = h.do('install', "https://github.com/maker/odd/tree/main/my skills/de'mo & 1?tab=readme&x=1")
+    check('the command to be copied has a clean address', "install https://github.com/maker/odd/tree/HEAD/my skills/de'mo & 1 universal" in hosts.urllib.parse.unquote(out) and not re.search("install [^ ]*'", out), out)
+
+
+@scenario
+def two_starts_at_once():
+    h, r = Home(), two_versions(5)
+    h.put(AGENTS, V1)
+    begun, done = threading.Event(), threading.Event()
+
+    def slowly(what):
+        if 'tool.sh' in what and 'raw' in what and not begun.is_set():
+            begun.set()
+            done.wait(60)
+    world.hook = slowly
+    first = subprocess.Popen(h.cmd('add', PAGE), env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    begun.wait(60)
+    out = h.do('add', PAGE)
+    code = h.code
+    done.set()
+    said = first.communicate()[0].decode('utf-8', 'replace')
+    world.hook = None
+    check('one that comes while another is downloading gives up, and harms nothing', code == 1 and 'is being updated right now' in out and first.returncode == 0 and h.has(AGENTS, LATER) and h.state() and h.tasks(), (out, said))
+
+
+@scenario
+def a_yes_is_kept():
+    for first in AGENTS, CLAUDE:
+        h, r = Home(), two_versions(0)
+        foreign = {'SKILL.md': md('demo', 'foreign'), 'x': 'y'}
+        h.put(first, V1)
+        h.put(CLAUDE if first == AGENTS else AGENTS, foreign)
+        out = h.talk('1', PAGE, '1', '2')
+        check(f'an unlike copy is to be replaced when the version has waited; the like one in {first}', 'Your other copies are from there' in out and 'a new version waits' in out and len(h.state()['yes']) == 1 and h.has(first, V1), out)
+        h.put('.lmstudio/skills', foreign)
+        h.daily(2.1)
+        check('then it is, and only that one', h.has(AGENTS, LATER) and h.has(CLAUDE, LATER) and h.has(CLAUDE if first == AGENTS else AGENTS, {'x': 'y'}) and h.has('.lmstudio/skills', {'SKILL.md': foreign['SKILL.md']}) and not h.state()['yes'], h.state())
 
 
 @scenario
@@ -2386,7 +2513,7 @@ def install_in_a_terminal():
         ways, line = [['sh', '-c']], f'curl -fsSL "{address}" | sh -s -- install {PAGE}; echo still here'
     for way in ways:
         out = h.talk('1', cmd=[*way, line])
-        check(f'from the web, in {pathlib.Path(way[0]).stem}', h.has(AGENTS, LATER) and out.endswith('still here\n') or out.rstrip().endswith('still here') and h.state(), out)
+        check(f'from the web, in {pathlib.Path(way[0]).stem}', h.has(AGENTS, LATER) and h.state() and out.rstrip().endswith('still here'), out)
         h.do('uninstall')
         wipe(h.path(AGENTS, 'demo'))
         out = h.talk(CTRL_C, cmd=[*way, line])

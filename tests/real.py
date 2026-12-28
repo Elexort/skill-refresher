@@ -69,6 +69,9 @@ def the_hosts(check):
             continue
         h.edit(name, day='2000-01-01', version='0' * 40, head='', touched='')   # as if it were another one
         h.do('run', name)
+        if 'too many requests' in h.state(name)['error']:
+            print(f'skip  {page}: {h.state(name)["error"]}')
+            continue
         check(f'{host}: a version that is new waits', h.code == 0 and h.state(name)['waiting'] == s['version'] and abs(int(h.state(name)['seen']) - time.time()) < 600, h.state(name))
         h = t.Home()
         h.put(t.AGENTS, {'SKILL.md': 'x'}, name)

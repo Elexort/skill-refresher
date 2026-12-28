@@ -92,8 +92,8 @@ gets the skill when the command is repeated.
 
 `add-all` prints each skill with its source, so that a wrong one can be removed, and those not found with the
 command to complete. A repository that had the very file but has no such skill now is named so. For skills that are
-on already it changes only the number of days, if one is given. Git clones it leaves out: most often somebody works
-in them; an `add` of its own turns one on.
+on already it changes only the number of days, if one is given. It takes git clones too, for many skills are installed that way, and
+leaves out only those with commits of the user's own: they work on these themselves; an `add` of its own turns one on.
 
 Addresses to understand: the page of a folder or of its SKILL.md on the three hosts, a bare repository. Only the
 main branch is followed.

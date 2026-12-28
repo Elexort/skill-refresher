@@ -102,6 +102,8 @@ Searching by a file's content needs a login on all three.
 - `npx skills` writes the origin into `~/.agents/.skill-lock.json` (`sourceUrl`, `skillPath`; `sourceType` `well-known`
   is an ordinary website); `gh skill` into the head of SKILL.md, under `metadata:`: `github-repo`, `github-path`,
   `github-ref`, `github-tree-sha`, the last one being the exact list of files that was installed; a clone has its remote.
+- A clone is no sign that somebody works on the skill: in GitHub's code search 71,552 READMEs have "git clone" together with
+  ".claude/skills", 63,360 have "npx skills add" (28 December 2026).
 - One search request, `q=repo:a/b+repo:c/d+fork:true`, gives the stars and `created_at` of many repositories at once and
   is counted among the 10 searches a minute, not the 60 requests.
 - Installs on skills.sh can be faked and were (JFrog, December 2026: copies of popular skills from repositories made the

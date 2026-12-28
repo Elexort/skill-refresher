@@ -46,13 +46,14 @@ or type the full path: `~/.local/bin/skill-refresher`, on Windows
 - `skill-refresher install <address of the skill's page>`: install a new skill and keep it up to date. It asks into which programs.
   To do without the question, name them in the command, for example `universal claude-code`, or write `--all`: every program found.
 - `skill-refresher add <skill>`: turn on updates of a skill that you have already. Instead of its name you can give the address of its page.
-- `skill-refresher add-all`: turn on updates of all skills found. If one cannot be turned on, it says why.
+- `skill-refresher add-all`: turn on updates of all skills found. If one cannot be turned on, it says why. What you develop
+  yourself, a clone with commits of yours, it leaves out.
 - `skill-refresher status`: what is updated and from where, whether a new version is waiting and until what day, whether all
   is well: it notices, for example, that updates were switched off in the system's scheduler. For GitHub also a link to
   what the last update changed.
 - `skill-refresher remove <skill>`: turn off updates of a skill.
 - `skill-refresher remove-all`: turn off updates of all skills.
-- `skill-refresher --version`: which version of the program you have.
+- `skill-refresher --version`: which version of the program you have. `--help` lists the commands.
 - `skill-refresher uninstall`: delete the program itself.
 
 `--safe-days 5` goes with `install`, `add` and `add-all`: how many days to hold a new version before installing it, from 0 to 30.
@@ -176,6 +177,8 @@ the skill's folder.
 - A program counts as found if its folder has anything besides skills in it. You may name one that was not found: the skill is
   put into its folder all the same, and you are told.
 - If there is nothing with the skill's name in a program's folder yet, or it is this very skill, the latest version is put there.
+- If the skill is kept up to date already, the new program gets the version that the others have, and a newer one goes on waiting.
+  From another source it is not taken: turn off the one there is first.
 
 **What stays on the computer**
 

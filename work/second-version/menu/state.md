@@ -1,6 +1,11 @@
 # State of the work on 0.6.0
 
-Doing: both scripts written, the suite adapted (all green in WSL, Windows being run); next: documents, demo.py, real.py, commit, push the branch, real consoles by hand, review.
+Doing: committed as 013a007 and pushed; reviewed by agent a41deadcd8f85669c. All its findings are fixed (not the debt: SKILL.md ranked in three places,
+`name_it`/`name_new` and `add_all`/`many_on` overlap: for the report), and three later wishes of the developer are in: a group with none on goes straight to the days,
+clones belong to "all" but for the user's own (`own_work`), a real `--help`. WSL 555 ok, Windows being run. Then: commit, push, CI, real consoles by hand,
+the same reviewer again (its answer into a file), the dialogues read as a newcomer, screens.md, report.md, clean up `$TMP/sr` and old `$TMP/sr-*`.
+Decided after the review: `install` of a skill that is on from another source is refused (with the command `remove`); of one that is on from here the new folder gets
+the installed version, the waiting one goes on waiting; after a held Ctrl+C both say how it went and leave.
 - On Windows a snippet is run by `TRY=$TMP/sr/a.py python -X utf8 -u $TMP/sr/try.py`.
 - Not more than 8 scenarios at once on this machine, WSL included.
 - Scratch: `$TMP/sr/` (`wtry.sh SNIPPET.py` runs a snippet with the suite's names in WSL; a.py, b.py are such). Delete at the end.
