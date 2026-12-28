@@ -14,9 +14,9 @@ Branch `dialogue`. Both rounds of the brief are built in both scripts. The scree
 
 ## How it was checked
 
-- The whole suite on the final scripts (d932dcf), no failure anywhere: Windows here 631 checks, WSL 601; GitHub's machines (run 52386080963) ubuntu 622, macos-15 623,
-  macos-latest 628, windows 656. Skipped there: README's `install` command (see below), and on macos-15 one real request that GitHub's limit refused.
-- After that only a test was added (80d1198): its scenario passes here on Windows and in WSL, 22 checks each. Without the hour's margin in `was_before` its first world fails (tried in the ps1).
+- The whole suite on the final scripts (37afb45), no failure: Windows here 637 checks, WSL 609. On GitHub's machines (run 52395445431) ubuntu and windows are green; the two
+  macOS jobs had no machine yet when this was written. The scripts before the last changes (d932dcf, run 52386080963) were green on all four.
+- Each guard of the choice with silent sources was taken out by turns, and a check failed, but for `now_holds`: see below.
 
 - By hand, in the first round, in a console without a window, through the starter: interactive cmd, PowerShell 5.1 and pwsh; Ctrl+C at a question
   and while it searches. `irm | iex` in 5.1 and pwsh, Ctrl+C while something is downloaded, put in place, turned off and while git fetches are in the suite.
@@ -25,33 +25,17 @@ Branch `dialogue`. Both rounds of the brief are built in both scripts. The scree
 - `real.py` asks README's commands of `main`, where 0.5.0 is: the one with `install` is skipped until 0.6.0 is there.
 
 **Review**: `general-purpose`, Opus, `high`. First round: three times by one reviewer, all faults fixed. Second round: another one, `review-2.md` (8 faults), `review-3.md`
-(the fixes: one narrow gap in the choice, proved, and a comment) and `review-4.md` (their fixes: right). All of it is fixed but for a line in `docs/choice.md`, which is
-yours: below. No test holds `now_holds`: it would need this machine's clock moved. Only a test was added after the last look.
+(the fixes: one narrow gap in the choice, proved, and a comment) and `review-4.md` (their fixes: right), `review-5.md` (sources younger than 30 days: no faults).
+All that they found is fixed. No test holds `now_holds`: it would need this machine's clock moved. Left as it is, by the reviewer's advice and mine: if one source alone is proved and the log
+never showed its version by itself, a silent one of under 30 days still leads to a person; rare and safe.
 
-## For you to decide
+## The last changes
 
-1. **A silent source younger than 30 days still keeps the author from being chosen if this version is younger still.** So says the brief ("later than both
-   moments"), but such a source could never be chosen itself, and one that answers is not even compared. Skills that change every few weeks are hit. The
-   reviewer and I think it safe to pass it over, unless it is linked or a fork: one condition in `in_the_way` / `Test-InTheWay`. I recommend it.
-2. GitLab does not tell without a login that a repository is a fork, so a silent one there is judged by its birthday alone. No worse than when it answers.
+- A silent source younger than 30 days is passed over, unless it is linked or a fork, its birthday is not known, or nobody would be chosen anyway: one condition in `in_the_way`, `Test-InTheWay`.
+- "The skill itself stays in its place." for a single one; "1 install", "1 star"; "the universal folder" in running text.
+- The example of a command ends with the last program found whose name has a space: `Universal Antigravity LM Studio` where Claude Code is there too.
 
-## Lines for the documents that are yours
-
-`docs/choice.md`, "No answer is not a no": "… or silent (`hush` for one candidate, `mute` for a whole search)". To "A silent one counts only …": "(`in_the_way`; the log tells
-the winner's moment only to within a day, so before giving up it is asked at the birthday of the oldest silent one, `was_before`). An hour is left between the two, because the
-log counts back from the moment it is asked; and once half an hour has gone by this machine's clock since the hosts' time was read (it may have slept), any silent one counts. GitLab does not
-say that a repository is a fork: there the birthday alone decides."
-
-`ARCHITECTURE.md`:
-- "The programs": "harnesses" → "programs"; `UNIVERSAL` is the shared folder as if it was a program. "No name may hold anything but letters, digits, blanks, dots and hyphens: people type it
-  without quotes, as it is shown. `example` makes the example of a command out of those that are here."
-- New, "**What is told** (`say`, `note`, `show`, `whole`; `Write-Out`, `Get-Broken`, `Get-Unbroken`): a paragraph is one line in the code and in a pipe; only `show` breaks it, on a screen, between
-  words. Never break a text by hand. A command or a path goes through `how`, `short`, `shown` or `whole`, which mark its blanks (character 31), so that it stays in one piece. In sh a
-  text for a file or a variable is written by `note`, or the marks are lost."
-- New, "**How it went** (`closing`; `Get-Closing`): the one line that begins with 'Done.', the same for one skill and for many."
-- "Easy to break", on PowerShell: "`tests/names.py` looks for it."
-
-`CLAUDE.md`, the map: nothing. "The tests compare only the folder lists" is no longer all: also the version, and names in both scripts.
+GitLab does not tell without a login that a repository is a fork, so a silent one there is judged by its birthday alone, a young one too. No worse than when it answers.
 
 ## What users get that the text did not say, decided here
 

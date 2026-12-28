@@ -1,6 +1,6 @@
 # State of the work on 0.6.0
 
-**The second round** is done and pushed (scripts d932dcf, one more test 80d1198): three looks of a reviewer, `review-2.md` to `review-4.md`. What it is, how it was checked and what is open
+**The second round** is done and pushed (37afb45, with the lead's five last changes): four looks of a reviewer, `review-2.md` to `review-5.md`. What it is, how it was checked and what is open
 for the lead: `report.md`.
 
 Decided after the review: `install` of a skill that is on from another source is refused (with the command `remove`); of one that is on from here the new folder gets

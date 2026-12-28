@@ -121,7 +121,7 @@ The latest version is installed. New versions wait 7 days.
    2) Turn automatic updates off
 > 2
 
-Done. Automatic updates are off: demo. The skills themselves stay in their places.
+Done. Automatic updates are off: demo. The skill itself stays in its place.
 
 Installed skills found:
   -1) Exit (or Esc)
@@ -146,7 +146,7 @@ Installed skills found:
    4) Choose all
 Choose skills. If you need several, type the number of each.
 > 1
-GitHub asks to wait until 01:24: too many requests from this internet address.
+GitHub asks to wait until 02:46: too many requests from this internet address.
 Nothing was changed.
 
 Installed skills found:
@@ -564,8 +564,8 @@ s0   kept up to date from GitHub: maker/s0
 s1   kept up to date from GitHub: maker/s1
 s2   kept up to date from GitHub: maker/s2
 s3   kept up to date from GitHub: maker/s3
-GitHub asks to wait until 01:29: too many requests from this internet address.
-Automatic updates are on: s0, s1, s2, s3. Choose the rest again after 01:29: the program will go on from the same place.
+GitHub asks to wait until 02:48: too many requests from this internet address.
+Automatic updates are on: s0, s1, s2, s3. Choose the rest again after 02:48: the program will go on from the same place.
 
 Install this program as a skill for your agents too, so that next time they can set up automatic updates of any skill themselves when you ask them to?
    1) Yes
@@ -718,7 +718,7 @@ skill-refresher: where to install demo? Name the programs in the command, or sta
   Antigravity
   LM Studio
   Trae
-For example: powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/maker/skills/tree/main/skills/demo Universal Antigravity Claude Code"
+For example: powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/maker/skills/tree/main/skills/demo Universal Antigravity LM Studio"
 To install it into all of them write --all in place of the names. Nothing was changed.
 ```
 
@@ -732,7 +732,7 @@ Where to install demo?
    3) LM Studio
    4) Choose all
 Type the number of each program to install it into.
-The same without questions: powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/maker/skills/tree/main/skills/demo Universal Claude Code --safe-days 4"
+The same without questions: powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/maker/skills/tree/main/skills/demo Universal LM Studio --safe-days 4"
 > 1, 2
 Done. demo is installed: Universal, Claude Code. It will update itself from now on.
 ```
@@ -747,7 +747,7 @@ Where to install demo?
    3) LM Studio
    4) Choose all
 Type the number of each program to install it into.
-The same without questions: skill-refresher install https://github.com/maker/skills/tree/main/skills/demo Universal Claude Code
+The same without questions: skill-refresher install https://github.com/maker/skills/tree/main/skills/demo Universal LM Studio
 > 3
 
 The copy in ~\.lmstudio\skills\demo matches no version that GitHub: maker/skills has ever published.
@@ -763,7 +763,7 @@ Where to install demo?
    3) LM Studio
    4) Choose all
 Type the number of each program to install it into.
-The same without questions: skill-refresher install https://github.com/maker/skills/tree/main/skills/demo Universal Claude Code
+The same without questions: skill-refresher install https://github.com/maker/skills/tree/main/skills/demo Universal LM Studio
 > 2 3
 
 The copy in ~\.lmstudio\skills\demo matches no version that GitHub: maker/skills has ever published.
