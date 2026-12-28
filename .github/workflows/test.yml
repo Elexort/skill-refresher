@@ -1,7 +1,7 @@
 name: test
 on:
   push:
-    paths-ignore: ['**.md', LICENSE, .gitignore]   # no test looks at these, and macOS time is dear
+    paths-ignore: ['**.md', LICENSE, .gitignore]   # no test looks at these
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,7 +23,7 @@ jobs:
       - run: python3 tests/test.py --real --together 3
   windows:
     runs-on: windows-latest
-    timeout-minutes: 45   # a private repository gets a machine half as fast as a public one
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - run: python -X utf8 tests/test.py --real --together 4

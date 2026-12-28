@@ -22,11 +22,10 @@ renewed with it.
 After `second-version`. Try it on a machine with an active antivirus: a script that comes from the web and
 puts itself into the scheduler may be taken for malware.
 
-## publication
+## release
 
-After `first-real-use` and `antivirus`; the developer decides. The command that installs from the web and the
-program's own renewal work only from then on. Before it: look through the history and the files for personal
-data, write the repository's description, put the badge of the tests into README. If the repository is made anew for this, to
-leave its history behind, its number in both scripts (`NUMBER`, `$Number`) must be changed: the program renews itself by it. Look at `npx skills` once more
-(`competitors/competitors.md`): its wait is ready and not released; if it learns to start by itself too, discuss
-with the developer whether publishing still makes sense.
+After `first-real-use` and `antivirus`; the developer decides. The repository has been public since December 2026, for the free
+test runs, and README says that nothing is released yet: take that line out, put the badge of the tests in. From then on a push
+to `main` that changes a script is an update for everybody who has the program: agree with the developer how work is kept away
+from `main` until it is accepted. Look at `npx skills` once more (`work/release/competitors/competitors.md`): its wait is ready
+and not released; if it learns to start by itself too, discuss with the developer whether releasing still makes sense.

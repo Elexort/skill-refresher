@@ -21,8 +21,7 @@ after the command runs only the scenarios with it in their names; a whole name r
   one that Debian packs as `original-awk`: run it before a push, it wants parentheses around a comparison in `print`.
 
 A push runs everything on GitHub on the three systems (`.github/workflows/test.yml`), unless it changes only documents or its
-last commit says `[skip ci]`. macOS can be tried only there. While the repository is private, 2,000 minutes a month are free,
-macOS counts tenfold and Windows double, so one run costs almost a tenth of them: one push for a whole piece of work.
+last commit says `[skip ci]`. macOS can be tried only there. For a public repository the runs are free.
 
 ## Traps
 

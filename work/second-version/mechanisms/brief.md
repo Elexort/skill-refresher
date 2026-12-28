@@ -13,7 +13,7 @@ Do not spare our design: if somebody does a thing better, more simply or more sa
 
 - `work/second-version/design.md`: our mechanisms.
 - `docs/research.md`: what has been found out by trying, with the exact requests. Do not try these things again.
-- `work/publication/competitors/competitors.md`: who is who, with places in the code already found.
+- `work/release/competitors/competitors.md`: who is who, with places in the code already found.
 
 ## How to work
 

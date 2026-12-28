@@ -1,5 +1,7 @@
 # skill-refresher
 
+*Not released yet: it is being tried out, and things may still change.*
+
 Skills for AI agents that update themselves. Turn it on once, and Claude Code, Codex, Cursor and other programs work
 with the latest version.
 
@@ -130,8 +132,8 @@ own: instead of a file give the user the command from "For an agent" with the ad
 - Where a skill is from has often been written down when it was installed. If not, the program looks for its name in the
   open catalogue skills.sh, on GitHub and on GitLab. Only a repository that has your very copy in its history will do.
 - If the skill itself links to such a repository, that is taken. Otherwise the one that was the first to publish this very
-  version and has had the skill the longest. This is read in the site's own log, not in the dates of the commits, which
-  anyone can forge.
+  version and has had the skill the longest. In either case it must have had the skill for at least 30 days. All this is read
+  in the site's own log, not in the dates of the commits, which anyone can forge.
 - If the author is not certain, nothing is chosen for you: it shows whom it has found.
 - The skills themselves are not sent anywhere: the search needs only their names and checksums.
 - GitHub answers a limited number of questions an hour, enough to find the sources of some 13 skills. If you have more,

@@ -3,8 +3,9 @@
 A background helper that keeps agent skills up to date in the folders of every harness (Claude Code,
 Codex, Cursor and others) on Windows, macOS and Linux. What its users are promised: `README.md`.
 
-The repository is private and is meant to become public once the user says so: write into it only what
-anyone may read. A push or a tag publishes nothing.
+The repository is public, but nothing has been released: the developer decides when. Write into it only what anyone
+may read. A push to `main` that changes a script is an update for everyone who has the program: it renews itself from
+there two days later. A tag publishes nothing.
 
 ## Rules
 

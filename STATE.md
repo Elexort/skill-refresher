@@ -1,18 +1,20 @@
 # State
 
-**In progress:** `second-version`: accepted and merged into `main` on 28 December 2026. No worker is busy. The item stays open for
-the developer's answers:
+**In progress:** `second-version`, accepted and merged into `main` on 28 December 2026. The developer answered the three questions the
+same day:
 
-1. «Ссылка внутри скилла. Если скилл сам ссылается на репозиторий, программа берёт его сразу, даже если тот появился вчера. Риск в
-   том, что автор сменил имя на GitHub, старое имя занял чужой человек, и ссылка теперь ведёт к нему. Предлагаю брать такой
-   репозиторий, только если скилл лежит там хотя бы 30 дней, а иначе спрашивать человека. Это 2 лишних вопроса на 202 случая. Советую
-   так и сделать.» On a yes: both scripts and a scenario in `tests/test.py`; the rule in `work/second-version/design.md`,
-   `mechanisms/choice.md`, `docs/research.md`, `ARCHITECTURE.md`, README and its draft ("If the skill itself links to such a repository").
-2. «Слово в правилах проекта. Там словом user названы и вы, и будущие пользователи программы. В общих правилах вас теперь называют
-   developer. Предлагаю поправить так же и здесь, смысл правил не изменится.» On a yes: `CLAUDE.md`, "once the user says so".
-3. «Тексты. Посмотрите README и вопросы программы: что поменять?» README: `work/second-version/readme-draft-ru.md` is its Russian
-   text; the dialogue: `work/second-version/dialogue-ru.md`. Since they were sent to the developer, README says that a moved skill
-   is "usually" found and that `status` notices a task switched off, and the full path on Windows has `.bin` in it.
+1. «Ок»: a repository that the skill itself links to is taken only if it has had the skill for 30 days; else a person is asked. To do in
+   both scripts, with a scenario in `tests/test.py`; the rule in `work/second-version/design.md`, `mechanisms/choice.md`,
+   `docs/research.md`, `ARCHITECTURE.md`, README and its Russian draft ("If the skill itself links to such a repository").
+2. «Да»: in `CLAUDE.md` "the user" who decides becomes "the developer".
+3. «Покажи и спроси все заново»: send README (`work/second-version/readme-draft-ru.md`) and the dialogue
+   (`work/second-version/dialogue-ru.md`) once more and ask about the texts anew.
+
+And new, in their words: «как будет работать add exa-search если самого скилла на машине не было бы? Он поставит? Кстати, в таком
+интерактивном режиме для человека у нас есть выбор харнессов, например не для всех разом поставить, а шаг который спрашивает
+"доустановить ли скилл для других харнессов, перечисли номера в одну строчку или ничего" или типа того? Скорее всего в интерактивном
+режиме это хороший шаг.» «Режим с вопросами буду тестировать на настоящей программе, она сейчас вызывается по имени и в cmd и в pwsh и
+в git bash?» «Для прогонов можем сделать репозиторий публичным, но не релиз.»
 
 **Then:** move what is lasting out of `work/second-version`, delete the folder and the item. Next is `first-real-use`, on the
 developer's word.
