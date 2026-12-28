@@ -1396,11 +1396,25 @@ def the_choice_forks_and_links():
     world.catalogue.append(('demo', f.name, 5))
     picks(h, 'real/author', 'the parent of a fork, which no search names')
     linked = {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://github.com/small/tools and https://github.com/no/such.\n'}
+    def copy():
+        c = world.repo('big/copy', under('demo', linked), age=300, stars=9000)
+        world.catalogue.append(('demo', c.name, 9000))
     h = world_of(linked)
-    world.repo('small/tools', under('demo', linked), age=20)
-    c = world.repo('big/copy', under('demo', linked), age=300, stars=9000)
-    world.catalogue.append(('demo', c.name, 9000))
+    world.repo('small/tools', under('demo', linked), age=40); copy()
     picks(h, 'small/tools', 'the one that SKILL.md links to')
+    h = world_of(linked)
+    world.repo('small/tools', under('demo', linked), age=40); copy()
+    world.instead = lambda what: (503, b'') if what.startswith('github.com/big/copy.git') else None
+    picks(h, 'small/tools', 'the same if one that it does not link to is silent')
+    world.instead = None
+    h = world_of(linked)
+    world.repo('small/tools', under('demo', linked), age=20); copy()
+    picks(h, None, 'not if it is younger than 30 days: the name in the link may be a stranger\'s by now', 'not certain', 'small/tools')
+    out = h.talk('demo', '')
+    check('the dialogue says that the copy links to it', re.search(r'small/tools +GitHub, .*new, your copy links to it', out) and 'not certain' in out, out)
+    h = world_of(linked)
+    world.repo('small/tools', {'README.md': 'x'}, age=200).push(under('demo', linked), ago=10); copy()
+    picks(h, None, 'nor if only the repository is older', 'not certain', 'small/tools')
     h = world_of()
     r = world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=100)
     r.push(under('skills/demo', V1), ago=50)

@@ -735,9 +735,10 @@ function Set-Clock($Rows) {   # sets $G.Now by the clock of a host: this machine
 }
 function Use-Source($C) { $X.host = $C.host; $X.repo = $C.repo; $X.path = "$($C.path)"; $X.id = ''; $X.Created = ''; $X.Branch = ''; $X.HostNow = 0L }
 
-# ---- The choice among the proved sources. Whoever was the first to show this very version of SKILL.md, if the same
-# owner has the oldest folder of the skill too and has had it for 30 days, all by the host's own log. Installs, stars and the
-# dates of commits decide nothing: they are bought or written at will. A source goes by its number in the list, $Pool. ----
+# ---- The choice among the proved sources, or among those that SKILL.md links to if there are any. Whoever was the first to show
+# this very version of SKILL.md, if the same owner has the oldest folder of the skill too and has had it for 30 days, all by the
+# host's own log. Installs, stars and the dates of commits decide nothing: they are bought or written at will. A link does not
+# spare the 30 days: its owner may have another name now, and the old one be a stranger's. A source goes by its number in the list, $Pool. ----
 function Select-Proved {   # sets the source and $G.Reason. $false: nobody, a person has to choose, $null: no answer
     $G.Reason = ''; $forks = 0
     while ($true) {
@@ -753,9 +754,11 @@ function Select-Proved {   # sets the source and $G.Reason. $false: nobody, a pe
 function Select-ByLog {
     $pool = @($G.Proved | Where-Object { $_.Link }); $G.Linked = [bool]$pool
     $hidden = @($G.Unseen | Where-Object { $_.Link -or $_.Born -lt $G.Now - $Month }); $G.Hidden = [bool]$hidden   # those that may be the source
-    if ($pool.Count -eq 1 -and -not $G.SilentLink -and -not @($hidden | Where-Object { $_.Link })) { Use-Source $pool[0]; $G.Reason = 'your copy links to it'; return $true }
-    if ($G.Silent) { $X.host = $G.Silent.host; $G.Limit = $G.Silent.Limit; return $null }
-    if (-not $G.Proved -or $G.Hidden) { return $false }
+    # If all that SKILL.md links to have answered, what the others would say does not matter.
+    if (-not $G.Linked -or $G.SilentLink -or @($hidden | Where-Object { $_.Link })) {
+        if ($G.Silent) { $X.host = $G.Silent.host; $G.Limit = $G.Silent.Limit; return $null }
+        if (-not $G.Proved -or $G.Hidden) { return $false }
+    }
     if ($G.Linked) { $pool = Get-Settled $pool; if ($null -eq $pool) { return $null } }
     else {
         foreach ($try in 1..4) {
@@ -795,7 +798,7 @@ function Select-ByLog {
         $owner = Get-Owner $pool[$a.Of]; if ($owner -ne (Get-Owner $pool[$b.Of])) { return $false }
         # Whose main branch was made anew may be the author: of the time before it the log does not tell.
         if (@($G.Remade | Where-Object { $_.Since -gt $a.Since -and $_.Owner -ne $owner })) { return $false }
-        Use-Source $pool[$a.Of]; $G.Reason = 'the first to publish this version, and has had the skill the longest'; return $true
+        Use-Source $pool[$a.Of]; $G.Reason = if ($G.Linked) { 'your copy links to it' } else { 'the first to publish this version, and has had the skill the longest' }; return $true
     }
     $false
 }
@@ -1730,7 +1733,7 @@ function Select-Source {   # $false: the person has left
         if ($_.Stars) { $l += ", $($_.Stars.ToString('N0', $us)) stars" }
         if ($_.Born) { $l += ", since $(Get-Text $_.Born 'yyyy-MM')"; if ($_.Born -ge $G.Now - $Month) { $l += ', new' } }
         if ($_.Fork) { $l += ', a fork' }
-        if ("$($_.host)/$($_.repo)" -eq $first) { $l += ": $($G.Reason)" }
+        if ("$($_.host)/$($_.repo)" -eq $first) { $l += ": $($G.Reason)" } elseif ($_.Link) { $l += ', your copy links to it' }
         @{ Name = $_.repo; Remark = $l }
     })
     Show-Rows $rows

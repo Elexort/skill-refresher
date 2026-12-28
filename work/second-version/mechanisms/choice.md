@@ -1,7 +1,7 @@
 # Which source to take
 
 **Proposed: of the proved sources take the one that was the first to show this very version of SKILL.md, if its owner has the oldest folder of the skill too, both by the host's own log, and has had it for 30 days; else ask a person.**
-A link inside the skill still goes first, a fork gives way to its parent. Installs and stars play no part. It asks no more than the rule of installs and takes no copy where the author is among the found, however many there are, however old, whatever was bought for them.
+Those that the skill itself links to go before all others and are judged by the same rule, the 30 days too: the name in a link may be a stranger's by now (tried with the finished script on the 15 cases with such a source: it sends one skill more to a person, in its present and its older version; the table was made with a link taken at any age). A fork gives way to its parent. Installs and stars play no part. It asks no more than the rule of installs and takes no copy where the author is among the found, however many there are, however old, whatever was bought for them.
 
 202 cases: 120 skills as they are and 82 in an older version; in 197 an honest source is among the found. Gathered on 27 December 2026. `measure/choose.py`: rules of steps; `formula.py`: weighted sums and the proposed rule; `live.py`: the same without a login. Data in `local/measure/`.
 

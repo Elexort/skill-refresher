@@ -693,9 +693,10 @@ END
     id= created= branch= host_now=
 }
 
-# ---- The choice among the proved sources. Whoever was the first to show this very version of SKILL.md, if the same
-# owner has the oldest folder of the skill too and has had it for 30 days, all by the host's own log. Installs, stars and the
-# dates of commits decide nothing: they are bought or written at will. Works on the lines of $T/pool, by their numbers. ----
+# ---- The choice among the proved sources, or among those that SKILL.md links to if there are any. Whoever was the first to show
+# this very version of SKILL.md, if the same owner has the oldest folder of the skill too and has had it for 30 days, all by the
+# host's own log. Installs, stars and the dates of commits decide nothing: they are bought or written at will. A link does not
+# spare the 30 days: its owner may have another name now, and the old one be a stranger's. Works on the lines of $T/pool, by their numbers. ----
 choose() {   # sets the source and reason. 1: nobody, a person has to choose, 2: no answer
     reason= forks=0
     while :; do
@@ -709,9 +710,11 @@ choose() {   # sets the source and reason. 1: nobody, a person has to choose, 2:
 by_log() {
     awk '$6' "$T/proved" > "$T/pool"; linked=; [ ! -s "$T/pool" ] || linked=1
     awk -v t=$((${now:-0} - MONTH)) '$6 || $4 < t' "$T/unseen" > "$T/hidden"   # those that may be the source
-    if [ "$(wc -l < "$T/pool")" -eq 1 ] && [ -z "$silent_link" ] && ! awk '$6' "$T/hidden" | grep -q .; then take "$(cat "$T/pool")"; reason="your copy links to it"; return 0; fi
-    [ -z "$silent" ] || { host=$silent_host limit=$silent_limit; return 2; }
-    [ -s "$T/proved" ] && [ ! -s "$T/hidden" ] || return 1
+    # If all that SKILL.md links to have answered, what the others would say does not matter.
+    if [ -z "$linked" ] || [ -n "$silent_link" ] || awk '$6' "$T/hidden" | grep -q .; then
+        [ -z "$silent" ] || { host=$silent_host limit=$silent_limit; return 2; }
+        [ -s "$T/proved" ] && [ ! -s "$T/hidden" ] || return 1
+    fi
     if [ -n "$linked" ]; then settled "$T/pool" || return $?
     else
         settled "$T/proved" || return $?
@@ -742,7 +745,8 @@ by_log() {
         [ "$(owner_of "$a")" = "$(owner_of "$b")" ] || return 1
         # Whose main branch was made anew may be the author: of the time before it the log does not tell.
         O=$(owner_of "$a") awk -v s="$since_a" '$1 > s && $2 != ENVIRON["O"] { yes = 1 } END { exit yes }' "$T/remade" || return 1
-        take "$(sed -n "${a}p" "$T/pool")"; reason="the first to publish this version, and has had the skill the longest"; return 0
+        take "$(sed -n "${a}p" "$T/pool")"; reason="the first to publish this version, and has had the skill the longest"
+        [ -z "$linked" ] || reason="your copy links to it"; return 0
     done
     return 1
 }
@@ -1595,11 +1599,11 @@ choose_source() {
         [ -n "$first" ] || not_seen
     fi
     R=$first awk '{ print ((tolower($7 " " $8) == tolower(ENVIRON["R"])) ? 0 : 1), $0 }' "$T/offer" | sort -k1,1n -k3,3nr | cut -d' ' -f2- > "$T/part"; mv "$T/part" "$T/offer"
-    while read -r _ installs stars born fork _ host repo _; do
+    while read -r _ installs stars born fork link host repo _; do
         l=$(label); l=${l#"$repo, "}$(big "$installs" installs)$(big "$stars" stars)
         if [ "$born" != 0 ]; then l=$l$(date_of "$born" '+, since %Y-%m'); [ "$born" -lt $((now - MONTH)) ] || l="$l, new"; fi
         [ "$fork" = 0 ] || l="$l, a fork"
-        [ "$first" != "$host $repo" ] || l="$l: $reason"
+        if [ "$first" = "$host $repo" ]; then l="$l: $reason"; elif [ "$link" = 1 ]; then l="$l, your copy links to it"; fi
         say "$repo	$l"
     done < "$T/offer" > "$T/rows"
     show "$T/rows"
