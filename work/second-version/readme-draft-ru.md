@@ -49,6 +49,7 @@ powershell -c "irm https://raw.githubusercontent.com/Elexort/skill-refresher/mai
   обновление.
 - `skill-refresher remove <скилл>`: отключить обновление скилла.
 - `skill-refresher remove-all`: отключить обновление всех скиллов.
+- `skill-refresher --version`: какая у вас версия программы.
 - `skill-refresher uninstall`: удалить саму программу.
 
 К `add` и `add-all` можно добавить `--safe-days 5`: сколько дней выдерживать новую версию перед установкой, от 0 до 30.
@@ -144,3 +145,8 @@ powershell -ExecutionPolicy Bypass -File skill-refresher.ps1 add <адрес в�
 - Если скилл удалён отовсюду, через месяц его обновление отключается само.
 
 Список папок начат со списка из [skills](https://github.com/vercel-labs/skills) (MIT).
+
+## Кто сделал
+
+Программу сделал [Elexort](https://github.com/Elexort). Если что-то не работает или чего-то не хватает,
+[напишите об этом](https://github.com/Elexort/skill-refresher/issues).

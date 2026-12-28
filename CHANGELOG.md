@@ -1,8 +1,8 @@
 # Changelog
 
-What changes for those who use it. No version has been released yet.
+What changes for those who use it. Nothing has been released yet: the versions before 1.0 are for trying out.
 
-## Unreleased
+## 0.5.0
 
 - One program with commands and a dialogue instead of a script for each skill: `add`, `add-all`, `status`, `remove`,
   `remove-all`, `uninstall`.
@@ -14,7 +14,7 @@ What changes for those who use it. No version has been released yet.
 - Compares files and replaces only those that have changed. Files of your own in the skill's folder stay.
 - Updates only copies from the source given; another skill of the same name is left alone.
 - `--force-install` for authors: puts the skill into every program on the computer at once.
-- Renews itself.
+- Renews itself. `--version` and `status` tell which version it is.
 - A small skill tells agents how to use the program.
 - Works on Windows 10 1809 and newer, macOS, and Linux with systemd, with public repositories on GitHub, GitLab and
   Codeberg.

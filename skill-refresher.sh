@@ -1,7 +1,7 @@
 #!/bin/sh
 # skill-refresher: keeps the skills of AI agents up to date in the folders of every harness, in the background.
 # macOS and Linux. Windows has its twin, skill-refresher.ps1: change both together. How it works: ARCHITECTURE.md.
-VERSION=5
+VERSION=0.5.0
 { # Read whole before anything runs: half a download does nothing, and the file may be replaced while it runs.
 NAME=skill-refresher
 OWNER=Elexort NUMBER=1513520631   # the repository the program renews itself from; the number outlives a renaming
@@ -1234,12 +1234,13 @@ renew() {   # the program itself, by the same steps
     if due; then
         web "$T/program" "$(raw "$waiting_at" "$NAME.sh")" && [ "$(blob "$T/program")" = "$waiting" ] || return
         [ -f "$ROOT/$skill/state" ] || return   # turned off, and the program perhaps deleted
-        if sound "$T/program" "$VERSION"; then settle_in "$T/program"; waiting=; else refused=1; fi
+        if sound "$T/program" $VERSION; then settle_in "$T/program"; waiting=; else refused=1; fi
     fi
     [ ! -f "$ROOT/$skill/state" ] || { day=$today; save first; }
 }
-sound() { n=$(number "$1") && [ "$n" -ge "$2" ] && sh -n "$1" 2>/dev/null; }   # sound FILE NOT_OLDER_THAN
-number() { sed -n '1,9s/^VERSION=\([0-9][0-9]*\)$/\1/p' "$1" 2>/dev/null | grep .; }
+sound() { n=$(number "$1") && [ "$n" -ge "$(rank "${2:-0.0.0}")" ] && sh -n "$1" 2>/dev/null; }   # sound FILE [NOT_OLDER_THAN]
+number() { rank "$(sed -n '1,9s/^VERSION=//p' "$1" 2>/dev/null)" | grep .; }   # of a file; nothing if it is not our program
+rank() { echo "$1" | awk -F. 'NF == 3 && !/[^0-9.]/ { print $1 * 1000000 + $2 * 1000 + $3 }'; }   # 0.12.3 as a number that can be compared
 settle_in() { cp "$1" "$SELF.$$" && chmod 755 "$SELF.$$" && mv -f "$SELF.$$" "$SELF"; }
 
 # ---- The scheduler ----
@@ -1537,7 +1538,8 @@ status() {
         say "$skill   $(label)${there:+, folder $(shown "$there")}" "    $(outcome); the wait is $days $([ "$days" = 1 ] && echo day || echo days); last asked ${day:-never}"
         [ "$host" != github.com ] || [ -z "$changed" ] || say "    the last update: https://github.com/$repo/compare/$changed"
         left_alone "    "
-    done < "$T/names" 
+    done < "$T/names"
+    say "" "$NAME $VERSION"
 }
 remove() {   # remove SKILL
     S=$ROOT/$1; rm -f "${S:?}/state"   # a run that is going on stops when it sees this
@@ -1704,7 +1706,7 @@ usage() {
     say "usage: $NAME                      asks what to do" \
         "       $NAME add <skill, or address of its page> [--safe-days N] [--force-install]" \
         "       $NAME add-all [--safe-days N]" \
-        "       $NAME status | remove <skill> | remove-all | uninstall" >&2; exit 2
+        "       $NAME status | remove <skill> | remove-all | uninstall | --version" >&2; exit 2
 }
 parse() {
     command=$1 target= want_days= force= asking=; [ $# -eq 0 ] || shift
@@ -1721,10 +1723,10 @@ parse() {
 }
 mark() { [ ! -d "$ITSELF/fresh" ] || : > "$ITSELF/fresh/$$"; }
 bring_itself() {   # the program goes into the shared folder, if there is none there or an older one
-    n=$(number "$SELF") && [ "$n" -ge $VERSION ] && { mark; return 0; }
+    n=$(number "$SELF") && [ "$n" -ge "$(rank $VERSION)" ] && { mark; return 0; }
     from=$0
     if ! sound "$from" $VERSION; then   # it came through a pipe: there is no file to copy
-        from=$T/program; web "$from" "raw.githubusercontent.com/$OWNER/$NAME/main/$NAME.sh" && sound "$from" 0 ||
+        from=$T/program; web "$from" "raw.githubusercontent.com/$OWNER/$NAME/main/$NAME.sh" && sound "$from" ||
             die "the program could not be downloaded once more. Nothing was installed."
     fi
     [ -e "$SELF" ] || mkdir -p "$ITSELF/fresh"
@@ -1732,6 +1734,7 @@ bring_itself() {   # the program goes into the shared folder, if there is none t
     settle_in "$from" || die "cannot write to $ROOT. Nothing was installed."
 }
 
+[ "$*" != --version ] || { say "$NAME $VERSION"; exit 0; }
 parse "$@"
 [ -n "$HOME" ] && [ -d "$HOME" ] || die "there is no home folder."
 [ "$command" != run ] || ! grep -qx "day $(date +%Y-%m-%d)" "$ROOT/$target/state" 2>/dev/null || exit 0

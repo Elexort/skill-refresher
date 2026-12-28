@@ -126,7 +126,8 @@ The scheduler starts `run <skill>` at login and at noon.
 - **The start**: started from anywhere, the script puts itself into the shared folder if there is none there or an older
   one (`VERSION`), and hands the command over to that copy. So raise `VERSION` in both scripts with every push to `main` that
   changes one of them: with the same number whoever starts the new one from the web goes on with the old copy, until that
-  has renewed itself.
+  has renewed itself. The last part goes up for a fix, the middle one for something new; `CHANGELOG.md` has a heading for
+  each (a test looks for it). 1.0.0 is the first release.
 
 ## Easy to break
 

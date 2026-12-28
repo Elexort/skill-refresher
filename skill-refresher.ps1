@@ -2,7 +2,7 @@
 # Windows 10 and newer, the built-in PowerShell 5.1. macOS and Linux have its twin, skill-refresher.sh: change both
 # together. How it works: ARCHITECTURE.md. The file stays ASCII: PowerShell 5.1 reads it in the local code page.
 & {   # One block: half a download does nothing, and "irm ... | iex" leaves nothing behind in the user's session.
-$Version = 5
+$Version = '0.5.0'
 $Name = 'skill-refresher'
 $Owner = 'Elexort'; $Number = 1513520631   # the repository the program renews itself from; the number outlives a renaming
 $Web = 'https://'
@@ -1348,12 +1348,12 @@ function Update-Self($Today, $File) {   # the program itself, by the same steps.
         if (Test-File $File) { $X.day = $Today; Save-State -First }
     } finally { Unlock-Folder }
 }
-function Get-Number([byte[]]$Bytes) {   # the version of a program, 0 if it is none, or not a whole one
+function Get-Number([byte[]]$Bytes) {   # the version of a program; nothing if it is none, or not a whole one
     $text = $Utf8.GetString($Bytes); $errors = $null
-    if ($text -cnotmatch '(?m)^\$Version = (\d{1,9})\r?$') { return 0 }
-    $n = [int]$Matches[1]
+    if ($text -cnotmatch "(?m)^\`$Version = '(\d{1,5}\.\d{1,5}\.\d{1,5})'\r?`$") { return }
+    $n = [version]$Matches[1]
     [void][Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errors)
-    if ($errors) { 0 } else { $n }
+    if (-not $errors) { $n }
 }
 function Install-Program([byte[]]$Bytes) { [void][IO.Directory]::CreateDirectory($Itself); Write-Bytes "$Self.$PID" $Bytes; Move-Over "$Self.$PID" $Self }
 
@@ -1653,6 +1653,7 @@ function Show-Status {
         if ($X.host -eq 'github.com' -and $X.changed) { Write-Out "    the last update: https://github.com/$($X.repo)/compare/$($X.changed)" }
         Write-LeftAlone '    '
     }
+    Write-Out '', "$Name $Version"
 }
 function Remove-Skill($Skill) {
     $folder = "$Root\$Skill"; [IO.File]::Delete("$folder\state")   # a run that is going on stops when it sees this
@@ -1830,7 +1831,7 @@ function Remove-Mark {
     if (-not @(Get-TurnedOn)) { Remove-Folder $Root }
 }
 function Install-Itself {   # the program goes into the shared folder, if there is none there or an older one
-    $have = try { Get-Number ([IO.File]::ReadAllBytes($Self)) } catch { 0 }
+    $have = try { Get-Number ([IO.File]::ReadAllBytes($Self)) } catch { }
     if ($have -ge $Version) { Set-Mark; return }
     if ($Me) { $b = [IO.File]::ReadAllBytes($Me) }
     else {   # it came through a pipe: there is no file to copy
@@ -1842,13 +1843,14 @@ function Install-Itself {   # the program goes into the shared folder, if there 
     Set-Mark
     Install-Program $b
 }
-$usage = "usage: $Name                      asks what to do", "       $Name add <skill, or address of its page> [--safe-days N] [--force-install]", "       $Name add-all [--safe-days N]", "       $Name status | remove <skill> | remove-all | uninstall"
+$usage = "usage: $Name                      asks what to do", "       $Name add <skill, or address of its page> [--safe-days N] [--force-install]", "       $Name add-all [--safe-days N]", "       $Name status | remove <skill> | remove-all | uninstall | --version"
 
 $modules = $env:PSModulePath
 try {
     # Started by a program that PowerShell 7 has started, 5.1 would look for its own commands among the modules of 7.
     if ($PSVersionTable.PSVersion.Major -lt 6) { $env:PSModulePath = "$PSHOME\Modules" }
     $given = @($args | Where-Object { $null -ne $_ } | ForEach-Object { "$_" }); $command = "$($given[0])"; $target = ''; $bad = $false
+    if ("$given" -ceq '--version') { Write-Out "$Name $Version"; return }
     for ($i = 1; $i -lt $given.Count; $i++) {
         if ($given[$i] -eq '--safe-days') { $i++; if (-not (Test-Days $given[$i])) { throw '--safe-days takes a number from 0 to 30. Nothing was changed.' }; $G.Days = $given[$i] }
         elseif ($given[$i] -eq '--force-install') { $G.Force = $true }

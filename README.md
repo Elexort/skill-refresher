@@ -49,6 +49,7 @@ or type the full path: `~/.local/bin/skill-refresher`, on Windows
   what the last update changed.
 - `skill-refresher remove <skill>`: turn off updates of a skill.
 - `skill-refresher remove-all`: turn off updates of all skills.
+- `skill-refresher --version`: which version of the program you have.
 - `skill-refresher uninstall`: delete the program itself.
 
 `--safe-days 5` goes with `add` and `add-all`: how many days to hold a new version before installing it, from 0 to 30.
@@ -149,3 +150,8 @@ own: instead of a file give the user the command from "For an agent" with the ad
 - If a skill has been deleted everywhere, its updates turn themselves off after a month.
 
 The list of folders started from the one in [skills](https://github.com/vercel-labs/skills) (MIT).
+
+## Who makes it
+
+skill-refresher is made by [Elexort](https://github.com/Elexort). If something does not work or is missing,
+[tell about it](https://github.com/Elexort/skill-refresher/issues).

@@ -96,7 +96,7 @@ def patched(version=None, web=None, stubs=True):
         assert t.count(k) == 1, k
         t = t.replace(k, v)
     if version:
-        t = re.sub(r'(?m)^(\$Version = |VERSION=)\d+', lambda m: m[1] + str(version), t, count=1)
+        t = re.sub(r"(?m)^(\$Version = '|VERSION=)[\d.]+", lambda m: m[1] + version, t, count=1)
     return t
 
 
@@ -731,7 +731,7 @@ def at_the_same_time():
     own = world.repo(f'Elexort/{NAME}', {SCRIPT.name: program().read_bytes()}, id=OWN_ID)
     h.put(AGENTS, V1)
     h.do('add', PAGE)
-    own.push({SCRIPT.name: program(9).read_bytes()})
+    own.push({SCRIPT.name: program('0.9.0').read_bytes()})
     h.daily()
     said = []
     once(f'raw.githubusercontent.com/Elexort/{NAME}', lambda: said.extend((h.do('uninstall'), h.code)))
@@ -2001,7 +2001,7 @@ def renamed_and_taken_over():
 
 @scenario
 def the_program_itself():
-    old, new = program(), program(9)
+    old, new = program(), program('0.9.0')
     h, r = Home(), two_versions(5)
     h.put(AGENTS, V1)
     brought = h.put('brought', {SCRIPT.name: new.read_text(encoding='utf-8')}, name='')
@@ -2010,9 +2010,10 @@ def the_program_itself():
     check('and leaves the folder it came in alone', [p.name for p in brought.iterdir()] == [SCRIPT.name])
     h.do('add', PAGE, script=old)
     check('an older one leaves the newer in place', h.code == 0 and h.installed().read_bytes() == new.read_bytes())
-    newer = program(12)
+    newer = program('0.12.0')   # newer than 0.9.0, though not by its letters
     h.do('add', PAGE, script=newer)
     check('a newer one takes its place', h.code == 0 and h.installed().read_bytes() == newer.read_bytes(), h.out)
+    check('it tells its version', h.do('--version') == f'{NAME} 0.12.0\n' and h.code == 0 and h.do('status').endswith(f'\n\n{NAME} 0.12.0\n'), h.out)
 
     h, r = Home(), two_versions(5)
     own = world.repo(f'Elexort/{NAME}', {SCRIPT.name: old.read_bytes(), 'README.md': 'x'}, id=OWN_ID)
@@ -2184,7 +2185,9 @@ def both_scripts():
         b = re.search(rf"(?mi)^\${n} = @'\n(.*?)^'@", ps, re.S)[1].split()
         check(f'the {n} list is the same in both scripts', a == b and len(a) > 40)
     check('in the sh script no function reads a variable that another has overwritten', not list(names.overwritten(sh)), list(names.overwritten(sh)))
-    check('so is the version', re.search(r'(?m)^VERSION=(\d+)', sh)[1] == re.search(r'(?m)^\$Version = (\d+)', ps)[1])
+    version = re.search(r'(?m)^VERSION=(\d+\.\d+\.\d+)$', sh)[1]
+    check('so is the version', f"\n$Version = '{version}'\n" in ps)
+    check('the changelog tells of this version', f'\n## {version}\n' in (HERE / 'CHANGELOG.md').read_text(encoding='utf-8'))
     check('the .ps1 is ASCII', ps.isascii())
     skill = (HERE / f'skills/{NAME}/SKILL.md').read_text(encoding='utf-8')
     if WINDOWS:   # somebody there may take the command for macOS and Linux
