@@ -1,3 +1,75 @@
+# The second round: what is to be done now
+
+Version 0.6.0 as you handed it over (`7b3ef31`) is accepted but for what follows. It has not gone into `main`, so the number stays 0.6.0 and nothing old
+has to be kept working. What stands below under "Version 0.6.0" is the first round: it holds where this part does not say otherwise.
+
+The developer has read the text of the dialogue with all commands and flags and corrected it: their words are at the end of `developer.md`. I have
+rewritten `../dialogue-ru.md` accordingly: where the program differs from it, the program is to be changed, in both scripts. Section C is a fault that I
+found when I tried the program on a copy of the developer's own skills with the real hosts.
+
+## A. The dialogue and `install`
+
+1. **`-1` stands first in every list**, above 1.
+2. **A chosen group**: the question is only "Chosen skills: a, b, c. What to do with them?". Which of them are on already is not said there. The rows are as now.
+   "Turn on" for a mixed group: the days are asked once, those that are on already get them without a question of their own. It is so now; see that a test holds it.
+3. **One closing line, however many skills there are**, in the same words everywhere: "Done. Automatic updates are on: a, b, c." / "Done. Automatic updates are off: a, b.
+   The skills themselves stay in their places." / "Done. New versions now wait 5 days: a, b.", the last one where only the wait was changed. For a single one that was turned on
+   add how it stands ("The latest version is installed.", or what waits). The rows with the source that come while several are turned on stay, but only
+   for those that are newly on.
+4. **A month is written with letters**: "since 2024-Oct", in English whatever the system's language. Whole dates stay as they are, 2026-12-28.
+5. **No line breaks of our own inside a paragraph**, anywhere: dialogue, help, errors, what the commands say. A paragraph is one line in the code and in whatever goes into a pipe or a
+   file. On a screen the line ends where the window ends, but between words: a terminal by itself cuts a word in two, so the program breaks the line, at the width that the window has
+   at that moment. What is left of a row of a list goes on under the beginning of its text. An address, a path or a command to be copied is never broken by us. `--help` keeps its
+   columns. One place in each script does this.
+6. **Names of programs are the same in the list and in the command**, as people write them: `Universal`, `Claude Code`, `LM Studio`, without hyphens and quotes. The names with hyphens go away from everything that
+   is shown (screens, errors, `--help`, README, the skill for agents); as input they are still understood, like every other way of writing. The row is called `Universal`, what it is stands beside it as a remark.
+   The example of a command is made of what was found on this computer, in the order that teaches the form: `Universal`, then a program whose name is one word, so that "Universal" does not read
+   as a part of the next name, then one with a space in its name: `Universal Antigravity LM Studio`. What is not found is left out. The fixed examples in README and in the skill are this very one.
+   No name in the lists may hold anything but letters, digits, spaces, dots and hyphens, or a shell would trip over it: let a test look.
+7. After installing: "Done. exa-search is installed: Universal, Claude Code. It will update itself from now on."
+
+## B. What the commands say
+
+- "Harness" becomes "program" wherever a user can read it, as in the dialogue and in README.
+- `add <name>` for a skill that is not on this computer says how to get it: the command `install` with `<address of its page>` (by `how`).
+
+## C. One silent copy on GitLab keeps the author from being chosen
+
+What I saw: `browser-use`, whose author has had the version at hand since the beginning of September, is put before a person: "GitLab asks to wait … it is not certain which of them is the author".
+GitLab's search had named three copies that have the file by the quick question, born on 2026-11-03, 2026-11-30 and 2026-12-17 by GitLab's own clock. Then GitLab refused while they were looked into: `sift` gives
+the whole search up at a limit, and `mute` keeps everybody from being chosen. But a repository that was made after the author had published this version cannot have been the first with it. GitLab refuses often and for hours, and popular
+skills have copies there, so this hits just the skills that people have.
+
+- A limit of GitLab or Codeberg met while a candidate is looked into silences this candidate only and does not stop the search. GitHub's limit does stop it, as now.
+- A silent candidate counts only if it could change the outcome. Chosen is who had this version first, if the same owner has the oldest folder. So a silent one is left out if its birthday, by its host, is later than
+  both moments of the one that would be chosen (`since` of the version and of the folder). It counts as now, and nobody is chosen, if its birthday is not known or is earlier; if SKILL.md links to it; if it is a fork, because
+  its parent may be the author and is not known; or if nobody would be chosen anyway: then it may be the author.
+- With a single proved source nothing is asked of the log today, so there is no such moment: with silent ones about it has to be found.
+- A search itself that is silent (the catalogue, GitHub's): as now.
+- The silence may also come later, from the list of pushes of a proved one on GitLab. Apply the same rule there if it comes out simple; if it does not, leave it and say so.
+- Why nobody was chosen is said as now, with the host that asks to wait.
+
+Tests, beside `the_choice_no_answer`: a copy on GitLab that refuses its files and was born after the author's version, with and without other copies: the author is chosen; born before it: nobody, and
+GitLab is named; linked from SKILL.md: nobody. This is the tricky place of the round: a candidate wrongly left out lets a copy win. Have the reviewer look at it first of all.
+
+## D. A check for PowerShell names
+
+You found twice that a local variable or a parameter with the name of a constant hides it from whatever is called. Let the suite look for that in `skill-refresher.ps1`, as `tests/names.py` does for the sh script.
+
+## E. Documents
+
+Yours: README, `skills/skill-refresher/SKILL.md`, `CHANGELOG.md` (the section on 0.6.0), `docs/testing.md`, `screens.md` (all screens anew, as printed), `tests/demo.py` if it needs it. **Not `ARCHITECTURE.md`: I am shortening it at this
+very time**; put the lines that have to change there into your report. The Russian texts are mine too.
+
+## How
+
+- The same branch, `dialogue`, in this checkout; commit by name and push the branch. `main` is not to be touched.
+- Nothing beyond this list: the developer is waiting for it. If something else catches your eye, name it in the report.
+- No windows on the developer's computer, not even hidden ones: only a console without a window, as `tests/terminal.py` does it.
+- GitHub's 60 requests an hour of this address are the developer's too: look at `https://api.github.com/rate_limit` first and leave 30.
+- Checks: the whole suite here, in WSL and on GitHub's machines; a reviewer of its own (Opus) for the change of behaviour, C and A5 above all; fixes of behaviour are looked at once more.
+- Report in a short last message; `report.md` is replaced by what holds for 0.6.0 as a whole now.
+
 # Version 0.6.0: the new dialogue and the command `install`
 
 You are in charge of the whole piece: design, code in both scripts, tests, documents, review. Start helpers and a reviewer yourself,
