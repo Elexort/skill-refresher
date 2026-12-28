@@ -1385,7 +1385,7 @@ def the_choice_leaves_it_to_a_person():
 
 
 @scenario
-def the_choice_forks_and_links():
+def the_choice_and_forks():
     h = world_of()
     r = author(name='real/author')
     world.catalogue.clear()
@@ -1395,26 +1395,6 @@ def the_choice_forks_and_links():
     copies(1, 50)
     world.catalogue.append(('demo', f.name, 5))
     picks(h, 'real/author', 'the parent of a fork, which no search names')
-    linked = {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://github.com/small/tools and https://github.com/no/such.\n'}
-    def copy():
-        c = world.repo('big/copy', under('demo', linked), age=300, stars=9000)
-        world.catalogue.append(('demo', c.name, 9000))
-    h = world_of(linked)
-    world.repo('small/tools', under('demo', linked), age=40); copy()
-    picks(h, 'small/tools', 'the one that SKILL.md links to')
-    h = world_of(linked)
-    world.repo('small/tools', under('demo', linked), age=40); copy()
-    world.instead = lambda what: (503, b'') if what.startswith('github.com/big/copy.git') else None
-    picks(h, 'small/tools', 'the same if one that it does not link to is silent')
-    world.instead = None
-    h = world_of(linked)
-    world.repo('small/tools', under('demo', linked), age=20); copy()
-    picks(h, None, 'not if it is younger than 30 days: the name in the link may be a stranger\'s by now', 'not certain', 'small/tools')
-    out = h.talk('demo', '')
-    check('the dialogue says that the copy links to it', re.search(r'small/tools +GitHub, .*new, your copy links to it', out) and 'not certain' in out, out)
-    h = world_of(linked)
-    world.repo('small/tools', {'README.md': 'x'}, age=200).push(under('demo', linked), ago=10); copy()
-    picks(h, None, 'nor if only the repository is older', 'not certain', 'small/tools')
     h = world_of()
     r = world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=100)
     r.push(under('skills/demo', V1), ago=50)
@@ -1431,6 +1411,50 @@ def the_choice_forks_and_links():
     c.push(under('skills/demo', V1), ago=49.8)
     world.catalogue += [('demo', r.name, 3), ('demo', c.name, 9000)]
     picks(h, 'maker/skills', 'the same, but the log and the dates of the commits do not agree')
+
+
+@scenario
+def the_choice_and_links():
+    see = lambda *names: {**V1, 'SKILL.md': V1['SKILL.md'] + 'See ' + ' and '.join(f'https://github.com/{n}' for n in names) + '.\n'}
+    linked = see('small/tools', 'no/such')
+
+    def copy(age, name='big/copy'):
+        c = world.repo(name, under('demo', linked), age=age, stars=9000)
+        world.catalogue.append(('demo', name, 9000))
+    for name, what in ('small/tools', 'the first by the log, and the copy links to it'), ('grown/tools', 'the same under the name that it has now'):
+        h = world_of(linked)
+        r = world.repo('small/tools', under('demo', linked), age=100); copy(60)
+        world.rename(r, name)
+        out = h.talk('demo', '')
+        check(f'{what}: the dialogue has it on top', re.search(rf'1\) {name} +GitHub, .*your copy links to it: the first to publish this version', out), out)
+        picks(h, name, what)
+    h = world_of(linked)
+    world.repo('small/tools', under('demo', linked), age=100); copy(60)
+    world.instead = lambda what: (503, b'') if what.startswith('github.com/big/copy.git') else None
+    picks(h, None, 'the link does not make up for one that gives no answer', 'did not answer')
+    world.instead = None
+    h = world_of(linked)
+    world.repo('small/tools', under('demo', linked), age=40); copy(300)
+    picks(h, None, 'the log names another: the name in the link may be a stranger\'s by now, so a person chooses', 'not certain', 'small/tools', 'big/copy')
+    out = h.talk('demo', '')
+    check('the dialogue says which one the copy links to', re.search(r'small/tools +GitHub, .*your copy links to it\n', out) and 'not certain' in out, out)
+    for age, folder, newer in (20, 'demo', 0), (1, 'demo', 0), (20, 'x/deep/demo', 0), (20, 'x/deep/demo', 1), (1.5, 'demo', 1):
+        h = world_of(linked)
+        r = world.repo('small/tools', under(folder, linked), age=age); copy(300)
+        if newer:
+            r.push(under(folder, {'SKILL.md': linked['SKILL.md'] + 'More.\n'}), ago=age / 2)
+        picks(h, None, f'it links to one of {age} days, in {folder}{", with a newer version by now" * newer}: no other takes its place', 'not certain', 'small/tools')
+    h = world_of(linked)
+    world.repo('small/tools', {'README.md': 'x'}, age=200).push(under('demo', linked), ago=10); copy(300)
+    picks(h, None, 'the same if only the repository is older', 'not certain', 'small/tools')
+    h = world_of(linked)
+    world.repo('small/tools', under('demo', linked), age=20); copy(100, 'small/skills'); copy(60)
+    picks(h, 'small/skills', 'another repository of the same owner')
+    both = see('other/tools', 'small/tools')
+    h = world_of(both)
+    world.repo('small/tools', under('demo', both), age=100)
+    world.repo('other/tools', under('demo', both), age=60)
+    picks(h, 'small/tools', 'of two that it links to, the first by the log')
 
 
 @scenario
@@ -1526,6 +1550,12 @@ def the_choice_no_answer():
     r.stars = 0
     h.do('uninstall')
     picks(h, None, 'if that list tells nothing, a person chooses', 'not certain')
+    h = world_of()
+    world.repo('big/demo', under('demo', V1), age=60, stars=9000)
+    world.repo('small/demo', under('demo', V1), age=100)
+    world.instead = lambda what: (503, b'') if what == 'github.com/big/demo.git/git-upload-pack' else None
+    picks(h, 'small/demo', 'the one that is asked for the time is silent: the next one tells it')
+    world.instead = None
     refuse = lambda what: (429, b'') if what.startswith('gitlab.com/other/demo') else None
     h = world_of(); author(); copies(1, 60)
     world.repo('other/demo', {'README.md': 'x'}, host='gitlab.com', age=100)

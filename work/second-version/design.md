@@ -67,9 +67,9 @@ gets the skill when the command is repeated.
    - A fork gives way to its parent, also to one that has removed the skill, and to nobody else. If by the dates of commits a fork had this version earlier than every proved
      source that is no fork, its parent is looked up and asked too: some authors are found only so.
    - **The choice** (the reasons, the numbers and how to ask the log: `mechanisms/choice.md`):
-     1. of the proved sources that SKILL.md links to, if there are any, else of all proved ones: the one that was the first
-        to show this very version of SKILL.md, if its owner also has the oldest folder of the skill, both by the host's own
-        log, and has had it for 30 days;
+     1. the one that was the first to show this very version of SKILL.md, if its owner also has the oldest folder
+        of the skill, both by the host's own log, and has had it for 30 days, and if SKILL.md does not link to
+        somebody else who has published it as well;
      2. else nobody: a person chooses.
      Installs and stars play no part: they are bought. A host that gives no answer is no "no": then nobody is chosen.
    - `add-all` and `add <name>` take the chosen one; if there is none they leave the skill off,

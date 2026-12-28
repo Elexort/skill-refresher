@@ -84,10 +84,11 @@ The scheduler starts `run <skill>` at login and at noon.
   the same, but slower and dearer.
 - **A list cut short** (`cut_short`): GitHub does not name all files of a very large repository. What it names is searched, the
   recorded folder is asked for by itself; a file missing from such a list does not mean that it is gone.
-- **The choice of the source** (`choose`; `Select-Proved`): it names one of the proved sources or nobody. Of
-  those that SKILL.md links to, if there are any, else of all: the one that was the first to show this very version, if its owner
-  has the oldest folder of the skill too, and has had it for 30 days. Else a person chooses.
-  - A link does not spare the 30 days: its owner may have another name now, and the old one be a stranger's.
+- **The choice of the source** (`choose`; `Select-Proved`): it names one of the proved sources or nobody: the
+  one that was the first to show this very version, if its owner has the oldest folder of the skill too, and has had it for 30
+  days. Else a person chooses.
+  - What SKILL.md links to does not decide: the author may have another name now, and the old one be a stranger's. But if
+    somebody that it links to has published the skill too and the log names another owner, nobody is chosen.
   - A fork gives way to its parent (`give_way`), also to one that has removed the skill, and to nobody else: an author may publish in a fork of somebody's collection. It
     costs a counted request, so only those forks are asked that would be chosen, that claim to be earlier than all others, or, when
     nobody would be chosen, that may be the reason.

@@ -121,7 +121,9 @@ Searching by a file's content needs a login on all three.
 - Which of several proved sources is the author's? The one that by the host's own log was the first to show this
   very version, if it has the oldest folder of the skill too. In 202 cases (120 skills, 82 of them also in an older
   version) right in 195, wrong in 2, 5 not found by any search; forks were left out there, so these numbers say
-  nothing of them. No copy wins against an author who is among the found: in the log it is later than the original,
+  nothing of them. What the skill itself links to adds nothing: of 15 cases where that is a proved source, the log names the
+  same one in 13, and in 2 nobody has had the skill for 30 days. But the name in a link may be a stranger's by now, so where
+  the two disagree a person has to choose. No copy wins against an author who is among the found: in the log it is later than the original,
   unless the author has made the repository or its main branch anew. Each sign alone has a hole: a
   contributor whose change the author has merged had the version first, and a folder of a fitting name can be kept
   ready before the author has his. Installs, then stars, is right as often, but takes every copy with bought

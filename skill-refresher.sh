@@ -238,15 +238,16 @@ refs() {   # sets commit, the latest one, branch, the main one, and host_now; no
     branch=$(sed -n 's/.* HEAD symref-target:refs\/heads\/\([^ ]*\).*/\1/p' "$T/refs")
     [ -n "$commit" ] && [ -n "$host_now" ]
 }
-about() {   # about [KNOWN]: sets id, repo, its present name, and created; KNOWN: what was asked before will do
+about() {   # about [KNOWN]: sets id, repo, its present name, created, and forked, where the host tells; KNOWN: what was asked before will do
     number=$id
     k=$T/repo.$(printf %s "$host/$repo" | tr / _ | tr A-Z a-z)
     if [ -z "$1" ] || [ ! -s "$k" ]; then
         web "$T/about" "$(api)" || return 1
         case $host in gitlab.com) name=path_with_namespace ;; *) name=full_name ;; esac
         json "id $name created_at" < "$T/about" | tail -n 1 > "$k"
+        json 'id fork' < "$T/about" | tail -n 1 | cut -f2 > "$T/forked.${k#"$T/repo."}"
     fi
-    read -r id repo created < "$k"
+    read -r id repo created < "$k"; forked=$(cat "$T/forked.${k#"$T/repo."}")
     # Codeberg cannot be asked by number: another repository may stand under the name by now.
     [ -z "$number" ] || [ "$id" = "$number" ] || { id=$number code=404; return 1; }
 }
@@ -373,8 +374,10 @@ pushed() {   # pushed SECONDS: sets logged, what GitLab's main branch had at tha
 branch_born() {   # sets branch_since, when the main branch was made, in seconds; empty if the host does not tell. 1: no answer
     branch_since=; [ "$host" = github.com ] || return 0
     [ -n "$branch" ] || refs || return 1
+    k=$T/branch.$(printf %s "$repo" | tr / _ | tr A-Z a-z); [ ! -f "$k" ] || { branch_since=$(cat "$k"); return 0; }   # the choice asks, and turning on does too
     web "$T/page" "$(api)/activity?ref=refs/heads/$(encode "$branch")&activity_type=branch_creation" || { case $code in 404|422) return 0 ;; esac; return 1; }
     branch_since=$(json 'timestamp activity_type' < "$T/page" | cut -f1 | awk "$SECS"'{ t = secs($0); if (t > m) m = t } END { if (m) print m }')
+    echo "$branch_since" > "$k"
 }
 branch_old_enough() {   # was the main branch made before the last n days? 1: no, or the host does not tell; 2: no answer
     branch_born || return 2
@@ -520,7 +523,7 @@ USUAL="skills/N N . .claude/skills/N .agents/skills/N .agent/skills/N .openclaw/
 # silent: somebody gave no answer. 1: a limit of requests stopped it.
 search() {   # search FILE
     wanted=$(hashes "$1" | paste -sd'|' -); cp "$1" "$T/want.a"; tr -d '\r' < "$1" > "$T/want.b"
-    silent= silent_link=; for f in proved similar lost unseen; do : > "$T/$f"; done
+    silent=; for f in proved similar lost unseen; do : > "$T/$f"; done
     candidates "$1"
     for later in 0 1; do
         grep "^$later " "$T/named" > "$T/found"
@@ -531,10 +534,7 @@ search() {   # search FILE
     done
 }
 # No answer is not a no. Whoever has the file, by the quick question, leaves the search only as proved, similar, lost, unseen or muted.
-mute() {   # mute [1, if SKILL.md links to it]
-    [ "$1" != 1 ] || silent_link=1
-    [ -n "$silent" ] || { silent=1 silent_host=$host silent_limit=$limit; }
-}
+mute() { [ -n "$silent" ] || { silent=1 silent_host=$host silent_limit=$limit; }; }
 candidates() {   # into $T/named, whoever may have it: three searches by name, the links in FILE, the repositories at hand
     now=
     for try in 1 2; do
@@ -614,13 +614,13 @@ had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 1: r
                 u=${u%.git/*}; [ "$code" = 429 ] || ! no_repository "$u" || continue
                 host=${u%%/*} limit=0; u=${u#*/}; [ "$host" = gitlab.com ] || return 1
                 # Left out, as its search is; but not one that SKILL.md links to, or that is known to have the file.
-                if grep -qixF "$host $u" "$T/by.link"; then mute 1; elif grep -qixF "$host $u" "$T/by.hand"; then mute; fi; limit=
+                ! cat "$T/by.link" "$T/by.hand" | grep -qixF "$host $u" || mute; limit=
             done < "$T/refused"
             awk 'FILENAME == ARGV[1] { if ($1 !~ /^[24]/) { sub(/\.git\/git-upload-pack$/, "", $3); no[$3] = 1 } next } ($7 "/" $8) in no' "$T/codes" "$T/left" > "$T/still"
             [ -s "$T/still" ] || break
             cp "$T/still" "$T/left"
         done
-        while read -r _ _ _ _ _ link host repo; do limit=; mute "$link"; done < "$T/still"
+        while read -r _ _ _ _ _ _ host repo; do limit=; mute; done < "$T/still"
     done 6< "$T/hashes"
     sort -u "$T/yes" | sort -k2,2nr -k8 > "$T/maybe"
 }
@@ -666,16 +666,17 @@ sift() {   # proves those of $T/maybe. 1: a limit of requests stopped it
             [ "$r" != "$repo" ] || { past=$(past_of); in_past "$wanted"; }
         done 7< "$T/places"
         [ -z "$hit" ] || { echo "$row $path" >> "$T/proved"; continue; }
-        path=; locate "$wanted"; case $? in 1) [ -z "$limit" ] || return 1; mute "$link"; continue ;; 2) echo "$row" >> "$T/lost"; continue ;; 3) echo "$row" >> "$T/unseen"; continue ;; esac
+        path=; locate "$wanted"; case $? in 1) [ -z "$limit" ] || return 1; mute; continue ;; 2) echo "$row" >> "$T/lost"; continue ;; 3) echo "$row" >> "$T/unseen"; continue ;; esac
         if [ "$born" -gt $((now - MONTH)) ]; then   # too young to be chosen, so its history is not worth counted requests: is the file there now?
-            P="${path:+$path/}SKILL.md" awk -v w="|$wanted|" 'substr($0, 49) == ENVIRON["P"] && index(w, "|" $2 "|") { yes = 1 } END { exit !yes }' "$T/all" && f=proved || f=similar
+            # One that SKILL.md links to is not passed over, even if it may only have had the file: it keeps others from being chosen.
+            if [ "$link" = 1 ] || P="${path:+$path/}SKILL.md" awk -v w="|$wanted|" 'substr($0, 49) == ENVIRON["P"] && index(w, "|" $2 "|") { yes = 1 } END { exit !yes }' "$T/all"; then f=proved; else f=similar; fi
             echo "$row $path" >> "$T/$f"; continue
         fi
         proved "$wanted"; found=$?; [ $found != 1 ] || { other_folders; found=$?; }
         case $found in
             0) echo "$row $path" >> "$T/proved" ;;
             1) echo "$row $path" >> "$T/similar" ;;
-            2) [ -z "$limit" ] || return 1; mute "$link" ;;
+            2) [ -z "$limit" ] || return 1; mute ;;
         esac
     done 3< "$T/maybe"
 }
@@ -688,7 +689,12 @@ other_folders() {   # does the repository keep the skill in other folders too, o
     done 7< "$T/others"
     path=$main_folder; return 1
 }
-clock() { [ -n "$now" ] || { take "$(head -n 1 "$1")"; [ -z "$repo" ] || refs || return 1; now=$host_now; }; }   # clock FILE of rows: sets now, by the clock of a host: this machine's may be wrong
+clock() {   # clock FILE of rows: sets now, by the clock of a host: this machine's may be wrong. 1: none of the first three answers
+    [ -z "$now" ] && [ -s "$1" ] || return 0
+    head -n 3 "$1" > "$T/clocks"
+    while read -r row <&8; do take "$row"; ! refs || { now=$host_now; return 0; }; done 8< "$T/clocks"
+    return 1
+}
 take() {   # take ROW: makes it the source
     read -r _ _ _ born fork link host repo path <<END
 $1
@@ -696,35 +702,29 @@ END
     id= created= branch= host_now=
 }
 
-# ---- The choice among the proved sources, or among those that SKILL.md links to if there are any. Whoever was the first to show
-# this very version of SKILL.md, if the same owner has the oldest folder of the skill too and has had it for 30 days, all by the
-# host's own log. Installs, stars and the dates of commits decide nothing: they are bought or written at will. A link does not
-# spare the 30 days: its owner may have another name now, and the old one be a stranger's. Works on the lines of $T/pool, by their numbers. ----
+# ---- The choice among the proved sources. Whoever was the first to show this very version of SKILL.md, if the same
+# owner has the oldest folder of the skill too and has had it for 30 days, all by the host's own log. Installs, stars and the
+# dates of commits decide nothing: they are bought or written at will. What SKILL.md links to does not decide either: the author
+# may have another name now, and the old one be a stranger's. But if that is somebody else, nobody is chosen.
+# Works on the lines of $T/pool, by their numbers. ----
 choose() {   # sets the source and reason. 1: nobody, a person has to choose, 2: no answer
-    reason= forks=0
+    reason= forks=0; rm -f "$T/linked"
     while :; do
         untold= fork_won=; by_log; case $? in 0) return 0 ;; 2) [ -n "$untold" ] || return 2 ;; esac
         # A fork gives way to its parent: one that would be chosen, and those that may keep the others from it.
-        [ -n "$fork_won" ] || [ -n "$linked" ] || [ -s "$T/hidden" ] || [ $forks -ge 5 ] || fork_won=$(awk -v t=$((${now:-0} - MONTH)) '$5 == 1 && $4 < t' "$T/proved" | head -n 1)
+        [ -n "$fork_won" ] || [ -s "$T/hidden" ] || [ $forks -ge 5 ] || fork_won=$(awk -v t=$((${now:-0} - MONTH)) '$5 == 1 && $4 < t' "$T/proved" | head -n 1)
         [ -n "$fork_won" ] || return 1
         forks=$((forks + 1)); give_way "$fork_won" || return 2
     done
 }
 by_log() {
-    awk '$6' "$T/proved" > "$T/pool"; linked=; [ ! -s "$T/pool" ] || linked=1
+    [ -z "$silent" ] || { host=$silent_host limit=$silent_limit; return 2; }
     awk -v t=$((${now:-0} - MONTH)) '$6 || $4 < t' "$T/unseen" > "$T/hidden"   # those that may be the source
-    # If all that SKILL.md links to have answered, what the others would say does not matter.
-    if [ -z "$linked" ] || [ -n "$silent_link" ] || awk '$6' "$T/hidden" | grep -q .; then
-        [ -z "$silent" ] || { host=$silent_host limit=$silent_limit; return 2; }
-        [ -s "$T/proved" ] && [ ! -s "$T/hidden" ] || return 1
-    fi
-    if [ -n "$linked" ]; then settled "$T/pool" || return $?
-    else
-        settled "$T/proved" || return $?
-        for try in 1 2 3; do first_fork; case $? in 0) settled "$T/proved" || return $? ;; 1) break ;; *) return 2 ;; esac; done
-        cp "$T/proved" "$T/pool"
-    fi
-    clock "$T/pool" || return 2
+    [ -s "$T/proved" ] && [ ! -s "$T/hidden" ] || return 1
+    settled "$T/proved" || return $?
+    [ -f "$T/linked" ] || awk '$6' "$T/proved" | owners > "$T/linked"   # before a fork gives way to its parent
+    for try in 1 2 3; do first_fork; case $? in 0) settled "$T/proved" || return $? ;; 1) break ;; *) return 2 ;; esac; done
+    cp "$T/proved" "$T/pool"; clock "$T/pool" || return 2
     awk -v t=$((now - MONTH)) '$4 < t' "$T/pool" > "$T/part"; mv "$T/part" "$T/pool"
     : > "$T/followed"; : > "$T/branches"; : > "$T/remade"
     for try in 1 2 3 4 5 6; do
@@ -741,19 +741,20 @@ by_log() {
         fi
         follow; case $? in 0) continue ;; 2) return 2 ;; esac
         [ -n "$a" ] || return 1
-        [ -n "$linked" ] || fork_won=$(sed -n "${a}p;${b}p" "$T/pool" | awk '$5 == 1' | head -n 1)
+        fork_won=$(sed -n "${a}p;${b}p" "$T/pool" | awk '$5 == 1' | head -n 1)
         [ -z "$fork_won" ] || return 1
         young_branch "$a" 2 || { [ $? = 1 ] && continue; return 2; }
         young_branch "$b" 1 || { [ $? = 1 ] && continue; return 2; }
         [ "$(owner_of "$a")" = "$(owner_of "$b")" ] || return 1
+        [ ! -s "$T/linked" ] || owner_of "$a" | grep -qxFf "$T/linked" || return 1
         # Whose main branch was made anew may be the author: of the time before it the log does not tell.
         O=$(owner_of "$a") awk -v s="$since_a" '$1 > s && $2 != ENVIRON["O"] { yes = 1 } END { exit yes }' "$T/remade" || return 1
-        take "$(sed -n "${a}p" "$T/pool")"; reason="the first to publish this version, and has had the skill the longest"
-        [ -z "$linked" ] || reason="your copy links to it"; return 0
+        take "$(sed -n "${a}p" "$T/pool")"; reason="the first to publish this version, and has had the skill the longest"; return 0
     done
     return 1
 }
-owner_of() { sed -n "${1}p" "$T/pool" | awk '{ sub(/\/.*/, "", $8); print tolower($7 "/" $8) }'; }
+owners() { awk '{ sub(/\/.*/, "", $8); print tolower($7 "/" $8) }'; }
+owner_of() { sed -n "${1}p" "$T/pool" | owners; }
 settled() {   # settled FILE of rows: gives those without a birthday theirs, and each repository one row. 2: no answer
     : > "$T/part"
     while read -r row <&4; do
@@ -762,7 +763,7 @@ settled() {   # settled FILE of rows: gives those without a birthday theirs, and
             old_name=$repo; about known || { [ "$code" != 404 ] || continue; return 2; }
             new=$(past_of)   # it may have another name now, and what was read of it stands under the old one
             born=$(echo "$created" | awk "$SECS"'{ print secs($0) }')
-            row=$(echo "$row" | B=$born R=$repo awk '{ $4 = ENVIRON["B"]; $8 = ENVIRON["R"]; print }')
+            row=$(echo "$row" | B=$born R=$repo F=$forked awk '{ $4 = ENVIRON["B"]; $8 = ENVIRON["R"]; if (ENVIRON["F"] == "true" && !$5) $5 = 1; print }')
             [ "$old_name" = "$repo" ] || { repo=$old_name; for x in '' .next .first .young; do [ ! -f "$(past_of)$x" ] || cp "$(past_of)$x" "$new$x"; done; }
         fi
         echo "$row" >> "$T/part"
@@ -1615,7 +1616,8 @@ choose_source() {
         l=$(label); l=${l#"$repo, "}$(big "$installs" installs)$(big "$stars" stars)
         if [ "$born" != 0 ]; then l=$l$(date_of "$born" '+, since %Y-%m'); [ "$born" -lt $((now - MONTH)) ] || l="$l, new"; fi
         [ "$fork" = 0 ] || l="$l, a fork"
-        if [ "$first" = "$host $repo" ]; then l="$l: $reason"; elif [ "$link" = 1 ]; then l="$l, your copy links to it"; fi
+        [ "$link" = 0 ] || l="$l, your copy links to it"
+        [ "$first" != "$host $repo" ] || l="$l: $reason"
         say "$repo	$l"
     done < "$T/offer" > "$T/rows"
     show "$T/rows"
