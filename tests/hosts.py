@@ -242,8 +242,10 @@ class World:
             m = re.fullmatch(r'([^/]+/[^/]+)/commits/([^/]+?)(?:/(.+))?\.atom', path)
             repo = m and self.names.get((host, m[1].lower()))
             commits = repo and repo.changes(un(m[2]), un(m[3] or ''))
-            if commits is None or repo is None:
+            if not commits or repo is None:   # of a folder that never was, 404; of one that is gone, its changes
                 return None
+            if repo.name.lower() != m[1].lower():
+                return 301, b'', {'Location': f'{self.web}github.com/{repo.name}/{path[len(m[1]) + 1:]}'}
             return 200, ('<updated>2000-01-01T00:00:00Z</updated>\n' + ''.join(f'<entry><id>tag:github.com,2008:Grit::Commit/{c}</id>\n<updated>{t.replace("+00:00", "Z")}</updated></entry>\n' for c, t in commits[:20])).encode()
         if host == 'gitlab.com':
             m = re.fullmatch(r'(.+)/-/raw/([^/]+)/(.+)', path)

@@ -27,8 +27,8 @@ The scheduler starts `run <skill>` at login and at noon.
 
 1. `state` has today's date: exit, before anything else is done. Almost every start ends here.
 2. `renew`: the program itself, by the steps below.
-3. `learn`: the latest commit of the repository; if it is another one than last time, the repository's present name and the
-   list of the skill's files. The hash of that list is the version. A new one is only written down, with the host's time.
+3. `learn`: the latest commit of the repository; if it is another one than last time, the last commit of the skill's folder, by a
+   feed that is not counted; if that is another one too, the repository's present name and the list of the skill's files. The hash of that list is the version. A new one is only written down, with the host's time.
 4. `look`: which folders have this very skill.
 5. `settle`: when the version has waited, compare, download what differs, check by hash, put in place.
 6. The date is written down. After a network failure it is not: two more attempts, then the next start.
@@ -55,6 +55,15 @@ The scheduler starts `run <skill>` at login and at noon.
   commit before it.
 - **Is there no such repository?** (`no_repository`): after too many questions GitHub says 401 to a POST of git for all of them.
   So a 401 or 404 to a POST counts only if a GET says so too, else it is a refusal, like 429.
+- **Has the folder changed?** (`touch_of`, the state's `touched`): in a busy collection there is a new commit every day, and two
+  counted requests a skill for each would be too many. Only the same entry of GitHub's feed as last time ends the check; anything
+  else, no answer too, goes the long way. The feed is asked at the commit, not at the branch, so it cannot lag behind.
+- **A skill that has moved** (`moved`, the state's `there`): looked for in its repository, once for each new commit: the same file, a
+  folder of its name, its name inside. Of several that fit equally well none is taken, and "the only skill there" is never enough:
+  it may be another one. `path` is the folder of the installed version, `there` that of the latest one: until the latest is
+  installed, unfinished copies are completed from the old folder. What has only been moved has the same version and does not wait.
+- **Who asks** (`asking`): only the dialogue. A command never does, not in a terminal either: agents run commands in a real one
+  and would hang.
 - **How old is it** (`before`, `old_enough`): by the host's own log only. It answers with the oldest state for a repository
   or a branch younger than the time asked for, so the age of both is checked too. GitLab's log is its list of pushes (`pushed`).
 - **How long to wait** (`WAIT`, `wait_ends`): the default is one constant. The wait ends three hours short of whole days: with
@@ -101,7 +110,8 @@ The scheduler starts `run <skill>` at login and at noon.
 - **Checkouts behind a link** (`by_link`) are left alone: somebody develops skills there.
 - **Lock** (`lock`): one for each skill and one for the program. Nothing is locked while a run waits between attempts.
 - **Scheduler** (`schedule`, `unschedule`): launchd, a systemd user timer, Task Scheduler, without administrator rights.
-  `TASK` is the number of the task's form: with another one every run makes its task anew.
+  `TASK` is the number of the task's form: with another one every run makes its task anew. `off` tells `status` that it will
+  not start; where the scheduler cannot be asked, as over ssh, nothing is claimed.
 - **Refusal** (`able`): whatever a silent run needs is checked before anything is installed, because later nobody would
   see an error.
 - **The start**: started from anywhere, the script puts itself into the shared folder if there is none there or an older

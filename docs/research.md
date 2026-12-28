@@ -43,6 +43,12 @@ limit was announced in May 2025 without a number and has not been met:
 `https://github.com/{owner}/{repo}/commits/{commit}/{path}.atom`, not counted: the 20 latest changes and no further
 pages, but it can be asked again from the last commit in it, and takes `HEAD%40%7B2.days.ago%7D` for the commit. `<updated>`
 in it is the committer's date. That is the whole history for 82% of popular skills; 99% have at most 100 changes.
+Of a folder, the newest entry at a commit is the commit that gave the folder what it has now: it differs whenever the folder's list
+does, and stays when only the rest of the repository changes. Checked on 28 December 2026 on neighbouring states of the main branch of
+microsoft/skills, github/awesome-copilot (more than half of its pushes are merges), sickn33/antigravity-awesome-skills,
+wshobson/agents and anthropics/skills: some 280 changed folders and 110 unchanged ones, no exception; each time the entry was that
+of `git log -1 {commit} -- {folder}`. A folder that is gone answers with its removal, one that never was with 404, a renamed
+repository with 301.
 
 **GitHub's limits without a login** belong to the internet address, not to the repository: 60 API requests an hour
 and, apart from them, 10 searches a minute. For git requests it advises at most 15 a second to one repository.

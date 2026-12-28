@@ -95,3 +95,35 @@ To name in the report (differs from the design or was decided by me):
 - the dialogue needs a terminal on output too; the first installation is undone if nothing was turned on;
 - nothing is locked between the attempts of a run; a repository younger than the wait gets no update at once;
 - `add-all` waits 61 s once if a search place refused; 12:00 plus a fixed minute 0-14 on macOS and Linux.
+
+# After the first acceptance (28 December 2026), in progress
+
+Task: the last section of `brief.md`, points 1-5, and the lead's message of the same day:
+
+6. **The daily check on GitHub asks first, uncounted, whether the skill's folder has changed**: the Atom feed of the folder,
+   `https://github.com/{owner}/{repo}/commits/{branch}/{folder}.atom`; its newest entry is the last commit that touched it. When the
+   head is new: if the feed answers and its newest entry is the one seen last time, write down the new head and be done; in every
+   other case (another entry, no answer, no entry, a repository renamed or gone, a version that waits and is due) as before. A new key
+   in the state is allowed, the format stays 1. For a skill that is the repository's root the head itself tells. GitLab and Codeberg
+   stay. First check on real repositories, a few with merges (the last weeks of anthropics/skills and two busy collections; walk the
+   heads; lists from a local clone), that the entry changes whenever the hash of the folder's list does; one case against: do not
+   build it, tell the lead. Tests: a commit elsewhere costs no counted request; the skill's own change is seen the same day; a feed
+   that does not answer changes nothing in the result.
+7. Wordings: in `status` the second part is "the wait is 5 days"; after a refusal of a command "Nothing was changed." on a line of
+   its own.
+
+Limits: no push, no run on GitHub until the lead says so; ask before one counted request more than the brief allows, a new kind of
+question to a host, a change of the state's format. README, its draft and the skill are the lead's: only name what disagrees.
+Then: tests on Windows and in WSL with the three awks; the reviewer a9f3f67dcb9239f19 (all changes since `06cfdfc`, and in it `give_way`
+with a parent that removed the skill, and `hidden`); commit; clean up; a short report.
+
+Decided: the state's `path` is where the installed version is, a new key `there` where the latest one is (asked the lead, no answer yet);
+`touched` is the entry of the feed. The feed is asked at the commit, not at the branch.
+Point 6 is checked on five real repositories, no case against it (`docs/research.md`).
+
+Built, 1-7, with tests. WSL: gawk, mawk, original-awk without a failure; Windows: full run to be repeated after the review. Next: the review
+(answer in a file), fixes, the last tests, clean up (`sr2` in the scratch folder, `~/sr2-awk` in WSL), the report.
+
+To tell the lead: a skill moved AND rewritten into a folder of another name is found only at a commit pushed after its wait is over (looking
+once more without a new commit would cost two counted requests, once); GitLab needs a request for each 100 files of the repository; a repository
+with over 200 skills is not searched by the name inside; the old folder still there, but without SKILL.md, counts as moved too.

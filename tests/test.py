@@ -42,7 +42,9 @@ $Test = "$env:USERPROFILE\.tasks"
 function New-ScheduledTaskAction { param($Execute, $Argument) "$Execute $Argument" }
 function Register-ScheduledTask { param($TaskName, $Action, $Trigger, $Settings, $Principal, $Description, [switch]$Force)
     if (Test-Path "$env:USERPROFILE\no-tasks") { throw 'refused' }
-    [void][IO.Directory]::CreateDirectory($Test); [IO.File]::WriteAllText("$Test\$TaskName", "$Action") }
+    [void][IO.Directory]::CreateDirectory($Test); [IO.File]::WriteAllText("$Test\$TaskName", "$Action"); if (Test-Path "$Test-off") { [IO.File]::Delete("$Test-off\$TaskName") } }
+function New-TestScheduler { $o = New-Object PSObject; $o | Add-Member ScriptMethod Connect { }; $o | Add-Member ScriptMethod GetFolder { $this }
+    $o | Add-Member ScriptMethod GetTask { if (-not (Test-Path -LiteralPath "$Test\$($args[0])")) { throw [IO.FileNotFoundException]'none' }; @{ Enabled = -not (Test-Path -LiteralPath "$Test-off\$($args[0])") } }; $o }
 function Get-ScheduledTask { param($TaskName, $ErrorAction) if (Test-Path -LiteralPath "$Test\$TaskName") { @{ TaskName = $TaskName } } }
 function Unregister-ScheduledTask { param($TaskName, [switch]$Confirm, $ErrorAction) [IO.File]::Delete("$Test\$TaskName") }
 function Start-Sleep { param($Seconds) if ($Seconds -gt 30 -and (Test-Path "$env:USERPROFILE\on-sleep.cmd")) { & "$env:USERPROFILE\on-sleep.cmd" | Out-Null }
@@ -52,16 +54,17 @@ STUBS = {
     'systemctl': '''#!/bin/sh
 shift; case $1 in
     show-environment) ;; daemon-reload) ;;
-    enable) [ ! -e "$HOME/no-tasks" ] || exit 1; mkdir -p "$HOME/.tasks"; cp "$HOME/.config/systemd/user/$3" "$HOME/.tasks/${3%.timer}" ;;
+    enable) [ ! -e "$HOME/no-tasks" ] || exit 1; mkdir -p "$HOME/.tasks"; cp "$HOME/.config/systemd/user/$3" "$HOME/.tasks/${3%.timer}"; rm -f "$HOME/.tasks-off/${3%.timer}" ;;
     disable) rm -f "$HOME/.tasks/${3%.timer}" ;;
-    is-active) [ -e "$HOME/.tasks/${3%.timer}" ] ;;
+    is-active) [ -e "$HOME/.tasks/${3%.timer}" ] || exit 4; [ ! -e "$HOME/.tasks-off/${3%.timer}" ] || exit 3 ;;
 esac
 ''',
     'launchctl': '''#!/bin/sh
 case $1 in
-    bootstrap|load) [ ! -e "$HOME/no-tasks" ] || exit 1; mkdir -p "$HOME/.tasks"; n=${3##*/}; cp "$3" "$HOME/.tasks/${n%.plist}" ;;
+    bootstrap|load) [ ! -e "$HOME/no-tasks" ] || exit 1; mkdir -p "$HOME/.tasks"; n=${3##*/}; cp "$3" "$HOME/.tasks/${n%.plist}"; rm -f "$HOME/.tasks-off/${n%.plist}" ;;
     bootout) rm -f "$HOME/.tasks/${2##*/}" ;;
     list) [ -e "$HOME/.tasks/$2" ] ;;
+    print) case $2 in gui/*/*) [ -e "$HOME/.tasks/${2##*/}" ] && [ ! -e "$HOME/.tasks-off/${2##*/}" ] ;; esac ;;
 esac
 ''',
     'cp': '#!/bin/sh\ncase $2 in *.skill-refresher/[0-9]*) [ ! -e "$HOME/disk-is-full" ] ;; esac && exec /bin/cp "$@"\nhead -c 9 "$1" > "$2"; exit 1\n',
@@ -74,6 +77,7 @@ def patched(version=None, web=None, stubs=True):
     t, web = SCRIPT.read_text(encoding='utf-8'), web or world.web
     was = {"$Web = 'https://'": f"$Web = '{web}'{TASKS if stubs else ''}"} if WINDOWS else {'\nWEB=https://\n': f'\nWEB={web}\n'}
     if WINDOWS and stubs:
+        was['New-Object -ComObject Schedule.Service'] = 'New-TestScheduler'
         was["$Terminal = "] = "$Terminal = [bool]$env:TEST_TERMINAL -or "
     if WINDOWS and (stubs or not os.environ.get('CI')):
         was["'HKCU:\\Environment'"] = f"'HKCU:\\Software\\{KEY}'"
@@ -956,7 +960,269 @@ def where_from():
     h.do('add', PAGE)
     check('with the address too', h.code == 1 and 'changed it by hand' in h.out and not h.root.exists(), h.out)
     h.talk('y', args=('add', PAGE))
-    check('in a terminal a yes takes it', h.code == 0 and h.has(AGENTS, {**V2, 'gone/a.txt': 'leaves\n', 'gone/b.txt': 'leaves too\n'}), h.out)
+    check('in a terminal too: only the dialogue asks', h.code == 1 and 'changed it by hand' in h.out and '>' not in h.out and not h.root.exists(), h.out)
+    h.talk('demo', PAGE, '', '')
+    check('the dialogue: Enter leaves it', h.has(AGENTS, {'tool.sh': None}) and not h.state(), h.out)
+    h.talk('demo', PAGE, '', 'y', '')
+    check('and a yes takes it', h.code == 0 and h.has(AGENTS, {**V2, 'gone/a.txt': 'leaves\n', 'gone/b.txt': 'leaves too\n'}), h.out)
+
+
+# ---- A skill that its author moves ----
+def on(files=V1, folder='skills/demo', more={'README.md': 'x'}, **add):
+    """The skill is on and up to date."""
+    h, r = Home(), world.repo('maker/skills', {**under(folder, files), **more})
+    h.put(AGENTS, files)
+    h.do('add', f'https://github.com/maker/skills/tree/main/{folder}' if folder else 'https://github.com/maker/skills', '--safe-days', '2')
+    check('(it is on)', h.state() and h.state()['version'], h.out)
+    return h, r
+
+
+def gone(folder, files=V1):
+    return under(folder, {k: None for k in files})
+
+
+def counted():
+    return [a for a in world.asked if a.startswith('api.github.com')]
+
+
+@scenario
+def moved_to_another_folder():
+    h, r = on()
+    r.push({**gone('skills/demo'), **under('plugins/x/skills/demo', V1)})
+    world.asked.clear()
+    h.daily()
+    s = h.state()
+    check('only moved: it goes on from the new folder without a wait', h.code == 0 and s['path'] == s['there'] == 'plugins/x/skills/demo' and not s['waiting'] and not s['gone'], s)
+    check('for one counted request more', len(counted()) == 3 and not world.downloads(), counted())
+    r.push(under('plugins/x/skills/demo', V2))   # with what is there: LATER
+    h.daily()
+    check('the next version waits', h.has(AGENTS, V1) and h.state()['waiting'], h.state())
+    h.put(CODEX, V1)
+    h.path(AGENTS, 'demo/same.txt').unlink()
+    h.edit(dir=f'new {h.state()["dir"][0].split(" ", 1)[1]}')
+    h.daily(0.5)
+    check('a copy that lacks a file is completed from the new folder meanwhile', h.has(AGENTS, V1), h.out)
+    h.daily(1.5)
+    check('and comes', h.has(AGENTS, LATER) and h.has(CODEX, LATER) and 'up to date' in h.do('status'), h.out)
+    h.do('add', PAGE)
+    check('add with the old address goes on with what is there', h.code == 0 and h.state()['path'] == 'plugins/x/skills/demo' and h.state()['days'] == '2' and not h.state()['waiting'], h.out)
+
+    h, r = on()
+    r.push({**gone('skills/demo'), **under('tools/other-name', V1), 'skills/else/SKILL.md': md('else', 'x')})
+    h.daily()
+    check('the same file in a folder of another name', h.state()['path'] == 'tools/other-name' and not h.state()['waiting'], h.state())
+
+    h, r = on()
+    r.push({**gone('skills/demo'), **under('new/demo', LATER)})
+    world.asked.clear()
+    h.daily()
+    s = h.state()
+    check('moved and changed: it waits', h.has(AGENTS, V1) and s['waiting'] and s['there'] == 'new/demo' and s['path'] == 'skills/demo' and not world.downloads(), s)
+    h.path(AGENTS, 'demo/same.txt').unlink()
+    h.edit(dir=f'new {s["dir"][0].split(" ", 1)[1]}')
+    world.asked.clear()
+    h.daily(0.5)
+    check('a copy that lacks a file is completed from the old folder', h.has(AGENTS, V1) and not counted(), h.state())
+    check('status names the new folder', 'folder new/demo' in h.do('status') and 'waits until' in h.out, h.out)
+    world.asked.clear()
+    h.daily(1.5)
+    check('and comes when its days are over, for no request more', h.has(AGENTS, LATER) and h.state()['path'] == 'new/demo' and len(counted()) == 2, counted())
+    check('with a link to what has changed', re.search(r'compare/[0-9a-f]{40}\.\.\.[0-9a-f]{40}', h.do('status')), h.out)
+
+    h, r = on()
+    r.push({**gone('skills/demo'), **under('new/demo', LATER)})
+    h.daily()
+    r.push({**gone('new/demo', LATER), **under('newer/demo', LATER)})
+    h.daily(1)
+    check('moved once more while it waits: the wait goes on', h.state()['there'] == 'newer/demo' and h.has(AGENTS, V1), h.state())
+    h.daily(1)
+    check('and ends', h.has(AGENTS, LATER) and h.state()['path'] == 'newer/demo', h.state())
+
+    h, r = on()
+    r.push({**gone('skills/demo'), 'README.md': 'moved out', 'src/SKILL.md': md('demo', 'all', 'new')})
+    h.daily()
+    check('another name and another text: not looked into while it is younger than the wait', 'removed it' in h.state()['gone'] and not world.downloads(), h.state())
+    r.push({'README.md': 'something'}, ago=-2.5)
+    h.daily(2.5)
+    check('later it is known by the name inside', h.state()['there'] == 'src' and h.state()['waiting'] and not h.state()['gone'], h.state())
+
+    h, r = on(folder='')
+    r.push({**gone('', [f for f in V1 if f != 'same.txt']), **under('skills/demo', V1)})
+    h.daily()
+    check('from the repository\'s root into a folder', h.state()['there'] == 'skills/demo' and h.state()['waiting'] and not h.state()['refused'], h.state())
+    h.daily(2)
+    check('and it comes, without what lay around it', h.has(AGENTS, {**V1, 'README.md': None}) and h.state()['path'] == 'skills/demo', h.state())
+
+    h, r = on()
+    r.push({**gone('skills/demo', [f for f in V1 if f != 'same.txt']), **under('skills/demo/inner/demo', V1)})
+    h.daily()
+    check('something was left in the old folder', h.state()['path'] == 'skills/demo/inner/demo' and not h.state()['refused'], h.state())
+
+
+@scenario
+def moved_or_another_skill():
+    h, r = on()
+    r.push({**gone('skills/demo'), **under('a/demo', V2), 'b/demo/SKILL.md': md('demo', 'else')})
+    h.daily()
+    check('two folders of its name: none is taken', 'removed it' in h.state()['gone'] and h.has(AGENTS, V1), h.state())
+    world.asked.clear()
+    h.daily()
+    check('and it is not looked for again without a new commit', not counted(), counted())
+    r.push({'b/demo/SKILL.md': None})
+    h.daily()
+    check('one of them goes: the other is it', h.state()['there'] == 'a/demo' and h.state()['waiting'] and not h.state()['gone'], h.state())
+
+    h, r = on()
+    r.push({**gone('skills/demo'), **under('a/one', V1), **under('b/two', V1)})
+    h.daily()
+    check('the same file in two folders of other names: none', h.state()['gone'], h.state())
+    r.push(under('c/demo', V1))
+    h.daily()
+    check('the same file in one of its name goes before them', h.state()['path'] == 'c/demo', h.state())
+
+    h, r = on()
+    r.push({**gone('skills/demo'), 'SKILL.md': md('other', 'a skill of its own')})
+    h.daily()
+    r.push({'README.md': 'y'}, ago=-2.5)
+    h.daily(2.5)
+    check('the only SKILL.md there, in the root, is of another skill: not taken', h.state()['gone'] and h.has(AGENTS, V1), h.state())
+
+    h, r = on()
+    r.push({**gone('skills/demo'), 'a/x/SKILL.md': md('demo', 'p'), 'a/y/SKILL.md': md('demo', 'q')})
+    r.push({'README.md': 'y'}, ago=-2.5)
+    h.daily(2.5)
+    check('two with its name inside: none', h.state()['gone'], h.state())
+
+    h, r = on()
+    r.push(gone('skills/demo'))
+    pushed = []
+
+    def push(asked):   # the author does it in two steps, and the second comes between two answers
+        if 'git/trees' in asked and not pushed:
+            pushed.append(1)
+            r.push(under('new/demo', LATER))
+    world.hook = push
+    h.daily()
+    world.hook = None
+    if h.state()['gone']:
+        h.daily()
+    check('the author is still pushing: found, and it waits', h.state()['there'] == 'new/demo' and h.state()['waiting'] and h.has(AGENTS, V1), h.state())
+    check('what is written down is of one moment', h.state()['waiting_at'] == h.state()['head'] == r.head, h.state())
+    h, r = on()
+    r.push(gone('skills/demo'))
+    asked_for = []
+
+    def back(asked):   # taken away by mistake, and back before the whole repository is asked for
+        if 'git/trees' in asked:
+            asked_for.append(asked)
+            if len(asked_for) == 2:
+                r.push({**under('skills/demo', V1), **under('b/demo', V1)})
+    world.hook = back
+    h.daily()
+    world.hook = None
+    check('in its place after all', h.state()['path'] == 'skills/demo' and not h.state()['gone'] and not h.state()['waiting'], h.state())
+
+    h, r = on()
+    r.push({**gone('skills/demo'), **under('new/demo', V1)})
+    world.instead = lambda asked: (403, b'no') if re.search(r'git/trees/HEAD\?', asked) else None
+    h.daily()
+    check('no answer about the whole repository is not "removed"', h.code == 1 and not h.state()['gone'] and h.state()['path'] == 'skills/demo' and h.state()['error'], h.state())
+    world.instead = None
+    h.daily(0)
+    check('the next start finds it', h.state()['path'] == 'new/demo' and not h.state()['error'], h.state())
+
+
+@scenario
+def moved_and_added():
+    h = Home()
+    r = world.repo('maker/skills', {**under('skills/demo', V1), 'README.md': 'x'})
+    r.push({**gone('skills/demo'), **under('new/demo', V1)}, ago=1)
+    h.put(AGENTS, V1)
+    h.do('add', PAGE)
+    check('add with the address of before', h.code == 0 and 'kept up to date from maker/skills' in h.out and h.state()['there'] == 'new/demo', h.out)
+    check('what has only been moved does not wait', h.state()['version'] and h.state()['path'] == 'new/demo', h.state())
+    h, r = on()
+    h.do('add', PAGE, '--safe-days', '7')
+    r.push({**gone('skills/demo'), **under('new/demo', V1)})
+    world.later(1)
+    h.do('add', 'https://github.com/maker/skills/tree/main/new/demo')
+    check('add with the new address before the daily check has seen it', h.code == 0 and h.state()['path'] == 'new/demo' and not h.state()['waiting'] and h.state()['days'] == '7' and 'up to date' in h.out, f'{h.out} {h.state()}')
+    h, r = on()
+    r.push({**gone('skills/demo'), **under('new/demo', LATER)})
+    h.do('add', PAGE)
+    check('the old address, and it has changed too: it waits', h.code == 0 and h.state()['waiting'] and h.has(AGENTS, V1) and h.state()['there'] == 'new/demo', h.out)
+    h.do('add', PAGE)
+    h.do('add', 'https://github.com/maker/skills/tree/main/new/demo')
+    check('either address again changes nothing', h.code == 0 and h.state()['waiting'] and h.state()['version'] and h.has(AGENTS, V1), h.state())
+    h.do('add', PAGE, '--force-install')
+    check('unless it is wanted at once; the answer names the source', h.has(AGENTS, LATER) and 'demo is kept up to date from maker/skills, GitHub: up to date' in h.out, h.out)
+    h, r = on()
+    r.push(under('other/demo', V1), ago=9)
+    r.push(under('other/demo', V2))
+    h.do('add', 'https://github.com/maker/skills/tree/main/other/demo')
+    check('another folder of the same name is another source while the old one is there', h.state()['path'] == 'other/demo' and h.state()['waiting'], f'{h.out} {h.state()}')
+    r.push({**under('one/demo', V1), **under('two/demo', V1), **gone('other/demo', LATER), **gone('skills/demo')})
+    h.do('add', 'https://github.com/maker/skills/tree/main/gone/demo')
+    check('a wrong address, and it may be any of two: refused, nothing changed', h.code == 1 and 'removed it' in h.out and h.state()['path'] == 'other/demo', f'{h.out} {h.state()}')
+
+
+@scenario
+def a_commit_elsewhere():
+    h, r = on()
+    for i in range(3):
+        r.push({'README.md': f'{i}'})
+        world.asked.clear()
+        h.daily()
+        check('a commit elsewhere in the repository costs no counted request', not counted() and h.state()['head'] == r.head and h.state()['day'] != '2000-01-01', world.asked)
+    r.push(under('skills/demo', V2))
+    h.daily()
+    check('a change of the skill is seen the same day', h.state()['waiting'], h.state())
+    r.push({'README.md': 'z'})
+    world.asked.clear()
+    h.daily(1)
+    check('elsewhere while a version waits', not counted() and h.has(AGENTS, V1), counted())
+    r.push({'README.md': 'zz'})
+    h.daily(1)
+    check('it comes when its days are over', h.has(AGENTS, LATER), h.state())
+    for what in (503, b'no'), (200, b'<feed></feed>'), 'half':
+        world.instead = lambda asked: what if '.atom' in asked else None
+        r.push({'README.md': f'{what}'})
+        h.daily()
+        check('a feed that does not answer changes nothing', h.code == 0 and h.state()['head'] == r.head and not h.state()['waiting'] and not h.state()['touched'], h.state())
+        r.push({'skills/demo/new.txt': f'{what}'})
+        h.daily()
+        check('and a change is seen', h.state()['waiting'], h.state())
+        world.instead = None
+        h.daily(2.1)
+    r.push({'README.md': 'x'})
+    h.daily()
+    r.push({'skills/demo/new.txt': 'the last'})
+    r.push({'README.md': 'xx'})
+    h.daily()
+    check('a change with another commit after it', h.state()['waiting'], h.state())
+    h, r = on()
+    known = h.state()['touched']
+    fork = world.repo('maker/other', under('skills/demo', V1))
+    hosts.git(fork.dir, 'fetch', '-q', str(r.dir), 'main:refs/heads/main', '-f')
+    fork.log = list(r.log)
+    fork.push(under('skills/demo', V2))
+    world.names['github.com', 'maker/skills'] = fork   # a stranger, with the author's history
+    h.daily()
+    check('a stranger under the old name is seen by the first change', known and not h.state()['waiting'] and 'no longer' not in h.do('status'), h.state())
+
+
+@scenario
+def a_task_that_is_off():
+    h, r = on()
+    check('status with the task on', 'up to date; the wait is 2 days; last asked' in h.do('status') and 'switched off' not in h.out, h.out)
+    task = h.tasks()[0]
+    h.path('.tasks-off').mkdir()
+    h.path('.tasks-off', task).write_text('')
+    check('switched off in the scheduler', 'switched off or gone' in h.do('status') and 'add demo' in h.out, h.out)
+    h.do('add', 'demo', '--safe-days', '1')
+    check('add turns it on again', 'switched off' not in h.out and 'up to date; the wait is 1 day;' in h.do('status'), h.out)
+    h.path('.tasks', task).unlink()
+    check('deleted there', 'switched off or gone' in h.do('status'), h.out)
 
 
 # ---- Who is the author, by the host's own log. Each world has the skill under the same name; the copy is at hand under .agents ----
@@ -1027,6 +1293,8 @@ def the_choice_leaves_it_to_a_person():
     world.catalogue += [('demo', r.name, 300), ('demo', c.name, 3)]
     picks(h, None, 'a contributor had it a day before the author, in a younger folder: nobody is chosen', 'not certain', 'https://github.com/maker/skills/tree/HEAD/skills/demo', 'https://github.com/contributor/skills/tree/HEAD/skills/demo')
     check('and nothing is left', not h.root.exists() or not h.tasks())
+    out = h.talk('1', args=('add', 'demo'))
+    check('the command says the same in a terminal, and asks nothing', h.code == 1 and h.out.count(' add https://github.com/') == 2 and '1)' not in out and '\nNothing was changed.\n' in out and not h.state(), out)
     out = h.talk('demo', '')
     check('the dialogue says so too', 'not certain' in out and '1) maker/skills' in out and '2) contributor/skills' in out, out)
     h = world_of(); author(age=20)
@@ -1357,7 +1625,7 @@ def add_all():
     world.catalogue = [('demo', 'maker/skills', 300)]
     world.asked.clear()
     h.do('add-all')
-    check('the days of one skill are not taken for another', h.state()['days'] == '2' and not any(r.head in a or '0.days' in a for a in world.asked), h.out)
+    check('the days of one skill are not taken for another', h.state()['days'] == '2' and not any('0.days' in a for a in world.asked) and not any(r.head in a for a in world.downloads()), h.out)
 
     h = Home()
     for i in range(6):
@@ -1452,6 +1720,11 @@ def turning_off():
 
 @scenario
 def renamed_and_taken_over():
+    h, r = on()
+    world.rename(r, 'better/name')
+    r.push({'README.md': 'we have a new name'})
+    h.daily()
+    check('a new name is learnt with the next commit, wherever it is', h.state()['repo'] == 'better/name' and h.state()['head'] == r.head, h.state())
     h, r = Home(), two_versions(5)
     h.put(AGENTS, V1)
     h.do('add', PAGE)

@@ -55,7 +55,11 @@ if curl -Z --version >/dev/null 2>&1; then TOGETHER='-Z --parallel-max'; else TO
 case $(curl --version) in 'curl 8.6.'*|'curl 8.7.'*) TOGETHER="--http1.1 $TOGETHER" ;; esac
 
 say() { printf '%s\n' "$@"; }
-die() { printf '%s: %s\n' "$NAME" "$*" >&2; exit 1; }
+die() {
+    m=$*; case $m in *?" Nothing was changed.") m="${m% Nothing was changed.}
+Nothing was changed." ;; esac
+    printf '%s: %s\n' "$NAME" "$m" >&2; exit 1
+}
 terminal() { [ -t 1 ] && (: < /dev/tty) 2>/dev/null; }   # an agent's shell may well have /dev/tty, but not the first
 ask() { printf '%s ' "$1"; IFS= read -r answer < /dev/tty || { echo; exit 1; }; }
 called() {   # how to call the program from here
@@ -131,7 +135,10 @@ json() {
 # dir: a folder that is kept up to date; "new" is one that does not have the version yet, "add" one still to be made.
 # other: a folder left alone, with the hash of its SKILL.md. file: the version's files. old: files of earlier
 # versions, which go if nobody has changed them. changed: the commits before and after the last update, for people.
-KEYS="host repo id path days task day head version version_at waiting waiting_at seen refused gone missing error changed"
+# path: the folder of the version that is installed; there: that of the latest one. They differ only while a skill
+# that its author has moved and changed waits: until then unfinished copies are completed from the old folder.
+# touched: the last commit that touched the folder there, by GitHub's feed; empty if it is not known.
+KEYS="host repo id path there touched days task day head version version_at waiting waiting_at seen refused gone missing error changed"
 load() {   # load FOLDER
     S=$1
     for k in $KEYS; do eval "$k="; done
@@ -325,13 +332,13 @@ SECS='function secs(s,  p, y, m, z) {   # of 2026-12-27T10:00:00Z, or with +01:0
 feed() {   # the same from the Atom feed
     grep -o -e 'Commit/[0-9a-f]\{40\}' -e '<updated>[^<]*' "$1" | awk "$SECS"' /^Commit/ { c = substr($0, 8); next } c != "" { print c, secs(substr($0, 10)); c = "" }'
 }
-before() {   # sets old: the latest commit that is as old as the wait, by the host's own log; empty if it does not tell. 1: no answer
+before() {   # before [free]: sets old, the latest commit that is as old as the wait, by the host's own log; empty if it does not tell, or if with "free" it would cost a counted request. 1: no answer
     n=${days:-${want_days:-$WAIT}}; k=$T/before.$(printf %s "$host/$repo@$n" | tr / _); old=
     if [ ! -f "$k" ]; then
         logged "$n" || return 1
         old=$logged
         # A branch younger than that answers with its oldest state, like one that nobody has touched since. GitLab's log is a real list.
-        [ -z "$old" ] || [ "$host" = gitlab.com ] || { logged 9999 || return 1; [ "$logged" != "$old" ] || branch_old_enough || { [ $? = 1 ] || return 1; old=; }; }
+        [ -z "$old" ] || [ "$host" = gitlab.com ] || { logged 9999 || return 1; [ "$logged" != "$old" ] || { [ -n "$1" ] && old= && return 0; } || branch_old_enough || { [ $? = 1 ] || return 1; old=; }; }
         echo "$old" > "$k"
     fi
     read -r old < "$k"
@@ -454,14 +461,16 @@ locate() {   # locate HASHES [FOLDER]: sets path to where the skill is now. 1: n
         return 0
     fi
     # The folder may have another name than the skill: look inside, but not into what is younger than the wait.
-    before; [ -n "$old" ] || return 2
+    by_name || return 1
+    [ -s "$T/both" ] || return 2
+    IFS= read -r path < "$T/both"
+}
+by_name() {   # by_name [free]: those folders of $T/all into $T/both whose SKILL.md had the skill's name inside before the days of the wait. 1: no answer
+    : > "$T/both"; before "$1" || return 1; [ -n "$old" ] || return 0
     grep -E '[ /]SKILL\.md$' "$T/all" | cut -c49- > "$T/names"
     n=100000; rm -f "${T:?}"/v1*; while read -r p; do n=$((n + 1)); echo "v$n $(raw "$old" "$p")"; done < "$T/names" > "$T/get"
     many 20; [ -z "$(unanswered)" ] || { limit=; return 1; }
-    n=100000; while read -r p; do n=$((n + 1)); [ "$(inner_name "$T/v$n")" = "$skill" ] || continue
-        path=${p%SKILL.md}; path=${path%/}; return 0
-    done < "$T/names"
-    return 2
+    n=100000; while read -r p; do n=$((n + 1)); [ "$(inner_name "$T/v$n")" != "$skill" ] || { p=${p%SKILL.md}; printf '%s\n' "${p%/}"; }; done < "$T/names" > "$T/both"
 }
 inner_name() { sed -n '1,30s/^name: *["'\'']*\([^"'\'' ]*\).*/\1/p' "$1" 2>/dev/null | tr -d '\r' | head -n 1; }
 
@@ -1007,22 +1016,51 @@ unfit() {   # unfit LIST: why this version cannot be installed; nothing if it ca
         blind != "" && seen[l]++ { print "two of its files differ only in case, " p; exit }
         END { if (!ok) print "it has no SKILL.md" }' "$1" | head -n 1 | tr -cs ' -~\n' '?'
 }
+touch_of() {   # sets entry, the last commit that touched the folder there: GitHub's feed is not counted. Empty: it does not tell
+    entry=; [ "$host" = github.com ] && [ -n "$commit" ] && [ -n "$there" ] || return 0   # of a whole repository the head tells it
+    # Led on to another address: the repository has a new name, which has to be learnt.
+    ! web "$T/feed" "github.com/$repo/commits/$commit/$(encode "$there").atom" || grep -qi '^location:' "$T/headers" || entry=$(grep -o 'Commit/[0-9a-f]\{40\}' "$T/feed" | head -n 1 | cut -d/ -f2)
+}
+is_skill() { grep -q '^[0-9]* [0-9a-f]* SKILL\.md$' "$1"; }   # is_skill LIST
+moved() {   # to where has its author moved the skill? Sets there and $T/now. 1: no answer, 2: nowhere, or it may be any of several
+    entry=
+    # A clone is always the whole repository, wherever the skill is in it.
+    [ -n "$there" ] || { cut -d' ' -f2- "$T/dir"; copy_of "$skill"; } | while IFS= read -r d; do [ ! -e "$d/.git" ] || exit 1; done || return 2
+    moment '' "$T/all"; case $? in 0) ;; 1) [ -n "$cut_short" ] || return 1; return 2 ;; *) return 2 ;; esac
+    f=$S/SKILL.md; [ -f "$f" ] || f=$(copy_of "$skill")/SKILL.md
+    h=$(awk 'substr($0, 49) == "SKILL.md" { print $2 }' "$T/file"); [ -n "$h" ] || [ ! -f "$f" ] || h=$(hashes "$f" | paste -sd'|' -)
+    # In its place after all, for the author was still pushing; the same file in a folder of its name; the same file; a folder of its name.
+    R=$there awk -v h="|$h|" -v n="$skill" '
+        { p = substr($0, 49); if (p !~ /(^|\/)SKILL\.md$/) next; d = p; sub(/\/?SKILL\.md$/, "", d); b = d; sub(/.*\//, "", b)
+          same = index(h, "|" $2 "|"); named = (tolower(b) == tolower(n)); rank = 4 - named - 2 * (same > 0); if (d == ENVIRON["R"]) rank = 0
+          if (rank < 4 && (!c || rank < best)) { best = rank; c = 0 }
+          if (rank < 4 && rank == best) found[++c] = d }
+        END { for (i = 1; i <= c; i++) print found[i] }' "$T/all" > "$T/both"
+    # The folder may have another name than the skill. In a big collection every push would have hundreds of files read.
+    [ -s "$T/both" ] || [ "$(grep -c '[ /]SKILL\.md$' "$T/all")" -gt 200 ] || by_name free || return 1
+    [ "$(wc -l < "$T/both")" -eq 1 ] || return 2
+    IFS= read -r there < "$T/both"
+    list HEAD "$there" "$T/now"
+}
 learn() {   # asks what is new. 1: no answer
-    error=
+    error= there=${there:-$path}
     refs || case $code in 401|404) commit= ;; *) return 1 ;; esac
-    if [ -z "$commit" ] || [ "$commit" != "$head" ] || due; then
+    entry=$touched at_first=$commit; [ "$commit" = "$head" ] || touch_of
+    if [ -n "$entry" ] && [ "$entry" = "$touched" ] && ! due; then head=$commit   # whatever was pushed, it was not this skill
+    elif [ -z "$commit" ] || [ "$commit" != "$head" ] || due; then
         # The commit was asked for by name, and the name may be a stranger's by now.
-        current "$path" "$T/now"; case $? in
-            0) gone= ;;
+        current "$there" "$T/now"; case $? in
+            0) is_skill "$T/now" || { moved; [ $? != 1 ] || return 1; }; gone= ;;
             1) return 1 ;;
-            2) gone="its author has removed it from the repository" ;;
+            2) moved; case $? in 0) gone= ;; 1) return 1 ;; *) gone="its author has removed it from the repository" ;; esac ;;
             3) gone="the repository is no longer there" commit= ;;
         esac
-        head=$commit
+        head=$commit touched=
+        [ -n "$gone" ] || [ "$commit" != "$at_first" ] || touched=$entry
         if [ -n "$gone" ]; then waiting=
         else
             v=$(version_of "$T/now")
-            if [ "$v" = "$version" ]; then waiting= version_at=$commit
+            if [ "$v" = "$version" ]; then waiting= version_at=$commit path=$there
             else
                 [ "$v" = "$waiting" ] || { waiting=$v seen=$host_now refused=$(unfit "$T/now"); }
                 waiting_at=$commit
@@ -1041,16 +1079,16 @@ settle() {   # brings the folders to the version whose time has come. 1: no answ
     [ -s "$T/dir" ] || { save; return 0; }
     if due && [ -s "$T/now" ]; then
         cut -d' ' -f2- "$T/file" >> "$T/old"
-        prepare "$T/now" "$waiting_at" all; case $? in 1) return 1 ;; 3) save; return 0 ;; esac
+        prepare "$T/now" "$waiting_at" all "$there"; case $? in 1) return 1 ;; 3) save; return 0 ;; esac
         # Written down before the first file is replaced: whatever is cut short now is finished at the next start,
         # even if a newer version has come out by then.
         cp "$T/now" "$T/file" && [ "$(version_of "$T/file")" = "$waiting" ] || die "there is no room for temporary files."
-        was_at=${version_at:-$proof} version=$waiting version_at=$waiting_at waiting=
+        was_at=${version_at:-$proof} version=$waiting version_at=$waiting_at path=$there waiting=
         changed=${was_at:+$was_at...$version_at}
         sed 's/^ok /new /' "$T/dir" > "$T/dir.new"; mv "$T/dir.new" "$T/dir"
         save
     elif [ -n "$version" ] && grep -q -e '^new ' -e '^add ' "$T/dir"; then
-        prepare "$T/file" "$version_at" new || return 1
+        prepare "$T/file" "$version_at" new "$path" || return 1
     else save; return 0; fi
     n=0; : > "$T/dir.new"
     while read -r was d; do n=$((n + 1))
@@ -1067,7 +1105,7 @@ settle() {   # brings the folders to the version whose time has come. 1: no answ
     sync
     save
 }
-prepare() {   # prepare LIST COMMIT all|new: compares the folders with the list and downloads what differs. 3: unfit
+prepare() {   # prepare LIST COMMIT all|new FOLDER_AT_THE_HOST: compares the folders with the list and downloads what differs. 3: unfit
     sort -u "$T/old" > "$T/old.new"; mv "$T/old.new" "$T/old"
     rm -f "$T"/plan.*; rm -rf "${T:?}/got"; mkdir "$T/got"; n=0
     while read -r was d; do n=$((n + 1))
@@ -1076,7 +1114,7 @@ prepare() {   # prepare LIST COMMIT all|new: compares the folders with the list 
     cat "$T"/plan.* 2>/dev/null | grep '^put' | cut -d' ' -f2- | sort -u -k1,1 > "$T/need"
     while read -r hash file; do
         # An empty file: some versions of curl make none.
-        if [ $hash = e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 ]; then : > "$T/got/$hash"; else echo "got/$hash $(raw "$2" "${path:+$path/}$file")"; fi
+        if [ $hash = e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 ]; then : > "$T/got/$hash"; else echo "got/$hash $(raw "$2" "${4:+$4/}$file")"; fi
     done < "$T/need" > "$T/get"
     many 20
     while read -r hash file; do
@@ -1245,11 +1283,15 @@ unschedule() {   # unschedule SKILL
     fi
     return 0
 }
+off() {   # off SKILL: will the scheduler not start it? If it cannot be asked, as over ssh, nothing is claimed
+    if [ "$OS" = Darwin ]; then launchctl print "gui/$(id -u)" >/dev/null 2>&1 && ! launchctl print "gui/$(id -u)/$NAME.$1" >/dev/null 2>&1
+    else systemctl --user is-active -q "$NAME.$1.timer" 2>/dev/null; [ $? -ge 3 ]; fi
+}
 
 # ---- Commands ----
 able() {   # whatever a silent run needs is checked before anything is installed: later nobody would see an error
     [ "$(id -u)" = 0 ] && [ -n "$SUDO_USER" ] && die "run it without sudo: it works for one user. Nothing was installed."
-    for c in curl awk sed grep sort cut tr od find head tail paste readlink mktemp; do
+    for c in curl awk sed grep sort cut tr od find head tail paste cmp xargs readlink mktemp; do
         command -v $c >/dev/null 2>&1 || die "'$c' is missing. Nothing was installed."
     done
     case $OS in
@@ -1283,20 +1325,26 @@ run() {   # what the scheduler calls
     done
     exit 1
 }
+alike_names() { [ "$(printf %s "$1" | tr A-Z a-z)" = "$(printf %s "$2" | tr A-Z a-z)" ]; }
 turn_on() {   # skill, host, repo, path, ref and id are set
     adding=1; S=$ROOT/$skill; mkdir -p "$S" || die "cannot write to $S"
     trap 'unlock; [ -f "$S/state" ] || rm -rf "${S:?}"' EXIT
     i=0; until lock "$S"; do i=$((i + 1)); [ $i -lt 15 ] || die "$skill is being updated right now. Try again in a few minutes."; sleep 1; done
-    source="$host $repo $path" new_id=$id
-    if load "$S" && [ "$(printf %s "$host $repo $path" | tr A-Z a-z)" = "$(printf %s "$source" | tr A-Z a-z)" ]; then was_on=1
-    else
-        was_on=; cp "$T/file" "$T/file.was"; born=$created; new_skill "$skill"; created=$born; S=$ROOT/$skill
-        read -r host repo path <<END
-$source
-END
-        id=$new_id days=$WAIT
+    new_host=$host new_repo=$repo new_path=$path new_id=$id was_on= was_days=$WAIT
+    if load "$S" && alike_names "$host $repo" "$new_host $new_repo"; then was_days=$days
+        if alike_names "$path" "$new_path" || alike_names "$there" "$new_path"; then was_on=1
+        else moment "$new_path" "$T/then"; case $? in
+            0) is_skill "$T/then" || was_on=1 ;;
+            1) [ -n "$cut_short" ] || die "$(why_not). Nothing was changed." ;;
+            2) was_on=1 ;;
+        esac; fi   # the address of before it was moved
     fi
-    days=${want_days:-$days} head=
+    had=$version
+    if [ -z "$was_on" ]; then
+        cp "$T/file" "$T/file.was"; born=$created; new_skill "$skill"; created=$born S=$ROOT/$skill
+        host=$new_host repo=$new_repo path=$new_path id=$new_id days=$was_days
+    fi
+    days=${want_days:-$days} head= touched=
     # A copy that has the version's SKILL.md but was damaged elsewhere is put right.
     h=$(awk 'substr($0, 49) == "SKILL.md" { print $2 }' "$T/file")
     while read -r was d; do
@@ -1317,7 +1365,7 @@ END
         die "none of the copies of $skill is from $(label). Nothing was changed."
     fi
     [ -n "$was_on" ] || cut -d' ' -f2- "$T/file.was" >> "$T/old"   # of the source it had until now
-    if [ -n "$waiting" ] && { [ -n "$force" ] || { [ -z "$version" ] && old_enough; }; }; then seen=0; fi
+    if [ -n "$waiting" ] && { [ -n "$force" ] || [ "$waiting" = "$had" ] || { [ -z "$version" ] && old_enough; }; }; then seen=0; fi   # had: it was installed before, from another folder
     task=$TASK; [ -f "$S/SKILL.md" ] || cp "$(head -n 1 "$T/dir" | cut -d' ' -f2-)/SKILL.md" "$S/SKILL.md" 2>/dev/null
     [ -f "$SELF" ] || die "the program was deleted meanwhile. Nothing was changed."
     save first
@@ -1337,6 +1385,7 @@ old_enough() {   # by the host's own log, were the files the same when the wait 
 }
 outcome() {   # what a person wants to know about a skill, in a line
     if [ -n "$gone" ]; then echo "$gone; your copies stay as they are"
+    elif off "$skill"; then echo "its task in the scheduler is switched off or gone, so nothing is updated; to turn it on again: $(called) add $skill"
     elif [ -n "$error" ]; then echo "not finished, it will be tried again by itself: $error"
     elif [ -n "$waiting" ] && [ -n "$refused" ]; then echo "the latest version cannot be installed: $refused; waiting for the next one"
     elif [ -n "$waiting" ]; then echo "a new version waits until $(date_of "$(wait_ends)" '+%Y-%m-%d %H:%M')"
@@ -1402,11 +1451,9 @@ add() {   # add ADDRESS|NAME
             new_skill "$(skills | grep -ixF "$1" | head -n 1)"
             [ -n "$skill" ] || die "$1 is in no folder of a known harness: install it first. Nothing was changed."
             if [ -f "$ROOT/$skill/state" ]; then load "$ROOT/$skill"
-            elif terminal; then choose_source
             else find_source; case $? in 1) [ -z "$elsewhere" ] || die "$(foreign) Nothing was changed."; die "$(unknown) Nothing was changed." ;; 2) die "$(why_not). Nothing was changed." ;; esac; fi ;;
     esac
-    ! terminal || asking=yes
-    switch_on || exit $(($? != 3))
+    switch_on || exit 1
     say "To see how it goes: $(called) status"
 }
 foreign() { say "it was installed from $elsewhere, which is not on GitHub, GitLab or Codeberg, so it cannot be kept up to date."; }
@@ -1462,7 +1509,7 @@ status() {
     [ -s "$T/names" ] || { say "No skill is kept up to date yet. To begin: $(called)"; exit 0; }
     while read -r skill; do
         load "$ROOT/$skill" || { say "$skill: its state cannot be read. Turn it on again: $(called) add $skill"; continue; }
-        say "$skill   $(label)${path:+, folder $(shown "$path")}" "    $(outcome); a new version waits $days days; last asked ${day:-never}"
+        say "$skill   $(label)${there:+, folder $(shown "$there")}" "    $(outcome); the wait is $days $([ "$days" = 1 ] && echo day || echo days); last asked ${day:-never}"
         [ "$host" != github.com ] || [ -z "$changed" ] || say "    the last update: https://github.com/$repo/compare/$changed"
         left_alone "    "
     done < "$T/names" 
@@ -1555,7 +1602,7 @@ choose_source() {
                 "If you are still not sure, press Enter: nothing will be changed." ;;
             *://*|github.com/*|gitlab.com/*|codeberg.org/*) a="https://${answer#*://}"; a=$(printf %s "$a" | tr -d ' ')
                 if wrong=$( (understand "$a" && name_it) 2>&1); then understand "$a"; name_it; return 0; fi
-                wrong=${wrong#"$NAME: "}; say "${wrong% Nothing was changed.}" "Paste another address, or press Enter to leave." ;;
+                wrong=${wrong#"$NAME: "}; say "$(printf %s "$wrong" | grep -v '^Nothing was changed.$')" "Paste another address, or press Enter to leave." ;;
             *) if pick "$T/rows"; then take "$(sed -n "${picked}p" "$T/offer")"; return 0; fi
                 say "Type a number from the list or paste an address that begins with https://. Enter alone leaves." ;;
         esac
@@ -1608,7 +1655,7 @@ talk() {
 }
 switch_on() (   # in a process of its own: a refusal ends only this. 3: the person said no
     turn_on
-    if [ -n "$asking$force" ]; then say "Done. $skill: $(outcome)."; else say "$skill is kept up to date from $(label): $(outcome)."; fi
+    if [ -z "$command" ]; then say "Done. $skill: $(outcome)."; else say "$skill is kept up to date from $(label): $(outcome)."; fi
     left_alone ""
 )
 left_alone() {   # left_alone INDENT
@@ -1626,7 +1673,7 @@ usage() {
         "       $NAME status | remove <skill> | remove-all | uninstall" >&2; exit 2
 }
 parse() {
-    command=$1 target= want_days= force=; [ $# -eq 0 ] || shift
+    command=$1 target= want_days= force= asking=; [ $# -eq 0 ] || shift
     while [ $# -gt 0 ]; do
         case $1 in
             --safe-days) good_days "${2-}" || die "--safe-days takes a number from 0 to 30. Nothing was changed."; want_days=$2; shift ;;
