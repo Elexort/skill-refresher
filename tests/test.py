@@ -2142,6 +2142,10 @@ def dialogue():
         check('a command says until when', h.code == 1 and re.search(r'refuses until \d\d:\d\d', h.out) and not h.state(), h.out)
     world.instead = None
     world.later(-0.125)
+    if not WINDOWS:
+        world.instead = lambda a: (403, b'', {'x-ratelimit-reset': str(int(world.now()) + 40), 'Date': ''}) if 'search/repositories?q=repo:' in a else None
+        check('a refusal without a date: its time is taken as it is', 'Where is' in h.talk('demo', ''), h.out)
+        world.instead = None
     h.talk('')
     check('looked in and left: nothing stays', h.code == 0 and not h.root.exists() and not h.path('.local/bin', NAME).exists(), h.out)
     h.do()

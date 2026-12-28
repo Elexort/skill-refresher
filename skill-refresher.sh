@@ -68,7 +68,8 @@ called() {   # how to call the program from here
 date_of() {   # date_of SECONDS FORMAT
     if [ "$OS" = Darwin ]; then date $3 -r "$1" "$2"; else date $3 -d "@$1" "$2"; fi
 }
-seconds_of() {   # "Sun, 27 Dec 2026 08:09:20 GMT"
+seconds_of() {   # "Sun, 27 Dec 2026 08:09:20 GMT"; nothing for nothing, which GNU date takes for midnight
+    [ -n "$1" ] || return 1
     if [ "$OS" = Darwin ]; then date -j -u -f '%a, %d %b %Y %H:%M:%S GMT' "$1" +%s; else date -u -d "$1" +%s; fi 2>/dev/null
 }
 blob() { { printf 'blob %s\0' "$(wc -c < "$1" | tr -d ' ')"; cat "$1"; } 2>/dev/null | $SHA1 | cut -c1-40; }   # git's hash of a file; if it cannot be read, that of something else
