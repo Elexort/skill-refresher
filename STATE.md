@@ -1,45 +1,42 @@
 # State
 
-**In progress:** `second-version`, accepted and merged into `main` on 28 December 2026; the repository is public since that day, by the
+**In progress:** `second-version`. It is in `main` as version 0.5.0; the repository has been public since 28 December 2026 by the
 developer's word («Для прогонов можем сделать репозиторий публичным, но не релиз»): no release, no tag, no announcement.
 
-**Done on the developer's answers of 28 December:** "the developer" in `CLAUDE.md`; the program starts by its bare name in cmd, both
-PowerShells and Git Bash (tested). While rehearsing the first use on a copy of the skills of the developer's computer: a refusal of
-GitLab no longer stops everything, the dialogue ends at once at GitHub's limit, a refusal has an exit code when the program is
-started from the web on Windows.
+**Waits for the developer's word:** the new dialogue, version 0.6. `work/second-version/dialogue-ru.md` is the proposal, made of their
+edits (their words: `work/second-version/menu/developer.md`). Asked: is it to be built so, with
+- the step "where else to add the skill": the shared folder is one item, the other items are the programs on this computer that do not
+  read it; a program counts as being here if its folder holds something besides `skills`; no other search for programs;
+- `--manual-install`, which goes with an address, asks which programs, needs a terminal, installs at once like `--force-install`.
 
-**Decided by the lead beyond what was agreed, to be told to the developer:** they agreed that a source which the skill links to needs
-the 30 days too. The review found that this does not keep out somebody who has had a copy for longer and then takes a freed account
-name. So a link no longer chooses anything (`c8795b2`): the log does, and if the skill links to another owner who has published it
-too, a person chooses. On the 15 real cases with a link nothing changes. It can be turned back on their word.
+What the lead changed in their edits, as told to them: 0 is always "back" and "all" is the last item (they had 0 for both); in the
+question about days 0 is "back" too, so not to wait at all is left to `--safe-days 0`; `2-5` means 2, 3, 4, 5; with several skills the days
+and the programs are asked once, the unclear sources at the end; animation and colour only in the dialogue, not in commands, which
+agents call; after "done" the list comes again.
 
-**Version 5 of both scripts is pushed (`c26501b`):** the findings of four rounds of review are fixed, each with a test that fails on the
-version before; the last round found nothing that is still open. The worst one was the lead's own, of the same morning, and was
-public for about an hour: on macOS and Linux a stranger's repository could be chosen in a rare case. Version 5 only takes away a
-harmless line ("cat: stdout: Broken pipe") that the newest macOS once showed in the dialogue. Suites: Windows 473 ok (version 4),
-WSL 450 ok. GitHub: version 4 passed on Linux, Windows and macOS 15; version 5 (run 52271407894) on Linux, Windows and macOS 15;
-the newest macOS waits there for a free machine. All 202 real cases with version 4, both scripts alike: 191 right, 2 wrong, 9 to a person. It was 193, 2 and 7: the two more
-are the 30 days for a source that the skill links to, as the developer was told beforehand.
+**When they agree:** write `work/second-version/menu/brief.md` and give the work to an agent on Opus. For the brief:
+- `vercel-labs/skills`, `src/agents/definitions.ts` (main of 23 December): 78 programs, 51 have `~/.agents/skills` as their global
+  folder; it also has the names. Its own search for programs is only "does the folder exist".
+- Measured on the developer's computer: of nine folders of programs four (Cursor, Copilot, OpenCode, OpenClaw) hold only `skills`, put
+  there by an installer of a skill, and these programs are not installed; the five others are. `claim` / `Add-Places` should ask in the
+  same way.
+- A fault to be fixed: for a skill without a source, an address of a whole repository that does not have it makes `name_it` /
+  `Resolve-Name` take another skill of that repository which happens to be installed (or its only one), and the dialogue offers to
+  replace the user's copy by it. And a folder without SKILL.md is noticed only after the question about days, the warning about
+  another skill of the same name too: both belong right after the address.
+- Ctrl+C is to be tried in a real Windows console: from the starter `.cmd` (does cmd ask "Terminate batch job"?), from `irm | iex`
+  in the user's own session, while the animation runs, and while files are being put in place.
+- A skill that lies only in the own folder of a program which reads the shared one too (`ALSO`) would show twice there once it is
+  added to the shared folder: say so in the item.
 
-**Owed to the developer in the next answer** («Покажи и спроси все заново»):
-- README in Russian and the dialogue sent once more, with the questions about them asked anew.
-- «как будет работать add exa-search если самого скилла на машине не было бы? Он поставит?»: no, it refuses: "exa-search is in no
-  folder of a known harness: install it first. Nothing was changed." Only an address with `--force-install` puts it in, everywhere.
-- «в таком интерактивном режиме для человека у нас есть выбор харнессов, например не для всех разом поставить, а шаг который
-  спрашивает "доустановить ли скилл для других харнессов, перечисли номера в одну строчку или ничего" или типа того? Скорее всего в
-  интерактивном режиме это хороший шаг.»: there is none now; the lead is for it and shows how it would look: after the question
-  about days; only programs that are on the computer and do not see the skill yet, by their names; several numbers in one line, "all",
-  Enter alone for none; not asked for "all" skills nor by commands; later the program adds no folder by itself.
-- «Режим с вопросами буду тестировать на настоящей программе»: the command from README; with "all" their own `read-page`, a git clone,
-  is left out; for `unity-cli` no source is found.
+**Decided by the developer on 28 December:** a link in the skill chooses nothing (the stricter rule stays); README says who makes the
+program (done); versions, now about 0.5 (done: 0.5.0). README itself they will read when the version in progress is finished.
 
-**Then:** the new step, on the developer's word; move what is lasting out of `work/second-version`, delete the folder and the item. Next
-is `first-real-use`, on the developer's word.
+**Then:** move what is lasting out of `work/second-version`, delete the folder and the item. Next is `first-real-use`, on the developer's
+word; they want to try the dialogue on the real program themselves.
 
 **Owed:**
-- Look at the newest macOS in run 52271407894 (`gh run view`; if it was cancelled in the queue again, `gh run rerun … --failed`). On
-  version 4 all passed there but for the harmless line. Its job took 18 minutes against 8 on macOS 15: if it still does, the stand-in
-  server's question for the machine's name was not the cause, and the comment in `tests/hosts.py` (`Server`) is wrong.
+- GitHub's run 52293592320 (0.5.0) is to be looked at.
 - Rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md`
   and `local/test-in-wsl.sh`.
 
