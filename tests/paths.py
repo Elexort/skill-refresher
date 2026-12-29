@@ -1,0 +1,1147 @@
+"""Chains of events that can happen to the folder of a skill: each is really run, and after every step it is checked that nothing of the
+person's is lost, that the folder holds what it should, that nothing is left behind and that what is said is true.
+
+    python tests/paths.py [WORD ...]     only the chains with one of the words in them, for instance "rewrites"; a whole
+                                         chain, "clone: on, edit", is run even if it is not in the list
+        --together 4                     so many at once
+        --these FILE                     the chains of this list, in JSON
+        --list                           only name them
+        --out FILE                       write down everything seen, as JSON
+        --compare ONE OTHER              of two such files: where do the systems, or two versions of the script, differ?
+
+For measuring anew which chains there are (sh only, needs bash):
+        --every --lines --out FILE       all orders and variants, with the lines of the script that each goes through
+        --unique FILE ...                the text for CHAINS below: of chains with the same lines and the same end only the shortest
+        --unreached FILE FUNCTION ...    lines of these functions of the script that no chain has come to
+
+A chain is written as "KIND: step, step, ...". The steps are the functions of Case, with a blank for the underscore. What should be in the folder
+is worked out here from what README promises (Case.should), not from the script.
+"""
+import concurrent.futures, json, os, re, shutil, signal, subprocess, sys, time, traceback
+import test
+from test import AGENTS, CLAUDE, ME, WINDOWS, WORK, Home, link, md, world
+from hosts import git as at_host, wipe
+
+CONFIG = 'config.json'
+FIRST = '{\n  "port": 1,\n  "name": "x",\n  "key": "",\n  "mode": "fast"\n}\n'
+PAGE = {'plain': 'https://github.com/maker/skills/tree/main/skills/demo', 'clone': 'https://github.com/maker/demo'}
+PROBE = '[ -z "$SR_LINES" ] || { exec 9>>"$SR_LINES"; BASH_XTRACEFD=9; PS4=\'+$LINENO \'; set -x; }'
+
+
+def version(n, config):
+    """Every version changes SKILL.md, a tool and a table, takes a file away and brings one."""
+    return {'SKILL.md': md('demo', *'abcdefgh', f'version {n}'), 'tool.sh': ('run', f'echo {n}\n'), 'lib/table.txt': f'table {n}\n', f'lib/part{n}.txt': f'part {n}\n', 'data/same.txt': 'same\n', **config}
+
+
+def plain(v):
+    return v[1] if isinstance(v, tuple) else v
+
+
+def data(v):
+    v = plain(v)
+    return v if isinstance(v, bytes) else v.encode()
+
+
+def is_link(p):
+    return os.path.islink(p) or os.path.isjunction(p)   # test.link makes a junction on Windows
+
+
+class Place(Home):
+    """A home folder with temporary folders of its own, so that whatever is left there is seen."""
+    lines = None
+
+    def __init__(self):
+        super().__init__()
+        self.temp = self.path('tmp')
+        self.temp.mkdir()
+        self.no_git = False
+
+    def env(self):
+        e = super().env()
+        e.update(TMPDIR=str(self.temp), TEMP=str(self.temp), TMP=str(self.temp), GIT_CONFIG_GLOBAL=str(self.path('.gitconfig')), GIT_CONFIG_NOSYSTEM='1')
+        if self.lines:
+            e.update(SR_LINES=str(self.lines))
+        if self.no_git and WINDOWS:
+            e['PATH'] = os.pathsep.join(p for p in e['PATH'].split(os.pathsep) if not os.path.exists(os.path.join(p, 'git.exe')))
+        elif self.no_git:
+            bare = WORK / 'no-git'
+            if not bare.exists():
+                bare.mkdir()
+                for d in reversed(os.environ['PATH'].split(':')):
+                    if d.startswith(('/usr', '/bin')) and os.path.isdir(d):
+                        for f in os.listdir(d):
+                            if not f.startswith('git') and not (bare / f).exists():
+                                (bare / f).symlink_to(os.path.join(d, f))
+            e['PATH'] = f'{WORK / "bin"}:{bare}'
+        return e
+
+
+def measured():
+    """The script writes down its own lines: put into its second line, a comment, so that the numbers stay. bash takes the place of sh."""
+    was = test.patched
+
+    def patched(*a, **k):
+        rows = was(*a, **k).split('\n')
+        assert rows[1].startswith('# '), rows[1]
+        rows[1] = PROBE
+        return '\n'.join(rows)
+    test.patched = patched
+    sh = WORK / 'bin/sh'
+    if not sh.exists():
+        sh.symlink_to(shutil.which('bash'))
+
+
+class Case:
+    KINDS = {'plain': 'an ordinary folder', 'clone': 'a clone', 'windows clone': 'a clone with Windows line ends', 'short clone': 'a clone of the last commit alone', 'linked clone': 'a clone elsewhere behind a link',
+             'loose clone': 'a clone on no branch', 'two plain': 'ordinary folders in two programs, one edited', 'plain and clone': 'an ordinary folder and a clone, both edited'}
+
+    def __init__(self, text):
+        self.text = text
+        self.kind, _, steps = text.partition(': ')
+        self.steps = steps.split(', ')
+        self.odd, self.seen = [], []
+        self.h = h = Place()
+        if Place.lines:
+            Place.lines.write_text('')
+        self.git_kind = 'clone' in self.kind
+        self.under = '' if self.git_kind else 'skills/demo/'
+        self.repo_name = 'maker/demo' if self.git_kind else 'maker/skills'
+        self.r = world.repo(self.repo_name)
+        world.catalogue.append(('demo', self.repo_name, 5))
+        self.versions, self.n = [], 0          # [commit, files, when], the newest last; a version taken back goes
+        self.all = {}                          # commit: files
+        self.author({**version(1, {CONFIG: FIRST})}, ago=90)
+        self.turned = None
+        self.mine = None                       # what the person wants to have in the config: None, as it came; False: deleted
+        self.hand = []                         # everything the person has ever written there
+        self.blocked = self.by_address = self.hidden = self.removed = False
+        self.noted = {}                        # commit: from when its days are counted
+        self.half = {}                         # what an update that was broken off has put there
+        self.warned = set()
+        self.place()
+        self.bystanders()
+
+    # ---- what lies there ----
+    def place(self):
+        h = self.h
+        self.copies = {}
+        a = h.path(AGENTS, 'demo')
+        if self.kind in ('plain', 'two plain'):
+            h.put(AGENTS, self.all[self.r.head])
+            self.copies[a] = 'plain'
+        else:
+            where = h.path('src/demo') if self.kind == 'linked clone' else a
+            more = {'windows clone': ['-c', 'core.autocrlf=true'], 'short clone': ['--depth', '1']}.get(self.kind, ['-c', 'core.autocrlf=false'])
+            subprocess.run(['git', 'clone', '-q', *more, f'{world.web}github.com/maker/demo.git', str(where)], check=True)
+            self.copies[where] = 'clone'
+            self.main = where
+            self.git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
+            if self.kind == 'linked clone':
+                link(a, where)
+            if self.kind == 'loose clone':
+                self.git('checkout', '-q', '--detach')
+        self.main = next(iter(self.copies))
+        if self.kind in ('two plain', 'plain and clone'):
+            h.put(CLAUDE, self.all[self.r.head])
+            self.copies[h.path(CLAUDE, 'demo')] = 'plain'
+
+    def bystanders(self):
+        h = self.h
+        h.put(AGENTS, {'SKILL.md': md('other', 'not concerned'), 'config.json': 'x'}, name='other')
+        h.put(AGENTS, {'loose.txt': 'x'}, name=None)
+        h.put('.cursor/skills', {'x.txt': 'x'}, name='empty')
+        self.beside = self.outside()
+
+    def outside(self):
+        """Everything in the home folder but the copies and the program's own."""
+        skip = [str(c) for c in self.copies] + [str(self.h.root), str(self.h.path('.tasks')), str(self.h.path('.tasks-off')), str(self.h.path('.gitconfig')),
+                                                str(self.h.path('.config')), str(self.h.path('.local')), str(self.h.path('AppData')), str(self.h.path('.cache'))]
+        found = {}
+        for top, dirs, files in os.walk(self.h.dir):
+            dirs[:] = [d for d in dirs if os.path.join(top, d) not in skip and not is_link(os.path.join(top, d))]
+            for f in files:
+                p = os.path.join(top, f)
+                if p not in skip:
+                    found[os.path.relpath(p, self.h.dir).replace(os.sep, '/')] = open(p, 'rb').read()
+            if not dirs and not files:
+                found[os.path.relpath(top, self.h.dir).replace(os.sep, '/') + '/'] = b''
+        return found
+
+    def git(self, *a, where=None, ok=True):
+        t = f'{int(world.now())} +0000'
+        r = subprocess.run(['git', '-C', str(where or self.main), '-c', 'core.fileMode=false', '-c', f'url.{world.web}github.com/.insteadOf=https://github.com/', *a], capture_output=True, text=True, encoding='utf-8',
+                           env={**os.environ, 'GIT_AUTHOR_DATE': t, 'GIT_COMMITTER_DATE': t, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_EDITOR': 'true', 'GIT_OPTIONAL_LOCKS': '0'})
+        if ok and r.returncode:
+            raise RuntimeError(f'git {a}: {r.stderr}')
+        return r.stdout.strip() if ok else (r.returncode, r.stdout + r.stderr)
+
+    # ---- the author ----
+    def author(self, files, ago=0, new=False):
+        self.n += 1
+        was = {} if new else {k: None for k in self.r.files}
+        c = self.r.push({**was, **{self.under + k: v for k, v in files.items()}, **({} if self.git_kind else {'README.md': 'x'})}, ago=ago, new=new)
+        self.versions.append((c, files, world.now() - ago * 86400))
+        self.all[c] = files
+
+    def config(self, change=None):
+        """The author's config as it is, with this change."""
+        now = {k: v for k, v in self.versions[-1][1].items() if k.startswith(CONFIG) or k == 'settings.json'}
+        return now if change is None else change(now)
+
+    def _new(self, config=None, new=False):
+        self.author(version(self.n + 1, self.config(config)), new=new)
+
+    def new_version(self):
+        self._new()
+
+    def theirs(self):
+        n = self.n + 1
+        self._new(lambda c: {CONFIG: re.sub('"port": .*', f'"port": {n},', c.get(CONFIG, FIRST))})
+
+    def same_as_mine(self):
+        self._new(lambda c: {CONFIG: self.edited(c.get(CONFIG, FIRST))})
+
+    def deletes(self):
+        self._new(lambda c: {})
+
+    def renames(self):
+        self._new(lambda c: {'settings.json': c[CONFIG]})
+
+    def folder_there(self):
+        self._new(lambda c: {f'{CONFIG}/inside.txt': 'now a folder\n'})
+
+    def config_alone(self):
+        c = self.config(lambda c: {CONFIG: re.sub('"port": .*', f'"port": {self.n + 1},', c[CONFIG])})
+        self.author({**self.versions[-1][1], **c})
+
+    def undone(self):
+        self.author(self.versions[-2][1])
+
+    def withdrawn(self):
+        """main is set back by force to the commit before"""
+        self.versions.pop()
+        c, files, _ = self.versions[-1]
+        at_host(self.r.dir, 'update-ref', 'refs/heads/main', c)
+        self.r.files = {**{self.under + k: v for k, v in files.items()}, **({} if self.git_kind else {'README.md': 'x'})}
+        self.r.log.append((world.now(), c))
+
+    def rewrites(self):
+        self._new(new=True)
+
+    def rewrites_theirs(self):
+        n = self.n + 1
+        self._new(lambda c: {CONFIG: re.sub('"port": .*', f'"port": {n},', c[CONFIG])}, new=True)
+
+    def moves(self):
+        """the skill, into another folder of the repository"""
+        was, self.under = self.under, 'tools/demo/'
+        files = self.versions[-1][1]
+        c = self.r.push({**{was + k: None for k in files}, **{self.under + k: v for k, v in files.items()}})
+        self.versions.append((c, files, world.now()))
+        self.all[c] = files
+
+    def repository_renamed(self):
+        world.rename(self.r, 'maker/new-name')
+
+    # ---- the person ----
+    def own_file(self):
+        """a new one, named like a file that the next version brings"""
+        p = self.main / f'lib/part{self.n + 1}.txt'
+        p.write_bytes(b'my own part')
+        self.hand.append(b'my own part')
+
+    def own_file_gone(self):
+        for p in (self.main / 'lib').iterdir():
+            if p.read_bytes() == b'my own part':
+                p.unlink()
+
+    def as_theirs(self):
+        """writes just what the author's newest version has"""
+        self.write(lambda t: plain(self.versions[-1][1][CONFIG]))
+
+    def edited(self, text, word='mine'):
+        return re.sub('"key": .*', f'"key": "{word}",', plain(text))
+
+    def write(self, f):
+        for c in self.copies if self.kind == 'plain and clone' else [self.main]:
+            p = c / CONFIG
+            was = p.read_bytes() if p.is_file() else data(self.config().get(CONFIG, FIRST))
+            now = f(was.decode()).encode()
+            p.write_bytes(now)
+            self.hand.append(now)
+        self.mine = now
+
+    def edit(self):
+        self.write(self.edited)
+
+    def edit_more(self):
+        self.write(lambda t: self.edited(t, 'mine too'))
+
+    def edit_skill(self):
+        p = self.main / 'SKILL.md'
+        now = p.read_bytes() + b'a line of mine\n'
+        p.write_bytes(now)
+        self.hand.append(now)
+
+    def rewrite_skill(self):
+        p = self.main / 'SKILL.md'
+        now = md('demo', 'all my own', 'words').encode()
+        p.write_bytes(now)
+        self.hand.append(now)
+
+    def delete(self):
+        (self.main / CONFIG).unlink()
+        self.mine = False
+
+    def line_ends(self):
+        self.write(lambda t: t.replace('\r\n', '\n').replace('\n', '\r\n'))
+
+    def no_run_bit(self):
+        (self.main / 'tool.sh').chmod(0o644)
+
+    def take_back(self):
+        base = self.base(self.main)
+        if self.copies[self.main] == 'clone':
+            self.show_again()
+            self.git('checkout', '-q', 'HEAD', '--', CONFIG)
+        else:
+            (self.main / CONFIG).write_bytes(data(self.all[base][CONFIG]))
+        self.mine = None
+        self.hand = []
+
+    def stage(self):
+        self.git('add', '-A', CONFIG)
+        self.removed = not (self.main / CONFIG).exists()
+
+    def commit(self):
+        self.git(*ME, 'commit', '-q', '-a', '-m', 'mine')
+
+    def commit_elsewhere(self):
+        """on a branch of their own, and back"""
+        self.git('checkout', '-q', '-b', 'own')
+        self.commit()
+        self.git('checkout', '-q', 'main')
+        self.mine = None
+
+    def push(self):
+        """to a repository of their own"""
+        for b in self.git('for-each-ref', '--format=%(refname:short)', 'refs/heads').splitlines():
+            self.git('update-ref', f'refs/remotes/fork/{b}', f'refs/heads/{b}')
+
+    def stash(self):
+        self.git(*ME, 'stash', '-q')
+        self.mine = None
+
+    def pop(self):
+        self.git('stash', 'pop', '-q', ok=False)
+        self.mine = (self.main / CONFIG).read_bytes()
+
+    def show_again(self):
+        self.git('update-index', '--no-skip-worktree', CONFIG, ok=False)
+        self.git('update-index', '--no-assume-unchanged', CONFIG, ok=False)
+        self.hidden = False
+
+    def hide(self):
+        self.hidden = True
+        self.git('update-index', '--skip-worktree', CONFIG)
+
+    def assume(self):
+        self.hidden = True
+        self.git('update-index', '--assume-unchanged', CONFIG)
+
+    def pull(self):
+        self.said_by_git = self.git('pull', '-q', '--ff-only', 'origin', 'main', ok=False)
+
+    def pull_with_stash(self):
+        self.git(*ME, 'stash', '-q')
+        self.git('pull', '-q', '--ff-only', 'origin', 'main', ok=False)
+        self.git('stash', 'pop', '-q', ok=False)
+        self.mine = (self.main / CONFIG).read_bytes()
+        self.hand.append(self.mine)
+
+    def fetch(self):
+        self.git('fetch', '-q', 'origin')
+
+    def merge(self):
+        """takes the author's changes in with a commit of the merge"""
+        self.git('fetch', '-q', f'{world.web}github.com/maker/demo.git', '+main:refs/remotes/origin/main')
+        self.git(*ME, 'merge', '-q', '-m', 'merged', 'origin/main', ok=False)
+
+    def merge_halfway(self):
+        """a merge with a conflict, not finished"""
+        (self.main / CONFIG).write_text((self.main / CONFIG).read_text().replace('"port": 1', '"port": 77'))
+        self.commit()
+        self.merge()
+        self.mine = (self.main / CONFIG).read_bytes()
+        self.hand.append(self.mine)
+        self.warned |= {'MERGE_HEAD'}
+        self.blocked = True
+
+    def copy_there(self):
+        """into another program"""
+        d = self.h.path(CLAUDE, 'demo')
+        d.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(self.main, d)
+        self.copies[d] = self.copies[self.main]
+        self.beside = self.outside()
+
+    def lose_folder(self):
+        wipe(self.main)
+        self.mine, self.hand = None, []
+
+    def days_pass(self):
+        """the program is not on, or the computer is off"""
+        world.later(5)
+
+    # ---- the program ----
+    def program(self, *args, daily=None, name=None, ask=True):
+        before = {c: self.tree(c) for c in self.copies}
+        at = {c: self.base(c) for c in self.copies}
+        old = {c: self.had(c, at[c]) for c in self.copies}
+        away = {c: {v[0]: self.parted(c, v[0]) for v in self.versions if at[c] and c.exists() and self.has_commit(c, v[0])} for c in self.copies}
+        if daily is not None and not self.h.state():
+            world.later(daily)
+            return   # it is not on: nothing is started
+        self.before_head = {c: self.git('rev-parse', 'HEAD', where=c) for c, k in self.copies.items() if k == 'clone' and c.exists()}
+        self.before_pushed = {c: not self.git('rev-list', '-n', '1', 'HEAD', '--branches', '--not', '--remotes', '--tags', where=c) for c in self.before_head}
+        world.asked.clear()
+        if daily is not None:
+            self.by_address = False
+            self.h.daily(daily)
+        else:
+            self.h.do(*args)
+        said, code, asked = self.clean(self.h.out), self.h.code, world.downloads()
+        for c, kind in self.copies.items():
+            if kind == 'clone' and c.exists() and not (c / '.git').exists():
+                self.copies[c] = 'plain'
+                self.note(f'{name or args[0]}: a clone of the very repository has become an ordinary folder')
+        after = {c: self.tree(c) for c in self.copies}
+        if ask:
+            self.h.do('status')
+        status = self.clean(self.h.out) if ask else 'a new version waits'
+        self.judge(name or args[0], before, at, old, away, asked, after, said, code, status)
+
+    def _on(self, *args):
+        self.turned = args
+        self.by_address = '://' in ''.join(args)
+        self.program(*args)
+
+    def on(self):
+        self._on('add', PAGE['clone' if self.git_kind else 'plain']) if not self.git_kind else self._on('add', 'demo')
+
+    def on_by_name(self):
+        self._on('add', 'demo')
+
+    def on_by_address(self):
+        self._on('add', PAGE['clone' if self.git_kind else 'plain'])
+
+    def on_by_all(self):
+        self._on('add-all')
+
+    def install(self):
+        self._on('install', PAGE['clone' if self.git_kind else 'plain'], 'universal')
+
+    def again(self):
+        self.by_address = '://' in ''.join(self.turned)
+        self.program(*self.turned)
+
+    def off(self):
+        self.program('remove', 'demo')
+
+    def uninstall(self):
+        self.program('uninstall')
+
+    def day(self):
+        self.program(daily=1, name='day')
+
+    def wait(self):
+        self.program(daily=2.1, name='wait')
+
+    def comes(self):
+        self.program(daily=1, name='day', ask=False)   # what it says on that day is seen where "day" is a step of its own
+        self.wait()
+
+    def day_without_network(self):
+        world.down = {'github.com', 'api.github.com', 'raw.githubusercontent.com'}
+        self.program(daily=2.1, name='day without network')
+        world.down = set()
+
+    def wait_without_git(self):
+        self.h.no_git = True
+        self.program(daily=2.1, name='wait without git')
+        self.h.no_git = False
+
+    def wait_without_answer_to_git(self):
+        world.instead = lambda asked: (503, b'down') if asked.endswith(' fetch') else None
+        self.blocked = True
+        self.program(daily=2.1, name='wait')
+        self.blocked, world.instead = False, None
+
+    def wait_broken_off(self):
+        """The power goes when some of the files are in place."""
+        new, old = self.versions[-1][1], self.tree(self.main)
+        if self.copies[self.main] == 'clone':
+            self.killed_in_git()
+        else:   # an obstacle keeps the program from beginning after it has written down what is to be done; then it goes, and there lies what would lie there
+            part = next(k for k in new if k.startswith('lib/part'))
+            stop = self.main / part / 'x'
+            stop.parent.mkdir()
+            stop.write_text('')
+            self.h.daily(2.1)
+            wipe(stop.parent)
+            for k in ('lib/table.txt', part):
+                (self.main / k).write_bytes(data(new[k]))
+        if 'dir new' not in (self.h.root / 'demo/state').read_text(encoding='utf-8'):
+            self.note('(the update was not under way)')
+        self.half = {k: v for k, v in self.tree(self.main).items() if v != old.get(k) and k in new and v == data(new[k])}
+        if not self.half:
+            self.note('(nothing of the update was there yet)')
+
+    def killed_in_git(self):
+        """git comes to the tool, the last of the files, and stops at a filter; then the program is killed with all that it has started"""
+        here, attributes = WORK / f'here{Home.count}', self.main / '.git/info/attributes'
+        self.git('config', 'filter.stop.smudge', f"sh -c 'touch {here.as_posix()}; sleep 20'")
+        attributes.parent.mkdir(exist_ok=True)
+        attributes.write_text('tool.sh filter=stop\n')
+        world.later(2.1)
+        self.h.edit(day='2000-01-01')
+        p = subprocess.Popen(self.h.cmd('run', 'demo'), env=self.h.env(), cwd=WORK, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **({} if WINDOWS else {'start_new_session': True}))
+        while not here.exists() and p.poll() is None:
+            time.sleep(.1)
+        if p.poll() is not None:
+            self.note('(the program was not killed: it had ended)')
+        elif WINDOWS:
+            subprocess.run(['taskkill', '/F', '/T', '/PID', str(p.pid)], capture_output=True)
+        else:
+            os.killpg(p.pid, signal.SIGKILL)
+        p.wait()
+        time.sleep(.5)
+        self.git('config', '--remove-section', 'filter.stop')
+        attributes.unlink()
+        (self.main / '.git/index.lock').unlink(missing_ok=True)
+        wipe(self.h.temp)
+        self.h.temp.mkdir()
+
+    def lock_left(self):
+        """git was killed: its lock stays"""
+        (self.main / '.git/index.lock').write_text('')
+        self.warned.add('index.lock')
+
+    def lock_deleted(self):
+        (self.main / '.git/index.lock').unlink()
+
+    def wait_while_in_use(self):
+        """another program holds SKILL.md open (Windows), or the folder may not be written into"""
+        self.blocked = True
+        if WINDOWS:
+            with open(self.main / 'SKILL.md'):
+                self.program(daily=2.1, name='wait')
+        else:
+            self.main.chmod(0o555)
+            self.program(daily=2.1, name='wait')
+            self.main.chmod(0o755)
+        self.blocked = False
+
+    # ---- what there is ----
+    def tree(self, c):
+        found = {}
+        for top, dirs, files in os.walk(c):
+            if '.git' in dirs:
+                dirs.remove('.git')
+            for f in files:
+                p = os.path.join(top, f)
+                found[os.path.relpath(p, c).replace(os.sep, '/')] = open(p, 'rb').read()
+            if not dirs and not files and top != str(c):
+                found[os.path.relpath(top, c).replace(os.sep, '/') + '/'] = b''
+        return found
+
+    def base(self, c):
+        """The version that a copy has: a clone by its HEAD; another folder by its tool, which nobody edits, of several with this tool the one whose config lies there, else the one the program says"""
+        if self.copies.get(c) == 'clone':
+            at = [k for k in self.all if c.exists() and not self.git('merge-base', '--is-ancestor', k, 'HEAD', where=c, ok=False)[0]]
+            return at[-1] if at else None
+        tool = c / 'tool.sh'
+        if not tool.exists():
+            return None
+        same = [k for k, v in self.all.items() if data(v['tool.sh']) == tool.read_bytes()]
+        if len(same) > 1:
+            lies = (c / CONFIG).read_bytes() if (c / CONFIG).is_file() else None
+            fits = [k for k in same if CONFIG in self.all[k] and data(self.all[k][CONFIG]) == lies]
+            said = (self.h.state() or {}).get('version_at')
+            same = fits or [k for k in same if k == said] or same
+        return same[-1] if same else None
+
+    def had(self, c, at):
+        """What the folder held before the person changed anything: the version's files, in a clone with what they have committed"""
+        files = {k: data(v) for k, v in self.all[at].items()} if at else {}
+        if at and self.copies[c] == 'clone':
+            for k in CONFIG, 'SKILL.md':
+                r = subprocess.run(['git', '-C', str(c), 'show', f'HEAD:{k}'], capture_output=True)
+                files.pop(k, None)
+                if not r.returncode and not r.stdout.startswith(b'tree '):
+                    files[k] = r.stdout
+        return files
+
+    def number(self, commit):
+        return list(self.all).index(commit) + 1 if commit in self.all else commit
+
+    def clean(self, t):
+        home = str(self.h.dir)
+        for a in (home, home.replace('\\', '/'), home.replace("'", "'\\''").replace('\\', '/') if WINDOWS else home.replace("'", "'\\''")):
+            t = t.replace(a, '~')
+        for c in self.all:
+            t = t.replace(c, f'<{self.number(c)}>')
+        t = re.sub(r'\d{4}-\d\d-\d\d( \d\d:\d\d)?', 'DATE', t)
+        t = re.sub(r'(?m)^To see how it goes:.*\n?|^In a new terminal window.*\n?|^skill-refresher \d.*\n?|^ *the last update: .*\n?', '', t)
+        if WINDOWS:
+            t = re.sub(r'~[^:;\n]*', lambda m: m[0].replace('\\', '/'), t)
+        return re.sub(r'\s*\n\s*', ' | ', t.strip())
+
+    # ---- what should be ----
+    def edits(self, c, before, files):
+        """What the person has changed of these files: {name: bytes, or None if deleted}"""
+        same = (lambda a, b: a.replace(b'\r\n', b'\n') == b.replace(b'\r\n', b'\n')) if self.kind == 'windows clone' else (lambda a, b: a == b)
+        return {k: before.get(k) for k, v in files.items() if k not in before and k == CONFIG or k in before and not same(before[k], v) and before[k] != self.half.get(k)}
+
+    def should(self, c, before, old, to, away):
+        """What README and the developer's word promise for a copy with this in it when the version `to` is put there: (tree, None), or (None, why not).
+        old: what the folder held before the person changed anything; away: has the clone's history parted from the author's?"""
+        new = {k: data(v) for k, v in self.all[to].items()}
+        edits = self.edits(c, before, old)
+        if self.blocked and (WINDOWS or self.copies[c] == 'clone') or (c / '.git/index.lock').exists():
+            return None, 'something else keeps it from being written'
+        if self.copies[c] == 'plain':
+            if before.get('SKILL.md') in self.hand and b'all my own' in before['SKILL.md']:
+                # Hardly a line is left, so it counts as another skill: only an address takes its place, and then whole.
+                return (new, None) if self.by_address else (None, 'it counts as another skill')
+            ends = lambda v: v and v.replace(b'\r\n', b'\n')   # other line ends are no edit
+            stay = {k: v for k, v in before.items() if k not in new and (k not in old or k in edits and ends(v) != ends(old[k])) and v is not None}
+            if any(n.startswith(k + '/') for n in new for k in stay):
+                return None, 'a file of the person\'s lies where a folder comes'
+            return {**new, **stay}, None
+        ends = (lambda v: v and v.replace(b'\r\n', b'\n')) if self.kind == 'windows clone' else (lambda v: v)
+        edits = {k: v for k, v in edits.items() if v is not None or self.removed or ends(new.get(k)) == ends(old.get(k))}   # git brings a deleted file back if the author has changed it, but not one taken out with `git add`
+        for k, v in edits.items():
+            if ends(new.get(k)) != ends(old.get(k)) and (ends(v) != ends(new.get(k)) or v is not None and any(n.startswith(k + '/') for n in new)):
+                return None, 'the author has changed the same file'
+        if self.hidden and new.get(CONFIG) != old.get(CONFIG):
+            return None, 'git would not tell of an edit'
+        if away and (edits or self.git('rev-parse', '-q', '--verify', 'refs/stash', where=c, ok=False)[0] == 0):
+            return None, 'the histories have parted, and there is an edit'
+        if away == 'not pushed':
+            return None, 'there is a commit that is not pushed'
+        if any(k not in old and before.get(k) not in (None, new[k]) and before[k] != self.half.get(k) for k in new):
+            return None, 'a new file of the person\'s is in the way'
+        stay = {k: v for k, v in before.items() if k not in old and k not in new and k not in self.half}
+        return {**{k: v for k, v in new.items() if k not in edits}, **{k: v for k, v in edits.items() if v is not None}, **stay}, None
+
+    def has_commit(self, c, k):
+        return self.copies[c] == 'clone' and self.git('cat-file', '-e', k, where=c, ok=False)[0] == 0
+
+    def apart(self, c, away, to):
+        """As it was before the step; of a version that the clone did not know then, by the history at the host"""
+        if self.copies[c] != 'clone' or to in away[c] or c not in self.before_head:
+            return away[c].get(to, '')
+        head = self.before_head[c]
+        if head in self.all and subprocess.run(['git', '--git-dir', str(self.r.dir), 'merge-base', '--is-ancestor', head, to]).returncode == 0:
+            return ''
+        return 'parted' if self.before_pushed[c] else 'not pushed'
+
+    def parted(self, c, to):
+        """Has the clone something that is not in the history of this version?"""
+        if self.copies[c] != 'clone' or not self.git('merge-base', '--is-ancestor', 'HEAD', to, where=c, ok=False)[0]:
+            return ''
+        known = [k for k in self.all if not self.git('cat-file', '-e', k, where=c, ok=False)[0]]
+        own = self.git('rev-list', '-n', '1', 'HEAD', '--branches', '--not', '--remotes', '--tags', *known, where=c)
+        return 'not pushed' if own else 'parted'
+
+    def ripe(self, name):
+        """The versions whose time has come: counted from when the program first saw each, but if it is being turned on, from the push"""
+        for v in self.versions if not world.down else ():
+            self.noted.setdefault(v[0], v[2] if name in ('add', 'add-all', 'install') else world.now())
+        return [v for v in self.versions if v[0] in self.noted and world.now() - self.noted[v[0]] >= 2 * 86400 - 3 * 3600]
+
+    def note(self, what):
+        if what not in self.odd:
+            self.odd.append(what)
+
+    def same_tree(self, a, b):
+        if self.kind == 'windows clone' or self.kind == 'plain and clone' and WINDOWS:
+            a, b = ({k: v.replace(b'\r\n', b'\n') for k, v in x.items()} for x in (a, b))
+        return a == b
+
+    def judge(self, name, before, at, old, away, asked, after, said, code, status):
+        now = self.h.state()
+        row = dict(step=name, at=getattr(self, 'at', 0), said=said, code=code, status=status, copies=[])
+        fine = 'up to date' in status
+        ripe = self.ripe(name)
+        for c in self.copies:
+            b, a, was = before[c], after[c], at[c]
+            is_at = self.base(c)
+            files = self.had(c, is_at)
+            edits = self.edits(c, a, files)
+            extra = sorted(k for k in a if k not in files)
+            row['copies'].append(dict(kind=self.copies[c], version=self.number(is_at), before=self.number(was), config='gone' if CONFIG not in a else 'mine' if a[CONFIG] in self.hand else 'as it came' if CONFIG not in edits and is_at and a[CONFIG] == data(self.all[is_at].get(CONFIG, b'')) else 'other',
+                                      edits=sorted(edits), extra=extra, changed=a != b, missing=[k for k in files if k not in a and k != CONFIG], half=sorted(k for k, v in self.half.items() if a.get(k) == v)))
+            if self.copies[c] == 'clone':
+                row['git'] = self.git('status', '-sb', '--porcelain', where=c, ok=False)[1].strip().split('\n')
+                for x in ('index.lock', 'HEAD.lock', 'MERGE_HEAD'):
+                    if (c / '.git' / x).exists() and x not in self.warned:
+                        self.note(f'{x} is left in the clone')
+                if c.exists() and self.git('for-each-ref', 'refs/skill-refresher', where=c, ok=False)[1].strip() and 'not finished' not in status and status != 'a new version waits':
+                    self.note(f'{name}: a ref of the program\'s own is left in the clone')
+            gone = [k for k in files if k not in a and k != CONFIG]
+            if gone and c.exists() and is_at and not any((c / '.git' / x).exists() for x in ('MERGE_HEAD', 'index.lock')):
+                self.note(f'{name}: {gone} of the version is not there' + (', and it says "up to date"' if fine else ''))
+            # Never back, unless the author has.
+            first = lambda k: next(i for i, v in enumerate(self.all.values()) if v == self.all[k])
+            if was and is_at and list(self.all).index(is_at) < first(was) and was in [v[0] for v in self.versions]:
+                self.note(f'back from version {self.number(was)} to {self.number(is_at)}')
+            if self.all.get(was) != self.all.get(is_at) or self.copies[c] == 'plain' and name in ('add', 'install', 'add-all') and a != b:
+                want, why = self.should(c, b, old[c], is_at, self.apart(c, away, is_at))
+                if want is None:
+                    self.note(f'{name}: updated although {why}')
+                elif not self.same_tree(want, a):
+                    self.note(f'{name}: version {self.number(is_at)} was put there, but these differ from what was to be: {sorted(k for k in {**want, **a} if want.get(k) != a.get(k))}')
+            elif self.half and not edits.keys() - {CONFIG} and not [x for x in extra if x in self.half]:
+                pass   # what had been put there half has been taken back
+            elif not self.same_tree(a, b):
+                k = sorted(k for k in {**b, **a} if a.get(k) != b.get(k))
+                self.note(f'{name}: no new version, but it has changed {k}')
+            # Nothing of the person's gets lost.
+            for k, v in b.items():
+                if v in self.hand and v not in a.values() and b'\r\n' not in v and not (self.copies[c] == 'plain' and is_at and k in self.all[is_at] and k in old[c]) and not self.kept(c, v):
+                    self.note(f'{name}: LOST what the person had in {k}')
+                    row['copies'][-1]['lost'] = k
+            newest = self.versions[-1] if self.versions[-1] in ripe else None   # another one that comes out meanwhile starts the wait anew
+            if fine and now and is_at and newest and now.get('version') and is_at != newest[0] and list(self.all).index(is_at) < list(self.all).index(newest[0]) and self.all[is_at] != newest[1]:
+                self.note(f'{name}: says "up to date", but the version is {self.number(is_at)} and {self.number(newest[0])} has waited long enough')
+            if name != 'remove' and not self.h.no_git and now and newest and is_at != newest[0] and self.all.get(is_at) != newest[1]:
+                want, why = self.should(c, b, old[c], newest[0], self.apart(c, away, newest[0]))
+                if want is not None and is_at in [v[0] for v in self.versions[:-1]]:
+                    row['copies'][-1]['refused'] = True
+                    self.note(f'{name}: version {self.number(newest[0])} was not put there, though nothing of the promises stands against it')
+                elif why and not re.search('not pushed|in its way|edited|your|changed|could not be replaced|could not fetch|in use|index.lock|not finished in this folder|a new version waits|in the place of', status):
+                    self.note(f'{name}: left alone and not said')
+        if name in ('add', 'add-all', 'install') and not now and all(k == 'clone' for k in self.copies.values()) and not any(self.edits(c, before[c], old[c]) or not self.before_pushed.get(c, True) for c in self.copies):
+            self.note(f'{name}: a clone of the very repository, with nothing changed in it, is refused: {said[:200]}')
+        if any(x in status for x in ('Exception', 'Traceback')):
+            self.note('an error on the screen')
+        # A version that waits is not downloaded.
+        old = {v[0] for v in ripe} | {c for c in self.all if c not in [v[0] for v in self.versions]}
+        young = [v[0] for v in self.versions if v[0] not in old]
+        if name not in ('install',) and (any(y in q for y in young for q in asked) or young and self.git_kind and any(' fetch' in q for q in asked)):
+            self.note(f'{name}: a version that waits was downloaded: {[self.clean(q) for q in asked][:3]}')
+        # Nothing left behind, nothing else touched.
+        left = [str(p.relative_to(self.h.dir)) for p in self.h.dir.rglob('.skill-refresher*') if p != self.h.root and '.program' not in p.parts]
+        if left:
+            self.note(f'{name}: left behind {left}')
+        if os.listdir(self.h.temp):
+            self.note(f'{name}: left in the temporary folder {os.listdir(self.h.temp)}')
+            wipe(self.h.temp); self.h.temp.mkdir()
+        if any((self.h.root / x / 'lock').exists() or (self.h.root / x / 'lock').is_symlink() for x in ('demo', '.program')) and not WINDOWS:
+            self.note(f'{name}: a lock is left')
+        outside = self.outside()
+        if outside != self.beside:
+            self.note(f'{name}: changed what is not concerned: {sorted(k for k in {**outside, **self.beside} if outside.get(k) != self.beside.get(k))}')
+        row['lines'] = self.read_lines()
+        self.seen.append(row)
+
+    def read_lines(self):
+        if not Place.lines:
+            return []
+        found = sorted({int(x) for x in re.findall(r'(?m)^\++(\d+) ', Place.lines.read_text(errors='replace'))})
+        Place.lines.write_text('')
+        return found
+
+    def kept(self, c, v):
+        """Is it in the clone's git, reachable by a branch, a remote branch, the stash or the index?"""
+        if self.copies[c] != 'clone':
+            return False
+        for ref in self.git('for-each-ref', '--format=%(refname)', where=c).splitlines() + ['HEAD', '']:
+            t = subprocess.run(['git', '-C', str(c), 'show', f'{ref}:{CONFIG}'], capture_output=True)
+            if not t.returncode and t.stdout.replace(b'\r\n', b'\n') == v.replace(b'\r\n', b'\n'):
+                return True
+        return False
+
+    # ---- at the end of every chain ----
+    def settle(self):
+        """The same again and the next day change nothing; with the obstacle gone, the version comes by itself."""
+        if self.steps[-1] in ('off', 'uninstall') or not self.h.state() or not self.h.tasks():
+            return
+        before = {c: self.tree(c) for c in self.copies}
+        said = self.seen[-1]['status']
+        self.h.out = said
+        if self.steps[-1] in HINDERED:   # what kept it from its work is gone: now it goes on
+            self.h.daily(1)
+            self.ripe('run')
+            self.h.do('status')
+            said, before = self.clean(self.h.out), {c: self.tree(c) for c in self.copies}
+        elif self.seen[-1]['step'] not in ('day', 'wait'):   # a start on the same day ends at once; after a command it is the first run
+            self.h.do('run', 'demo')
+            self.h.do('status')
+        same = lambda t: t.replace('last checked never', 'last checked DATE')
+        if same(self.clean(self.h.out)) != same(said) or before != {c: self.tree(c) for c in self.copies}:
+            self.note(f'the same day once more: not the same: {self.clean(self.h.out)}')
+        if self.h.state()['waiting']:
+            self.day_of('wait')
+            before, said = {c: self.tree(c) for c in self.copies}, self.seen[-1]['status']
+        elif self.seen[-1]['step'] != 'wait' and self.versions[-1][2] > world.now() - 2 * 86400:
+            self.day_of('day'); self.day_of('wait')
+            before, said = {c: self.tree(c) for c in self.copies}, self.seen[-1]['status']
+        self.h.daily(1)
+        self.h.do('status')
+        if before != {c: self.tree(c) for c in self.copies}:
+            self.note('the next day changes the folder although nothing has happened')
+        elif same(self.clean(self.h.out)) != same(said):
+            self.note(f'the next day says something else: {said} >> {self.clean(self.h.out)}')
+        for c, kind in self.copies.items():
+            if kind == 'clone' and c.exists():
+                (c / '.git/index.lock').unlink(missing_ok=True)
+                self.git('update-index', '--no-skip-worktree', CONFIG, where=c, ok=False)
+                self.git('update-index', '--no-assume-unchanged', CONFIG, where=c, ok=False)
+                self.git('merge', '--abort', where=c, ok=False)
+                self.git('stash', 'clear', where=c)
+                for b in self.git('for-each-ref', '--format=%(refname:short)', 'refs/heads', where=c).splitlines():
+                    self.git('update-ref', f'refs/remotes/fork/{b}', f'refs/heads/{b}', where=c)
+                if self.git('symbolic-ref', '-q', 'HEAD', where=c, ok=False)[0]:
+                    self.git('update-ref', 'refs/remotes/fork/loose', 'HEAD', where=c)
+                self.git('reset', '-q', '--hard', where=c)
+            elif c.exists():
+                b = self.base(c)
+                for k, v in self.had(c, b).items():
+                    if k in (CONFIG, 'SKILL.md'):
+                        (c / k).write_bytes(v)
+        if (self.main / 'lib').is_dir():
+            self.own_file_gone()
+        self.h.daily(1)
+        self.h.do('status')
+        out = self.clean(self.h.out)
+        for c, kind in self.copies.items():
+            if c.exists():
+                b, newest = self.base(c), self.versions[-1]
+                left = list(self.edits(c, self.tree(c), self.had(c, b) if b == newest[0] else {k: data(v) for k, v in self.all[b].items()})) if b else ['all']
+                extra = [k for k in self.tree(c) if b and k not in self.all[b]]
+                if self.all.get(b) != newest[1] or left or 'up to date' not in out:
+                    self.note(f'once all is pushed or taken back, the next day should have brought version {self.number(newest[0])} but it is {self.number(b)}, {left}; {out}')
+                elif extra:
+                    self.leftover = extra
+
+    def day_of(self, step):
+        """a step that the chain needs to come to rest"""
+        self.steps.append('(' + step + ')')
+        getattr(self, step)()
+
+    def run(self):
+        try:
+            for i, s in enumerate(list(self.steps)):
+                self.at = i + 1
+                getattr(self, s.replace(' ', '_'))()
+            self.ended = len(self.seen)
+            self.settle()
+        except Exception:
+            self.note('broken off: ' + traceback.format_exc()[-600:])
+        if test.fails:
+            self.note(f'the shell complains: {test.fails}')
+            test.fails.clear()
+        wipe(self.h.dir)
+        return dict(chain=self.text, rested=self.steps, ended=getattr(self, 'ended', 0), seen=self.seen, odd=self.odd, leftover=getattr(self, 'leftover', None), rest=self.read_lines())
+
+
+# ---- The chains ----
+EDITS = {   # what a person can do to the file, by the kinds it is possible in
+    'both': ['edit', 'delete', 'line ends', 'edit skill', 'rewrite skill', 'edit, own file'],
+    'clone': ['edit, stage', 'edit, stage, edit more', 'delete, stage', 'edit, commit', 'edit, commit, push', 'edit, commit elsewhere', 'edit, stash', 'edit, hide', 'edit, assume'],
+}
+VERSIONS = ['new version', 'theirs', 'same as mine', 'deletes', 'renames', 'folder there', 'config alone', 'rewrites', 'rewrites theirs']
+MORE = {
+    'both': """
+        edit, on, again                                 | on, edit, again                          | on, edit, install                  | edit, install             | on, edit, off, on
+        edit, on by all                                 | edit, on by address                      | on, edit, uninstall                | on, edit, off             | edit, theirs, days pass, install
+        edit, new version, days pass, install           | edit, new version, days pass, on by all  | edit, new version, days pass, on by address                    | edit, new version, install
+        edit, theirs, install                           | on, edit, new version, install           | on, edit, theirs, install          | on, edit, theirs, comes, install
+        on, edit, theirs, comes, again                  | on, edit, theirs, comes, off, on         | on, edit, theirs, comes, take back, day                        | on, edit, theirs, comes, delete, day
+        on, edit, theirs, comes, as theirs, day         | on, edit, theirs, comes, edit more, day  | on, edit, theirs, comes, undone, comes                         | on, edit, theirs, comes, withdrawn, comes
+        on, edit, theirs, comes, new version, comes     | on, edit, theirs, comes, theirs, comes   | on, edit, theirs, comes, deletes, comes                        | on, edit, theirs, comes, same as mine, comes
+        on, edit, theirs, comes, rewrites, comes        | on, edit, new version, comes, withdrawn, comes          | on, edit, new version, comes, undone, comes     | on, edit, theirs, day, undone, comes
+        on, edit, theirs, day, withdrawn, comes         | on, edit, deletes, comes, theirs, comes  | on, edit, deletes, comes, delete, day, wait                    | on, edit, renames, comes, new version, comes
+        on, edit, folder there, comes, take back, day   | on, edit, folder there, comes, new version, comes       | on, delete, new version, comes, theirs, comes   | on, delete, deletes, comes, theirs, comes
+        on, edit, new version, day without network, wait, day                                      | on, edit, new version, day, wait without git, day              | on, edit, new version, day, wait while in use, day
+        on, edit, theirs, day, wait while in use, day   | on, edit, new version, day, wait broken off, day        | on, new version, day, wait broken off, edit, day | on, new version, day, wait broken off, day
+        on, theirs, day, wait broken off, edit, day             | on, edit, new version, day, wait broken off, theirs, comes
+        on, edit, new version, day, wait broken off, undone, comes | on, new version, day, wait broken off, theirs, day, edit, wait
+        on, edit, own file, same as mine, comes, own file gone, day                                | on, edit, own file, new version, comes, own file gone, day     | on, edit, copy there, new version, comes
+        on, own file, new version, comes                | own file, new version, days pass, on     | own file, new version, days pass, install
+        on, edit, copy there, day                       | rewrites, days pass, on                  | rewrites, days pass, on by address | edit, rewrites, days pass, on by address
+        edit, commit, push, rewrites, days pass, on by address | edit, commit, rewrites, days pass, on by address | on, edit, commit, push, new version, comes, new version, comes
+        on, edit, copy there, theirs, comes             | on, edit, lose folder, new version, comes               | on, edit, repository renamed, new version, comes | on, edit, theirs, day, as theirs, wait
+        on, edit, new version, day, install             | on, edit, theirs, day, install           | on, edit, new version, day, wait without answer to git, day    | edit, no run bit, on
+        on, edit skill, theirs, comes                   | on, edit skill, again                    | on, rewrite skill, again           | on, rewrite skill, install | rewrite skill, install | edit skill, install""",
+    'plain': """
+        on, edit, theirs, day, wait broken off, day
+        edit, on by name                                | edit, theirs, days pass, on by name      | on, edit, moves, comes             | on, edit, moves, day, new version, comes  | on, edit, moves, day, theirs, comes""",
+    'clone': """
+        on, edit, new version, day, pull, wait          | on, edit, theirs, day, pull, wait        | on, edit, new version, pull, day, wait                         | on, edit, theirs, day, pull with stash, wait
+        on, edit, theirs, comes, pull with stash, day   | on, edit, new version, day, pull with stash, wait       | on, edit, new version, comes, pull, theirs, comes | on, edit, theirs, comes, stash, day
+        on, edit, theirs, comes, stash, day, pop, day   | on, edit, theirs, comes, stage, day      | on, edit, theirs, comes, commit, day                           | on, edit, theirs, comes, commit, push, day
+        on, edit, new version, comes, commit, new version, comes                                   | on, edit, new version, comes, stage, new version, comes        | on, edit, new version, comes, stash, new version, comes
+        on, edit, commit, theirs, comes, merge halfway, day | on, edit, new version, day, wait broken off, rewrites, comes
+        on, edit, commit, new version, comes, merge, day                                           | on, edit, commit, theirs, comes, merge, day                    | on, edit, commit, new version, day, merge, new version, comes
+        on, new version, day, edit, commit, push, wait, new version, comes
+        on, new version, day, edit, commit, push, wait  | on, edit, commit, push, new version, comes              | on, edit, commit, push, theirs, comes           | on, edit, rewrites, comes, fetch, day
+        on, edit, rewrites, comes, take back, day       | on, edit, rewrites, fetch, comes         | on, edit, new version, comes, rewrites, comes                  | on, edit, commit, push, edit more, new version, comes
+        on, edit, new version, day, wait broken off, lock left, day, lock deleted, day             | on, edit, own file, stage, theirs, comes
+        on, edit, hide, theirs, comes, take back, day   | on, edit, stage, theirs, comes, commit, day             | on, edit, new version, comes, fetch, day        | on, edit, stage, same as mine, comes""",
+}
+KINDS = """
+    edit, on | on, edit, new version, comes | on, edit, theirs, comes | on, edit, theirs, comes, take back, day | edit, new version, days pass, on | edit, theirs, days pass, on | on, line ends, new version, comes | on, edit, deletes, comes
+    on, edit, rewrites, comes | on, edit, same as mine, comes | on, edit, install | on, edit, theirs, comes, install"""
+
+
+def split(text):
+    return [' '.join(x.split()) for row in text.strip().splitlines() for x in row.split('|') if x.strip()]
+
+
+def orders(longest=5):
+    """All orders of the plain steps: turned on once, up to two edits, taken back or not, up to two versions of the author's, noted only or brought too.
+    Only those that are not the beginning of another one: what they come to on the way is seen as well."""
+    found = []
+
+    def go(done, on, edits, versions, noted, news, clean):
+        n = len(found)
+        if len(done) < longest:
+            if not on:
+                go(done + ['on'], True, edits, versions, noted, news, clean)
+            elif news:
+                go(done + ['comes'], on, edits, versions, False, False, clean)
+                if not noted:
+                    go(done + ['day'], on, edits, versions, True, news, clean)
+            if noted and done[-1] != 'day':
+                go(done + ['wait'], on, edits, versions, False, False, clean)
+            if edits < 2 and clean:
+                go(done + ['edit'], on, edits + 1, versions, noted, news, False)
+            if not clean and done[-1] != 'edit':
+                go(done + ['take back'], on, edits, versions, noted, news, True)
+            for v in ('new version', 'theirs') if versions < 2 else ():
+                go(done + [v], on, edits, versions + 1, False, True, clean)
+                if not on:
+                    go(done + [v, 'days pass'], on, edits, versions + 1, False, False, clean)
+        if n == len(found) and on and done[-1] in ('on', 'wait', 'day', 'comes') and 'edit' in done:
+            found.append(', '.join(done))
+    go([], False, 0, 0, False, False, True)
+    whole = {f + ', ' for f in found}
+    return [f for f in found if not any(w != f + ', ' and w.startswith(f + ', ') for w in whole)]
+
+
+def every():
+    rows = []
+    for kind in 'plain', 'clone':
+        for e in EDITS['both'] + (EDITS['clone'] if kind == 'clone' else []):
+            for v in VERSIONS:
+                rows += [f'{kind}: {e}, {v}, days pass, on', f'{kind}: {e}, on, {v}, comes', f'{kind}: on, {v}, day, {e}, wait', f'{kind}: on, {e}, {v}, comes']
+        rows += [f'{kind}: {c}' for c in split(MORE['both']) + split(MORE[kind])]
+        rows += [f'{kind}: {o}' for o in orders()]
+    rows += [f'{k}: {c}' for k in Case.KINDS if k not in ('plain', 'clone') for c in split(KINDS)]
+    return list(dict.fromkeys(rows))
+
+
+def listed():
+    return [f'{k}: {c}' for k, v in CHAINS.items() for c in split(v)]
+
+
+CHAINS = {   # those of --every in which the program goes another way or ends otherwise
+    'plain': '''
+        on, edit skill, again | on, edit, again | on, edit, install | on, edit, off | on, edit, uninstall | on, rewrite skill, again | on, rewrite skill, install | on, delete, deletes, comes
+        on, delete, folder there, comes | on, edit skill, config alone, comes | on, edit skill, deletes, comes | on, edit skill, folder there, comes | on, edit skill, new version, comes | on, edit, config alone, comes
+        on, edit, copy there, day | on, edit, folder there, comes | on, edit, moves, comes | on, edit, moves, day | on, edit, new version, comes | on, edit, new version, day | on, edit, new version, install
+        on, edit, off, on | on, edit, same as mine, comes | on, line ends, folder there, comes | on, own file, new version, comes | on, rewrite skill, new version, comes | on, edit, lose folder, new version, comes
+        on, edit, new version, day, install | on, edit, own file, config alone, comes | on, edit, own file, folder there, comes | on, edit, own file, same as mine, comes | on, edit, repository renamed, new version, comes
+        on, edit, theirs, comes, install | on, edit, theirs, comes, off | on, new version, day, rewrite skill, wait | on, edit, deletes, comes, delete, day | on, edit, folder there, comes, take back, day
+        on, edit, moves, day, new version, comes | on, edit, theirs, comes, as theirs, day | on, edit, theirs, comes, delete, day | on, edit, theirs, comes, edit more, day | on, edit, theirs, comes, off, on
+        on, edit, theirs, comes, take back, day | on, edit, theirs, comes, withdrawn, comes | on, edit, theirs, day, undone, comes | on, edit, theirs, day, withdrawn, comes | on, new version, day, edit, own file, wait
+        on, same as mine, day, edit, own file, wait | on, edit, deletes, comes, delete, day, wait | edit skill, install | edit, install | edit, on | edit, on by all | edit, on by name | rewrite skill, install
+        edit, new version, install | edit, new version, on | edit, no run bit, on | edit, on, again | edit, own file, on | rewrites, days pass, on | delete, deletes, days pass, on | delete, folder there, days pass, on
+        edit skill, config alone, days pass, on | edit skill, folder there, days pass, on | edit, config alone, days pass, on | edit, folder there, days pass, on | edit, new version, days pass, on
+        edit, new version, days pass, on by all | edit, new version, on, day | edit, same as mine, days pass, on | edit, theirs, days pass, install | edit, theirs, days pass, on by name
+        line ends, folder there, days pass, on | own file, new version, days pass, install | own file, new version, days pass, on | rewrite skill, deletes, days pass, on | rewrite skill, new version, days pass, on
+        edit, new version, days pass, new version, on | edit, new version, on, day, comes | edit, own file, config alone, days pass, on | edit, own file, folder there, days pass, on | edit, own file, on, deletes, comes
+        edit, own file, on, folder there, comes | edit, own file, rewrites, days pass, on | edit, own file, same as mine, days pass, on''',
+    'clone': '''
+        on, edit skill, again | on, edit, again | on, edit, install | on, edit, off | on, edit, uninstall | on, rewrite skill, install | on, delete, config alone, comes | on, delete, deletes, comes
+        on, delete, folder there, comes | on, delete, new version, comes | on, delete, rewrites, comes | on, delete, theirs, comes | on, edit skill, config alone, comes | on, edit skill, new version, comes
+        on, edit skill, rewrites, comes | on, edit, copy there, day | on, edit, new version, comes | on, edit, new version, day | on, edit, new version, install | on, edit, off, on | on, edit, rewrites, comes
+        on, edit, same as mine, comes | on, edit, theirs, comes | on, own file, new version, comes | on, delete, stage, config alone, comes | on, delete, stage, theirs, comes | on, edit, commit elsewhere, deletes, comes
+        on, edit, commit elsewhere, rewrites, comes | on, edit, commit elsewhere, same as mine, comes | on, edit, commit, new version, comes | on, edit, commit, new version, day | on, edit, copy there, new version, comes
+        on, edit, copy there, theirs, comes | on, edit, hide, rewrites, comes | on, edit, lose folder, new version, comes | on, edit, new version, day, install | on, edit, new version, day, wait while in use
+        on, edit, new version, day, wait without git | on, edit, new version, pull, day | on, edit, own file, new version, comes | on, edit, own file, rewrites, comes | on, edit, own file, theirs, comes
+        on, edit, repository renamed, new version, comes | on, edit, stash, rewrites, comes | on, edit, theirs, comes, again | on, edit, theirs, comes, install | on, edit, theirs, comes, off
+        on, new version, day, wait broken off, day | on, edit, commit, push, config alone, comes | on, edit, commit, push, deletes, comes | on, edit, commit, push, new version, comes
+        on, edit, commit, push, same as mine, comes | on, edit, deletes, comes, delete, day | on, edit, new version, comes, fetch, day | on, edit, new version, comes, withdrawn, comes
+        on, edit, new version, day, wait broken off, day | on, edit, new version, day, wait while in use, day | on, edit, new version, day, wait without git, day | on, edit, rewrites, comes, fetch, day
+        on, edit, rewrites, comes, take back, day | on, edit, theirs, comes, as theirs, day | on, edit, theirs, comes, commit, day | on, edit, theirs, comes, delete, day | on, edit, theirs, comes, edit more, day
+        on, edit, theirs, comes, off, on | on, edit, theirs, comes, pull with stash, day | on, edit, theirs, comes, undone, comes | on, edit, theirs, comes, withdrawn, comes | on, edit, theirs, day, undone, comes
+        on, new version, day, edit, own file, wait | on, same as mine, day, edit, own file, wait | on, theirs, day, wait broken off, edit, day | on, edit, commit, new version, comes, merge, day
+        on, edit, commit, theirs, comes, merge halfway, day | on, edit, commit, theirs, comes, merge, day | on, edit, deletes, comes, delete, day, wait | on, edit, new version, day, wait broken off, lock left, day
+        on, edit, theirs, comes, commit, push, day | on, edit, theirs, comes, stash, day, pop, day | on, edit, new version, day, wait broken off, lock left, day, lock deleted, day | delete, on | edit skill, on
+        edit, install | edit, on | edit, on by address | edit, on by all | rewrite skill, install | edit, commit, on | edit, new version, install | edit, new version, on | edit, own file, on | edit, theirs, install
+        rewrites, days pass, on | rewrites, days pass, on by address | delete, config alone, days pass, on | delete, deletes, days pass, on | delete, folder there, days pass, on | delete, new version, days pass, on
+        delete, rewrites, days pass, on | delete, theirs, days pass, on | edit skill, config alone, days pass, on | edit skill, new version, days pass, on | edit skill, rewrites, days pass, on
+        edit, config alone, days pass, on | edit, new version, days pass, install | edit, new version, days pass, on | edit, new version, days pass, on by address | edit, new version, days pass, on by all
+        edit, new version, on, day | edit, rewrites, days pass, on | edit, rewrites, days pass, on by address | edit, same as mine, days pass, on | edit, theirs, days pass, install | edit, theirs, days pass, on
+        own file, new version, days pass, install | own file, new version, days pass, on | delete, stage, config alone, days pass, on | delete, stage, theirs, days pass, on | edit, commit elsewhere, deletes, days pass, on
+        edit, commit elsewhere, rewrites, days pass, on | edit, commit elsewhere, same as mine, days pass, on | edit, commit, config alone, days pass, on | edit, commit, new version, days pass, on
+        edit, commit, rewrites, days pass, on | edit, commit, rewrites, days pass, on by address | edit, hide, rewrites, days pass, on | edit, new version, days pass, new version, on | edit, new version, on, day, comes
+        edit, own file, config alone, days pass, on | edit, own file, new version, days pass, on | edit, own file, rewrites, days pass, on | edit, own file, theirs, days pass, on | edit, stash, rewrites, days pass, on
+        edit, theirs, on, day, comes | edit, commit, push, config alone, days pass, on | edit, commit, push, deletes, days pass, on | edit, commit, push, new version, days pass, on
+        edit, commit, push, rewrites, days pass, on by address | edit, commit, push, same as mine, days pass, on''',
+    'linked clone': '''
+        on, edit, install | on, edit, new version, comes | on, edit, rewrites, comes | on, edit, same as mine, comes | on, edit, theirs, comes | on, edit, theirs, comes, install | on, edit, theirs, comes, take back, day
+        edit, on | edit, new version, days pass, on | edit, theirs, days pass, on''',
+    'two plain': '''
+        on, edit, install | on, edit, deletes, comes | on, edit, new version, comes | on, edit, same as mine, comes | on, edit, theirs, comes, install | on, edit, theirs, comes, take back, day | edit, on
+        edit, new version, days pass, on''',
+    'plain and clone': '''
+        on, edit, install | on, edit, deletes, comes | on, edit, new version, comes | on, edit, rewrites, comes | on, edit, same as mine, comes | on, edit, theirs, comes | on, edit, theirs, comes, install
+        on, edit, theirs, comes, take back, day | edit, on | edit, new version, days pass, on | edit, theirs, days pass, on''',
+}
+
+
+# ---- What was seen ----
+def outcome(row, versions):
+    """The end of a step, without what differs from chain to chain only by its number."""
+    copies = []
+    for c in row['copies']:
+        behind = 'none' if c['version'] is None else 'newest' if c['version'] == versions else 'behind'
+        others = bool([x for x in c['edits'] if x != CONFIG]), bool([x for x in c['extra'] if x != CONFIG])
+        copies.append((c['kind'], behind, c['version'] != c['before'], c['config'], CONFIG in c['edits'], others, c['changed'], 'lost' in c))
+    words = re.sub(r'part\d+|<\d+>', 'N', row['said'] + ' >> ' + row['status'])
+    return row['step'], row['code'], words, tuple(copies)
+
+
+def unique(rows):
+    """{chain: how many others came to the same by the same lines}. A chain is taken if one of its steps went another way or ended otherwise than any step of a
+    shorter one; the kinds of folder are not told apart by name, only by what happens. Chains in which the person has done nothing are left out."""
+    steps = []
+    for r in rows:
+        kind, _, names = r['chain'].partition(': ')
+        names = names.split(', ')
+        for s in r['seen'][:r['ended']]:
+            done = names[:s['at']]
+            if s['step'] == 'day' and names[s['at'] - 1] == 'comes':
+                continue   # half of a step
+            steps.append((len(done), list(Case.KINDS).index(kind) * 2 + (names[0] != 'on'), f'{kind}: {", ".join(done)}', s, 1 + sum(x in AUTHOR for x in done), any(x in PERSON for x in done)))
+    steps.sort(key=lambda x: x[:2])
+    first, count = {}, {}
+    for _, _, chain, s, made, touched in steps:
+        key = outcome(s, made), tuple(s['lines'])
+        first.setdefault(key, (chain, touched))
+        count.setdefault(first[key][0], set()).add(chain)
+    taken = {c for c, touched in first.values() if touched}
+    return {c: len(v) - 1 for c, v in count.items() if c in taken}
+
+
+def as_text(chains):
+    """The list as it stands in CHAINS"""
+    out = []
+    for kind in Case.KINDS:
+        rows = ['']
+        for c in sorted((x.partition(': ')[2] for x in chains if x.startswith(kind + ': ')), key=lambda c: (not c.startswith('on, '), c.count(','), c)):
+            if len(rows[-1]) + len(c) > 210:
+                rows.append('')
+            rows[-1] += (' | ' if rows[-1] else '') + c
+        if rows[0]:
+            out.append(f"    '{kind}': '''\n" + '\n'.join('        ' + r for r in rows) + "''',")
+    return '\n'.join(out)
+
+
+def unreached(rows, functions):
+    hit = {n for r in rows for n in r['rest'] + [n for s in r['seen'] for n in s['lines']]}
+    inside = ''
+    for n, line in enumerate((test.HERE / 'skill-refresher.sh').read_text(encoding='utf-8').split('\n'), 1):
+        head = re.match(r'(\w+)\(\)', line)
+        inside = head[1] if head else '' if line == '}' else inside
+        if inside in functions and n not in hit and re.match(r'\s+[^#\s]', line) and line.strip() not in ('fi', 'done', 'esac', 'else', ';;', '}'):
+            print(inside, n, line.strip()[:200])
+
+
+HINDERED = ['day without network', 'wait without git', 'wait while in use', 'wait without answer to git']
+PERSON = ['edit', 'edit more', 'edit skill', 'rewrite skill', 'delete', 'line ends', 'take back', 'stage', 'commit', 'commit elsewhere', 'no run bit', 'own file', 'copy there']
+UNTOUCHED = ['plain: rewrites, days pass, on', 'clone: rewrites, days pass, on', 'clone: rewrites, days pass, on by address', 'clone: on, new version, day, wait broken off, day']   # listed although nobody has edited anything: faults that need no edit
+AUTHOR = ['new version', 'theirs', 'same as mine', 'deletes', 'renames', 'folder there', 'config alone', 'rewrites', 'rewrites theirs', 'undone', 'moves']
+
+
+def compare(one, other):
+    """Do both scripts do and say the same? A command to be copied is written in another way on each system."""
+    others, differ = {r['chain']: r for r in other}, 0
+    alike = lambda s: re.sub(r'(If you know it|To begin|To take that back[^:]*|To keep that one): .*?(?= \| |$)', r'\1', json.dumps(outcome(s, 0)[:3], ensure_ascii=False)) + str(outcome(s, 0)[3])
+    for r in one:
+        for s, t in zip(r['seen'], others.get(r['chain'], r)['seen']):
+            if alike(s) != alike(t):
+                differ += 1
+                print(r['chain'], '', alike(s), alike(t), '', sep='\n')
+                break
+    print(f'compared: {sum(r["chain"] in others for r in one)}, not alike: {differ}')
+
+
+def main():
+    args = sys.argv[1:]
+
+    def take(name, default=None):
+        if name not in args:
+            return default
+        i = args.index(name)
+        args.pop(i)
+        return args.pop(i)
+    n, out, part, these = int(take('--together', 1)), take('--out'), take('--part'), take('--these')
+    if '--compare' in args:
+        i = args.index('--compare')
+        compare(*(json.load(open(f, encoding='utf-8')) for f in args[i + 1:i + 3]))
+        return test.clean()
+    if '--unique' in args:
+        rows = {r['chain']: r for f in args[args.index('--unique') + 1:] for r in json.load(open(f, encoding='utf-8'))}
+        print(as_text([*unique([rows[c] for c in rows if c in set(every())]), *UNTOUCHED]))
+        return test.clean()
+    if '--unreached' in args:
+        f, *functions = args[args.index('--unreached') + 1:]
+        unreached(json.load(open(f, encoding='utf-8')), functions)
+        return test.clean()
+    lines, all_ = '--lines' in args, '--every' in args
+    words = [a for a in args if not a.startswith('--')]
+    whole = [w for w in words if ': ' in w]   # a whole chain means that one, be it in the list or not
+    if part or these:
+        chains = json.load(open(part or these, encoding='utf-8'))
+    else:
+        chains = whole + [c for c in (every() if all_ else listed()) if c not in whole and (not words or any(w in c for w in words if w not in whole))]
+    if '--list' in args:
+        print('\n'.join(chains), len(chains), sep='\n')
+        return test.clean()
+    began = time.time()
+    if n > 1:
+        def work(i):
+            f = WORK / f'part{i}.json'
+            f.write_text(json.dumps(chains[i::n * 4]), encoding='utf-8')
+            r = subprocess.run([sys.executable, '-X', 'utf8', __file__, '--part', str(f), '--out', str(f) + '.out', *(['--lines'] if lines else [])], capture_output=True)
+            if r.returncode or not os.path.exists(str(f) + '.out'):
+                print(r.stdout.decode(errors='replace')[-2000:], r.stderr.decode(errors='replace')[-2000:])
+                return []
+            return json.load(open(str(f) + '.out', encoding='utf-8'))
+        with concurrent.futures.ThreadPoolExecutor(n) as pool:
+            rows = [r for p in pool.map(work, range(n * 4)) for r in p]
+        place = {c: i for i, c in enumerate(chains)}
+        rows.sort(key=lambda r: place[r['chain']])
+    else:
+        if lines:
+            measured()
+            Place.lines = WORK / 'lines'
+        rows = [Case(c).run() for c in chains]
+    if out:
+        json.dump(rows, open(out, 'w', encoding='utf-8'), ensure_ascii=False)
+    if not part:
+        for r in rows:
+            print(('odd   ' if r['odd'] else 'ok    ') + r['chain'] + ''.join('\n      ' + o for o in r['odd']))
+        print(f'chains: {len(rows)} of {len(chains)}, odd: {sum(bool(r["odd"]) for r in rows)}, {time.time() - began:.0f} s')
+    test.clean()
+
+
+if __name__ == '__main__':
+    main()

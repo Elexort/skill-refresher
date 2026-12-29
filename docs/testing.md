@@ -20,6 +20,16 @@ after the command runs only the scenarios with it in their names; a whole name r
 - `AWK=mawk python3 tests/test.py`: with another awk, by name or path. Debian and Ubuntu have mawk, others gawk, macOS the
   one that Debian packs as `original-awk`: run it before a push, it wants parentheses around a comparison in `print`.
 
+`tests/paths.py` tries whole chains of events on a skill's folder ("clone: on, edit, new version, comes"): what the author, the person and the program
+do, in many orders. After every step it checks what README promises: nothing of the person's lost, the version's files exact, nothing left behind, the answer true. It is not part of the
+suite, nor does it run on GitHub: run it after a change to updates, clones, `add` or `install`, on a copy of a commit if somebody else works in the checkout.
+
+- `python3 tests/paths.py --together 4`: the whole list, six to nine minutes in WSL, half an hour on Windows. "odd" is not "failed": what is known to be odd stands in the list too, so compare with a run
+  from before the change (`--out FILE`, then `--compare ONE OTHER`, which also compares the two systems).
+- A word runs the chains with it, a whole chain runs that one, be it in the list or not. The steps are the functions of `Case`.
+- `--every --lines --out FILE` (sh only, over half an hour) runs all orders and notes the lines of the script that each goes through: do this when the script has got new
+  branches; `--unique FILE` then prints the list for `CHAINS`, `--unreached FILE FUNCTION ...` the lines that no chain comes to.
+
 A push runs everything on GitHub on the three systems (`.github/workflows/test.yml`), unless it changes only documents or its
 last commit says `[skip ci]`. macOS can be tried only there. For a public repository the runs are free. A macOS job that is
 cancelled after 15 minutes without a line of output has got no machine: `gh run rerun <run> --failed`.

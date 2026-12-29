@@ -1,0 +1,99 @@
+# What is odd
+
+Found by `tests/paths.py`, for the case of `config.md`: a file that comes with the skill and that the person has edited ("the config"). "A clone" is a skill's folder with `.git` in it. Every entry was seen in real runs with the stand-in for the hosts, first on
+35a62c3, then again on 5b3762f, which repairs some of them; each entry says how it stands there. Both scripts did and said the same in all chains, so every entry holds for both.
+
+**Still there on 5b3762f:** 1, what is left of 4, 5, 6, 7, 9 to 12, 14, 15 and 16. **Repaired by it, tried:** 2, 3, 8, 13 (but for one reason given), and 4 for a clone without a commit of the person's. The worst first in each part.
+
+## Faults
+
+**1. A new file of the person's is overwritten without a word if the next version brings one of that name** (ordinary folder; also without any edit).
+- The chain: the skill is on; the person, or the skill itself, saves a file of its own in the folder; the author publishes a version that has a file of this name. The version comes, the person's file is replaced by the author's, `status` says "up to date". The first `add` and `install` do the same with a version that is
+  old enough. No copy is kept.
+- Expected: README, "Your data stays. Settings, keys and files that you or the skill have saved in its folder are kept." It is not a file that came with the skill and was edited: the version before did not have it, and the program knows that from its list. The newest decisions say that "files that the skill does not know stay"; this one it knows only since the new version, so they can be read either way.
+- In a clone the same version is refused, "a new file of yours is in its way", and comes when the file is gone; in an ordinary folder a *folder* of the person's in the place of a file is refused too.
+- The likeliest case is just the one that this table is about: a skill says "save your key in config.json", and later the author ships a `config.json` with examples. Rare, but it is the only thing in all runs by which something that is nowhere else is lost.
+
+**2. An update of a clone that is broken off leaves a file missing, and the clone is then dead for good** (clone; also without any edit).
+- The chain: a version is due, git puts its files in place, and at that moment the power goes, or the program and git are killed. The next day: "not finished, it will be tried again by itself: you have changed tool.sh in this folder and the new version changes it too, so it is left as it is", and so every day.
+  The person has changed nothing. `tool.sh` is not there at all, `SKILL.md` is already the new one: half an update stays.
+- If the author comes out with another version meanwhile, the files that were brought are taken back, but the missing one stays missing. If that version is the old state again (an undoing), `status` even says "up to date" while `tool.sh` is missing.
+- Why, as far as seen: git deletes a file before it writes the new one, so whoever is killed in between leaves it missing, or cut short. Then it is neither the old one nor the new one, and passes for an edit of the person's.
+- This is the usual case, not a rare one among the breaks: I killed plain git 60 times at random moments of a checkout of 300 files; of the 42 kills that fell into the middle 40 left a file missing or cut short. (In the chains a filter makes git wait at `tool.sh`, so that the kill always falls there; the kill is real.)
+- Expected: README, "Nothing breaks. A skill is never left half updated, even if the computer is switched off in the middle." An ordinary folder keeps this in the same chains. Until 1daf174 the scenarios only laid finished files there, which is why they pass.
+- What the person can do: `git checkout tool.sh`, if they understand that they have to; the reason given leads away from it.
+- **On 5b3762f:** repaired. The next run finishes the update in all these chains, also with an edit, a later version or a rewritten history in between; with git's lock left it says so and goes on once the lock is gone.
+
+**3. "Up to date" while the folder stays at the old version** (clone). A version is out and waits; the person commits their config and pushes it to a repository of their own; the days are over.
+- What happens: nothing is brought, and `status` says "up to date", day after day, until the author publishes another version. The same after a refusal: `status` says "you have changed config.json …" or "there are changes in this folder that are not pushed", the
+  person does what that suggests, commits and pushes, and from then on it says "up to date" at the old version.
+- Expected: README, a folder is left as it is "if there are commits of yours that are not pushed": these are pushed, so the version should come. In any case "up to date" is not true.
+- Why, as far as seen: the person's commit is younger than the version, and of two histories that part the younger one is kept. That was made for a person who has pulled a later version of the author's; here it meets a commit of the person's own. If the commit is older than the version, the version comes.
+- Bad: silent, and the message leads there.
+- **On 5b3762f:** repaired. The version comes, and the config is then the author's (number 9).
+
+**4. A clone made before the author rewrote the history is taken for a stranger's skill when it is turned on** (clone; also without any edit).
+- `add NAME` and `add-all` refuse: "is another skill of the same name, or somebody has changed it by hand: its SKILL.md was never published there … none of the copies of demo is from GitHub: maker/demo". Nobody has changed anything, and its remote is that very repository.
+- `add ADDRESS` and `install` replace it: the clone becomes an ordinary folder, `.git` is gone, and the answer is not that it was this skill. With an edited config they refuse, "there are changes in this folder that are not pushed".
+- Expected: CHANGELOG, a clone "is updated also when the author has rewritten the history". If it was on before the rewriting, it is.
+- Rare, but a clone is destroyed as a clone, and what is said is not true. Nothing that was not pushed got lost.
+- **On 5b3762f:** repaired for a clone in which nothing is committed: it is turned on by name and by address and stays a clone. **Not repaired** if the person has committed the config and pushed it to a repository of their own: `add NAME` still says "another skill of the same name", and `add ADDRESS` still turns the clone into an ordinary folder and `.git` goes, with the local commit; it is only in their other repository then. With a commit that is not pushed both refuse, by name with the same untrue reason.
+
+**5. Files of the old version stay for ever** (ordinary folder). An older copy is turned on, and its SKILL.md has a line of the person's in it, or the author has rewritten the history since (then also without any edit).
+- What happens: the latest version is put there, "The latest version is installed", but a file that the old version had and the new one has not (`lib/part1.txt`) stays, and no later update deletes it. If the new version has a folder where the old one had a
+  file, the update is refused, "there is a file in the place of the folder config.json", though nobody has touched that file, and it stays refused after SKILL.md has been put right.
+- Expected: README, an update "brings the skill's own files to the new version". This is what the developer asked about: superfluous files. A skill that was on before the edit has none: there the list of the old version is known.
+- Middling: an agent that looks through the folder may read or start an outdated script. No rule covers it: the program cannot tell such a file from one of the person's, but it does not say so either.
+
+**6. `add` again, with nothing new, throws away the edited config without a word** (ordinary folder).
+- The skill is on and up to date; the person has edited the config, as the skill says. `add` once more (or off and on, or `install`): the config is as it came. The answer is "The latest version is installed." The daily run leaves the edit until the next version. The first `add` does the same to a config that was
+  edited before.
+- README covers the overwriting at an update ("edits made by hand are overwritten"), but it also says "It is safe to repeat the command", and an agent will repeat it. Nothing says that settings are gone.
+- The other way round, a line added to SKILL.md survives a repeated `add`, by name and by address, and the answer is the same "The latest version is installed", which is not quite so. The first `add` and `install` do put it right.
+- Middling: the person's settings are gone without need.
+
+**7. A copied folder loses its config on the next day** (ordinary folder). The skill is on; the person copies the folder with their config into another program.
+- What happens: the next daily run puts the config of the copy back to how it came, although there is no new version; the original keeps the edit until the next version. Two programs then have different settings, and nothing is said. In a clone both keep it.
+- README says only that the copy "is updated there too". Small to middling.
+
+**8. `install` says two things that do not fit** (clone that is on, config edited): "Done. demo is installed: Universal. It will update itself from now on." and below "there are changes in this folder that are not pushed, so it is left as it is".
+- The second is not true any more: the next version is brought all the same, and the config stays (tried). The first `install` of the same folder, when the skill is not on yet, does not say it. Small.
+- **On 5b3762f:** repaired.
+
+**16. A deleted config where the author now has a folder: a day late, and with a wrong reason** (clone; new in 5b3762f). The person has deleted `config.json`, the next version has a folder `config.json/`.
+- What happens: the version does not come, but the deleted old file is back, and it says "some of its files could not be replaced: another program is using them, or they may not be changed". Nobody uses them. The next day the version comes by itself. Before 5b3762f it was refused as edited. Small and very rare.
+
+## Right by the rules, and still a surprise
+
+**9. Whoever pushes their config loses it from the folder, whoever leaves it lying keeps it** (clone). Config edited, committed and pushed to a repository of their own; the next version comes: the folder gets the author's config. The person's is only in their own repository. If the config is
+edited and not committed, it stays. By the rule ("if all is pushed it is updated like any other") this is right; the person has taken more care and has the worse result, and nothing is said.
+
+**10. The same edit, two fates.** In an ordinary folder the next version overwrites the config, in a clone it stays; with a clone in one program and an ordinary folder in another both happen at once, and `status` says "up to date". README says both, in two places. If the author
+changes the config, the ordinary folder goes on and the clone stops. If the author renames or deletes the config, the ordinary folder keeps the person's old file beside the new ones: under a new name the skill then reads the author's defaults, and the person's settings lie there unused.
+
+**11. After a rewritten history an edited config stops the updates, though the author has not touched it** (clone). README says so now. But the reason in `status` is "there are changes in this folder that are not pushed": it names no file and does not say why the same edit was no obstacle until yesterday.
+A stash and a commit on another branch stop it then too; README does not name these. Taking the edit back helps the next day.
+
+**12. When the author changes the config too, the clone stays at the old version until the person acts, and only `status` tells it.** This is as decided. But the text is "not finished, it will be tried again by itself: … you have changed config.json …": trying again never helps here,
+and nothing says what does (take the edit back, or `git stash`, `git pull`, `git stash pop`: tried, the next day all is well). The skill can stay behind for months without anybody noticing.
+
+**13. A config that was deleted counts as edited** (clone). The author changes it: refused, "you have changed config.json". git itself would go through and bring the file back (tried with `merge --ff-only`), and nothing would be lost. By "refused only where git refuses" it should be updated.
+- **On 5b3762f:** repaired: the version comes and brings the file back. If the author has not changed the file, it stays deleted. A deletion that has gone through `git add` (or `git rm`) is still refused, as git itself refuses there; but the reason given is "a new file of yours is in its way, or something is at work in this folder", and neither is so. The person can find out only from `git status`.
+
+**14. Small untruths of `status`.**
+- "a new version waits until 2027-01-01" on 4 January: after SKILL.md was rewritten (ordinary folder), while git is missing (clone), both with "Left alone: …" below; and with nothing below after the folder was deleted.
+- "last checked never" right after an `add` or `install` that was refused because of the config.
+- The same refusal gives the exit code 0 from `add` and 1 from `install`.
+
+**15. A version that the author has withdrawn by force stays in a clone, "up to date"**; an ordinary folder goes back. Known: finding 11 of `third-round/review-2.md`.
+
+## Put right before 35a62c3
+
+- The wrong reason when the author gives the edited config another name ("a new file of yours is in its way"): seen on 1daf174, gone since f3656a6.
+- An update broken off beside an edited config, with whole files left: "you have changed lib/table.txt" for ever on 7d30a8f, finished by itself since 1daf174. What is left of it is number 2.
+- An edit hidden from git (`--assume-unchanged`) was overwritten by a draft that was never committed; every commit since holds.
+
+## What did not happen
+
+But for number 1, in none of the runs on either commit: an edit, a new file, a commit or a stash of the person's lost against a promise; an older version put over a newer one by the program's own doing; a version that waits downloaded; a lock, a temporary file, an empty folder, a hidden folder or a ref left behind;
+a neighbouring skill or file touched.
