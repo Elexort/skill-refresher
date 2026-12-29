@@ -90,6 +90,13 @@ The answer says only "another skill of the same name, or one changed by hand". B
 
 **21. "Still has the skill from GitHub: other/demo, until the new version can be put there", and it has not** (a clone of another repository in Codex's own folder, with new files of the person's in it; `install … codex`).
 - The clone goes, the new files stay, as promised. But the answer says the former skill was still there and how to keep it, and that something was to be put there. In truth there is a folder without SKILL.md with the person's files, and nothing will come: Codex reads the shared folder. `status` does not mention it. Small.
+- The same sentence is said where files of the person's could not be moved (macOS and Linux: the folder may not be written to): the new skill is in place already, and only their files still lie in `.agents/skills/.skill-refresher.demo`. There a complaint of `mv` itself appears on the screen too. When the folder may be written to again, the next day puts all in order.
+
+**23. The command that takes it back leads to the wrong place, if the repository was renamed and somebody else has taken the old name.**
+- The chain: the skill is on, maker renames the repository, a stranger makes one of the old name, and the person gives the old address once more (`add ADDRESS`). The stranger's skill takes the place, as that address says. The answer: "Until now it was kept up to date from GitHub: maker/demo. To take that back: … add https://github.com/maker/demo", which is the stranger's too, the very address just given.
+- Expected: README, "the command that takes it back". The program knows the former repository by its number, and so its new name. Very rare; but it is the one case in which somebody would need this command.
+
+**24. "Up to date" right after an `add` that found nothing to keep up to date.** The skill is on; the person deletes its folder, or puts another skill there; `add NAME` says rightly "is in no folder of a known program" or "none of the copies of demo is from GitHub: maker/skills", and `status` still says "up to date" with the date of today, until the next daily run. Then it is right. Small, like number 14.
 
 **22. A clone that was refused becomes an ordinary folder when one goes back** (a clone of other/demo, kept up to date from there, with a new file of the person's where the other source has one).
 - The chain: `install` of maker's skill of the name: "not finished: … there is a new file of yours in the place of lib/table.txt", the clone stays. Then `install` of other/demo again: nothing would have to change, but the clone is swapped for an ordinary folder with the same files, `.git` is gone, and nothing is said.
@@ -119,6 +126,13 @@ and nothing says what does (take the edit back, or `git stash`, `git pull`, `git
 - The same refusal gives the exit code 0 from `add` and 1 from `install`.
 
 **15. A version that the author has withdrawn by force stays in a clone, "up to date"**; an ordinary folder goes back. Known: finding 11 of `third-round/review-2.md`.
+
+**25. "To take that back" deletes what the change had saved** (a clone of the skill with a key of the person's in it).
+- The chain: the clone is kept up to date; `add` or `install` of another source: the clone goes, `login.txt` stays in the folder, as promised for new files in a clone. The answer shows the command that takes it back. Whoever uses it gets the first skill back without `login.txt`: now it lay in an ordinary folder, and that is replaced as a whole.
+- By the rule it is right both times. But a person who has been told how to go back does not expect that the way back costs the key. In an ordinary folder it goes at the first change already.
+- What would help: say in the answer that files of the person's own go too, or keep them if they are not of the former skill's version; the program knows its list.
+
+**26. A skill that has moved is not followed if the author puts another one into its old folder.** The recorded folder has a SKILL.md, so what lies there is the next version, although the same text as before stands in another folder of the repository. It is the author's own repository, and it waits as any version does. Not a fault, but the skill turns into another one, "up to date".
 
 ## Put right before 35a62c3
 
