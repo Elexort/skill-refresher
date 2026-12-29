@@ -1414,6 +1414,7 @@ BROKEN = {
         'old, claude through a link': ['on, new version, comes broken anywhere, day'],
         'other with own, claude through a link': ['install broken anywhere, day', 'install broken anywhere, off']}),
     'broken-again': begun({
+        'nothing': ['install broken anywhere, install other'],
         'old': ['install broken anywhere, install', 'on, other by address broken anywhere, other by address'],
         'old with own': ['on, other by address broken anywhere, on by address'],
         'other with own': ['install broken anywhere, install', 'on, on by address broken anywhere, new version, day, wait'],
