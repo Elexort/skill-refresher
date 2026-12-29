@@ -1606,25 +1606,35 @@ function Get-Unpushed($Clone) {   # is there something in it that is nowhere els
     if ($alone.Code -or $alone.Out.Trim()) { return $why }
 }
 function Test-Known($Clone, $Commit) { "$Commit" -and (Invoke-Git $Clone "cat-file -e $Commit^{commit}").Code -eq 0 }   # has the clone this commit?
-function Test-Before($Clone, $First, $Then) { (Invoke-Git $Clone "merge-base --is-ancestor $First $Then").Code -eq 0 }   # does the history of the second have the first?
+function Test-Ancestor($Clone, $First, $Then) { (Invoke-Git $Clone "merge-base --is-ancestor $First $Then").Code -eq 0 }   # does the history of the second have the first?
 function Undo-Begun($Clone) {   # are the edits nothing but files of the version to come, because putting it there was broken off? Then they are taken back
     if (-not (Test-Known $Clone $X.version_at) -or (Invoke-Git $Clone 'diff --cached --quiet HEAD').Code) { return $false }
     $edits = Invoke-Git $Clone 'diff --name-only HEAD'; $others = Invoke-Git $Clone "diff --name-only $($X.version_at)"; if ($edits.Code -or $others.Code) { return $false }
     $names = @($others.Out -split '\n' | Where-Object { $_ })
-    if (@($edits.Out -split '\n' | Where-Object { $_ -and $_ -cin $names })) { return $false }
-    (Invoke-Git $Clone 'checkout -q HEAD -- .').Code -eq 0
+    $edited = @($edits.Out -split '\n' | Where-Object { $_ })
+    if (-not $edited.Count -or @($edited | Where-Object { $_ -cin $names })) { return $false }
+    foreach ($f in $edited) { if ((Invoke-Git $Clone "--literal-pathspecs checkout -q HEAD -- `"$f`"").Code) { return $false } }   # by their names: "." would write over a file that git was told to take for unchanged
+    $true
 }
-function Update-Clone($Folder) {   # a clone belongs to git: it brings the version, unless something in the clone is not pushed. Returns why not
+function Get-ChangedByBoth($Clone) {   # a file that the version changes and the person has edited, or may have: of one that git was told to pass over it would not say so, and would write over it
+    $new = @((Invoke-Git $Clone "diff --name-only HEAD $($X.version_at)").Out -split '\n' | Where-Object { $_ })
+    $marked = @((Invoke-Git $Clone 'ls-files -v').Out -split '\n' | Where-Object { $_ -cmatch '^[a-zS] .' } | ForEach-Object { $_.Substring(2) } | Where-Object { Test-Path -LiteralPath (Join-File $Clone $_) })
+    @(@((Invoke-Git $Clone 'diff --name-only HEAD').Out -split '\n') + $marked | Where-Object { $_ -and $_ -cin $new })[0]
+}
+function Update-Clone($Folder) {   # a clone belongs to git: it brings the version, and an edited file that the version does not change stays as it is. Only where the histories part nothing may be unpushed. Returns why not
     if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { return Get-Unpushed $Folder }
     $at = $X.version_at
     if ((Invoke-Git $Folder "-c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 fetch -q $Web$($X.host)/$($X.repo).git $at").Code) { return 'git could not fetch the new version' }
     $rows = @((Invoke-Git $Folder "ls-tree -r -z $at").Out -split "`0" | Where-Object { $_ -match '^(\d+) \w+ (\w+)\t([\s\S]*)$' } | ForEach-Object { @{ Mode = $Matches[1]; Hash = $Matches[2]; File = $Matches[3] } })
     [Array]::Sort([string[]]@($rows | ForEach-Object { $_.File }), $rows, [StringComparer]::Ordinal)
     if ((Get-Version $rows) -ne $X.version) { return 'git has fetched something else than the version expected' }
-    if (-not (Test-Before $Folder $at 'HEAD')) {   # else it has this version, or a person has pulled a later one
-        $why = Get-Unpushed $Folder; if ($why) { return $why }
+    if (-not (Test-Ancestor $Folder $at 'HEAD')) {   # else it has this version, or a person has pulled a later one
         $branch = (Invoke-Git $Folder 'symbolic-ref -q --short HEAD').Out.Trim()
-        if (-not (Test-Before $Folder 'HEAD' $at)) {
+        if (Test-Ancestor $Folder 'HEAD' $at) {
+            [void](Undo-Begun $Folder)
+            $f = Get-ChangedByBoth $Folder; if ($f) { return "you have changed $(Get-Shown $f) in this folder and the new version changes it too, so it is left as it is" }
+        } else {
+            $why = Get-Unpushed $Folder; if ($why) { return $why }
             # The author has rewritten the history. Which of the two is later only the dates can tell, and it never goes back.
             if ([long](Invoke-Git $Folder 'log -1 --format=%ct HEAD').Out -gt [long](Invoke-Git $Folder "log -1 --format=%ct $at").Out) { return }
             if ($branch -cne $X.Branch) { $branch = '' }   # another branch of the person's stays where it is
@@ -1644,7 +1654,7 @@ function Update-Clone($Folder) {   # a clone belongs to git: it brings the versi
         foreach ($r in @((Invoke-Git $Folder 'remote').Out -split '\s+' | Where-Object { $_ })) {
             $ref = "refs/remotes/$r/$($X.Branch)"; $keep = $X.Clone(); $mine = $false
             try { Read-Address (Get-AsPage (Invoke-Git $Folder "config remote.$r.url").Out.Trim()); $mine = "$($X.host) $($X.repo)" -eq "$($keep.host) $($keep.repo)" } catch { } finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }
-            if ($mine -and (Invoke-Git $Folder "rev-parse -q --verify `"$ref`"").Code -eq 0 -and -not (Test-Before $Folder $at "`"$ref`"")) { [void](Invoke-Git $Folder "update-ref -m $Name `"$ref`" $at") }
+            if ($mine -and (Invoke-Git $Folder "rev-parse -q --verify `"$ref`"").Code -eq 0 -and -not (Test-Ancestor $Folder $at "`"$ref`"")) { [void](Invoke-Git $Folder "update-ref -m $Name `"$ref`" $at") }
         }
     }
 }

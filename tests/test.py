@@ -581,25 +581,50 @@ def clones():
     check('the author has rewritten the history: it is updated all the same', (clone / 'other.txt').exists() and fine(h, r, git) and git('symbolic-ref', '--short', 'HEAD') == 'main', (h.out, h.state()))
     check('and nothing is ahead or behind', git('status', '-sb') == '## main...origin/main', git('status', '-sb'))
 
-    mine = {
-        'an edit': (lambda c, g: (c / 'same.txt').write_text('mine'), lambda c, g: g('checkout', '--', 'same.txt')),
-        'an edit that is staged': (lambda c, g: ((c / 'same.txt').write_text('mine'), g('add', 'same.txt')), lambda c, g: g('reset', '-q', '--hard')),
-        'an edit that git was told to pass over': (lambda c, g: ((c / 'same.txt').write_text('mine'), g('update-index', '--skip-worktree', 'same.txt')), lambda c, g: (g('update-index', '--no-skip-worktree', 'same.txt'), g('checkout', '--', 'same.txt'))),
-        'a commit': (lambda c, g: g(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine'), lambda c, g: g('update-ref', 'refs/remotes/origin/mine', 'HEAD')),
-        'a commit on another branch': (lambda c, g: (g('checkout', '-q', '-b', 'mine'), g(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine'), g('checkout', '-q', 'main')), lambda c, g: g('update-ref', 'refs/remotes/origin/mine', 'mine')),
-        'a commit on no branch': (lambda c, g: (g('checkout', '-q', '--detach'), g(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')), lambda c, g: g('tag', 'mine')),
-        'a stash': (lambda c, g: ((c / 'same.txt').write_text('mine'), g(*ME, 'stash', '-q')), lambda c, g: g('stash', 'drop', '-q')),
+    edit = lambda f: lambda c, g: (c / f).write_text('mine')
+    hide = lambda f, how: lambda c, g: ((c / f).write_text('mine'), g('update-index', how, f))
+    kept = {   # what is not pushed, and the version does not touch it: it comes, and that stays
+        'an edit': edit('same.txt'),
+        'an edit that is staged': lambda c, g: ((c / 'same.txt').write_text('mine'), g('add', 'same.txt')),
+        'an edit that git was told to pass over': hide('same.txt', '--skip-worktree'),
+        'an edit that git takes for unchanged': hide('same.txt', '--assume-unchanged'),
+        'a commit on another branch': lambda c, g: (g('checkout', '-q', '-b', 'mine'), g(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine'), g('checkout', '-q', 'main')),
+        'a stash': lambda c, g: ((c / 'same.txt').write_text('mine'), g(*ME, 'stash', '-q')),
     }
-    for what, (do, undo) in mine.items():
+    for what, do in kept.items():
         h, r, clone, git = clone_on()
         do(clone, git)
         r.push(V2)
-        at = git('rev-parse', 'HEAD')
+        text = (clone / 'same.txt').read_text()
         later(h)
-        check(f'{what}: it is left as it is, and said', git('rev-parse', 'HEAD') == at and not (clone / 'tool.sh').exists() and UNPUSHED in h.do('status'), h.out)
+        check(f'{what}: the version comes, and it stays', git('rev-parse', 'HEAD') == r.head and (clone / 'tool.sh').exists() and (clone / 'same.txt').read_text() == text and 'up to date' in h.do('status') and ('mine' in git('branch', '--list', 'mine') or 'branch' not in what) and (git('stash', 'list') or 'stash' not in what), h.out)
+        if text == 'mine' and 'told' not in what and 'takes' not in what:
+            r.push({'more.txt': 'a'})
+            later(h)
+            check('and the next one too', (clone / 'more.txt').exists() and (clone / 'same.txt').read_text() == 'mine' and 'up to date' in h.do('status'), h.out)
+    BOTH = 'you have changed SKILL.md in this folder and the new version changes it too, so it is left as it is'
+    refused = {
+        'an edit of a file that the version changes': (edit('SKILL.md'), BOTH, lambda c, g: g('checkout', '--', 'SKILL.md')),
+        'the same, and git was told to pass over it': (hide('SKILL.md', '--skip-worktree'), BOTH, lambda c, g: (g('update-index', '--no-skip-worktree', 'SKILL.md'), g('checkout', '--', 'SKILL.md'))),
+        'the same, and git takes it for unchanged': (hide('SKILL.md', '--assume-unchanged'), BOTH, lambda c, g: (g('update-index', '--no-assume-unchanged', 'SKILL.md'), g('checkout', '--', 'SKILL.md'))),
+        'a commit': (lambda c, g: g(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine'), UNPUSHED, lambda c, g: g('update-ref', 'refs/remotes/origin/mine', 'HEAD')),
+        'a commit on no branch': (lambda c, g: (g('checkout', '-q', '--detach'), g(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')), UNPUSHED, lambda c, g: g('tag', 'mine')),
+    }
+    for what, (do, why, undo) in refused.items():
+        h, r, clone, git = clone_on()
+        do(clone, git)
+        r.push(V2)
+        at, text = git('rev-parse', 'HEAD'), (clone / 'SKILL.md').read_text()
+        later(h)
+        check(f'{what}: it is left as it is, and said', git('rev-parse', 'HEAD') == at and (clone / 'SKILL.md').read_text() == text and not (clone / 'tool.sh').exists() and why in h.do('status'), h.out)
         undo(clone, git)
         h.daily()
         check('pushed, or taken back: the next day brings the version', (clone / 'tool.sh').exists() and 'up to date' in h.do('status'), h.out)
+    h, r, clone, git = clone_on()
+    (clone / 'same.txt').write_text('mine')
+    r.push({**r.files, 'more.txt': 'rewritten'}, new=True)
+    later(h)
+    check('an edit and a rewritten history: it is left as it is', not (clone / 'more.txt').exists() and (clone / 'same.txt').read_text() == 'mine' and UNPUSHED in h.do('status'), h.out)
 
 
 @scenario
@@ -709,7 +734,7 @@ def links_and_clones():
     r.push({'same.txt': 'theirs'})
     h.daily()
     h.daily(2.1)
-    check('changes of the user\'s own in a clone survive', (clone / 'same.txt').read_text() == 'my own' and f'demo: {UNPUSHED}' in h.do('status'), h.out)
+    check('changes of the user\'s own in a clone survive', (clone / 'same.txt').read_text() == 'my own' and 'demo: you have changed same.txt in this folder and the new version changes it too' in h.do('status'), h.out)
     git('checkout', 'same.txt')
     h.daily()
     check('once they are taken back, the next day brings the version', (clone / 'same.txt').read_text() == 'theirs' and 'up to date' in h.do('status'), h.out)

@@ -1492,9 +1492,10 @@ known_to() { [ -z "$2" ] || ! clone_git "$1" cat-file -e "$2^{commit}" || echo "
 begun_here() {   # begun_here CLONE: are the edits nothing but files of the version to come, because putting it there was broken off? Then they are taken back
     [ -n "$(known_to "$1" "$version_at")" ] && clone_git "$1" diff --cached --quiet HEAD &&
         clone_git "$1" diff --name-only HEAD > "$T/edits" && clone_git "$1" diff --name-only "$version_at" > "$T/others" || return 1
-    [ -z "$(sort "$T/edits" "$T/others" | uniq -d)" ] && clone_git "$1" checkout -q HEAD -- .
+    [ -s "$T/edits" ] && [ -z "$(sort "$T/edits" "$T/others" | uniq -d)" ] || return 1
+    while IFS= read -r f; do clone_git "$1" --literal-pathspecs checkout -q HEAD -- "$f" || return 1; done < "$T/edits"   # by their names: "." would write over a file that git was told to take for unchanged
 }
-pull() {   # a clone belongs to git: it brings the version, unless something in the clone is not pushed
+pull() {   # a clone belongs to git: it brings the version, and an edited file that the version does not change stays as it is. Only where the histories part nothing may be unpushed
     git_works || { unpushed "$1"; return 1; }
     # A clone is whole at any moment, so this one may be broken off, even where nothing else may.
     (trap - HUP INT TERM; GIT_TERMINAL_PROMPT=0 exec git -C "$1" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 fetch -q "$WEB$host/$repo.git" "$version_at") >/dev/null 2>&1 </dev/null ||
@@ -1502,9 +1503,12 @@ pull() {   # a clone belongs to git: it brings the version, unless something in 
     git -C "$1" ls-tree -r -z "$version_at" 2>/dev/null | tr '\0' '\n' | sed 's/^\([0-9]*\) [a-z]* \([0-9a-f]*\)	/\1 \2 /' | sort -k3 > "$T/then"
     [ "$(version_of "$T/then")" = "$version" ] || { why="git has fetched something else than the version expected"; return 1; }
     if ! clone_git "$1" merge-base --is-ancestor "$version_at" HEAD; then   # else it has this version, or a person has pulled a later one
-        ! unpushed "$1" || return 1
         branch_here=$(clone_git "$1" symbolic-ref -q --short HEAD)
-        if ! clone_git "$1" merge-base --is-ancestor HEAD "$version_at"; then
+        if clone_git "$1" merge-base --is-ancestor HEAD "$version_at"; then
+            begun_here "$1" || :
+            f=$(changed_by_both "$1"); [ -z "$f" ] || { why="you have changed $(shown "$f") in this folder and the new version changes it too, so it is left as it is"; return 1; }
+        else
+            ! unpushed "$1" || return 1
             # The author has rewritten the history. Which of the two is later only the dates can tell, and it never goes back.
             [ "$(clone_git "$1" log -1 --format=%ct HEAD)" -le "$(clone_git "$1" log -1 --format=%ct "$version_at")" ] || return 0
             [ "$branch_here" = "$branch" ] || branch_here=   # another branch of the person's stays where it is
@@ -1518,6 +1522,10 @@ pull() {   # a clone belongs to git: it brings the version, unless something in 
             { why="git could not put the new version there: a new file of yours is in its way, or something is at work in this folder"; return 1; }
     fi
     take_along "$1"
+}
+changed_by_both() {   # changed_by_both CLONE: a file that the version changes and the person has edited, or may have: of one that git was told to pass over it would not say so, and would write over it
+    clone_git "$1" diff --name-only HEAD "$version_at" > "$T/others"
+    { clone_git "$1" diff --name-only HEAD; clone_git "$1" ls-files -v | sed -n 's/^[a-zS] //p' | while IFS= read -r f; do [ ! -e "$1/$f" ] || printf '%s\n' "$f"; done; } | sort -u | grep -xF -f "$T/others" | head -n 1
 }
 take_along() {   # take_along CLONE: its own remote branch goes on to the version too, as with git pull, or its git would call what we have brought not pushed
     [ -n "$branch" ] || return 0

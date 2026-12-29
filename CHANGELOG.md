@@ -17,8 +17,9 @@ What changes for those who use it. Nothing has been released yet: the versions b
 - An address that you paste is checked at once: only this very skill is looked for there, and you are told if your copy is
   not like it.
 - Ctrl+C at any moment leaves the terminal as it was and nothing half done.
-- `add-all` and "choose all" take skills installed with `git clone` too. A folder under git is left as it is while there are changes in it
-  that are not pushed; otherwise it is updated, also when the author has rewritten the history.
+- `add-all` and "choose all" take skills installed with `git clone` too. In a folder under git a file that you have edited stays,
+  and the others are updated; it is left as it is if the new version changes the same file, or if commits of yours are not pushed. It
+  is updated also when the author has rewritten the history.
 - `add-all` names the folders that it leaves alone, as `add` does.
 - Windows: if you take the program's folder out of your PATH variable, it does not come back.
 - `--help` explains the commands. `add` with the name of a skill that you do not have says how to install it.

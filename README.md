@@ -157,8 +157,9 @@ the skill's folder.
 - Updates skills in the home folder, not inside separate projects or plugins.
 - If a variable such as `CLAUDE_CONFIG_DIR` or `CODEX_HOME` puts a program's folder elsewhere, the new place is noted when
   you turn a skill on. If you set the variable later, repeat `add`.
-- A skill installed by `git clone` is updated by git. As long as there are changes in the folder that are not pushed, it is left as
-  it is, and `status` says so: an edited file, a commit, a stash. New files of yours are no obstacle, they stay.
+- A skill installed by `git clone` is updated by git. A file that you have edited, a settings file for example, stays as it is, and the
+  others are updated. If the new version changes the very same file, or if there are commits of yours that are not pushed, the
+  folder is left as it is, and `status` says so. New files of yours stay.
 - A skill behind a link that lies inside another repository is not updated: somebody probably develops it there.
 
 **Where it takes updates from**
