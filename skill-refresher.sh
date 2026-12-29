@@ -1504,6 +1504,7 @@ were_there() {   # were_there CLONE: commits that are published, though no remot
         j=$(git_file "$1" logs/refs/remotes) && find "$j" -type f -exec cut -d' ' -f1,2 {} \; 2>/dev/null | tr ' ' '\n' | tail -n 300
     } | grep -E '^[0-9a-f]{40,64}$' | grep -v '^0*$' | sort -u
 }
+CANNOT="some of its files could not be replaced: another program is using them, or they may not be changed"
 by_whom() {   # by_whom CLONE COMMIT: which files are not as in HEAD, into $T/edits, and which of these are not as in this commit either, into $T/persons. 1: no answer
     clone_git "$1" rev-parse -q --verify "$2^{commit}" >/dev/null || return 1
     for k in "edits HEAD" "staged --cached HEAD" "differ $2" "staged_by --cached $2"; do
@@ -1522,12 +1523,20 @@ begun_here() {   # begun_here CLONE: are the edits nothing but files that this p
 }
 begun_at() { clone_git "$1" for-each-ref --format='%(objectname)' "refs/$NAME"; }   # begun_at CLONE: the versions that it was being brought to and has not come to. The clone itself remembers them: by then the state may know of a later one only
 forget_begun() { clone_git "$1" for-each-ref --format='%(refname)' "refs/$NAME" | while read -r r; do clone_git "$1" update-ref -d "$r"; done; }
-take_back() {   # take_back CLONE: files that an earlier version had brought when it was broken off are again as in HEAD; else they would pass for the person's edits
+take_back() {   # take_back CLONE: files that another version had brought when it was broken off, there or on the way back, are again as in HEAD; else they would pass for the person's edits. 1: not all of them, says in why
     for at_last in $(begun_at "$1"); do
         [ "$at_last" != "$version_at" ] && by_whom "$1" "$at_last" || continue
-        comm -23 "$T/edits" "$T/persons" > "$T/ours_there"
-        while IFS= read -r f; do clone_git "$1" --literal-pathspecs reset -q HEAD -- "$f"; clone_git "$1" --literal-pathspecs checkout -q -- "$f"; done < "$T/ours_there"
-        names_by "$1" diff -z --name-only --diff-filter=A HEAD "$at_last" | while IFS= read -r f; do ! same_as "$1" "$at_last" "$f" || rm -f "$1/$f"; done
+        comm -23 "$T/edits" "$T/persons" > "$T/ours_there"; : > "$T/not_back"
+        while IFS= read -r f; do
+            { [ ! -e "$1/$f" ] && [ ! -L "$1/$f" ]; } || same_as "$1" "$at_last" "$f" || continue   # one that both have taken out of git is not named, though the person has kept their own
+            clone_git "$1" --literal-pathspecs reset -q HEAD -- "$f"; clone_git "$1" --literal-pathspecs checkout -q -- "$f"
+            clone_git "$1" --literal-pathspecs diff --quiet HEAD -- "$f" || echo "$f" >> "$T/not_back"
+        done < "$T/ours_there"
+        names_by "$1" diff -z --name-only --diff-filter=A HEAD "$at_last" | while IFS= read -r f; do
+            ! same_as "$1" "$at_last" "$f" || rm -f "$1/$f" 2>/dev/null || echo "$f" >> "$T/not_back"
+        done
+        [ ! -s "$T/not_back" ] || { why=$CANNOT; return 1; }
+        clone_git "$1" update-ref -d "refs/$NAME/$at_last"
     done
 }
 same_as() { [ -f "$1/$3" ] && [ ! -L "$1/$3" ] && ! linked "$1" "$3" && [ "$(clone_git "$1" hash-object -- "$3")" = "$(clone_git "$1" rev-parse "$2:$3")" ]; }   # same_as CLONE COMMIT FILE
@@ -1559,8 +1568,7 @@ pull() {   # a clone belongs to git: it brings the version, and an edited file t
     clone_git "$1" ls-tree -r -z "$version_at" | tr '\0' '\n' | sed 's/^\([0-9]*\) [a-z]* \([0-9a-f]*\)	/\1 \2 /' | sort -k3 > "$T/then"
     [ "$(version_of "$T/then")" = "$version" ] || { why="git has fetched something else than the version expected"; return 1; }
     if ! clone_git "$1" merge-base --is-ancestor "$version_at" HEAD; then   # else it has this version, or a person has pulled a later one
-        ! stuck "$1" || return 1
-        take_back "$1"
+        ! stuck "$1" && take_back "$1" || return 1
         came_from=$(clone_git "$1" rev-parse HEAD) from_branch=$(clone_git "$1" symbolic-ref -q --short HEAD); to_branch=$from_branch
         if clone_git "$1" merge-base --is-ancestor HEAD "$version_at"; then
             f=$(changed_by_both "$1"); [ -z "$f" ] || { why="you have changed $(shown "$f") in this folder and the new version changes it too, so it is left as it is"; return 1; }
@@ -1572,17 +1580,20 @@ pull() {   # a clone belongs to git: it brings the version, and an edited file t
         fi
         # All or nothing: else a file that could not be replaced would pass for one that the person has edited.
         clone_git "$1" update-ref "refs/$NAME/$version_at" "$version_at"
-        go_to "$1" "$version_at" "$to_branch" || { said=$why; ! go_to "$1" "$came_from" "$from_branch" || forget_begun "$1"; why=$said; return 1; }
-    fi
+        go_to "$1" "$version_at" "$to_branch" || { said=$why; clone_git "$1" update-ref "refs/$NAME/$came_from" "$came_from"; ! go_to "$1" "$came_from" "$from_branch" || forget_begun "$1"; why=$said; return 1; }
+    elif [ -n "$(begun_at "$1")" ]; then ! stuck "$1" && take_back "$1" || return 1; fi
     forget_begun "$1"
     take_along "$1"
 }
 go_to() {   # go_to CLONE COMMIT BRANCH: what the person has edited or added stays, and where that is not possible it is refused
     names_by "$1" diff -z --name-only HEAD "$2" > "$T/others"
-    names_by "$1" diff -z --name-only --diff-filter=D HEAD "$2" > "$T/dropped"
+    names_by "$1" ls-files -z > "$T/raw"; names_by "$1" diff -z --name-only --diff-filter=D HEAD "$2" | comm -12 - "$T/raw" > "$T/dropped"   # one that the person has taken out of git themselves stays
     # What is of that commit already, because it was broken off, is no obstacle for git once it is in its index.
     {   names_by "$1" diff -z --name-only HEAD > "$T/edits"; names_by "$1" diff -z --name-only "$2" > "$T/differ"
-        comm -12 "$T/edits" "$T/others" | comm -23 - "$T/differ"
+        comm -12 "$T/edits" "$T/others" | comm -23 - "$T/differ" | while IFS= read -r f; do
+            # One that both have taken out of git is not named, though the person has kept their own.
+            { [ -e "$1/$f" ] || [ -L "$1/$f" ]; } && ! same_as "$1" "$2" "$f" || printf '%s\n' "$f"
+        done
         names_by "$1" diff -z --name-only --diff-filter=A HEAD "$2" | while IFS= read -r f; do
             ! same_as "$1" "$2" "$f" || printf '%s\n' "$f"
         done
@@ -1593,7 +1604,7 @@ go_to() {   # go_to CLONE COMMIT BRANCH: what the person has edited or added sta
         while IFS= read -r f; do clone_git "$1" --literal-pathspecs reset -q -- "$f"; done < "$T/there_yet"
         why="git could not put the new version there: a new file of yours is in its way, or something is at work in this folder"; return 1; }
     # Git says that all went well even if it could not replace a file or delete it.
-    why="some of its files could not be replaced: another program is using them, or they may not be changed"
+    why=$CANNOT
     [ -z "$(names_by "$1" diff -z --name-only HEAD | comm -12 - "$T/others")" ] || return 1
     while IFS= read -r f; do [ -z "$(clone_git "$1" --literal-pathspecs ls-files -o -- "$f")" ] || return 1; done < "$T/dropped"
     why=

@@ -91,3 +91,38 @@ so it is not a slip; but here the program itself offers the command as "take tha
   in WSL (159 checks) the same without `install_over_another_skill`, `dialogue_addresses` and `names`. The whole suite was not run.
 
 Not checked: macOS; a real kill in the middle of `checkout` beyond the suite's own; Ctrl+C beyond the scenario `breaking_off_git`; a rollback that fails itself; the time that the many starts of git take with dozens of clones; Windows without long paths.
+
+## The last look
+
+At f3656a6 (1daf174..f3656a6), by the same reviewer. Read in full in both scripts; probes on a copy, on Windows 11 and in WSL (dash), with the same results on both unless said otherwise. "A break" is again made by hand: files of version C lie there, `refs/skill-refresher/C` is set,
+and version D comes before anybody looks. No scenarios of the suite were run this time, a whole run was going on.
+
+### Must fix
+
+**L1. `take_back` can overwrite and delete a file that is the person's** (`take_back`; `Undo-Begun`). A file that the version C takes out of git, and that the person has taken out of git too while keeping their own (`git rm --cached config.json`, the usual thing to do with a settings file), before the break or after it.
+Then neither the index nor C has the file, so `diff C` does not name it, and `by_whom` counts it as brought by us. `reset HEAD -- FILE` and `checkout -- FILE` write HEAD's text over the person's, and the version D then deletes the file or puts its own there. No error, `status` says "up to date". Reproduced: "my key" is gone, and git has it nowhere.
+Without a break nothing happens to it: git refuses.
+Fix, tried in both scripts, it helps: put a file back only if there is nothing in its place, or what is there is as in C. In sh, first in the loop over `ours_there`:
+`{ [ ! -e "$1/$f" ] && [ ! -L "$1/$f" ]; } || same_as "$1" "$at_last" "$f" || continue`; in ps1 the same with `Test-SameAs`. The file stays, and the answer is "you have changed config.json …". A scenario for it is worth having.
+
+### Should fix
+
+**L2. Broken off on the way back, the clone passes for finished** (`pull`; `Update-Clone`). HEAD is at C, but a file could not be replaced, and the going back was ended or failed itself. The next run sees that HEAD has the version, deletes the ref and says "up to date"; with the next version the person is blamed for the old file.
+Reproduced by setting up that state by hand; the moment is short. It was so before, but now the clone knows: if `refs/skill-refresher/VERSION_AT` is still there although HEAD has the version, compare the files before the ref is deleted (what differs from HEAD and is as in the version before is ours).
+
+### Remarks
+
+- L3. When D is refused, C's ref stays after `take_back`, which then runs every day. If the person later makes a file the same as in C, it is put back the next day. Reproduced. The text is published, so nothing is lost, but it is their choice. Delete the ref once everything of C has been put back.
+- L4. A new file of the person's whose text is exactly that of a new file in C is deleted by `take_back`, as if we had brought it. Reproduced. Nobody can tell the two apart, and the text is in the author's history. The same with a file that both have deleted: it comes back if D has it. I would leave both.
+- L5. If the author has removed the skill from its repository, the command that takes it back still ends with "there is no folder skills/demo". Reproduced after one daily check. Nothing is changed by it, and the words are clear. No need to do anything.
+
+### What was asked
+
+- **`take_back`**: apart from L1 and L4 it left what is the person's: an edit on top of a file of C, a new file of C that they have changed, an edit of another file. What lay there from C went back, and where the person's edits allow it D came.
+- **`begun_here`**: no way found to let a clone go that has something of the person's. With only C's files in it, it gives way to an address; with one edit more it is left alone. An edit counts as ours only if both the file and what is staged are as in one of the versions begun. After a rewritten history it goes through.
+- **Commits that only the repository has** (`alone`, `tied`): by reading and by the new scenarios right. Not refused without a reason: a worktree that is gone and had nothing of its own, also in a clone of the last commit alone; a submodule put away with nothing of its own.
+- **What is said**: by reading true for what waits, what is gone and what was a link, and the record of `npx skills` no longer speaks of other folders; not tried again. The command that takes it back worked for a skill that has moved and for one in the root of its repository.
+- **`yields`**: a home folder that lies in a repository, and a folder of skills linked to a place in no repository, are not refused.
+- 1a, 1b, 2, 7 and 8: read, as proposed. The twins do the same.
+
+Not checked: a real kill of git in the middle; macOS.

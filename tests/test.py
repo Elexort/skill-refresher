@@ -760,6 +760,36 @@ def clones_that_git_cannot_bring_on():
         h.daily(2.1)
         check(f'killed in the middle, with a program and a file of another name{", and another version since" if further else ""}: it comes', git('rev-parse', 'HEAD') == r.head and git('-c', 'core.fileMode=false', 'status', '--porcelain') == 'M config.json' and not (clone / 'long.txt').exists() and not git('for-each-ref', 'refs/skill-refresher'), (h.do('status'), git('status', '--porcelain')))
 
+    # A settings file that the person and the author have both taken out of git, and the person has kept.
+    for broken in False, True:
+        h, r, clone, git = clone_on(files={**V1, 'config.json': '{}'})
+        r.push({'config.json': None, 'same.txt': 'theirs'})
+        first = r.head
+        h.daily()
+        git('rm', '-q', '--cached', 'config.json')
+        (clone / 'config.json').write_text('my key')
+        if broken:
+            git('fetch', '-q', f'{world.web}github.com/maker/demo.git', first)
+            git('update-ref', f'refs/skill-refresher/{first}', first)
+            (clone / 'same.txt').write_text('theirs')
+            r.push({'same.txt': 'theirs again'})
+        later(h)
+        check(f'a file that the author and the person have both taken out of git{", and a break" if broken else ""}: git refuses, and all stays as the person has it', (clone / 'config.json').read_text() == 'my key' and git('status', '--porcelain') == 'D  config.json\n?? config.json' and (clone / 'same.txt').read_text() == V1['same.txt'] and 'a new file of yours is in its way' in h.do('status'), (h.out, git('status', '--porcelain')))
+
+    # Broken off on the way back: HEAD is at the new version, one file is still the former one.
+    h, r, clone, git = clone_on()
+    former = git('rev-parse', 'HEAD')
+    r.push({'same.txt': 'theirs'})
+    h.daily()
+    git('fetch', '-q', f'{world.web}github.com/maker/demo.git', r.head)
+    was = (clone / 'same.txt').read_bytes()
+    git('reset', '-q', '--hard', r.head)
+    (clone / 'same.txt').write_bytes(was)
+    for c in former, r.head:
+        git('update-ref', f'refs/skill-refresher/{c}', c)
+    h.daily(2.1)
+    check('broken off on the way back: that file comes too', fine(h, r, git) and (clone / 'same.txt').read_text() == 'theirs' and not git('for-each-ref', 'refs/skill-refresher'), (h.out, git('status', '--porcelain')))
+
     # A file that has another name now and cannot be deleted.
     h, r, clone, git = clone_on(files={**V1, 'data/long.txt': 'a line\n' * 30})
     r.push({'data/long.txt': None, 'other/long.txt': 'a line\n' * 30})

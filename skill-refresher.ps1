@@ -1635,6 +1635,7 @@ function Get-WereThere($Clone) {   # commits that are published, though no remot
     "$($all | Where-Object { $_ -match '^[0-9a-f]{40,64}$' -and $_ -notmatch '^0+$' } | Select-Object -Unique)"
 }
 function Test-Ancestor($Clone, $First, $Then) { (Invoke-Git $Clone "merge-base --is-ancestor $First $Then").Code -eq 0 }   # does the history of the second have the first?
+$Cannot = 'some of its files could not be replaced: another program is using them, or they may not be changed'
 function Get-ByWhom($Clone, $Commit) {   # which files are not as in HEAD, and which of these, Persons, are not as in this commit either? $null: no answer
     if ((Invoke-Git $Clone "rev-parse -q --verify `"$Commit^{commit}`"").Code) { return }
     $names = @{}
@@ -1655,12 +1656,18 @@ function Test-Begun($Clone) {   # are the edits nothing but files that this prog
 }
 function Get-BegunAt($Clone) { Get-GitLines $Clone "for-each-ref --format=%(objectname) refs/$Name" }   # the versions that it was being brought to and has not come to. The clone itself remembers them: by then the state may know of a later one only
 function Clear-Begun($Clone) { foreach ($r in @(Get-GitLines $Clone "for-each-ref --format=%(refname) refs/$Name")) { [void](Invoke-Git $Clone "update-ref -d $r") } }
-function Undo-Begun($Clone) {   # files that an earlier version had brought when it was broken off are again as in HEAD; else they would pass for the person's edits
+function Undo-Begun($Clone) {   # files that another version had brought when it was broken off, there or on the way back, are again as in HEAD; else they would pass for the person's edits. Returns why not, if not all of them are
     foreach ($c in @(Get-BegunAt $Clone)) {
         if ($c -eq $X.version_at) { continue }
         $who = Get-ByWhom $Clone $c; if (-not $who) { continue }
-        foreach ($f in $who.Edits) { if ($f -cnotin $who.Persons) { [void](Invoke-Git $Clone "--literal-pathspecs reset -q HEAD -- `"$f`""); [void](Invoke-Git $Clone "--literal-pathspecs checkout -q -- `"$f`"") } }
-        foreach ($f in @(Get-GitLines $Clone "diff --name-only --diff-filter=A HEAD $c")) { if (Test-SameAs $Clone $c $f) { try { [IO.File]::Delete((Join-File $Clone $f)) } catch { } } }
+        foreach ($f in $who.Edits) {
+            if ($f -cin $who.Persons) { continue }
+            $q = Join-File $Clone $f; if (((Test-Path -LiteralPath $q) -or (Test-LinkAt $q)) -and -not (Test-SameAs $Clone $c $f)) { continue }   # one that both have taken out of git is not named, though the person has kept their own
+            [void](Invoke-Git $Clone "--literal-pathspecs reset -q HEAD -- `"$f`""); [void](Invoke-Git $Clone "--literal-pathspecs checkout -q -- `"$f`"")
+            if ((Invoke-Git $Clone "--literal-pathspecs diff --quiet HEAD -- `"$f`"").Code) { return $Cannot }
+        }
+        foreach ($f in @(Get-GitLines $Clone "diff --name-only --diff-filter=A HEAD $c")) { if (Test-SameAs $Clone $c $f) { try { [IO.File]::Delete((Join-File $Clone $f)) } catch { return $Cannot } } }
+        [void](Invoke-Git $Clone "update-ref -d refs/$Name/$c")
     }
 }
 function Test-SameAs($Clone, $Commit, $File) {   # is this file there, and as in the commit?
@@ -1700,8 +1707,7 @@ function Update-Clone($Folder) {   # a clone belongs to git: it brings the versi
     [Array]::Sort([string[]]@($rows | ForEach-Object { $_.File }), $rows, [StringComparer]::Ordinal)
     if ((Get-Version $rows) -ne $X.version) { return 'git has fetched something else than the version expected' }
     if (-not (Test-Ancestor $Folder $at 'HEAD')) {   # else it has this version, or a person has pulled a later one
-        $why = Get-Stuck $Folder; if ($why) { return $why }
-        Undo-Begun $Folder
+        $why = Get-Stuck $Folder; if (-not $why) { $why = Undo-Begun $Folder }; if ($why) { return $why }
         $from = (Invoke-Git $Folder 'rev-parse HEAD').Out.Trim(); $branch = (Invoke-Git $Folder 'symbolic-ref -q --short HEAD').Out.Trim(); $toBranch = $branch
         if (Test-Ancestor $Folder 'HEAD' $at) {
             $f = Get-ChangedByBoth $Folder; if ($f) { return "you have changed $(Get-Shown $f) in this folder and the new version changes it too, so it is left as it is" }
@@ -1714,8 +1720,8 @@ function Update-Clone($Folder) {   # a clone belongs to git: it brings the versi
         }
         # All or nothing: else a file that could not be replaced would pass for one that the person has edited.
         [void](Invoke-Git $Folder "update-ref refs/$Name/$at $at")
-        $why = Set-Commit $Folder $at $toBranch; if ($why) { if (-not (Set-Commit $Folder $from $branch)) { Clear-Begun $Folder }; return $why }
-    }
+        $why = Set-Commit $Folder $at $toBranch; if ($why) { [void](Invoke-Git $Folder "update-ref refs/$Name/$from $from"); if (-not (Set-Commit $Folder $from $branch)) { Clear-Begun $Folder }; return $why }
+    } elseif (@(Get-BegunAt $Folder)) { $why = Get-Stuck $Folder; if (-not $why) { $why = Undo-Begun $Folder }; if ($why) { return $why } }
     Clear-Begun $Folder
     # Its own remote branch goes on to the version too, as with git pull, or its git would call what we have brought not pushed.
     if ($X.Branch) {
@@ -1726,10 +1732,12 @@ function Update-Clone($Folder) {   # a clone belongs to git: it brings the versi
     }
 }
 function Set-Commit($Clone, $At, $Branch) {   # goes to this commit. What the person has edited or added stays, and where that is not possible it is refused. Returns why not
-    $others = @(Get-GitLines $Clone "diff --name-only HEAD $At"); $dropped = @(Get-GitLines $Clone "diff --name-only --diff-filter=D HEAD $At")
+    $others = @(Get-GitLines $Clone "diff --name-only HEAD $At"); $tracked = @(Get-GitLines $Clone 'ls-files')
+    $dropped = @(Get-GitLines $Clone "diff --name-only --diff-filter=D HEAD $At" | Where-Object { $_ -cin $tracked })   # one that the person has taken out of git themselves stays
     # What is of that commit already, because it was broken off, is no obstacle for git once it is in its index.
     $differ = @(Get-GitLines $Clone "diff --name-only $At")
-    $there = @(Get-GitLines $Clone 'diff --name-only HEAD' | Where-Object { $_ -cin $others -and $_ -cnotin $differ })
+    # One that both have taken out of git is not named, though the person has kept their own.
+    $there = @(Get-GitLines $Clone 'diff --name-only HEAD' | Where-Object { $_ -cin $others -and $_ -cnotin $differ } | Where-Object { $q = Join-File $Clone $_; (Test-SameAs $Clone $At $_) -or -not ((Test-Path -LiteralPath $q) -or (Test-LinkAt $q)) })
     foreach ($f in Get-GitLines $Clone "diff --name-only --diff-filter=A HEAD $At") {
         if (Test-SameAs $Clone $At $f) { $there += $f }
     }
@@ -1740,7 +1748,7 @@ function Set-Commit($Clone, $At, $Branch) {   # goes to this commit. What the pe
     }
     # Git says that all went well even if it could not replace a file or delete it.
     if (@(Get-GitLines $Clone 'diff --name-only HEAD' | Where-Object { $_ -cin $others }) -or @($dropped | Where-Object { (Invoke-Git $Clone "--literal-pathspecs ls-files -o -- `"$_`"").Out })) {
-        'some of its files could not be replaced: another program is using them, or they may not be changed'
+        $Cannot
     }
 }
 function Get-RemotesThere($Clone) {   # those of its remotes that are the source
