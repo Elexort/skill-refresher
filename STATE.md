@@ -42,6 +42,8 @@ softened too, as they wanted in the dialogue.
 **Then:** move what is lasting out of `work/second-version`, delete the folder and the item, `local/npx-skills` and `%TEMP%\answers` with it. Next is `first-real-use`, on the
 developer's word; they want to try the dialogue on the real program themselves.
 
+**Owed:** when the chains of events have been tried, add to the entry of 2026-12-29 in the rules' `inbox.md` what it gave: how many chains, what was found that the review had missed, what it cost.
+
 **Owed:** rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md` and
 `local/test-in-wsl.sh`.
 
