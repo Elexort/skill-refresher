@@ -147,7 +147,7 @@ Installed skills found:
    4) Choose all
 Choose skills. If you need several, type the number of each.
 > 1
-GitHub asks to wait until 19:16: too many requests from this internet address.
+GitHub asks to wait until 01:31: too many requests from this internet address.
 Nothing was changed.
 
 Installed skills found:
@@ -559,8 +559,8 @@ s0   kept up to date from GitHub: maker/s0
 s1   kept up to date from GitHub: maker/s1
 s2   kept up to date from GitHub: maker/s2
 s3   kept up to date from GitHub: maker/s3
-GitHub asks to wait until 19:21: too many requests from this internet address.
-Automatic updates are on: s0, s1, s2, s3. Choose the rest again after 19:21: the program will go on from the same place.
+GitHub asks to wait until 01:38: too many requests from this internet address.
+Automatic updates are on: s0, s1, s2, s3. Choose the rest again after 01:38: the program will go on from the same place.
 
 Install this program as a skill for your agents too, so that next time they can set up automatic updates of any skill themselves when you ask them to?
    1) Yes
@@ -780,6 +780,7 @@ To install it into all of them write --all in place of the names. Nothing was ch
 ```
 Done. demo is installed: Trae, Universal, Claude Code. It will update itself from now on.
 Until now it was kept up to date from GitHub: maker/skills. To take that back, in its latest version: skill-refresher add https://github.com/maker/skills/tree/HEAD/skills/demo
+In ~\.claude\skills\demo, but not in this version: mine.txt. Perhaps left over from an older one, perhaps something that you or the skill have saved there: delete only what you know to be left over.
 Left alone: ~\.lmstudio\skills\demo, another skill of the same name or one changed by hand.
 To see how it goes: skill-refresher status
 ```

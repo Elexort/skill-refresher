@@ -888,7 +888,7 @@ def what_was_put_off():
     r.push(under('skills/demo', {**version_of(4), 'only3.txt': None}))
     h.daily()
     h.daily(2.1)
-    check('a newer one has come out meanwhile: the login stays, and the folder is kept up to date', h.has(CODEX, {'.env': 'key', 'only4.txt': '4'}) and len(h.state()['dir']) == 2 and 'another skill' not in h.do('status'), (h.out, h.state()))
+    check('a newer one has come out meanwhile: the login stays, and the folder is kept up to date', h.has(CODEX, {**version_of(4), 'only3.txt': None, '.env': 'key'}) and len(h.state()['dir']) == 2 and 'another skill' not in h.do('status'), (h.out, h.state()))
 
     no_pushes = lambda a: (200, b'[]') if '/events' in a else None
     h, (r, url) = Home(), published('gitlab.com')
@@ -898,7 +898,7 @@ def what_was_put_off():
     h.do('add', url)
     h.daily(2.1)
     h.daily(0.5)
-    check('GitLab does not tell how old they are: the same', h.has(CLAUDE, {'.env': 'key'}), (h.out, h.state()))
+    check('GitLab does not tell how old they are: the same', h.has(CLAUDE, {**VERSION_3, '.env': 'key'}), (h.out, h.state()))
 
     h, r = Home(), world.repo('maker/skills', under('old/demo', version_of(1)), age=60)
     r.push(under('old/demo', {**version_of(3), 'only1.txt': None}), ago=30)
@@ -908,7 +908,7 @@ def what_was_put_off():
     h.do('add', PAGE)
     h.daily(2.1)
     h.daily(0.5)
-    check('the skill was moved yesterday: the same', h.has(CLAUDE, {'.env': 'key'}), (h.out, h.state()))
+    check('the skill was moved yesterday: the same', h.has(CLAUDE, {**VERSION_3, '.env': 'key'}), (h.out, h.state()))
 
     h, r = Home(), world.repo('maker/skills', {'README.md': 'x', **under('old/demo', version_of(1))}, age=60)
     r.push({**under('old/demo', dict.fromkeys(version_of(1))), **under('skills/demo', version_of(3))}, ago=30)
@@ -959,6 +959,47 @@ def scripts(host='github.com', age=100):
 
 
 @scenario
+def which_version_a_copy_is():
+    # A copy of a version that is not older than the wait itself, not edited.
+    for host in TREE:
+        for how in ['add'], ['install', 'universal']:
+            for told in False, True:   # does SKILL.md tell the versions apart?
+                h = Home()
+                first = {'SKILL.md': md('demo', 'one', 'two', 'three'), 'x.sh': 'x 1', 'gone.sh': 'gone'}
+                second = {**first, 'new.sh': 'new 1', 'x.sh': 'x 2', 'SKILL.md': md('demo', 'one', 'two', 'three', 'four' if told else 'three')}
+                third = {**second, 'new.sh': 'new 2', 'x.sh': 'x 3', 'gone.sh': None, 'SKILL.md': md('demo', 'one', 'two', 'three', 'five' if told else 'three')}
+                r = world.repo('maker/skills', under('skills/demo', first), host=host, age=60)
+                r.push(under('skills/demo', second), ago=1)
+                r.push(under('skills/demo', third), ago=0.2)
+                h.put(AGENTS, {**second, 'conf': 'mine'})
+                url = f'https://{host}/maker/skills{TREE[host]}skills/demo'
+                h.do(how[0], url, *how[1:])
+                said = h.out
+                waits = 'waits until' in said and [a for a in world.downloads() if r.head in a and '.sh' in a]
+                h.daily(2.1)
+                h.daily(0.1)
+                check(f'{host}, {how[0]}: a copy of yesterday\'s version, {"known by its SKILL.md" if told else "with the SKILL.md of all of them"}, becomes the new one, and nothing of the one that waits is downloaded before',
+                      h.has(AGENTS, {**third, 'conf': 'mine'}) and 'edited or damaged' not in h.do('status') and not waits, (said, waits, h.state(), h.out))
+
+    # A file that the author has taken away without touching SKILL.md.
+    h = Home()
+    a, b = md('demo', 'one', 'two'), md('demo', 'one', 'two', 'three')
+    r = world.repo('maker/skills', under('skills/demo', {'SKILL.md': a, 'x.sh': 'x', 'gone.sh': 'gone'}), age=60)
+    r.push({'skills/demo/between.sh': 'between'}, ago=50)
+    r.push({'skills/demo/gone.sh': None, 'skills/demo/between.sh': None}, ago=40)
+    r.push({'skills/demo/SKILL.md': b}, ago=30)
+    h.put(AGENTS, {'SKILL.md': a, 'x.sh': 'x', 'gone.sh': 'gone'})
+    h.do('add', PAGE)
+    check('what the author has taken away goes, though SKILL.md did not change with it', h.code == 0 and h.has(AGENTS, {'SKILL.md': b, 'x.sh': 'x', 'gone.sh': None}) and 'not in this version' not in h.out, h.out)
+    h.do('remove', 'demo')
+    h.put(AGENTS, {'SKILL.md': a, 'gone.sh': 'gone', 'between.sh': 'between'})
+    h.do('add', PAGE)
+    check('one that came and went meanwhile is named', h.has(AGENTS, {'SKILL.md': b, 'gone.sh': None, 'between.sh': 'between'}) and 'not in this version: between.sh.' in h.out, h.out)
+    h.path(AGENTS, 'demo/x.sh').unlink()
+    check('status says of a missing file that it is, and what brings it', 'missing or empty: x.sh. To have them again: ' in h.do('status') and 'They stay' not in h.out, h.out)
+
+
+@scenario
 def edits_in_an_ordinary_folder():
     page = PAGE.replace('github.com/maker/skills/tree', 'gitlab.com/maker/skills/-/tree'), PAGE.replace('github.com/maker/skills/tree/main', 'codeberg.org/maker/skills/src/branch/main')
     pages = {'github.com': PAGE, 'gitlab.com': page[0], 'codeberg.org': page[1]}
@@ -984,7 +1025,7 @@ def edits_in_an_ordinary_folder():
         h.do('add', pages[host])
         check(f'{host}, which of the versions with this SKILL.md it was the other files tell', h.code == 0 and h.has(AGENTS, {**had[4], 'conf': 'mine', 'run.sh': 'mine'}) and 'were replaced by the author\'s: late.' in h.out, (h.out, h.state()))
         out = h.do('status')
-        check('status names what is not as the author has it, and how to get theirs', 'changed or damaged: conf, run.sh. They stay' in out and f'install {pages[host].replace("/main/", "/HEAD/")} Universal' in out, out)
+        check('status names what is not as the author has it, and how to get theirs', 'edited or damaged: conf, run.sh. They stay' in out and f'install {pages[host].replace("/main/", "/HEAD/")} Universal' in out, out)
 
     # No answer is not a no.
     h = Home()
@@ -1007,7 +1048,7 @@ def edits_in_an_ordinary_folder():
     now = {**had[4], 'conf': 'mine', 'run.sh': 'run 3', 'new2.txt': 'mine'}
     check('a new version replaces an edited file that it changes; a file of one\'s own that it brings too stays', h.has(AGENTS, now), h.state())
     out = h.do('status')
-    check('status says so', 'changed or damaged: conf. They' in out and 'your own, though the skill has some of the same name: new2.txt. They stay' in out, out)
+    check('status says so', 'edited or damaged: conf. They' in out and 'your own, though the skill has some of the same name: new2.txt. They stay' in out, out)
     r.push({'skills/demo/new2.txt': 'author 2'})
     h.daily()
     h.daily(2.1)
@@ -1092,6 +1133,12 @@ def what_a_folder_had_before():
     h.daily()
     h.daily(2.1)
     check('a version comes though the folder has the real file in place of an unchanged Git LFS pointer', h.has(AGENTS, {'conf': 'conf 2', 'big.bin': 'the real one'}), (h.out, h.state()))
+    h.do('install', PAGE, 'universal')
+    check('install with the address leaves the real file too, and says why', h.code == 0 and h.has(AGENTS, {'conf': 'conf 2', 'big.bin': 'the real one'}) and 'Git LFS' in h.out and 'replaced by' not in h.out and 'up to date' in h.do('status'), (h.out, h.state()))
+    h.path(AGENTS, 'demo/big.bin').unlink()
+    h.do('add', 'demo')
+    check('one that the person has deleted does not stop anything', h.code == 0 and not h.path(AGENTS, 'demo/big.bin').exists() and 'Git LFS' in h.out and 'up to date' in h.do('status'), (h.out, h.state()))
+    h.put(AGENTS, {'big.bin': 'the real one'})
     r.push({'skills/demo/conf': 'conf 3', 'skills/demo/big.bin': pointer % 2})
     h.daily()
     h.daily(2.1)
@@ -1151,6 +1198,14 @@ def turned_off_after_a_break():
         h.do(*how)
         check('and if it cannot be: what the program has put there goes, the person\'s stays, and it is said',
               h.code == 0 and (h.has(AGENTS, {**dict.fromkeys(now), 'own.txt': 'mine', f'.{NAME}': None}) if i else not h.path(AGENTS, 'demo').exists()) and 'had not been installed yet' in h.out, (h.out, list(h.path(AGENTS).rglob('*'))))
+
+    h = Home()
+    r = world.repo('maker/skills', under('skills/demo', now), age=50)
+    h.put(AGENTS, now)
+    h.do('add', PAGE)
+    wipe(h.path(AGENTS, 'demo'))
+    h.do('remove', 'demo')
+    check('its folder was deleted: that is said', 'in none of its folders any more' in h.out, h.out)
 
     # remove itself is killed: whatever comes next goes on from there.
     for how in (('status',), ('add', PAGE), ('uninstall',), ('run', 'demo')):
@@ -3224,7 +3279,7 @@ def renamed_and_taken_over():
     h, r = Home(), world.repo('maker/skills', under('skills/demo', LATER))
     h.put(AGENTS, {**V1, 'SKILL.md': LATER['SKILL.md']})
     h.do('add', PAGE)
-    check('one that nobody has touched since it was made: at once', h.has(AGENTS, {'tool.sh': V2['tool.sh'], ODD: V1[ODD]}) and 'changed or damaged' in h.out, h.out)
+    check('one that nobody has touched since it was made: at once', h.has(AGENTS, {'tool.sh': V2['tool.sh'], ODD: V1[ODD]}) and 'edited or damaged' in h.out, h.out)
 
 
 @scenario

@@ -1317,7 +1317,7 @@ settle() {   # brings the folders to the version whose time has come. 1: no answ
         sed 's/^ok /new /' "$T/dir" > "$T/dir.new"; mv "$T/dir.new" "$T/dir"
         save
     elif [ -n "$version" ] && { [ -s "$T/way" ] || grep -q -e '^new ' -e '^add ' "$T/dir"; }; then
-        prepare "$T/file" "$version_at" new "$path" || return 1
+        unfit=$refused; prepare "$T/file" "$version_at" new "$path"; case $? in 1) return 1 ;; 3) error="!$refused" refused=$unfit; save; return 0 ;; esac
     else save; return 0; fi
     n=0; : > "$T/dir.new"
     while read -r was d; do n=$((n + 1))
@@ -1347,10 +1347,20 @@ prepare() {   # prepare LIST COMMIT all|new FOLDER_AT_THE_HOST: compares the fol
     # Not what the list says: perhaps the repository has another name now, and a stranger has taken the old one.
     limit=; ! renamed || { head=; save; }; return 1
 }
+no_pointer() {   # no_pointer HASH: a Git LFS pointer that the folder's version had already does not come: the real file lies there, or the person has deleted it. 1: it is new in one of them
+    grep " $1 " "$T/had_it" > "$T/pointers"
+    while read -r in_list _ its_file; do
+        grep -v "^put[0-9]* $1 " "$T/plan.$in_list" > "$T/part"; mv "$T/part" "$T/plan.$in_list"
+        awk -F'\t' -v h="$its_file" '$1 "/" $2 != h' "$T/replaced" > "$T/part"; mv "$T/part" "$T/replaced"
+        note "$(short "$its_file") is left as it is: its author keeps it by Git LFS, and what this program can get is only a pointer to it." > "$T/part"
+        grep -qxF -f "$T/part" "$T/odd" 2>/dev/null || cat "$T/part" >> "$T/odd"
+    done < "$T/pointers"
+    ! cat "$T"/plan.* | grep -q "^put[0-9]* $1 "
+}
 went_wrong() { [ -z "$why" ] || error="${again:-!}$(echo "$1" | whole): $why"; }   # went_wrong FOLDER: "!" stands before what only the person can put right; where trying again may help, "again" is a blank
 ready() {   # the same without writing anything down. What was downloaded stays in $T/got, under its hash
     sort -u "$T/old" > "$T/old.new"; mv "$T/old.new" "$T/old"
-    rm -f "$T"/plan.*; mkdir -p "$T/got"; : > "$T/replaced"; list_no=0
+    rm -f "$T"/plan.*; mkdir -p "$T/got"; : > "$T/replaced"; : > "$T/had_it"; list_no=0
     while read -r was d; do list_no=$((list_no + 1))
         [ "$3" != new ] || [ "$was" != ok ] || continue
         if [ -s "$T/way" ] && gives_way "$d" in; then put_off "$d" || plan "$T/nothing" "$1" > "$T/plan.$list_no"; elif [ ! -e "$d/.git" ] && [ -n "$(based "$d")" ]; then plan "$d" "$1" > "$T/plan.$list_no"; fi
@@ -1364,7 +1374,7 @@ ready() {   # the same without writing anything down. What was downloaded stays 
     many 20
     while read -r hash file; do
         [ -f "$T/got/$hash" ] && [ "$(blob "$T/got/$hash")" = "$hash" ] || { rm -f "${T:?}/got/$hash"; return 1; }
-        ! head -c 42 "$T/got/$hash" | grep -q '^version https://git-lfs' || { refused="it has a Git LFS pointer in place of a file, $(shown "$file")"; return 3; }
+        ! head -c 42 "$T/got/$hash" | grep -q '^version https://git-lfs' || no_pointer "$hash" || { refused="it has a Git LFS pointer in place of a file, $(shown "$file")"; return 3; }
     done < "$T/need"
 }
 # ---- What a folder had before: its base. By it an edit of the person's is told from a change of the author's ----
@@ -1392,7 +1402,7 @@ first_look() {   # for each folder that is not known yet: what does it have? One
     while read -r in_or_out kind its_dir <&4; do   # to give way, but nobody could compare it so far with the version that waited?
         [ $in_or_out != on ] && [ "$kind" != link ] && gives_way "$its_dir" $in_or_out && [ ! -e "$its_dir/.git" ] && [ ! -e "$(aside_of "$its_dir")" ] && ! put_off "$its_dir" || continue
         like_what "$its_dir"; case $? in
-            0) grep -vxF "$in_or_out $kind $its_dir" "$T/way" > "$T/part"; mv "$T/part" "$T/way"; echo "$kind $its_dir" >> "$T/yes"
+            0) set_base "$its_dir"; grep -vxF "$in_or_out $kind $its_dir" "$T/way" > "$T/part"; mv "$T/part" "$T/way"; echo "$kind $its_dir" >> "$T/yes"
                 D=$its_dir awk '{ p = $0; sub(/^[^ ]* /, "", p) } p != ENVIRON["D"] { print } END { print "new " ENVIRON["D"] }' "$T/dir" > "$T/part"; mv "$T/part" "$T/dir"
                 grep -vxF "$kind $its_dir" "$T/other" > "$T/part"; mv "$T/part" "$T/other" ;;
             2) echo "$its_dir" >> "$T/unsure"; not_all=1 ;;
@@ -1409,7 +1419,7 @@ first_look() {   # for each folder that is not known yet: what does it have? One
 }
 what_it_has() {   # what_it_has FOLDER: which version did somebody else put there? By SKILL.md alone nobody can tell: authors change scripts without touching it. So of the versions with this text the one is taken that has most files in common with the folder, the latest
     # of equals. A file that does not fit is asked about by itself: whatever the author ever had there is an old version (into $T/old), the rest is the person's. 1: no answer, 3: nobody can tell while a version waits
-    it=$1; busy "$skill: finding out which version you have"
+    it=$1; busy "$skill: finding out which version you have"; [ -r "$it/SKILL.md" ] || return 3
     : > "$T/its"; : > "$T/looked"; : > "$T/asked_of"; : > "$T/spans"; : > "$T/fits"; best=-1 lists=0 rows=
     texts=$(hashes "$it/SKILL.md" | paste -sd'|' -)
     if by_gh "$it" && [ -n "$gh_tree" ]; then list "$gh_tree" '' "$T/try"; case $? in 0) set_base "$it" "$(version_of "$T/try")" edits "$T/try"; return 0 ;; 1) return 1 ;; esac; fi
@@ -1437,15 +1447,25 @@ what_it_has() {   # what_it_has FOLDER: which version did somebody else put ther
         [ $best -ge 0 ] || { set_base "$it" - edits; return 0; }
     fi
     names_of "$T/file"; names_of "$T/now"
+    if [ -z "$bare" ] && unnamed; then   # the author may have taken a file away and left SKILL.md as it was: what was there when this text came?
+        with_text=$(version_of "$T/fits"); : > "$T/try"
+        if [ -z "$rows" ]; then proved "$texts"; [ $? != 2 ] || return 1; fi
+        grep -E "^($texts) " "${rows:-$(past_of)}" | head -n 1 > "$T/part"
+        if read -r _ at_text _ in_text < "$T/part"; then try "$at_text" "$in_text" || return 1; fi
+        cut -d' ' -f2- "$T/try" >> "$T/old"
+        [ ! -s "$T/try" ] || [ "$with_text" = "$(version_of "$T/try")" ] || ! unnamed || echo "$it" >> "$T/not_sure"   # one that came and went between the two
+    fi
     while file=$(odd_one); [ -n "$file" ]; do
         echo "$file" >> "$T/asked_of"
         author_ever "$file"; case $? in
             0) [ -z "$from" ] || [ $lists -ge 5 ] || try "$from" "$in" || return 1 ;;
+            1) [ -z "$careful" ] || return 3 ;;   # a version that still waits may have had it so
             2) return 1 ;;
         esac
     done
     set_base "$it" "$(version_of "$T/fits")" edits "$T/fits"
 }
+unnamed() { (cd "$it" && find . -name .git -prune -o -name ".$NAME" -prune -o -type f -print) | sed 's,^\./,,' | grep -qvxF -f "$T/looked"; }   # is there a file that no list read so far names?
 by_gh() {   # by_gh FOLDER: gh writes lines of its own into the file, so its hash is in no history, but these lines tell where it is from. Sets gh_tree, the hash of its folder
     e=$(record "$1" github-repo) p=$(record "$1" github-path)
     [ "$(printf %s "${e#*://}" | tr A-Z a-z)" = "$(printf %s "$host/$repo" | tr A-Z a-z)" ] && [ "${p##*/}" = "${path##*/}" ] || return 1
@@ -1473,8 +1493,9 @@ spans() {   # the times at which SKILL.md had this text: "commit folder" into $T
     [ -n "$rows" ] || rows=$(past_of)
     before && since=$old || return 1
     [ -n "$since" ] || since=$version_at; [ -n "$since" ] || { [ "$host" = github.com ] && [ -n "$careful" ]; } || since=HEAD
+    [ -n "$careful" ] || since=HEAD
     [ -n "$since" ] || return 3
-    cat "$(past_of).young" 2>/dev/null | cut -d' ' -f1 > "$T/young"   # what came out of late is not downloaded: the files are followed from before it
+    : > "$T/young"; [ -z "$careful" ] || cat "$(past_of).young" 2>/dev/null | cut -d' ' -f1 > "$T/young"   # what still waits is not downloaded: the files are followed from before it
     awk -v texts="|$texts|" -v since="$since" 'FILENAME == ARGV[1] { young[$1]; next }
         { d = $0; sub(/^[^ ]* [^ ]* [^ ]* ?/, "", d) } $1 != "-" && index(texts, "|" $1 "|") && !(d in was) { was[d]; print ((newer == "" || newer in young) ? since : newer "%5E"), d } { newer = $2 }' "$T/young" "$rows" > "$T/more"
     at_text=$(grep -E "^($texts) " "$rows" | head -n 1 | cut -d' ' -f2)
@@ -1526,6 +1547,7 @@ plan() {   # plan FOLDER LIST: what is to be done there; SKILL.md comes last, wh
             esac
             printf '%s\t%s\n' "$1" "$file" >> "$T/replaced"
         fi
+        [ $was_so != $hash ] || echo "$list_no $hash $q" >> "$T/had_it"
         echo "put$mode $hash $file"
     done < "$T/rows" > "$T/puts"
     # One of their own is forgotten when it is gone, or the same as the author's.
@@ -2036,7 +2058,7 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
     if [ -n "$waiting" ] && { [ -n "$fresh" ] || [ "$waiting" = "$had" ] || { [ -z "$version" ] && old_enough; }; }; then seen=0; fi   # had: it was installed before, from another folder
     # All that the network is needed for comes before anything is written down: so far a Ctrl+C changes nothing.
     busy "$skill: downloading the latest version"
-    first_look || { [ ! -s "$T/into" ] && [ -s "$T/dir" ]; } || no_answer
+    : > "$T/not_sure"; first_look || { [ ! -s "$T/into" ] && [ -s "$T/dir" ]; } || no_answer
     [ -z "$repair" ] || { while IFS= read -r d; do real_path "$d/$skill"; done < "$T/into"; cat "$T/agreed"; } | while IFS= read -r d; do   # there edited files too are replaced by the author's
         base_of_it=$(based "$d"); [ -z "$base_of_it" ] || set_base "$d" ${base_of_it% *} all
     done
@@ -2056,7 +2078,8 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
     { [ "$late" != 1 ] && settle && [ -z "$unasked" ]; } || { error=$(why_not); save; }
     [ -n "$error" ] || { day=$(date +%Y-%m-%d); save; }
     release
-    while IFS= read -r d; do ! grep -qxF "ok $d" "$T/dir" || superfluous "$d"; done < "$T/agreed"
+    sort -u "$T/agreed" "$T/not_sure" > "$T/both_kinds"
+    while IFS= read -r d; do ! grep -qxF "ok $d" "$T/dir" || superfluous "$d"; done < "$T/both_kinds"
     sed -n 's/^ok //p' "$T/dir" | while IFS= read -r d; do [ -e "$d/.git" ] || { what_was_replaced "$d"; unlike "$d"; } >> "$T/odd"; done
 }
 what_was_replaced() {   # what_was_replaced FOLDER: which edits of somebody's have given way
@@ -2067,13 +2090,14 @@ unlike() {   # unlike FOLDER: names the files there that are not as in the versi
     cut -c 49- "$T/file" | hashed "$1" > "$T/is"
     D=$1/ awk 'BEGIN { d = ENVIRON["D"] } FILENAME == ARGV[1] { own[$0]; next } FILENAME == ARGV[2] { h = $1; sub(/^[^ ]* /, ""); is[$0] = h; next }
         { f = substr($0, 49); if (is[f] != $2) print ((d f) in own ? "own" : f in is && is[f] != "" ? "other" : "missing"), $2, f }' "$T/own" "$T/is" "$T/file" > "$T/rows"
-    : > "$T/names_own"
+    : > "$T/names_own"; : > "$T/names_bad"
     while read -r what hash file; do case $what in
         own) printf '%s\n' "$file" >> "$T/names_own" ;;
-        missing) echo "$file (missing)" ;;
-        *) same "$1/$file" $hash || printf '%s\n' "$file" ;;
+        missing) printf '%s\n' "$file" >> "$T/names_bad" ;;
+        *) if spoilt "$1/$file" $hash; then printf '%s\n' "$file" >> "$T/names_bad"; else same "$1/$file" $hash || printf '%s\n' "$file"; fi ;;
     esac; done < "$T/rows" > "$T/names_of_it"
-    [ ! -s "$T/names_of_it" ] || note "In $(short "$1") these files are not as the author has them, changed or damaged: $(ten_of "$T/names_of_it"). They stay until the author changes them; to have the author's now: $(how install "$(path=$there; address)" "$(echo "$1" | programs_with | head -n 1)")"
+    [ ! -s "$T/names_bad" ] || note "In $(short "$1") these files are missing or empty: $(ten_of "$T/names_bad"). To have them again: $(how add "$skill")"
+    [ ! -s "$T/names_of_it" ] || note "In $(short "$1") these files are not as the author has them, edited or damaged: $(ten_of "$T/names_of_it"). They stay until the author changes them; to have the author's now: $(how install "$(path=$there; address)" "$(echo "$1" | programs_with | head -n 1)")"
     [ ! -s "$T/names_own" ] || note "In $(short "$1") these files are your own, though the skill has some of the same name: $(ten_of "$T/names_own"). They stay; to have the author's, move yours away, then: $(how add "$skill")"
 }
 ten_of() { k=$(($(wc -l < "$1"))); echo "$(head -n 10 "$1" | while IFS= read -r f; do echo "$(shown "$f")"; done | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }')$([ $k -le 10 ] || echo " and $((k - 10)) more")"; }   # ten_of FILE: the first ten names in it
@@ -2512,7 +2536,7 @@ read_all() {   # read_all COMMIT FOLDER: the whole history from there on, to the
     cat "$past" >> "$T/likely.all"
 }
 like_what() {   # like_what FOLDER: which version is its SKILL.md most like? More than half of that version has to be there. Sets at and in, commit and folder. 1: none, 2: no answer, 3: nobody can tell, says in uncertain why
-    whose=$1; [ -r "$whose/SKILL.md" ] || return 2
+    whose=$1; [ -r "$whose/SKILL.md" ] || { uncertain="its SKILL.md cannot be read, so it is not certain whose it is"; return 3; }
     older_ones; case $? in 1) return 2 ;; 3) return 3 ;; esac
     total=$(($(wc -l < "$T/likely"))) from_line=0; echo 0 > "$T/most"
     while [ $from_line -lt $total ]; do
@@ -2543,7 +2567,7 @@ what_was_there() {   # for the answer: whose were the copies that give way, as f
             *) exit 1 ;; esac
          # An installer's record is one of the past: nobody has looked since whether the skill is still from there.
          if [ -e "$d/.git" ]; then known="the skill from"; elif [ -n "$from_gh" ] || [ "$d" = "$(real_path "$HOME/$SHARED/$skill")" ]; then known="a skill once installed from"; else exit 1; fi
-         printf 'from\t%s\t%s\t%s\n' "$d" "$known $label" "$page") || printf 'none\t%s\n' "$d"
+         printf 'from\t%s\t%s\t%s\n' "$d" "$known $label" "$page") || if spoilt "$d/SKILL.md" -; then printf 'empty\t%s\n' "$d"; else printf 'none\t%s\n' "$d"; fi
     done | cat - "$T/links" > "$T/before"
 }
 way_back() {   # way_back SKILL.md: the address for the command that brings the skill in hand back; nothing if add would not know it there by its name
@@ -2567,6 +2591,7 @@ tell_before() {   # tell_before INDENT: what was there before, and how to take i
             own) say "$1$(short "$d") had commits that are not in $(shown "$branch") of $(label). They are only where they are pushed to now." ;;
             link) say "$1$(short "$d") was only a link to $(short "$label"), which stays as it is." ;;
             none) short "$d" >> "$T/part" ;;
+            empty) say "$1The SKILL.md of $(short "$d") was empty or damaged." ;;
         esac; fi
     done < "$T/before"
     [ ! -s "$T/part" ] || say "$1What was there before was another skill of the same name, or one changed by hand: $(listed_in "$T/part")."
@@ -2728,8 +2753,10 @@ remove() {   # remove SKILL. Whatever moment it is killed at, "leaving" is still
         away=$(aside_of "$d"); [ -e "$away" ] || [ -L "$away" ] || continue
         if [ "$in_or_out" = out ] || [ -f "$d/SKILL.md" ]; then let_go "$d" || say "$1: $why."; else rm -rf "${d:?}"; mv "$away" "$d"; fi   # without SKILL.md, which comes last, it is a beginning of ours
     done < "$T/way"
-    nowhere=; [ ! -s "$T/dir" ] || nowhere=1; while read -r _ d; do [ ! -f "$d/SKILL.md" ] || nowhere=; done < "$T/dir"
-    unschedule "$1"; rm -rf "${S:?}"
+    nowhere=; [ ! -s "$T/dir" ] || nowhere="It had not been installed yet."; ! grep -qv '^add ' "$T/dir" || nowhere="It is in none of its folders any more."
+    while read -r _ d; do [ ! -f "$d/SKILL.md" ] || nowhere=; done < "$T/dir"
+    unschedule "$1"
+    for f in "$S"/*; do [ "$f" = "$S/leaving" ] || rm -rf "${f:?}"; done; rm -rf "${S:?}"   # leaving last
     release
 }
 finish() {   # finish new|add FOLDER: an update that was broken off there comes to its end, without a host: before the first file is moved all of them lie in the working folder. If they do not, the old version is still whole; of one that was only being installed nothing of ours stays
@@ -2744,7 +2771,7 @@ finish() {   # finish new|add FOLDER: an update that was broken off there comes 
     plan "$2" "$T/none" > "$T/plan.0"; place "$2" "$T/plan.0"; rmdir "$2" 2>/dev/null
 }
 go_on_leaving() { for f in "$ROOT"/*/leaving; do [ ! -f "$f" ] || { f=${f%/leaving}; (remove "${f##*/}"); }; done; }   # what a remove that was killed has left
-how_it_stays() { if [ -n "$nowhere" ]; then echo "It had not been installed yet."; else echo "The skill itself stays where it is."; fi; }
+how_it_stays() { echo "${nowhere:-The skill itself stays where it is.}"; }
 remove_one() {
     turned_on > "$T/names"
     if [ -z "$1" ] || ! grep -qxF "$1" "$T/names"; then
@@ -3018,9 +3045,9 @@ good_days() { case $1 in [0-9]|[12][0-9]|30) ;; *) return 1 ;; esac; }
 is_on() { [ -f "$ROOT/$1/state" ]; }
 turn_off() {   # turn_off FILE: the skills named in it, those that are on
     : > "$T/gone"; : > "$T/never"; note_break
-    while [ -z "$broken" ] && read -r skill <&4; do ! is_on "$skill" || { busy "$skill: turning updates off"; (remove "$skill"; [ -z "$nowhere" ] || echo "$skill" >> "$T/never"); is_on "$skill" || echo "$skill" >> "$T/gone"; }; done 4< "$1"
+    while [ -z "$broken" ] && read -r skill <&4; do ! is_on "$skill" || { busy "$skill: turning updates off"; (remove "$skill"; [ -z "$nowhere" ] || echo "$skill: $nowhere" >> "$T/never"); is_on "$skill" || echo "$skill" >> "$T/gone"; }; done 4< "$1"
     if [ "$(grep -c . "$T/gone")" = 1 ]; then stay="The skill itself stays in its place."; else stay="The skills themselves stay in their places."; fi
-    [ ! -s "$T/never" ] || if [ "$(grep -c . "$T/gone")" = 1 ]; then stay="It had not been installed yet."; else stay="$stay Not installed yet: $(listed_in "$T/never")."; fi
+    [ ! -s "$T/never" ] || if [ "$(grep -c . "$T/gone")" = 1 ]; then stay=$(cut -d' ' -f2- "$T/never"); else stay="$stay $(paste -sd' ' "$T/never")"; fi
     [ ! -s "$T/gone" ] || tell "" "Done. Automatic updates are off: $(listed_in "$T/gone"). $stay"
     heed_break
 }
