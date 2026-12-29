@@ -83,6 +83,19 @@ Seen on 351294e, on both systems; the list is `tests/paths_folders.py`.
 **19. A key is lost beside an edited copy of a version long past** (found by the lead, the same here). `add ADDRESS` or `install` on an old copy with a line of the person's in SKILL.md, of which less than half is still in the newest version: it is taken for another skill, and the folder is replaced with `login.txt` and `notes/mine.txt` in it.
 The answer says only "another skill of the same name, or one changed by hand". Being repaired.
 
+**20. A commit that only a tag made here has is lost when the clone is replaced** (a clone of another repository, the folder stands on `main`, the commit lies under a tag beside it).
+- The chain: in a clone of other/demo the person commits something on no branch, `git tag mine`, `git checkout main`; then `add ADDRESS` or `install` of another skill of the name. The clone is replaced, `.git` is gone with the tag and the commit, and nothing is said of it.
+- If the folder stands on the tagged commit itself, it is left alone, as decided. What is asked about are the folder's own commit and the branches (`alone`), not the tags.
+- Expected: part 6 of `third-round/brief.md`, "a commit that only a local tag has does not count as pushed when a folder is *replaced*". Rare, but it is lost for good.
+
+**21. "Still has the skill from GitHub: other/demo, until the new version can be put there", and it has not** (a clone of another repository in Codex's own folder, with new files of the person's in it; `install … codex`).
+- The clone goes, the new files stay, as promised. But the answer says the former skill was still there and how to keep it, and that something was to be put there. In truth there is a folder without SKILL.md with the person's files, and nothing will come: Codex reads the shared folder. `status` does not mention it. Small.
+
+**22. A clone that was refused becomes an ordinary folder when one goes back** (a clone of other/demo, kept up to date from there, with a new file of the person's where the other source has one).
+- The chain: `install` of maker's skill of the name: "not finished: … there is a new file of yours in the place of lib/table.txt", the clone stays. Then `install` of other/demo again: nothing would have to change, but the clone is swapped for an ordinary folder with the same files, `.git` is gone, and nothing is said.
+- The same after a break at the right moment: `install` of another skill killed before anything was moved, then back to the clone's own source.
+- Everything in it was pushed and the new files stay, so nothing is lost but the clone. Small.
+
 ## Right by the rules, and still a surprise
 
 **9. Whoever pushes their config loses it from the folder, whoever leaves it lying keeps it** (clone). Config edited, committed and pushed to a repository of their own; the next version comes: the folder gets the author's config. The person's is only in their own repository. If the config is

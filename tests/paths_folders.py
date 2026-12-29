@@ -476,6 +476,11 @@ class Folders(Case):
         self.git('tag', 'mine', where=self.at)
         self.git('checkout', '-q', 'main', where=self.at)
 
+    def lay_other_clone_tag_here(self):
+        """the same, and the folder stands on it"""
+        self.lay_other_clone_loose_commit()
+        self.git('tag', 'mine', where=self.at)
+
     def lay_other_clone_short(self):
         self.clone('theirs', more=['--depth', '1', '--no-local'])
 
@@ -788,6 +793,7 @@ class Folders(Case):
         return what, None, None, sorted(tree)
 
     def judge(self, name, args, before, after, said, code, status, was_on):
+        self.row_before = before
         self.answer = self.h.out if False else said
         now = {k: self.h.state(k) for k in ('demo', 'second')}
         row = dict(step=name, at=getattr(self, 'at_step', 0), said=said, code=code, status=status, places={}, copies=[])
@@ -877,17 +883,26 @@ class Folders(Case):
                 meant |= {'shared'}
             kept = was_on['demo'] is not None and any(os.path.normcase(x.split(' ', 1)[1]) == os.path.normcase(os.path.realpath(self.slots[place])) for x in was_on['demo']['dir'])
             new = [f'{target} {i}' for i in self.newest(target, name)]
+            behind = [x + e for x in new for e in ('', ' under git', ' behind the link')]
+            if name == 'install' and place == 'shared' and args[2:] == ('codex',) and self.told('codex', self.row_before['codex'])[1] == target:
+                return ['left', *behind]   # Codex has a copy of its own already
+            if place == 'codex' and name == 'install' and who == target and lies != 'nothing':
+                return ['left', 'nothing', *behind]
+            if place == 'codex' and lies == 'link' and not b[-1]:
+                return ['left', 'nothing', *new]
             if name == 'install' and place not in meant and not kept:
                 return ['left', 'nothing', *new] if place == 'codex' else ['left', *new, *[x + e for x in new for e in (' under git', ' behind the link')]] if who == target else ['left']
             if lies == 'nothing':
                 return ['left'] if name == 'add' or place == 'codex' else new
+            if lies == 'link' and not b[-1]:
+                return ['left', *new]   # it leads nowhere
             if lies == 'file' or not any(k == 'SKILL.md' for k in b[-1]):
                 return ['left', *(new if not b[-1] else [])] if lies != 'link' else new
             if place == 'codex' and name == 'install' and who != target:
                 return ['nothing', 'left']
             kind = self.lies.get(place, '')
             if lies == 'link':
-                if 'its clone' in kind and target == 'ours':
+                if 'its clone' in kind and target == 'ours' or 'other clone' in kind and target == 'theirs':
                     return [x + ' behind the link' for x in new] + ['left']
                 if 'to shared' in kind:
                     return None
@@ -917,7 +932,7 @@ class Folders(Case):
 
     def unpushed(self, place):
         kind = self.lies.get(place, '')
-        return bool(re.search(r'edited|staged|hidden|commit$|branch|stash|tag only|merging|rebasing|lock|own repository$', kind)) and self.slots[place].exists()
+        return bool(re.search(r'edited|staged|hidden|commit$|branch|stash|tag only|tag here|merging|rebasing|lock|own repository$', kind)) and self.slots[place].exists()
 
     def lost(self, name, before, after, args, row):
         """What was only here must be here still, or its fate be promised"""
@@ -963,7 +978,7 @@ class Folders(Case):
         outside, beside = ({k: v for k, v in x.items() if '.skill-refresher' not in k and k not in places} for x in (self.outside(), self.beside))
         if outside != beside:
             k = sorted(k for k in {**outside, **beside} if outside.get(k) != beside.get(k))
-            ours_there = 'link to its clone' in self.kind and all(x.startswith('dev/demo/') for x in k)   # git updates that clone
+            ours_there = ('link to its clone' in self.kind or 'link to other clone' in self.kind and (now['demo'] or {}).get('repo') == THEIRS) and all(x.startswith('dev/demo/') for x in k)   # git updates that clone
             worktree = 'worktree' in self.kind and all(x.startswith('dev/main/.git/') for x in k)
             if not ours_there and not worktree and not (self.kind.startswith('link to old') or 'link to old' in self.kind) or not k:
                 self.note(f'{name}: changed what is not concerned: {k[:6]}')
@@ -986,7 +1001,8 @@ class Folders(Case):
             here = os.path.realpath(self.slots[place])
             kept = any(os.path.normcase(x.split(' ', 1)[1]) == os.path.normcase(here) for x in on['dir'])
             meant = place in self.lies and name in ('add', 'install') and '://' in args[1] and (name == 'add' or {'shared': 'universal', 'claude': 'claude-code'}.get(place) in args)
-            if a[0] != 'nothing' and not kept and short(place) not in text and ('SKILL.md' in a[-1] or meant and a[-1]):
+            leads = self.clean(str(here)).replace('\\', '/')
+            if a[0] != 'nothing' and not kept and short(place) not in text and leads not in text.replace('\\', '/') and ('SKILL.md' in a[-1] or meant and a[-1]):
                 self.unfinished(status, said) or 'switched off or gone' in status or self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}) is not kept up to date, and nobody says so')
             other = self.told(place, b)[1]
             if name in ('add', 'install') and '://' in args[1] and b[0] in ('folder', 'git') and a != b and other != ta[1] and 'SKILL.md' in b[-1] and not re.search('was there before|In its place|Until now', said):
@@ -1104,7 +1120,7 @@ def outcome(row):
 
 # ---- The chains ----
 CLONES = ['other clone', 'other clone new file', 'other clone file in the way', 'other clone file for a folder', 'other clone ignored file', 'other clone edited', 'other clone staged', 'other clone new file staged', 'other clone hidden edit', 'other clone commit',
-          'other clone commit pushed', 'other clone branch', 'other clone stash', 'other clone loose commit', 'other clone detached', 'other clone tag only', 'other clone short', 'other clone merging', 'other clone rebasing', 'other clone lock',
+          'other clone commit pushed', 'other clone branch', 'other clone stash', 'other clone loose commit', 'other clone detached', 'other clone tag only', 'other clone tag here', 'other clone short', 'other clone merging', 'other clone rebasing', 'other clone lock',
           'other clone with worktree', 'other worktree', 'other worktree commit', 'own repository', 'own repository nothing committed']
 MINE = ['its clone', 'its clone newest', 'its clone with own', 'its clone far behind with own', 'its clone far behind edited with own', 'its worktree', 'fork', 'fork that knows ours', 'link to its clone']
 PLAIN = ['nothing', 'newest', 'old', 'old with own', 'old edited with own', 'far behind', 'far behind edited', 'far behind with own', 'far behind edited with own', 'other', 'other with own', 'unknown', 'empty', 'notes', 'skills inside', 'file']

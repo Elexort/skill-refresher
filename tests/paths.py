@@ -116,6 +116,7 @@ class Case:
         self.mine = None                       # what the person wants to have in the config: None, as it came; False: deleted
         self.hand = []                         # everything the person has ever written there
         self.blocked = self.by_address = self.hidden = self.removed = False
+        self.agreed = set()   # the commits of the person's that were there when an address was given
         self.noted = {}                        # commit: from when its days are counted
         self.half = {}                         # what an update that was broken off has put there
         self.warned = set()
@@ -399,12 +400,11 @@ class Case:
         before = {c: self.tree(c) for c in self.copies}
         at = {c: self.base(c) for c in self.copies}
         old = {c: self.had(c, at[c]) for c in self.copies}
-        away = {c: {v[0]: self.parted(c, v[0]) for v in self.versions if at[c] and c.exists() and self.has_commit(c, v[0])} for c in self.copies}
+        away = {c: self.own_commits(c) for c in self.copies}
         if daily is not None and not self.h.state():
             world.later(daily)
             return   # it is not on: nothing is started
-        self.before_head = {c: self.git('rev-parse', 'HEAD', where=c) for c, k in self.copies.items() if k == 'clone' and c.exists()}
-        self.before_pushed = {c: not self.git('rev-list', '-n', '1', 'HEAD', '--branches', '--not', '--remotes', '--tags', where=c) for c in self.before_head}
+        self.agreed |= {k for c in self.copies for k in away[c][0]} if daily is None and '://' in ''.join(args) else set()
         world.asked.clear()
         if daily is not None:
             self.by_address = False
@@ -606,7 +606,7 @@ class Case:
 
     def should(self, c, before, old, to, away):
         """What README and the developer's word promise for a copy with this in it when the version `to` is put there: (tree, None), or (None, why not).
-        old: what the folder held before the person changed anything; away: has the clone's history parted from the author's?"""
+        old: what the folder held before the person changed anything; away: what own_commits says of it."""
         new = {k: data(v) for k, v in self.all[to].items()}
         edits = self.edits(c, before, old)
         if self.blocked and (WINDOWS or self.copies[c] == 'clone') or (c / '.git/index.lock').exists():
@@ -627,10 +627,9 @@ class Case:
                 return None, 'the author has changed the same file'
         if self.hidden and new.get(CONFIG) != old.get(CONFIG):
             return None, 'git would not tell of an edit'
-        if away and (edits or self.git('rev-parse', '-q', '--verify', 'refs/stash', where=c, ok=False)[0] == 0):
-            return None, 'the histories have parted, and there is an edit'
-        if away == 'not pushed':
-            return None, 'there is a commit that is not pushed'
+        own, alone = away
+        if alone or set(own) - self.agreed:
+            return None, 'there is a commit that ' + ('is not pushed' if alone else 'the source does not have, and no address was given')
         if any(k not in old and before.get(k) not in (None, new[k]) and before[k] != self.half.get(k) for k in new):
             return None, 'a new file of the person\'s is in the way'
         stay = {k: v for k, v in before.items() if k not in old and k not in new and k not in self.half}
@@ -639,22 +638,13 @@ class Case:
     def has_commit(self, c, k):
         return self.copies[c] == 'clone' and self.git('cat-file', '-e', k, where=c, ok=False)[0] == 0
 
-    def apart(self, c, away, to):
-        """As it was before the step; of a version that the clone did not know then, by the history at the host"""
-        if self.copies[c] != 'clone' or to in away[c] or c not in self.before_head:
-            return away[c].get(to, '')
-        head = self.before_head[c]
-        if head in self.all and subprocess.run(['git', '--git-dir', str(self.r.dir), 'merge-base', '--is-ancestor', head, to]).returncode == 0:
-            return ''
-        return 'parted' if self.before_pushed[c] else 'not pushed'
-
-    def parted(self, c, to):
-        """Has the clone something that is not in the history of this version?"""
-        if self.copies[c] != 'clone' or not self.git('merge-base', '--is-ancestor', 'HEAD', to, where=c, ok=False)[0]:
-            return ''
-        known = [k for k in self.all if not self.git('cat-file', '-e', k, where=c, ok=False)[0]]
-        own = self.git('rev-list', '-n', '1', 'HEAD', '--branches', '--not', '--remotes', '--tags', *known, where=c)
-        return 'not pushed' if own else 'parted'
+    def own_commits(self, c):
+        """The commits that the clone stands on and the author has never had: (which, is one of them pushed nowhere)"""
+        if self.copies[c] != 'clone' or not c.exists():
+            return [], False
+        known = [k for k in self.all if self.has_commit(c, k)]
+        own = self.git('rev-list', 'HEAD', '--not', *known, where=c).split()
+        return own, bool(own) and bool(self.git('rev-list', '-n', '1', 'HEAD', '--not', '--remotes', '--tags', *known, where=c))
 
     def ripe(self, name):
         """The versions whose time has come: counted from when the program first saw each, but if it is being turned on, from the push"""
@@ -699,7 +689,7 @@ class Case:
             if was and is_at and list(self.all).index(is_at) < first(was) and was in [v[0] for v in self.versions]:
                 self.note(f'back from version {self.number(was)} to {self.number(is_at)}')
             if self.all.get(was) != self.all.get(is_at) or self.copies[c] == 'plain' and name in ('add', 'install', 'add-all') and a != b:
-                want, why = self.should(c, b, old[c], is_at, self.apart(c, away, is_at))
+                want, why = self.should(c, b, old[c], is_at, away[c])
                 if want is None:
                     self.note(f'{name}: updated although {why}')
                 elif not self.same_tree(want, a):
@@ -718,13 +708,13 @@ class Case:
             if fine and now and is_at and newest and now.get('version') and is_at != newest[0] and list(self.all).index(is_at) < list(self.all).index(newest[0]) and self.all[is_at] != newest[1]:
                 self.note(f'{name}: says "up to date", but the version is {self.number(is_at)} and {self.number(newest[0])} has waited long enough')
             if name != 'remove' and not self.h.no_git and now and newest and is_at != newest[0] and self.all.get(is_at) != newest[1]:
-                want, why = self.should(c, b, old[c], newest[0], self.apart(c, away, newest[0]))
+                want, why = self.should(c, b, old[c], newest[0], away[c])
                 if want is not None and is_at in [v[0] for v in self.versions[:-1]]:
                     row['copies'][-1]['refused'] = True
                     self.note(f'{name}: version {self.number(newest[0])} was not put there, though nothing of the promises stands against it')
-                elif why and not re.search('not pushed|in its way|edited|your|changed|could not be replaced|could not fetch|in use|index.lock|not finished in this folder|a new version waits|in the place of', status):
+                elif why and not re.search('not pushed|in its way|edited|your|changed|could not be replaced|git cannot|could not fetch|in use|index.lock|not finished in this folder|a new version waits|in the place of', status):
                     self.note(f'{name}: left alone and not said')
-        if name in ('add', 'add-all', 'install') and not now and all(k == 'clone' for k in self.copies.values()) and not any(self.edits(c, before[c], old[c]) or not self.before_pushed.get(c, True) for c in self.copies):
+        if name in ('add', 'add-all', 'install') and not now and all(k == 'clone' for k in self.copies.values()) and not any(self.edits(c, before[c], old[c]) or away[c][0] for c in self.copies):
             self.note(f'{name}: a clone of the very repository, with nothing changed in it, is refused: {said[:200]}')
         if any(x in status for x in ('Exception', 'Traceback')):
             self.note('an error on the screen')
@@ -802,12 +792,7 @@ class Case:
                 self.git('update-index', '--no-skip-worktree', CONFIG, where=c, ok=False)
                 self.git('update-index', '--no-assume-unchanged', CONFIG, where=c, ok=False)
                 self.git('merge', '--abort', where=c, ok=False)
-                self.git('stash', 'clear', where=c)
-                for b in self.git('for-each-ref', '--format=%(refname:short)', 'refs/heads', where=c).splitlines():
-                    self.git('update-ref', f'refs/remotes/fork/{b}', f'refs/heads/{b}', where=c)
-                if self.git('symbolic-ref', '-q', 'HEAD', where=c, ok=False)[0]:
-                    self.git('update-ref', 'refs/remotes/fork/loose', 'HEAD', where=c)
-                self.git('reset', '-q', '--hard', where=c)
+                self.git('reset', '-q', '--hard', self.base(c), where=c)   # commits of the person's stop an update for good, unless they are taken back
             elif c.exists():
                 b = self.base(c)
                 for k, v in self.had(c, b).items():
@@ -824,7 +809,7 @@ class Case:
                 left = list(self.edits(c, self.tree(c), self.had(c, b) if b == newest[0] else {k: data(v) for k, v in self.all[b].items()})) if b else ['all']
                 extra = [k for k in self.tree(c) if b and k not in self.all[b]]
                 if self.all.get(b) != newest[1] or left or 'up to date' not in out:
-                    self.note(f'once all is pushed or taken back, the next day should have brought version {self.number(newest[0])} but it is {self.number(b)}, {left}; {out}')
+                    self.note(f'once all is taken back, the next day should have brought version {self.number(newest[0])} but it is {self.number(b)}, {left}; {out}')
                 elif extra:
                     self.leftover = extra
 
