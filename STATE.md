@@ -12,8 +12,15 @@ while GitLab refused: `browser-use` finds its author by itself.
 `work/second-version/third-round/brief.md`. Its parts: 1, the name works at once (accepted: «1 Принято»); 2, "Choose all" asks nothing about skills whose source is not known (shown to them twice, no objection); 3, the
 program does not guess who develops a skill (they doubted it, I agreed: git keeps a person's work by itself); 4, `install` replaces without a question (their proposal, I agreed).
 
-**Waiting for the developer's answer:** one thing in part 4. «Сохранять ли рядом, как `SKILL.md.bak`, файл, который больше нигде не взять (написан или правлен руками), когда `install` ставит на его место
-скилл по ссылке?» I advise yes: names such as `code-review` coincide easily, and both `npx skills` and `gh skill` ask before they replace. Send the answer to the agent.
+**Waiting for the developer's answer** (their eighth answer: they want the options weighed); the agent has been told not to build these three until I write. My advice, put to them on 29 December:
+1. *"Choose all" and git clones* (part 3 of the brief): take them all, and one line on the next screen names them: git updates it and keeps your own changes; to leave it out go back and choose by number. The other
+   options: leave out every folder with `.git` (exact, but as many instructions tell people to install by `git clone` as by `npx skills`, and those would have to pick each by its number); the guess as now.
+   Against taking them: a clone kept on purpose at an old version, or on a branch without commits, is moved to the newest (tried).
+2. *`install` over a folder that is a git repository itself* (part 4): leave it alone and say what is in the way: move or delete it and repeat the command. The others: replace the files and leave `.git` (edits are lost, git takes
+   all files for changed and refuses to update, tried); delete the folder (unpushed commits are lost); put it aside into a folder of ours (nothing is lost, but one more folder that nobody clears). A clone of the very
+   repository in the address is no conflict: it is turned on.
+3. *`SKILL.md.bak`* (part 4): a file that `install` replaces and that can be got nowhere else (this program did not install it, the new source never had it) is kept beside, with a line that says so.
+The principle that I named to them: the program destroys nothing that cannot be downloaded again.
 
 **When the agent reports:** look at the edit of the shell's profile and at the change of source first, then README and the skill for agents; go through the dialogue and `install` on the copy of the developer's
 skills; `ARCHITECTURE.md`, `docs/choice.md`, `ROADMAP.md` (the addition to `one-way-to-find` is built in part 2), `dialogue-ru.md` and the Russian README; tell the developer that "Choose all" now takes `read-page` too;
