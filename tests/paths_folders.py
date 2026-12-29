@@ -138,6 +138,7 @@ class Folders(Case):
         self.copies = {p: 'plain' for p in self.slots.values()}
         self.turned, self.is_on, self.said_before = None, None, ''
         self.obstacle, self.gives_way = False, set()
+        self.touched = set()   # files of the version that the person has edited, or has one of the same name of
         h.put(AGENTS, {'SKILL.md': md('neighbour', 'not concerned'), 'config.json': 'x'}, name='neighbour')
         h.put(AGENTS, {'loose.txt': 'x'}, name=None)
         self.beside = self.outside()
@@ -164,6 +165,10 @@ class Folders(Case):
 
     def new_other_version(self):
         self.publish('theirs')
+
+    def unfit_version(self):
+        """with a link in it, which is never installed"""
+        self.r.push({self.under + 'more': ('link', '../../../secret'), self.under + 'tool.sh': ('run', 'echo unfit\n')})
 
     def removes(self):
         self.r.push({k: None for k in self.r.files if k.startswith(self.under)} | {'README.md': 'nothing here'})
@@ -277,6 +282,22 @@ class Folders(Case):
     def lay_far_behind_edited(self):
         self.lay_old()
         self.edited()
+
+    def lay_old_by_gh(self):
+        """put there by `gh skill`, which writes into SKILL.md where it is from"""
+        self.lay_old()
+        p = self.at / 'SKILL.md'
+        tree = at_host(self.r.dir, 'rev-parse', f'{self.pushed["ours"][0]}:{self.under.rstrip("/")}').strip()
+        p.write_bytes(p.read_bytes().replace(b'---\n', f'---\nmetadata:\n    github-path: skills/demo\n    github-ref: refs/heads/main\n    github-repo: https://github.com/maker/skills\n    github-tree-sha: {tree}\n'.encode(), 1))
+
+    def lay_old_with_linked_part(self):
+        """one of its folders is a link to a folder outside"""
+        self.lay_old()
+        outside = self.h.path('Documents/lib')
+        outside.parent.mkdir(exist_ok=True)
+        shutil.move(self.at / 'lib', outside)
+        link(self.at / 'lib', outside)
+        self.obstacle = True   # only the person can take it away
 
     def lay_other(self):
         self.write(self.versions['theirs'][0][0])
@@ -545,6 +566,19 @@ class Folders(Case):
     def first(self):
         return next((k, v) for k, v in self.slots.items() if (v / 'SKILL.md').exists())
 
+    def edits(self):
+        """a file that the next version leaves alone, and one that it changes"""
+        self.place_name, self.at = self.first()
+        self.own('data/same.txt')
+        (self.at / 'lib/table.txt').write_text('mine too\n')
+        self.touched |= {'data/same.txt', 'lib/table.txt'}
+
+    def adds_next(self):
+        """a file of their own, named like one that the next version brings"""
+        self.place_name, self.at = self.first()
+        self.own(f'lib/part{self.n["ours"] + 1}.txt')
+        self.touched.add(f'lib/part{self.n["ours"] + 1}.txt')
+
     def deletes_folder(self):
         for place, p in self.slots.items():
             if place != 'second' and os.path.lexists(p):
@@ -750,6 +784,26 @@ class Folders(Case):
         world.instead = None
         self.obstacle = False
 
+    def disk_full(self):
+        self.h.path('disk-is-full').write_text('')
+        self.beside = self.outside()
+        self.obstacle = True
+
+    def disk_has_room(self):
+        self.h.path('disk-is-full').unlink()
+        self.beside = self.outside()
+        self.obstacle = False
+
+    def no_scheduler(self):
+        self.h.path('no-tasks').write_text('')
+        self.beside = self.outside()
+        self.obstacle = True
+
+    def scheduler_is_back(self):
+        self.h.path('no-tasks').unlink()
+        self.beside = self.outside()
+        self.obstacle = False
+
     def no_git(self):
         self.h.no_git = True
         self.obstacle = True
@@ -788,8 +842,9 @@ class Folders(Case):
         """Which version of theirs is there, whole: (number, what is there besides)"""
         for i in reversed(range(len(self.versions[who]))):
             files = {k: data(v) for k, v in self.versions[who][i][0].items()}
-            if all(tree.get(k) == v for k, v in files.items()):
-                return i + 1, sorted(k for k in tree if k not in files)
+            tree = {k: re.sub(rb'metadata:\n(    .*\n)+', b'', v) if k == 'SKILL.md' else v for k, v in tree.items()}
+            if all(tree.get(k) == v or k in self.touched and k in tree for k, v in files.items()):
+                return i + 1, sorted(k for k in tree if k not in files or tree[k] != files[k])
         return None, []
 
     def told(self, place, there):
@@ -833,7 +888,7 @@ class Folders(Case):
             row['places'][place]['kept'] = [x.split(' ', 1)[0] for x in kept]
             # A folder is one skill, whole, or it is not finished and that is said.
             changed = a != b
-            if changed and ta[1] is None and a[0] not in ('nothing',) and not self.unfinished(status, said):
+            if changed and ta[1] is None and a[0] not in ('nothing',) and not all(v in self.precious for v in a[-1].values()) and not self.unfinished(status, said):
                 self.note(f'{name}: {place} holds neither this skill nor what was there: {sorted(a[-1])[:8]}')
             if kept and 'up to date' in self.line(status, skill) and kept[0].startswith('ok'):
                 if ta[1] is None or b'a line of mine' in a[-1].get('SKILL.md', b'') and place in self.addressed(name, args) or ta[3] and a[0] == 'folder' and [x for x in ta[3] if a[-1][x] not in self.precious and x not in self.known_besides(place, b)]:
@@ -857,7 +912,7 @@ class Folders(Case):
         row['on'] = {k: dict(repo=v.get('repo'), waiting=bool(v.get('waiting')), dirs=len(v['dir']), way=len(v['way'])) for k, v in now.items() if v}
         row['said'], row['status'] = said, status
         if not broken:
-            self.true(name, args, before, after, said, code, status, now)
+            self.true(name, args, before, after, said, code, status, now, was_on['demo'])
         row['lines'] = self.read_lines()
         self.seen.append(row)
 
@@ -885,6 +940,10 @@ class Folders(Case):
     def may(self, name, args, place, b, tb, now, was_on):
         """What README and the decisions allow to come of a place, as judge writes it; None: they say nothing"""
         may = self.may_be(name, args, place, b, tb, now, was_on)
+        was = was_on['demo'] or {}
+        if may and '://' not in ''.join(args[1:2]) and name not in ('remove', 'remove-all', 'uninstall') and (was.get('way') or any(x.startswith('add ') for x in was.get('dir', []))):   # what was agreed to before is done now
+            target = 'theirs' if was.get('repo') == THEIRS else 'ours'
+            may = [*may, 'left', *[f'{target} {i}{e}' for i in self.newest(target, name) for e in ('', ' under git', ' behind the link')], *(['nothing', 'folder'] if place == 'codex' else [])]
         if may and 'stranger' in self.versions and len(may) > ('left' in may):   # who has the name now is the source, once their address has been given
             may = [*may, 'left', *['stranger 1' + e for e in ('', ' under git', ' behind the link')]]
         return may
@@ -1019,7 +1078,7 @@ class Folders(Case):
     def tasks(self):
         return [re.sub(r'^skill-refresher[-. ]([^.]*).*', r'\1', x) for x in self.h.tasks()]
 
-    def true(self, name, args, before, after, said, code, status, now):
+    def true(self, name, args, before, after, said, code, status, now, was=None):
         """What is said fits what there is"""
         text = said + ' | ' + status
         short = lambda place: '~/' + '/'.join(NAMES[place])
@@ -1034,7 +1093,7 @@ class Folders(Case):
             meant = place in self.lies and name in ('add', 'install') and '://' in args[1] and (name == 'add' or {'shared': 'universal', 'claude': 'claude-code'}.get(place) in args)
             leads = self.clean(str(here)).replace('\\', '/')
             if a[0] != 'nothing' and not kept and short(place) not in text and leads not in text.replace('\\', '/') and ('SKILL.md' in a[-1] or meant and a[-1]):
-                self.unfinished(status, said) or 'switched off or gone' in status or 'a new version waits' in status and not broken and any(x.startswith('add ') for x in on['dir']) or self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}) is not kept up to date, and nobody says so')
+                self.unfinished(status, said) or 'switched off or gone' in status or 'a new version waits' in status and any(x.startswith('add ') for x in on['dir']) or self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}) is not kept up to date, and nobody says so')
             other = self.told(place, b)[1]
             if name in ('add', 'install') and '://' in args[1] and b[0] in ('folder', 'git') and a != b and other != ta[1] and 'SKILL.md' in b[-1] and not re.search('was there before|In its place|Until now', said):
                 self.note(f'{name}: what was in {place} has given way, and the answer does not say so')
@@ -1043,11 +1102,16 @@ class Folders(Case):
             done = [p for p in self.slots if p != 'second' and self.told(p, after[p])[1] in (target, 'stranger')]
             if FORK not in args[1] and code == 0 and not done and not self.unfinished(status, said):
                 self.note(f'{name}: exit code 0, but the skill is nowhere')
-            if code and any(before[p] != after[p] for p in self.slots):
+            if code and any(before[p] != after[p] for p in self.slots) and not self.unfinished(status, said):
                 self.note(f'{name}: exit code {code}, and yet something has changed')
         for d in re.findall(r'\d{4}-\d\d-\d\d', self.h.out):
             if 'waits until ' + d in self.h.out and time.mktime(time.strptime(d, '%Y-%m-%d')) + 86400 < world.now():
                 self.note(f'{name}: "waits until" a day that has passed')
+        if name in ('add', 'install') and '://' in args[1] and on and on['repo'] != (was or {}).get('repo'):
+            for place, b in before.items():
+                other = self.told(place, b)[1]
+                if b[0] in ('folder', 'git') and 'SKILL.md' in b[-1] and b == after[place] and other != ('theirs' if THEIRS in args[1] else 'ours') and not (was and other == ('theirs' if was['repo'] == THEIRS else 'ours')) and any(x.startswith('add ') and os.path.normcase(x[4:]) == os.path.normcase(os.path.realpath(self.slots[place])) for x in on['dir']) and not re.search('What lies there now stays|still has', said):
+                    self.note(f'{name}: another skill in {place} will give way later, and the answer does not say so')
         if re.search(r'not found in|Traceback|Exception|: line \d+:', text):
             self.note(f'{name}: an error on the screen: {said[:200]}')
 
@@ -1058,6 +1122,9 @@ class Folders(Case):
         if self.obstacle:
             for undo in 'network', 'files_come', 'git_is_back':
                 getattr(self, undo)()
+            for f in 'no-tasks', 'disk-is-full':
+                self.h.path(f).unlink(missing_ok=True)
+            self.beside = self.outside()
             if getattr(self, 'held', None):
                 self.set_free()
         was, seen = self.snapshot(), self.seen[-1]['status']
@@ -1150,6 +1217,23 @@ def outcome(row):
     return row['step'], row['code'], words, tuple((p, v.get('did'), tuple(v.get('kept', ())), v['now'][0], bool(v['now'][3])) for p, v in row['places'].items()), str(row.get('gone'))
 
 
+def unique(rows):
+    """{chain: the others that came to the same by the same lines}, like the one of paths.py: a chain is taken if one of its steps went another way through the script or ended otherwise than every step of a shorter one"""
+    steps = []
+    for r in rows:
+        kind, _, names = r['chain'].partition(': ')
+        for s in r['seen'][:r['ended']]:
+            done = names.split(', ')[:s['at']]
+            steps.append((len(done) + kind.count(','), len(kind), f'{kind}: {", ".join(done)}', s))
+    steps.sort(key=lambda x: x[:3])
+    first, count = {}, {}
+    for _, _, chain, s in steps:
+        key = outcome(s), tuple(s['lines'])
+        first.setdefault(key, chain)
+        count.setdefault(first[key], set()).add(chain)
+    return {c: len(v) - 1 for c, v in count.items()}
+
+
 # ---- The chains ----
 CLONES = ['other clone', 'other clone new file', 'other clone file in the way', 'other clone file for a folder', 'other clone ignored file', 'other clone edited', 'other clone staged', 'other clone new file staged', 'other clone hidden edit', 'other clone commit',
           'other clone commit pushed', 'other clone branch', 'other clone stash', 'other clone loose commit', 'other clone detached', 'other clone tag only', 'other clone tag here', 'other clone short', 'other clone merging', 'other clone rebasing', 'other clone lock',
@@ -1201,6 +1285,11 @@ def groups():
     for k in 'old', 'old, claude other with own', 'other with own', 'its clone', 'other clone new file', 'old, claude other clone new file':
         rows.extend([f'{k}: {c}' for no, yes in (('no network', 'network'), ('files do not come', 'files come'), ('no git', 'git is back'), ('in use', 'set free'))
                  for c in (f'{no}, install, {yes}, day', f'{no}, on by address, {yes}, day', f'on, {no}, install, {yes}, day', f'on, {no}, new version, comes, {yes}, day', f'on, {no}, other by address, {yes}, day', f'on, {no}, off, {yes}', f'on, {no}, uninstall')])
+    rows.extend([f'{k}: {c}' for k in ('old', 'old, claude other with own', 'other with own', 'other clone new file', 'its clone', 'link to other', 'old, claude link to other')
+                 for no, yes in (('disk full', 'disk has room'), ('no scheduler', 'scheduler is back')) for c in (f'{no}, install, {yes}, day', f'on, {no}, install, {yes}, day', f'on, {no}, new version, comes, {yes}, day', f'on, {no}, other by address, {yes}, day')])
+    rows.extend([f'{k}: {no}, install codex, {yes}, day' for k in ('codex other with own', 'codex other clone new file') for no, yes in (('disk full', 'disk has room'), ('in use', 'set free'), ('no scheduler', 'scheduler is back'))])
+    rows.extend([f'{k}: {c}' for k in ('old by gh', 'old with linked part', 'old, claude old by gh', 'old, claude old with linked part') for c in ('on', 'on by address', 'install', 'on, new version, comes', 'other by address', 'on, other by address, take that back')])
+    rows.extend([f'{k}: {c}' for k in ('old', 'its clone') for c in ('on, unfit version, comes', 'on, unfit version, comes, new version, comes', 'unfit version, days pass, on', 'unfit version, days pass, install', 'on, unfit version, comes, again')])
     done('hindered')
     for part, chains in BROKEN.items():
         rows.extend(chains)
@@ -1223,6 +1312,8 @@ BROKEN = {
         'link to other': ['install broken anywhere, day'],
         'link into checkout': ['on by address broken anywhere, day'],
         'codex other with own': ['install codex broken anywhere, day']}),
+    'broken-own': begun({   # a file of the version that the person has edited, or has one of the same name of
+        'old': ['on, edits, new version, comes broken anywhere, day', 'on, adds next, new version, comes broken anywhere, day']}),
     'broken-again': begun({
         'old': ['install broken anywhere, install', 'on, other by address broken anywhere, other by address'],
         'old with own': ['on, other by address broken anywhere, on by address'],
@@ -1245,8 +1336,127 @@ BROKEN = {
 }
 
 
-CHAINS = {}
+CHAINS = {   # of all that groups() makes, the fewest that reach every line of the sh script that any of them reaches, and every end; "steps: lies | lies"
+    'lies': '''
+        on: nothing | unknown | empty | notes | file | link to other | link to nothing | link into checkout | link to other clone | own repository | its clone far behind edited with own | fork
+        on by all: nothing | old | old with own | other | other with own | unknown | empty | notes | file | link to old | link to other | link to nothing | link into checkout | link to other clone | other clone | other worktree | own repository | its clone | its clone far behind edited with own | its worktree | fork
+        install claude: nothing | other | unknown | notes | file | link to other | link to nothing | link into checkout | link into other checkout | link to other clone | other clone | other worktree | fork
+        install codex: codex nothing | codex newest | codex old | codex old with own | codex old edited with own | codex far behind | old, codex far behind edited | codex far behind edited | codex far behind with own | old, codex far behind edited with own | codex far behind edited with own | codex other | codex other with own | codex unknown | codex empty | codex notes | codex file | codex link to old | codex link to other | old, codex link to nothing | codex link to nothing | old, codex link into checkout | codex link into checkout | codex link to other clone | codex other clone | old, codex other clone new file | codex other clone new file | old, codex other clone file in the way | codex other clone file in the way | old, codex other clone file for a folder | codex other clone file for a folder | old, codex other clone ignored file | codex other clone ignored file | codex other clone commit pushed | codex other clone stash | old, codex other clone tag only | codex other clone tag only | codex other clone merging | codex other clone lock | codex other clone with worktree | codex own repository | codex own repository nothing committed | codex its clone | codex its clone newest | codex its clone with own | codex its clone far behind with own | codex its clone far behind edited with own | codex its worktree | codex fork | codex fork that knows ours | codex link to its clone
+        other by address: nothing | old | old with own | unknown | empty | notes | file | link to old | link to other | link to nothing | link to other clone | other clone commit pushed | own repository | own repository nothing committed | its clone with own | fork | link to its clone
+        install, off: claude newest | claude old edited with own | claude far behind edited with own | claude other with own | claude unknown | claude file | claude other clone file in the way | claude other clone commit pushed | claude other clone tag only | claude its clone | claude its worktree | claude fork that knows ours | claude link to its clone
+        on, new version, comes: old, claude old | old, claude other | old, claude empty | old, claude notes | old, claude file | old, claude link to old | old, claude link to other | old, claude link to nothing | old, claude link into checkout | old, claude link into other checkout | old, claude link to other clone | old, claude other clone | old, claude other clone stash | old, claude other clone merging | old, claude other clone lock | old, claude own repository | old, claude own repository nothing committed | old, claude its clone | old, claude its clone far behind edited with own | old, claude its worktree | old, claude fork
+        install all: old, codex old | old, codex old with own | old, codex old edited with own | old, codex far behind edited with own | old, codex other | old, codex other with own | old, codex unknown | old, codex empty | old, codex notes | old, codex file | old, codex link to old | old, codex link to other | old, codex link to nothing | old, codex link to other clone | old, codex other clone | old, codex other clone new file | old, codex other clone file in the way | old, codex other clone file for a folder | old, codex other clone ignored file | old, codex other clone commit pushed | old, codex other clone stash | old, codex other clone tag only | old, codex other clone merging | old, codex other clone lock | old, codex other clone with worktree | old, codex own repository | old, codex own repository nothing committed | old, codex its clone | old, codex its clone newest | old, codex its clone with own | old, codex its clone far behind with own | old, codex its clone far behind edited with own | old, codex its worktree | old, codex fork | old, codex link to its clone
+        install other, install, install other: old | old with own | other | other with own | unknown | empty | notes | file | link to old | link to other | link to other clone | other clone new file | other clone file in the way | other clone file for a folder | other clone ignored file | other clone edited | other clone commit pushed | other clone stash | other clone tag only | other clone merging | other clone lock | other clone with worktree | own repository | own repository nothing committed | its clone with own | its clone far behind edited with own | fork | link to its clone
+        install, again: old with own | far behind edited with own | other | other with own | unknown | notes | file | link to old | link to other | link to other clone | other clone | other clone new file | other clone file in the way | other clone file for a folder | other clone commit pushed | other clone stash | other clone tag only | other clone merging | other clone lock | other clone with worktree | own repository | own repository nothing committed | its clone far behind edited with own | fork | link to its clone
+        on, other by address: old, claude old with own | old, claude old edited with own | old, claude far behind edited | old, claude other with own | old, claude unknown | old, claude empty | old, claude notes | old, claude file | old, claude link to old | old, claude link to other | old, claude link into checkout | old, claude link into other checkout | old, claude link to other clone | old, claude other clone | old, claude other clone commit pushed | old, claude own repository | old, claude own repository nothing committed | old, claude its clone with own | old, claude link to its clone
+        on by address, again: old edited with own | far behind edited with own | other | other with own | unknown | link to other | link to nothing | link into checkout | link to other clone | other clone | other clone new file | other clone file in the way | other clone file for a folder | other clone commit pushed | other clone stash | other clone tag only | other clone merging | other clone lock | other clone with worktree | fork
+        on by address: old, claude old edited with own | old, claude other | old, claude other with own | old, claude notes | old, claude file | old, claude link to old | old, claude link to other | old, claude link to other clone | old, claude other clone new file | old, claude other clone file in the way | old, claude other clone file for a folder | old, claude other clone commit pushed | old, claude other clone tag only | old, claude other clone with worktree | old, claude its clone newest | old, claude fork
+        on, install: old, claude old edited with own | old, claude far behind edited with own | old, claude other | old, claude other with own | old, claude unknown | old, claude link to old | old, claude link to other | old, claude link to nothing | old, claude link into checkout | old, claude link into other checkout | old, claude link to other clone | old, claude other clone | old, claude other clone new file | old, claude other clone file in the way | old, claude other clone file for a folder | old, claude other clone commit pushed | old, claude other clone tag only | old, claude its worktree | old, claude fork
+        install claude, day: claude far behind edited with own | claude other | claude other with own | claude unknown | claude notes | claude file | claude link to other | claude link to other clone | claude other clone | claude other clone new file | claude other clone file in the way | claude other clone file for a folder | claude other clone commit pushed | claude other clone stash | claude other clone tag only | claude other clone merging | claude other clone lock | claude other clone with worktree | claude own repository | claude own repository nothing committed | claude its clone far behind edited with own | claude fork | claude link to its clone
+        on, install claude: old, claude far behind edited with own | old, claude notes | old, claude file | old, claude link to other | old, claude link into checkout | old, claude link into other checkout | old, claude link to other clone | old, claude other clone file in the way | old, claude other clone file for a folder | old, claude other clone stash | old, claude other clone tag only | old, claude other clone merging | old, claude other clone lock | old, claude other clone with worktree | old, claude own repository | old, claude own repository nothing committed | old, claude its clone far behind edited with own''',
+    'sources': '''
+        on by address, other by address, new version, comes, new other version, comes: old | its clone with own | old, claude old | old, claude link to shared
+        install, install other, install: old | its clone with own | old, claude link to shared
+        on, other by address, take that back: old with own | its clone with own | link to old
+        on, install other, take that back: old with own | its clone with own | link to old | old, claude other with own | old, claude unknown | old, claude link to shared
+        on by address, new other version, other by address, day: old with own | its clone with own | link to old | old, claude unknown | old, claude link to shared
+        on by address, install other claude, on by address: old with own
+        on by address, files do not come, other by address, day, files come, day: old, claude link to shared | its clone, claude old | old, claude other clone''',
+    'person': '''
+        on, adds file, new version, comes: old | its clone | link to old | old, claude link to shared
+        on, deletes folder, day, new version, comes: old
+        on, deletes folder, month: old
+        on, deletes folder, again: old | old, claude old | its clone | old, claude link to shared
+        on, puts other there, new version, comes: old | old, claude link to shared
+        on, puts other there, again: old | old, claude old | its clone | old, claude link to shared
+        on, puts other there, off: old | old, claude link to shared
+        on, puts unknown in claude, install shared: old | its clone | link to its clone | link to old
+        on, puts other there, on by address: old, claude old | old, claude link to shared
+        on, puts other there, install: old, claude old | old, claude link to shared
+        on, puts unknown in claude, new version, comes: its clone | link to old
+        on, puts unknown in claude, install: its clone | link to its clone | link to old
+        on, copies to claude, new version, comes: its clone | link to its clone
+        on, copies to claude, puts other there, day: its clone''',
+    'author': '''
+        on, moves and changes, day, comes: old
+        on, repository deleted, comes: old | its clone | old, claude old with own | link to its clone
+        on, repository deleted, on by address: old | its clone | old, claude old with own | link to its clone
+        on, repository deleted, install: old | its clone | old, claude old with own | link to its clone
+        on, made anew the same, on: old | its clone | old, claude old with own | link to its clone
+        on, made anew the same, on by address: old | old, claude old with own | link to its clone
+        on, renamed and taken, on by address: old | its clone | old, claude old with own | link to its clone
+        on, new version, new version, comes: old | its clone | old, claude old with own | link to its clone
+        on, rewrites, comes: old | its clone | old, claude old with own | link to its clone
+        on, new version, day, moves, wait: old
+        on, removes, on by address: old | its clone | old, claude old with own | link to its clone
+        on, removes, install: old | its clone | old, claude old with own | link to its clone
+        on, removes, off: old | its clone | link to its clone
+        on, new version, day, install: old | its clone | old, claude old with own | link to its clone
+        on, new version, day, again: old | old, claude old with own
+        moves, on: old | its clone | old, claude old with own | link to its clone
+        moves, on by address: old
+        repository deleted, on: old | its clone | old, claude old with own | link to its clone
+        repository renamed, on: old
+        made anew the same, on by address: old | its clone | old, claude old with own | link to its clone
+        replaced by another, days pass, on: old | its clone | old, claude old with own | link to its clone
+        on, removes, comes, puts back, comes: its clone | old, claude old with own | link to its clone
+        on, repository renamed, again: old, claude old with own''',
+    'several': '''
+        on by all, again: old, second old | old, claude other with own, second old | its clone, second unknown | old, second other | old, claude old, second notes
+        on by all, new version, new second, comes: old, second old | old, claude other with own, second old | its clone, second unknown | old, second other | old, claude old, second notes
+        on by all, uninstall: old, second old
+        on by all, off, new version, new second, comes: old, second old | old, claude other with own, second old | its clone, second unknown | old, second other | old, claude old, second notes
+        on, second on, off all, on by all: old, second old | old, claude other with own, second old | its clone, second unknown | old, second other | old, claude old, second notes
+        on, uninstall, on: old, second old | old, claude other with own, second old | its clone, second unknown | old, second other | old, claude old, second notes
+        on, on by all, off all: old, second old | old, claude other with own, second old
+        on by all, other by address, off all: old, second old | old, claude other with own, second old | old, second other | old, claude old, second notes
+        on by all, new version, day, uninstall: old, second old | old, claude other with own, second old
+        off: old, second old | its clone, second unknown | old, second other | old, claude old, second notes
+        off all: old, second old | its clone, second unknown | old, second other | old, claude old, second notes
+        uninstall: old, second old | its clone, second unknown | old, second other | old, claude old, second notes''',
+    'hindered': '''
+        disk full, install, disk has room, day: old | old, claude other with own | other with own | other clone new file | its clone | link to other | old, claude link to other
+        on, disk full, install, disk has room, day: old | old, claude other with own | other with own | other clone new file | its clone | old, claude link to other
+        on, disk full, new version, comes, disk has room, day: old | old, claude other with own | link to other | old, claude link to other
+        on, disk full, other by address, disk has room, day: old | old, claude other with own | its clone | link to other | old, claude link to other
+        no scheduler, install, scheduler is back, day: old | old, claude other with own | other with own | other clone new file | its clone | link to other | old, claude link to other
+        on, no scheduler, install, scheduler is back, day: link to other
+        on, no scheduler, new version, comes, scheduler is back, day: old, claude link to other
+        disk full, install codex, disk has room, day: codex other with own | codex other clone new file
+        in use, install codex, set free, day: codex other clone new file
+        other by address: old by gh | old, claude old by gh | old, claude old with linked part
+        install: old with linked part
+        on, new version, comes: old with linked part | old, claude old with linked part
+        unfit version, days pass, install: old | its clone
+        on, unfit version, comes, again: old | its clone
+        no network, install, network, day: old | old, claude other with own | other with own | its clone | other clone new file | old, claude other clone new file
+        no network, on by address, network, day: old | old, claude other with own | other with own | its clone | old, claude other clone new file
+        on, no network, install, network, day: old | old, claude other with own | other with own | its clone | other clone new file | old, claude other clone new file
+        on, no network, new version, comes, network, day: old | old, claude other with own | other with own | its clone | other clone new file | old, claude other clone new file
+        on, no network, other by address, network, day: old | old, claude other with own | other with own | its clone | other clone new file | old, claude other clone new file
+        files do not come, on by address, files come, day: old
+        on, files do not come, new version, comes, files come, day: old | old, claude other with own | its clone | old, claude other clone new file
+        on, no git, uninstall: old | old, claude other with own | other with own | its clone | other clone new file | old, claude other clone new file
+        on, in use, new version, comes, set free, day: old, claude other with own | its clone | other clone new file | old, claude other clone new file
+        no git, install, git is back, day: its clone | other clone new file
+        no git, on by address, git is back, day: its clone | other clone new file | old, claude other clone new file
+        on, no git, new version, comes, git is back, day: its clone | other clone new file | old, claude other clone new file
+        on, no git, other by address, git is back, day: its clone | other clone new file | old, claude other clone new file
+        in use, install, set free, day: its clone | other clone new file | old, claude other clone new file
+        in use, on by address, set free, day: its clone | other clone new file | old, claude other clone new file
+        on, in use, install, set free, day: its clone | other clone new file | old, claude other clone new file
+        on, in use, other by address, set free, day: its clone | old, claude other clone new file
+        on, no git, install, git is back, day: other clone new file | old, claude other clone new file
+        on, in use, off, set free: other clone new file''',
+}
 
 
 def listed():
-    return {g: paths.split(t) for g, t in CHAINS.items()} if CHAINS else groups()
+    """The chains that are run when nothing else is asked for, by the parts"""
+    parts = {}
+    for name, text in CHAINS.items():
+        rows = [row.strip().split(': ') for row in text.strip().splitlines()]
+        parts[name] = [f'{lies}: {steps}' for steps, kinds in rows for lies in kinds.split(' | ') if not (test.WINDOWS and 'disk full' in steps)]   # only the stand-in of `cp` can be full
+    lies = parts.pop('lies')   # too many for ten minutes at once
+    return {'lies': [c for c in lies if 'clone' not in c and 'repository' not in c and 'worktree' not in c and 'fork' not in c.partition(': ')[0]],
+            'lies-git': [c for c in lies if 'clone' in c or 'repository' in c or 'worktree' in c or 'fork' in c.partition(': ')[0]], **parts, **BROKEN}

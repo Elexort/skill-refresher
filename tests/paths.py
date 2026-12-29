@@ -4,7 +4,7 @@ person's is lost, that the folder holds what it should, that nothing is left beh
     python tests/paths.py [WORD ...]     only the chains with one of the words in them, for instance "rewrites"; a whole
                                          chain, "clone: on, edit", is run even if it is not in the list
         --together 4                     so many at once
-        --group NAME                     one part: config (an edited file, here), or lies, sources, person, author, several, hindered, broken (in paths_folders.py)
+        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, broken-day, broken-again, broken-off (in paths_folders.py)
         --these FILE                     the chains of this list, in JSON
         --list                           only name them
         --out FILE                       write down everything seen, as JSON
@@ -18,7 +18,7 @@ For measuring anew which chains there are (sh only, needs bash):
 A chain is written as "KIND: step, step, ...". The steps are the functions of Case, with a blank for the underscore. What should be in the folder
 is worked out here from what README promises (Case.should), not from the script.
 """
-import concurrent.futures, json, os, re, shutil, signal, subprocess, sys, time, traceback
+import collections, concurrent.futures, json, os, re, shutil, signal, subprocess, sys, time, traceback
 import test
 from test import AGENTS, CLAUDE, ME, WINDOWS, WORK, Home, link, md, world
 from hosts import git as at_host, wipe
@@ -94,7 +94,8 @@ def measured():
 
 class Case:
     KINDS = {'plain': 'an ordinary folder', 'clone': 'a clone', 'windows clone': 'a clone with Windows line ends', 'short clone': 'a clone of the last commit alone', 'linked clone': 'a clone elsewhere behind a link',
-             'loose clone': 'a clone on no branch', 'two plain': 'ordinary folders in two programs, one edited', 'plain and clone': 'an ordinary folder and a clone, both edited'}
+             'loose clone': 'a clone on no branch', 'two plain': 'ordinary folders in two programs, one edited', 'plain and clone': 'an ordinary folder and a clone, both edited',
+             'two versions': 'ordinary folders in two programs, one a version behind the other, which has another config; the older is edited', 'middle plain': 'an ordinary folder with a version that has the SKILL.md of the one before'}
 
     def __init__(self, text):
         self.text = text
@@ -116,6 +117,8 @@ class Case:
         self.mine = None                       # what the person wants to have in the config: None, as it came; False: deleted
         self.hand = []                         # everything the person has ever written there
         self.blocked = self.by_address = self.hidden = self.removed = False
+        self.repairs, self.knew = [], set()   # the folders that `install` names; those whose version is written down
+        self.own_names = collections.defaultdict(set)   # files of the person's own of which the author has one of that name too
         self.agreed = set()   # the commits of the person's that were there when an address was given
         self.noted = {}                        # commit: from when its days are counted
         self.half = {}                         # what an update that was broken off has put there
@@ -128,7 +131,19 @@ class Case:
         h = self.h
         self.copies = {}
         a = h.path(AGENTS, 'demo')
-        if self.kind in ('plain', 'two plain'):
+        if self.kind == 'two versions':
+            first = self.all[self.r.head]
+            self.theirs_ago(50)
+            h.put(CLAUDE, first)
+            h.put(AGENTS, self.all[self.r.head])
+            self.copies.update({h.path(CLAUDE, 'demo'): 'plain', a: 'plain'})
+        elif self.kind == 'middle plain':
+            first = self.all[self.r.head]
+            self.author({**first, 'tool.sh': ('run', 'echo between\n'), 'extra.sh': ('run', 'echo extra\n')}, ago=50)
+            h.put(AGENTS, self.all[self.r.head])
+            self.copies[a] = 'plain'
+            self.author({**version(3, {CONFIG: FIRST}), 'extra.sh': ('run', 'echo extra 3\n')}, ago=20)
+        elif self.kind in ('plain', 'two plain'):
             h.put(AGENTS, self.all[self.r.head])
             self.copies[a] = 'plain'
         else:
@@ -200,6 +215,20 @@ class Case:
         n = self.n + 1
         self._new(lambda c: {CONFIG: re.sub('"port": .*', f'"port": {n},', c.get(CONFIG, FIRST))})
 
+    def theirs_ago(self, days):
+        n = self.n + 1
+        self.author(version(n, self.config(lambda c: {CONFIG: re.sub('"port": .*', f'"port": {n},', c[CONFIG])})), ago=days)
+
+    def part(self):
+        """the file of the author's that has the name of the person's own"""
+        return {f'lib/part{self.own_n}.txt': self.all[self.versions[-1][0]].get(f'lib/part{self.own_n}.txt', 'the author has one too\n')}
+
+    def part_stays(self):
+        self.author({**version(self.n + 1, self.config()), **self.part()})
+
+    def part_changes(self):
+        self.author({**version(self.n + 1, self.config()), **{k: f'changed in {self.n + 1}\n' for k in self.part()}})
+
     def same_as_mine(self):
         self._new(lambda c: {CONFIG: self.edited(c.get(CONFIG, FIRST))})
 
@@ -248,7 +277,8 @@ class Case:
     # ---- the person ----
     def own_file(self):
         """a new one, named like a file that the next version brings"""
-        p = self.main / f'lib/part{self.n + 1}.txt'
+        self.own_n = self.n + 1
+        p = self.main / f'lib/part{self.own_n}.txt'
         p.write_bytes(b'my own part')
         self.hand.append(b'my own part')
 
@@ -256,6 +286,13 @@ class Case:
         for p in (self.main / 'lib').iterdir():
             if p.read_bytes() == b'my own part':
                 p.unlink()
+
+    def blank(self):
+        """what a sudden power-off leaves"""
+        (self.main / CONFIG).write_bytes(b'')
+
+    def zeros(self):
+        (self.main / CONFIG).write_bytes(bytes(40))
 
     def as_theirs(self):
         """writes just what the author's newest version has"""
@@ -406,6 +443,10 @@ class Case:
             return   # it is not on: nothing is started
         self.agreed |= {k for c in self.copies for k in away[c][0]} if daily is None and '://' in ''.join(args) else set()
         world.asked.clear()
+        dirs = {os.path.normcase(os.path.realpath(x.split(' ', 1)[1])) for x in (self.h.state() or {}).get('dir', [])}
+        self.knew = {c for c in self.copies if os.path.normcase(os.path.realpath(c)) in dirs}
+        named = {'universal': AGENTS, 'claude-code': CLAUDE}
+        self.repairs = [self.h.path(named[x], 'demo') for x in args[2:] if x in named] if args[:1] == ('install',) and daily is None else []
         if daily is not None:
             self.by_address = False
             self.h.daily(daily)
@@ -445,6 +486,9 @@ class Case:
     def again(self):
         self.by_address = '://' in ''.join(self.turned)
         self.program(*self.turned)
+
+    def install_shared(self):
+        self._on('install', PAGE['plain'], 'universal')
 
     def off(self):
         self.program('remove', 'demo')
@@ -615,11 +659,27 @@ class Case:
             if before.get('SKILL.md') in self.hand and b'all my own' in before['SKILL.md']:
                 # Hardly a line is left, so it counts as another skill: only an address takes its place, and then whole.
                 return (new, None) if self.by_address else (None, 'it counts as another skill')
-            ends = lambda v: v and v.replace(b'\r\n', b'\n')   # other line ends are no edit
-            stay = {k: v for k, v in before.items() if k not in new and (k not in old or k in edits and ends(v) != ends(old[k])) and v is not None}
+            if to is None:
+                return dict(before), None
+            blank = lambda v: v is not None and not v.strip(b'\0')
+            whole = self.repairs and c in self.repairs
+            first = c not in self.knew   # the version that lies there is only known by its text: what the author ever had is the author's
+            ever = lambda k, v: any(data(x[k]) == v for x in self.all.values() if k in x)
+            want = {}
+            for k, v in new.items():
+                b = before.get(k)
+                if b is None or whole or blank(b) and not blank(v) or b == self.half.get(k):
+                    want[k] = v
+                elif k not in old or k in self.own_names[c]:
+                    want[k] = v if first and ever(k, b) else b      # a file of the person's own of that name
+                elif b == old[k] or first and ever(k, b):
+                    want[k] = v
+                else:
+                    want[k] = b if v == old[k] else v
+            stay = {k: v for k, v in before.items() if k not in new and k not in self.half and (k not in old or v != old[k] and not (first and ever(k, v)))}
             if any(n.startswith(k + '/') for n in new for k in stay):
                 return None, 'a file of the person\'s lies where a folder comes'
-            return {**new, **stay}, None
+            return {**want, **stay}, None
         ends = (lambda v: v and v.replace(b'\r\n', b'\n')) if self.kind == 'windows clone' else (lambda v: v)
         edits = {k: v for k, v in edits.items() if v is not None or self.removed or ends(new.get(k)) == ends(old.get(k))}   # git brings a deleted file back if the author has changed it, but not one taken out with `git add`
         for k, v in edits.items():
@@ -688,7 +748,7 @@ class Case:
             first = lambda k: next(i for i, v in enumerate(self.all.values()) if v == self.all[k])
             if was and is_at and list(self.all).index(is_at) < first(was) and was in [v[0] for v in self.versions]:
                 self.note(f'back from version {self.number(was)} to {self.number(is_at)}')
-            if self.all.get(was) != self.all.get(is_at) or self.copies[c] == 'plain' and name in ('add', 'install', 'add-all') and a != b:
+            if self.all.get(was) != self.all.get(is_at) or self.copies[c] == 'plain' and a != b and name not in ('remove', 'uninstall') and is_at:
                 want, why = self.should(c, b, old[c], is_at, away[c])
                 if want is None:
                     self.note(f'{name}: updated although {why}')
@@ -699,9 +759,20 @@ class Case:
             elif not self.same_tree(a, b):
                 k = sorted(k for k in {**b, **a} if a.get(k) != b.get(k))
                 self.note(f'{name}: no new version, but it has changed {k}')
+            if self.copies[c] == 'plain' and is_at and name not in ('remove', 'uninstall') and now:
+                has = {k: data(v) for k, v in self.all[is_at].items()}
+                replaced = [k for k in has if k in b and a.get(k) == has[k] != b[k] and k in old[c] and b[k] != old[c][k] and k not in self.half]
+                if c in self.repairs and [k for k in replaced if k not in said]:
+                    self.note(f'{name}: replaced and not named: {[k for k in replaced if k not in said]}')
+                differs = [k for k in has if k in a and a[k] != has[k] and k not in self.half]
+                if fine and [k for k in differs if k not in status]:
+                    self.note(f'{name}: `status` does not name what differs from the version: {[k for k in differs if k not in status]}')
+                self.own_names[c] = {k for k in has if k in a and a[k] != has[k] and (k not in old[c] or k in self.own_names[c])}
+            elif name in ('remove', 'uninstall'):
+                self.own_names[c] = set()
             # Nothing of the person's gets lost.
             for k, v in b.items():
-                if v in self.hand and v not in a.values() and b'\r\n' not in v and not (self.copies[c] == 'plain' and is_at and k in self.all[is_at] and k in old[c]) and not self.kept(c, v):
+                if v in self.hand and v not in a.values() and b'\r\n' not in v and not (self.copies[c] == 'plain' and is_at and k in self.all[is_at] and (k in old[c] and k not in self.own_names[c] or c in self.repairs)) and not self.kept(c, v):
                     self.note(f'{name}: LOST what the person had in {k}')
                     row['copies'][-1]['lost'] = k
             newest = self.versions[-1] if self.versions[-1] in ripe else None   # another one that comes out meanwhile starts the wait anew
@@ -865,6 +936,13 @@ MORE = {
         on, edit skill, theirs, comes                   | on, edit skill, again                    | on, rewrite skill, again           | on, rewrite skill, install | rewrite skill, install | edit skill, install""",
     'plain': """
         on, edit, theirs, day, wait broken off, day
+        on, own file, new version, comes, part stays, comes                     | on, own file, new version, comes, part changes, comes, part changes, comes  | on, own file, new version, comes, new version, comes
+        on, own file, new version, comes, off, on                               | on, own file, new version, comes, off, on, part changes, comes              | on, own file, new version, comes, own file gone, day
+        on, own file, new version, comes, own file gone, part changes, comes    | on, own file, new version, comes, again                                     | on, own file, new version, comes, install
+        on, own file, new version, day, wait broken off, day                    | on, own file, new version, comes, part changes, day, wait broken off, day   | on, own file, part changes, comes, install shared
+        own file, on, new version, comes, part stays, comes                     | own file, part stays, days pass, on, part changes, comes                    | own file, rewrites, days pass, on
+        on, blank, day          | on, zeros, day        | on, blank, again      | on, blank, new version, comes | blank, on     | on, zeros, theirs, comes      | on, blank, deletes, comes
+        on, edit, day, again    | on, edit, install, theirs, comes              | on, delete, day       | on, delete, again             | on, edit, off, on, new version, comes         | on, edit, off, on, theirs, comes
         edit, on by name                                | edit, theirs, days pass, on by name      | on, edit, moves, comes             | on, edit, moves, day, new version, comes  | on, edit, moves, day, theirs, comes""",
     'clone': """
         on, edit, new version, day, pull, wait          | on, edit, theirs, day, pull, wait        | on, edit, new version, pull, day, wait                         | on, edit, theirs, day, pull with stash, wait
@@ -882,6 +960,12 @@ MORE = {
 KINDS = """
     edit, on | on, edit, new version, comes | on, edit, theirs, comes | on, edit, theirs, comes, take back, day | edit, new version, days pass, on | edit, theirs, days pass, on | on, line ends, new version, comes | on, edit, deletes, comes
     on, edit, rewrites, comes | on, edit, same as mine, comes | on, edit, install | on, edit, theirs, comes, install"""
+
+
+# Where the version of a copy has to be guessed at first
+FIRSTS = """
+    on, new version, comes | on, theirs, comes | edit, on, new version, comes | edit, on, theirs, comes | on, edit, new version, day, wait broken off, day | edit, install | on, copy there, day | new version, days pass, on | edit, new version, days pass, on
+    on, off, on | on, edit, off, on, theirs, comes"""
 
 
 def split(text):
@@ -928,6 +1012,7 @@ def every():
         rows += [f'{kind}: {c}' for c in split(MORE['both']) + split(MORE[kind])]
         rows += [f'{kind}: {o}' for o in orders()]
     rows += [f'{k}: {c}' for k in Case.KINDS if k not in ('plain', 'clone') for c in split(KINDS)]
+    rows += [f'{k}: {c}' for k in ('two versions', 'middle plain') for c in split(FIRSTS) if k == 'middle plain' or 'copy there' not in c]
     return list(dict.fromkeys(rows))
 
 

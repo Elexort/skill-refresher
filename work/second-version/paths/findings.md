@@ -103,6 +103,16 @@ The answer says only "another skill of the same name, or one changed by hand". B
 - The same after a break at the right moment: `install` of another skill killed before anything was moved, then back to the clone's own source.
 - Everything in it was pushed and the new files stay, so nothing is lost but the clone. Small.
 
+**28. A folder with files of the person's goes the next day without a word, if `install` could not finish** (another skill of the name with a `login.txt` of theirs in the shared folder; there is no room on the disk).
+- The chain: `install ADDRESS` for two programs. The answer has one line, exit code 1: "demo: not finished, it will be tried again by itself: ~/.claude/skills/demo: cannot write there." Of the shared folder it says nothing, though the agreement to replace it is written down. There is room again; the next day the other skill is gone,
+  and `login.txt` with it. Neither the answer nor `status` had ever named that folder.
+- Expected: what an `install` that succeeds says ("What was there before was another skill …: ~/.agents/skills/demo"), or what `add ADDRESS` says in the same place: "What lies there now stays until the new version can be put in its place: … Until then you can move away what you want to keep."
+- The same with a clone of another repository (its new files stay in the folder then). Seen in the .sh, 034b8b9; the stand-in cannot fill the disk under Windows, the .ps1 was not tried.
+
+**27. After a break the answer no longer says what was replaced** (small). `install` or `add ADDRESS` is killed while it puts files in place; the same command once more finishes it and says "Done", but not that another skill was there, nor the command that takes it back: by then its folder is gone.
+
+**29. "lib/part2.txt is behind a link" does not say what to do** (small). One of the skill's folders, `lib`, is a link of the person's to a folder outside. The version is refused as a whole and the folder stays as it was, which is right, every day anew. By point 12 of part 6 the reason should say what helps: put a folder in the place of the link.
+
 ## Right by the rules, and still a surprise
 
 **9. Whoever pushes their config loses it from the folder, whoever leaves it lying keeps it** (clone). Config edited, committed and pushed to a repository of their own; the next version comes: the folder gets the author's config. The person's is only in their own repository. If the config is

@@ -1,6 +1,7 @@
 """The tables of this folder, from what tests/paths.py has seen (its --out), so that they need not be written by hand.
 
-    python work/second-version/paths/table.py SEEN.json HEAD.md > config.md      HEAD.md is what stands above the rows
+    python work/second-version/paths/table.py HEAD.md SEEN.json > config.md               HEAD.md is what stands above the rows
+    python work/second-version/paths/table.py HEAD.md SEEN.json SEEN.json… > table.md     of tests/paths_folders.py, a file for each part
 """
 import json, re, sys
 
@@ -68,8 +69,113 @@ def told(r):
     return '; '.join(did), '; '.join(lies), said.replace(' | ', ' / ').replace('|', '/')
 
 
+# ---- table.md: whatever lies there and happens ----
+LIES = {
+    'old by gh': 'the skill, older, put there by `gh skill`', 'old with linked part': 'the skill, older, its folder `lib` is a link of the person\'s',
+    'nothing': 'nothing', 'newest': 'the skill, newest', 'old': 'the skill, older', 'old with own': 'the skill, older, with files of the person\'s', 'old edited with own': 'the skill, older, a line of the person\'s in SKILL.md, with files of theirs',
+    'far behind': 'the skill, long out of date', 'far behind edited': 'the skill, long out of date, a line of the person\'s in SKILL.md', 'far behind with own': 'the skill, long out of date, with files of the person\'s', 'far behind edited with own': 'the skill, long out of date, a line of the person\'s in SKILL.md, with files of theirs',
+    'other': 'another skill of the name', 'other with own': 'another skill of the name, with a file of the person\'s', 'unknown': 'a skill the person has written', 'empty': 'an empty folder', 'notes': 'a folder with a file, no SKILL.md', 'skills inside': 'a folder with two skills in it', 'file': 'a file',
+    'link to shared': 'a link to the shared folder', 'link to old': 'a link to a folder outside with the skill, older', 'link to other': 'a link to a folder outside with another skill', 'link to nothing': 'a link that leads nowhere', 'link into checkout': 'a link into a bigger checkout, the skill',
+    'link into other checkout': 'a link into a bigger checkout, another skill', 'link to its clone': 'a link to a clone of the skill', 'link to other clone': 'a link to a clone of another repository',
+    'its clone': 'a clone of the skill, behind', 'its clone newest': 'a clone of the skill, newest', 'its clone with own': 'a clone of the skill, behind, with a new file', 'its clone far behind with own': 'a clone of the skill, long out of date, with a new file',
+    'its clone far behind edited with own': 'a clone of the skill, long out of date, SKILL.md edited, with a new file', 'its worktree': 'a worktree of a clone of the skill', 'fork': 'a clone of a fork', 'fork that knows ours': 'a clone of a fork, the source its second remote',
+    'other worktree': 'a worktree of a clone of another repository', 'other worktree commit': 'the same worktree with a commit of the person\'s', 'own repository': 'a repository of the person\'s own', 'own repository nothing committed': 'a repository of the person\'s own, nothing committed'}
+CLONE = {'': '', 'new file': 'with new files', 'file in the way': 'with a new file where the skill has one', 'file for a folder': 'with a new file where the skill has a folder', 'ignored file': 'with ignored files', 'edited': 'edited', 'staged': 'edited, `git add`', 'new file staged': 'a new file, `git add`',
+         'hidden edit': 'an edit hidden from git', 'commit': 'with a commit', 'commit pushed': 'with a commit that is pushed', 'branch': 'with a commit on another branch', 'stash': 'with a stash', 'loose commit': 'on a commit that is on no branch', 'detached': 'on no branch', 'tag only': 'with a commit that only a tag has',
+         'tag here': 'on a commit that only a tag has', 'short': '`--depth 1`', 'merging': 'in the middle of a merge', 'rebasing': 'in the middle of a rebase', 'lock': 'with git\'s lock left', 'with worktree': 'whose repository another folder uses'}
+PLACES = {'shared': 'shared', 'claude': 'Claude Code', 'codex': 'Codex', 'second': 'the other skill'}
+DOES = {**SAYS, 'disk full': 'no room on the disk', 'disk has room': 'there is room again', 'no scheduler': 'the scheduler refuses', 'scheduler is back': 'the scheduler works again', 'unfit version': 'a version that may not be installed (with a link in it)',
+        'edits': 'the person edits a file that the next version changes and one that it does not', 'adds next': 'the person adds a file of the name of one that comes next', 'new version': 'a new version', 'on': '**`add NAME`**', 'on by address': '**`add ADDRESS`**', 'other by address': '**`add` with the address of another source**', 'again': '**the same once more**', 'second on': '**`add` of the other skill**', 'off': '**`remove`**', 'off all': '**`remove-all`**',
+        'install': '**`install`** (shared, Claude Code)', 'install shared': '**`install`** (shared)', 'install claude': '**`install`** (Claude Code)', 'install codex': '**`install`** (Codex)', 'install all': '**`install --all`**', 'install other': '**`install` from another source**', 'install other claude': '**`install` from another source** (Claude Code)',
+        'take that back': '**the command that the answer shows for going back**', 'new other version': 'a new version of the other source', 'new second': 'a new version of the other skill', 'files do not come': 'the site does not give the files', 'files come': 'the site gives them again', 'no network': 'no network', 'network': 'the network is back',
+        'no git': 'git is gone', 'git is back': 'git is back', 'in use': 'nothing may be written in the folder, or (Windows) a program is at work in it', 'set free': 'that is over', 'month': 'a month passes', 'removes': 'the author removes the skill', 'puts back': 'the author puts it back', 'moves and changes': 'the author moves and changes it',
+        'moves near another': 'the author moves it and puts another skill in its old folder', 'replaced by another': 'the author replaces it by another skill in the same folder', 'repository deleted': 'the author deletes the repository', 'made anew the same': 'the repository is deleted, and somebody makes one of the name with the same skill',
+        'renamed and taken': 'the repository is renamed, and somebody makes another of the old name', 'goes back': 'the author undoes the last version with a new one', 'adds file': 'the person puts a file into the folder', 'deletes folder': 'the person deletes the folder', 'puts other there': 'the person puts another skill of the name there',
+        'puts unknown in claude': 'the person puts a skill of their own into Claude Code\'s folder', 'moves to claude': 'the person moves the folder to Claude Code', 'copies to claude': 'the person copies the folder to Claude Code'}
+ODD = [   # number, what tests/paths_folders.py has noted, the chain
+    (17, r'half done, and nobody|(remove|uninstall|install|day): left behind', 'broken .*(off|uninstall)'), (18, r'but of tasks there are', ''), (20, r'LOST a commit on no branch|other clone tag only', ''), (21, r'given way, and the answer|shell complains|yet something has changed', r'clone.*(codex|in use)|codex.*clone|clone'),
+    (28, r'will give way later', ''), (27, r'given way, and the answer', 'broken'), (22, r'now it is an ordinary folder|but by the promises: .*under git', ''), (24, r'says "up to date", but in \w+ there is \(.nothing', '')]
+KNOWN = [(23, r'renamed and taken, on by address'), (25, r'clone.* with own.*(other by address|install other), take that back'), (26, r'moves near another'), (29, r'with linked part')]
+
+
+def lies_there(kind):
+    found = []
+    for part in kind.split(', '):
+        first, _, rest = part.partition(' ')
+        place, lies = (first, rest) if first in PLACES and rest else ('shared', part)
+        words = LIES.get(lies) or ', '.join(x for x in ('a clone of another repository', CLONE[lies[11:].strip()]) if x)
+        found.append((place, words))
+    return '; '.join(w if p == 'shared' and len(found) == 1 else f'{PLACES[p]}: {w}' for p, w in found)
+
+
+def steps_in_words(steps):
+    words = []
+    for s in steps.split(', '):
+        m = re.fullmatch(r'(.*) broken (anywhere|at \d+)', s)
+        words.append(DOES[m[1]] + (', **broken off** before ' + ('each of its changes to files in turn' if m[2] == 'anywhere' else 'one of its changes')) if m else DOES[s])
+    return ', '.join(words)
+
+
+def version(who, n):
+    return {'ours': f'version {n}', 'second': f'version {n}', 'theirs': f'version {n} of the other source', 'stranger': 'the stranger\'s'}[who]
+
+
+def told_of_places(r):
+    step = [s for s in r['seen'][:r['ended']] if s['at'] == r['seen'][r['ended'] - 1]['at']]
+    did, lies = [], []
+    for p, last in step[-1]['places'].items():
+        was, now = step[0]['places'][p]['was'], last['now']
+        if was[0] == now[0] == 'nothing':
+            continue
+        what = {'nothing': 'nothing', 'file': 'the file', 'folder': '', 'git': 'under git: ', 'link': 'behind the link: '}[now[0]]
+        besides = [x for x in now[3] if x not in ('README.md', '.git') and not x.startswith('tools/')]
+        if now[1]:
+            what += version(now[1], now[2]) + (f', besides {", ".join(besides)}' if besides else '')
+        elif now[0] not in ('nothing', 'file'):
+            what += 'what was there' if was[:1] + was[3:] == now[:1] + now[3:] else (', '.join(besides[:4]) or 'empty')
+        lies.append(f'{PLACES[p]}: {what}')
+        if any(s['places'][p]['changed'] for s in step):
+            did.append(f'{PLACES[p]}: ' + ('deleted' if now[0] == 'nothing' else f'brought {version(now[1], now[2])}' if now[1] and (was[1:3] != now[1:3]) else 'put right'))
+    said = step[-1]['said'] or step[-1]['status']
+    said = re.sub(r'"~/\.skill-refresher/skill-refresher\.sh"|curl -fsSL \S+ \| sh( -s --)?', '`skill-refresher`', said)
+    said = re.sub(r'(demo|second)   (\S+ [^|]*)\| |; the wait is .*?last checked (DATE|never)', lambda m: f'{m[1]}: ' if m[1] == 'second' else '', said)
+    said = re.sub(r'(^| \| )neighbour: not found where[^|]*', '', said)
+    return '; '.join(did) or 'nothing', '; '.join(lies), said.replace(' | ', ' / ').replace('|', '/')
+
+
+def folders(files):
+    number = count = 0
+    for f in files:
+        rows, table = json.load(open(f, encoding='utf-8')), {}
+        for r in rows:
+            kind, _, steps = r['chain'].partition(': ')
+            did, lies, said = told_of_places(r)
+            see = {n for n, odd, chain in ODD if any(re.search(odd, o) for o in r['odd']) and re.search(chain, r['chain'])} | {n for n, chain in KNOWN if re.search(chain, r['chain'])}
+            if 27 in see:
+                see -= {21}
+            verdict = f'{"yes, but" if min(see) > 24 else "no"}: see {" and ".join(map(str, sorted(see)))}' if see else 'yes' if not r['odd'] else '**?** ' + ' / '.join(r['odd'])[:300]
+            if 'ends' in r:
+                said = f'({r["changes"]} places to break it off) ' + said
+                did, lies = 'after every one of them, in the end', ' **or** '.join(sorted({'; '.join(f'{PLACES[x.split(": ", 1)[0]]}: ' + re.sub(r'(ours|theirs|second|stranger) (\d+)', lambda m: version(m[1], m[2]), x.split(': ', 1)[1]) for x in e.split('; ') if x) for e in r['ends']}))
+            table.setdefault((steps, did, lies, said, verdict), []).append(lies_there(kind))
+        name = re.sub(r'.*[/\\]|\.json$', '', f)
+        print(f'\n## {PARTS[name]}\n\n`--group {name}`, {len(rows)} chains.\n\n| | What happened, in order | What had been there | What the program did | In the folders afterwards | What it said | As promised? |\n|---|---|---|---|---|---|---|')
+        for (steps, did, lies, said, verdict), kinds in table.items():
+            number += 1
+            count += len(kinds)
+            print(f'| {number} | {steps_in_words(steps)} | {" **or** ".join(dict.fromkeys(kinds))} | {did} | {lies} | {said} | {verdict} |')
+    return number, count
+
+
+PARTS = {'lies': 'Whatever lies there, not under git, and each command', 'lies-git': 'Whatever lies there, under git, and each command', 'sources': 'From one source to another and back', 'person': 'What the person does while the skill is on', 'author': 'What the author does',
+         'several': 'Several skills, and turning off', 'hindered': 'What keeps it from its work', 'broken-day': 'Broken off, and then the next day', 'broken-again': 'Broken off, and then a command', 'broken-off': 'Broken off, and then turned off'}
+
+
 def main():
-    rows, head = json.load(open(sys.argv[1], encoding='utf-8')), open(sys.argv[2], encoding='utf-8').read()
+    head, rows = open(sys.argv[1], encoding='utf-8').read(), json.load(open(sys.argv[2], encoding='utf-8'))
+    if 'places' in rows[0]['seen'][0]:
+        print(head.rstrip())
+        return folders(sys.argv[2:])
     print(head.rstrip().replace('NUMBER', str(len(rows))))
     number, last = 0, None
     for r in rows:
@@ -86,4 +192,5 @@ def main():
         print(f'| {number} | {", ".join(SAYS[s] for s in chain.split(", "))} | {did} | {lies} | {said} | {verdict} |')
 
 
-main()
+if __name__ == "__main__":
+    main()
