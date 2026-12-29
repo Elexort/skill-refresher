@@ -144,7 +144,26 @@ The numbers are those of `../paths/findings.md`. Decided by the lead, 29 Decembe
   (`refs/remotes/R/HEAD`), that one counts as well. Make the four questions of `review-4.md` 13 one function while you are there.
 - `status` shows "the last update: …compare…" for a version that no folder has got yet: say there that it is the new one, or leave the line out.
 
-**Asked on 29 December, do not build before I write: 1, 6, 7, 10, an ordinary folder.** My advice to the developer is the same rule as under git, file by file, held against the version that the folder had before:
-- A shipped file that the person has edited stays until the author changes that very file; then the author's takes its place, so that updates never stop in an ordinary folder. A missing file is brought back.
-- A file that the version before did not have and that is here is the person's: it stays, the rest of the version comes, the state remembers that it is theirs, `status` names it.
-- `add` once more, off and on, a copied folder, the daily run: no edit is touched without a version that changes that file. `install ADDRESS` brings the skill's files in the places named to what the author has, which is also how to repair one, and names what it has replaced; files of the person's own stay.
+**1, 6, 7, 10, an ordinary folder: decided by the developer (their fourteenth answer, «Да, на счет обновления файлов»).** The same rule as under git, file by file, held against the version that this very folder had before, its base:
+
+| The new version | The base | In the folder | What is done |
+|---|---|---|---|
+| has the file | | it is missing | it is brought |
+| has it, unchanged | had it | edited | the edit stays; also where nothing new has come: `add` once more, off and on, a copied folder, the daily run |
+| has it, changed | had it | edited | the author's takes its place: updates never stop in an ordinary folder |
+| has it | did not have it | the person's own file of that name | theirs stays, whatever the author does with it later; the state remembers it until it is gone or the same as the author's; the rest of the version comes |
+| does not have it | had it | untouched, or edited | it goes, or it stays |
+| does not have it | did not have it | anything | stays |
+
+- If the base is not known (no version of the history, and none that is like it), the files of the version go in as now, and nothing is taken for the person's.
+- `install ADDRESS`, in the places named, brings all files of the skill to what the author has and names those it has replaced; files of the person's own stay. This is how to repair one.
+- `status` names, without asking a host, the files that differ from the version in a folder kept up to date, edited or the person's own, and says that `install` with the address brings the author's: whether a file was edited or damaged nobody can tell.
+- Easy to get wrong: the base belongs to one folder. `old` mixes the files of several versions: one folder has version 1, another version 2, and the file was changed between the two. And it has to survive a break: the new version stands in the state before the first file is replaced; SKILL.md comes last, but it may be edited
+  itself. After a break the author's file must not pass for the person's, nor theirs for the author's.
+- README ("damaged ones are repaired, edits made by hand are overwritten", "A file that comes with the skill is replaced by the new one even if you have edited it"), the skill for agents, CHANGELOG.
+
+**Big files.** The developer's example: weights of 10 GB that the author has not changed must not be downloaded again. File by file it is so already. But:
+- `Get-Blob` in the .ps1 joins two arrays with `+`: 50 MB take 10 s and 2.3 GB of memory (measured by the lead), and from 2 GB on `ReadAllBytes` fails. Read in pieces instead (`TransformBlock`: 50 MB in 0.13 s, the same hash), `Get-Hashes` too. The sh is fast enough: 1 GB in 0.8 s.
+- A file kept by Git LFS: the list has the small pointer, the folder may have the real file. Today such a version is refused as a whole, because the file differs. By the table it counts as edited: as long as the pointer stays the same, the version comes and the file stays. If the pointer changes, refused as now, with the reason. A scenario for each.
+
+**Open, asked on 29 December, do not build before I write:** whether a file that is empty, or nothing but zero bytes, where the author's is not, counts as missing and is brought again: this is what a sudden power-off leaves.

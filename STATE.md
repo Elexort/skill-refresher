@@ -23,9 +23,12 @@ while GitLab refused: `browser-use` finds its author by itself.
   author's) are with it now; the final whole suite on all systems and `menu/screens.md` come after the developer's answer.
 - It goes on with all the other cases (`table.md`) on 7f26d6c; at the end everything runs once more on the finished commit. 0.6.0 goes to the developer for their trial only when both are through.
 
-**Waiting for the developer's answer (29 December):** «Оставлять в обычной папке ваши правки и ваши файлы, а обновлять остальное?» Now an update of an ordinary folder overwrites an edited shipped file, a second `add` and a copied folder do so even without a new version, and a new file of the person's is lost
-if the next version brings one of its name. I advise the rule of folders under git: an edit stays until the author changes that very file, then theirs comes; a file of one's own always stays. It turns their first decision («затирание … скорее всего починка»). People ask for it: vercel-labs/skills 455. The end of part 6 of the brief has it in
-detail; then write to the first agent.
+**The rule for an ordinary folder is decided** (their fourteenth answer): an edit stays until the author changes that very file, a file of the person's own always stays, the rest is updated. The table is at the end of part 6 of the brief of the third round, with what I found about big files: on Windows the checksum of 50 MB takes 10 s and 2.3 GB of
+memory, and a version with a Git LFS file is refused as a whole. Sent to the first agent.
+
+**Waiting for the developer's answer (29 December):** «Считать пустой файл или файл из одних нулей испорченным и скачивать заново?» Whether a file was edited or damaged cannot be told; this is the one sure sign, what a sudden power-off leaves. I advise yes. Then tell the first agent.
+
+Both agents broke off on 29 December, about 22:00, because the subscription could not be used, and were told to go on at 22:35.
 
 **When the agent reports:** look at the edit of the shell's profile and at the change of source first, then README and the skill for agents; go through the dialogue and `install` on the copy of the developer's
 skills; `ARCHITECTURE.md`, `docs/choice.md`, `ROADMAP.md` (the addition to `one-way-to-find` is built in part 2), `dialogue-ru.md` and the Russian README; tell the developer that "Choose all" now takes `read-page` too;
