@@ -12,7 +12,7 @@ only by the command `install`. A new version waits 2 days before it is put in pl
 
 | Command | What it does |
 |---|---|
-| `skill-refresher status` | what is updated and from where, whether a new version waits and until when, for GitHub a link to the last changes, the last error, whether the task was switched off in the system's scheduler |
+| `skill-refresher status` | what is updated and from where, whether a new version waits and until when, which files are not as the author has them, for GitHub a link to the last changes, the last error, whether the task was switched off in the system's scheduler |
 | `skill-refresher add <skill>` | turns updates of an installed skill on, or changes the settings if they are on. With the address of its page in place of the name that address counts: whatever is installed under the skill's name and is not from there is replaced by the skill from there, without a question |
 | `skill-refresher add-all` | turns them on for every skill found, and says why for those it leaves out |
 | `skill-refresher install <address> <programs>` | installs a skill from the address of its page into the programs named, and turns its updates on. Another skill that they have under that name is deleted without a question, with everything in its folder, and if the skill was updated from elsewhere, this address takes over in every program that has it; `--all` in place of the names: into all found |
@@ -54,6 +54,10 @@ powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/E
 - Always give a command. Without one the program asks questions, which only a person can answer in a terminal.
 - After `add` and `install` tell the user what the program answered: from where the skill is updated, what waits until when, and what was
   there before. If that was from another source, the answer has the command that takes it back: run it if the address was a mistake.
+- In a folder kept up to date a file that the user has edited stays until the author changes that file; then the author's takes its
+  place. If the user wants to keep an edit for good, it belongs in a file of another name. To repair a skill, or to undo edits, run
+  `install` with its address and the program: the author's files come back, files that the skill does not have stay. Run it only if the user wants
+  their edits gone.
 - No copy is kept of another skill that an address replaces. If one of this name may be the user's own work, tell them before you
   run `install`, or `add` with an address.
 - When `add` or `install` refuses, tell the user why. Do not look for a way around it. "Changes that are not pushed" are the user's

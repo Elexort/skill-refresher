@@ -23,6 +23,15 @@ What changes for those who use it. Nothing has been released yet: the versions b
   and the others are updated; it is left as it is if the new version changes the same file, or if there are commits that the main
   branch of the skill's repository never had. With the address of the skill it goes over to the author's version, if these are pushed somewhere. It
   is updated also when the author has rewritten the history.
+- In an ordinary folder too a file of the skill that you have edited now stays until its author changes that very file; then theirs takes its
+  place. This holds for edits made before the skill was turned on as well. A file of your own stays even if a later version brings one of the
+  same name. What is missing, empty or full of zeros is brought again. `status` names the files that are not as the author has them, and `install` with the
+  address brings the author's.
+- An edited copy of an old version is known as this skill, and keeps your files, whichever version it is of.
+- `remove`, `remove-all` and `uninstall` first finish an update that was broken off, without the network; if they are broken off themselves,
+  the next command finishes them.
+- A `git clone` with commits, stashes or tags that are nowhere else is never replaced.
+- Windows: large files are compared fast and in little memory.
 - Files of an older version are deleted also from a copy whose `SKILL.md` you had edited before it was turned on. Anything else that
   the version does not have stays, and is named once in the answer.
 - `status` says what you can do if a folder cannot be updated, and promises another attempt only where that can help. "Last checked" is

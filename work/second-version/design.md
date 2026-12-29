@@ -120,14 +120,16 @@ main branch is followed.
    with a name that this system cannot have; compare with the files on disk; download the ones that differ into a
    temporary folder and check each by its hash.
 5. In every folder first see that each file can be replaced, or touch nothing there today. Then put them in place
-   one by one. Delete what was in the previous version's list, is not in the new one and has not been changed since;
-   at the first update the previous list is that of the commit whose SKILL.md matched. Everything else is not ours
-   and stays: settings, keys, data, `.venv`.
+   one by one. Delete what was in the previous version's list, is not in the new one and has not been changed since.
+   At the first update the previous version is the one that has most files in common with the folder, of those with its
+   SKILL.md; a file that does not fit is looked up in its own history. Everything else is not ours and stays:
+   settings, keys, data, `.venv`.
 6. Write down the new version and its list last. Whatever was cut short is therefore finished at the next start.
 
-A file of the skill that a person has edited is overwritten, a shipped settings file too, and no copy of it is kept: few
-complain of that in other tools. Marks of outside auditors are not asked for. A clone goes by git: edited
-files stay, and it is refused where the version changes them too or where there are commits that the main branch of the source never had, for git refuses there
+A file of the skill that a person has edited, a shipped settings file too, stays until the author changes that file, then the
+author's takes its place and no copy is kept: so updates never stop. Told by three checksums: what this folder had before, what lies
+there, what the version has. A person's own file under a name that a later version brings stays for good. `install` with the
+address brings all to the author's. Marks of outside auditors are not asked for. A clone goes by git: edited files stay, and it is refused where the version changes them too or where there are commits that the main branch of the source never had, for git refuses there
 as well; that is asked anew at each update. An address lets it leave such commits if they are pushed somewhere. Attempts: three, after 1 and 10 minutes; a file that cannot be replaced is tried again the next day.
 
 A skill whose folder is no longer there is looked for in the same repository: the same file, else the one folder of its name, else

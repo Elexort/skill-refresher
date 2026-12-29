@@ -14,7 +14,7 @@ with the latest version.
 - **Tells the author from the copies.** Finds whoever published the skill first, not whoever has the most stars: stars and
   installs are bought.
 - **Your data stays.** Settings, keys and files that you or the skill have saved in its folder are kept. An update brings
-  the skill's own files to the new version: damaged ones are repaired, edits made by hand are overwritten.
+  the skill's own files to the new version. One that you have edited stays until its author changes that very file.
 - **Nothing breaks.** A skill is never left half updated, even if the computer is switched off in the middle.
 - **Stays out of your way.** Checks for updates once a day, in the background: no windows, no notifications, no
   administrator rights. If there is no network, it tries later.
@@ -152,8 +152,14 @@ the skill's folder.
 - A version is what is in the skill's folder. Changes in the rest of the repository do not count.
 - Compares files by their checksums and downloads only those that have changed.
 - Before installing checks that the skill is whole and does not pass off links to other people's files as its own.
-- A file that comes with the skill is replaced by the new one even if you have edited it. Files that the skill does not have
-  stay.
+- A file of the skill that you have edited stays as long as the author does not change it. When they do, theirs takes its place: so
+  updates never stop. A file that is missing, empty or full of zeros, as a sudden power-off leaves it, is brought again.
+- Files that the skill does not have stay. If a later version brings a file under a name that yours has already, yours stays too.
+- When you turn on a skill that something else has installed, the program finds out which version it is and what you have edited
+  in it, by the history of each file that does not fit. If the site does not answer, nothing is replaced that day. If it cannot be found which
+  version it is, all the files of the skill are replaced.
+- `status` names the files that are not as the author has them, edited or damaged. `install` with the address of the skill's page
+  brings the author's in the programs that you name, and says which it has replaced. Files that the skill does not have stay then as well.
 - Updates only copies from the source given. Another skill of the same name is not touched, unless you put this one in its place
   yourself: with the address of its page, in a command or pasted, or by a yes to the question.
 - Except by `install`, does not add a skill where it is not. If you copy it into the folder of a new program, it is updated there too.
@@ -194,8 +200,8 @@ something of the skill's name lies already.
 - A program counts as found if its folder has anything besides skills in it. You may name one that was not found: the skill is
   put into its folder all the same, and you are told.
 - The latest version is put into the programs that you choose. A copy of this very skill, older or changed by hand, is updated:
-  files that the skill does not have stay. What an older version had and this one has not is deleted if you have not changed it;
-  anything else that the version does not have stays, and is named once in the answer.
+  every file of the skill that is not as the author has it is replaced and named, files that the skill does not have stay. What an older
+  version had and this one has not is deleted if you have not changed it; anything else that the version does not have stays, and is named once in the answer.
 - Another skill of the same name there is **replaced as a whole**, with all that lies in its folder; no copy is kept. If it was
   installed by `git clone`, new files of yours stay. If there is only a link to a folder elsewhere, the link goes, and
   what it leads to is not touched; a link to a clone of the very repository of the skill stays, and git updates that clone. Some programs read the universal folder and one of their own too, as Codex does: another skill of the
@@ -207,7 +213,10 @@ something of the skill's name lies already.
 - The answer says what was there before: from where it was, if that is written down on this computer, with the command that takes
   it back; else that it was another skill of the name, or one changed by hand.
 - In programs that you have not chosen, another skill of the name is left alone, and you are told.
-- If the skill is kept up to date already, the new program gets the version that the others have, and a newer one goes on waiting.
+- A copy counts as this skill if more than half of the `SKILL.md` of any version is in yours. One from before the author rewrote the
+  history of the repository, and changed by hand since, cannot be told from another skill.
+- If the skill is kept up to date already, the new program gets the version that the others have, and a newer one goes on waiting. What
+  lies there under the skill's name and is no known version stays until that one has waited, because it may be a changed copy of it.
 - If it is kept up to date from another source, the address you give takes its place: the latest version from there goes into all
   the programs that had the skill from the old one, and the wait stays as you have set it. If it cannot be downloaded, all stays as it was.
 
