@@ -1476,7 +1476,7 @@ git_works() {   # on a Mac without developer tools a call of git opens a window
 }
 clone_git() {   # clone_git CLONE COMMAND…: asks this very folder's repository, whatever the environment says or lies above it. Git's index is left to the person's own git, and whether a file may be started is no edit
     in=$1; shift
-    (unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY; GIT_CEILING_DIRECTORIES=$(dirname "$in") GIT_OPTIONAL_LOCKS=0 exec git -C "$in" --work-tree=. -c core.fileMode=false -c core.quotePath=false "$@") 2>/dev/null </dev/null
+    (unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY; GIT_CEILING_DIRECTORIES=$(dirname "$in") GIT_OPTIONAL_LOCKS=0 exec git -C "$in" --work-tree=. -c core.fileMode=false -c core.quotePath=false -c diff.renames=false "$@") 2>/dev/null </dev/null
 }
 names_by() { clone_git "$@" | tr '\0' '\n' | sort; }   # names_by CLONE COMMAND… -z …: without -z git writes a name with a quote mark or a backslash in another way
 unpushed() {   # unpushed CLONE [COMMIT]: is there something in it that is nowhere else? An edit of a file that git knows, a commit, a stash; in its submodules too. New files do not count: they stay in any case. Whatever git cannot tell counts. Says in why. COMMIT: one that is known to be published
@@ -1489,8 +1489,12 @@ unpushed() {   # unpushed CLONE [COMMIT]: is there something in it that is nowhe
     # Of a file that git was told to pass over it does not say that it has been edited.
     tr '\0' '\n' < "$T/marked" | sed -n 's/^[a-zS] //p' | while IFS= read -r f; do [ ! -e "$1/$f" ] || exit 1; done || return 0
     [ -z "$edits" ] || begun_here "$1" || return 0
-    ! clone_git "$1" rev-parse -q --verify refs/stash >/dev/null || return 0
-    own=$(clone_git "$1" rev-list --ignore-missing -n 1 HEAD --branches --not --remotes --tags $(were_there "$1") $2) && [ -z "$own" ] || return 0
+    ! alone "$1" $2 || return 0
+    # The repository of a submodule that is not checked out now is in there too.
+    parts=$(clone_git "$1" ls-files -s | sed -n 's/^160000 \([0-9a-f]*\) .*/\1/p')
+    if in_there=$(git_file "$1" modules) && [ -d "$in_there" ]; then
+        find "$in_there" -type f -name HEAD | while IFS= read -r f; do f=${f%/HEAD}; [ ! -d "$f/objects" ] || ! (alone "$f" $parts) || exit 1; done || return 0
+    fi
     names_by "$1" ls-files -z -s | sed -n 's/^160000 \([0-9a-f]*\) [0-9]	/\1 /p' | while read -r h f; do [ ! -e "$1/$f/.git" ] || ! (unpushed "$1/$f" "$h") || exit 1; done || return 0
     why=; return 1
 }
@@ -1500,18 +1504,52 @@ were_there() {   # were_there CLONE: commits that are published, though no remot
         j=$(git_file "$1" logs/refs/remotes) && find "$j" -type f -exec cut -d' ' -f1,2 {} \; 2>/dev/null | tr ' ' '\n' | tail -n 300
     } | grep -E '^[0-9a-f]{40,64}$' | grep -v '^0*$' | sort -u
 }
-begun_here() {   # begun_here CLONE: are the edits nothing but files of the version to come, because putting it there was broken off?
-    [ -n "$version_at" ] && clone_git "$1" diff --cached --quiet HEAD && clone_git "$1" diff --name-only HEAD > "$T/edits" && clone_git "$1" diff --name-only "$version_at" > "$T/others" &&
-        [ -z "$(sort "$T/edits" "$T/others" | uniq -d)" ]
+by_whom() {   # by_whom CLONE COMMIT: which files are not as in HEAD, into $T/edits, and which of these are not as in this commit either, into $T/persons. 1: no answer
+    clone_git "$1" rev-parse -q --verify "$2^{commit}" >/dev/null || return 1
+    for k in "edits HEAD" "staged --cached HEAD" "differ $2" "staged_by --cached $2"; do
+        clone_git "$1" diff -z --name-only ${k#* } -- > "$T/raw" || return 1; tr '\0' '\n' < "$T/raw" | sort > "$T/${k%% *}"
+    done
+    comm -12 "$T/staged" "$T/staged_by" | sort -u - "$T/differ" > "$T/others"
+    sort -u "$T/edits" "$T/staged" > "$T/raw"; mv "$T/raw" "$T/edits"; comm -12 "$T/edits" "$T/others" > "$T/persons"
 }
-tied() {   # tied CLONE: are there other folders that live from its repository? Without it they would be dead. Says in why
+begun_here() {   # begun_here CLONE: are the edits nothing but files that this program was putting there when it was broken off?
+    : > "$T/unknown"; for at_last in $version_at $(begun_at "$1"); do
+        by_whom "$1" "$at_last" || continue
+        if [ -s "$T/unknown" ]; then comm -12 "$T/unknown" "$T/persons" > "$T/raw"; mv "$T/raw" "$T/unknown"; else cp "$T/persons" "$T/unknown"; fi
+        [ -s "$T/unknown" ] || return 0
+    done
+    return 1
+}
+begun_at() { clone_git "$1" for-each-ref --format='%(objectname)' "refs/$NAME"; }   # begun_at CLONE: the versions that it was being brought to and has not come to. The clone itself remembers them: by then the state may know of a later one only
+forget_begun() { clone_git "$1" for-each-ref --format='%(refname)' "refs/$NAME" | while read -r r; do clone_git "$1" update-ref -d "$r"; done; }
+take_back() {   # take_back CLONE: files that an earlier version had brought when it was broken off are again as in HEAD; else they would pass for the person's edits
+    for at_last in $(begun_at "$1"); do
+        [ "$at_last" != "$version_at" ] && by_whom "$1" "$at_last" || continue
+        comm -23 "$T/edits" "$T/persons" > "$T/ours_there"
+        while IFS= read -r f; do clone_git "$1" --literal-pathspecs reset -q HEAD -- "$f"; clone_git "$1" --literal-pathspecs checkout -q -- "$f"; done < "$T/ours_there"
+        names_by "$1" diff -z --name-only --diff-filter=A HEAD "$at_last" | while IFS= read -r f; do ! same_as "$1" "$at_last" "$f" || rm -f "$1/$f"; done
+    done
+}
+same_as() { [ -f "$1/$3" ] && [ ! -L "$1/$3" ] && ! linked "$1" "$3" && [ "$(clone_git "$1" hash-object -- "$3")" = "$(clone_git "$1" rev-parse "$2:$3")" ]; }   # same_as CLONE COMMIT FILE
+alone() {   # alone CLONE COMMIT…: is there a stash in its repository, or a commit that no remote branch has? One on no branch may be only in another folder that works with it. The commits given are known to be published. No answer counts as yes
+    kept_in=$1; shift
+    ! clone_git "$kept_in" rev-parse -q --verify refs/stash >/dev/null || return 0
+    own=$(clone_git "$kept_in" rev-list --ignore-missing -n 1 HEAD $(clone_git "$kept_in" worktree list --porcelain | sed -n 's/^HEAD //p' | grep -v '^0*$') --branches --not --remotes --tags $(were_there "$kept_in") "$@" --) || return 0   # "--": in the repository of a submodule HEAD is a file too
+    [ -n "$own" ]
+}
+tied() {   # tied CLONE: are there other folders that live from its repository? Without it they would be dead. One on a drive that is not there now is locked. Says in why
     [ -d "$1/.git" ] || return 1
-    others=$(clone_git "$1" worktree list --porcelain | sed -n 's/^worktree //p' | tail -n +2 | while IFS= read -r f; do [ ! -d "$f" ] || echo "$f"; done)
+    others=$(clone_git "$1" worktree list --porcelain | sed -n -e 's/^worktree //p' -e 's/^locked.*/locked/p' | tail -n +2 | while IFS= read -r f; do [ "$f" != locked ] && [ ! -d "$f" ] || echo "$f"; done)
     why="other folders work with the repository in this one (git worktree), so it is left as it is"; [ -n "$others" ] || { why=; return 1; }
 }
-stuck() {   # stuck CLONE: is git at work there, or did it leave its lock? Says in why
-    at_work=$(git_file "$1" index.lock) && [ -e "$at_work" ] || return 1
-    why="git is at work in this folder, or was broken off there; if no git is running, delete $(short "$at_work")"
+stuck() {   # stuck CLONE: is git at work there, did it leave its lock, or is something of the person's half done? Says in why
+    why="git is at work in this folder, or was broken off there; if no git is running, delete"
+    ! { at_work=$(git_file "$1" index.lock) && [ -e "$at_work" ]; } || { why="$why $(short "$at_work")"; return 0; }
+    why="a merge, rebase or the like is not finished in this folder, so it is left as it is"
+    for k in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-merge rebase-apply; do
+        ! { at_work=$(git_file "$1" $k) && [ -e "$at_work" ]; } || return 0
+    done
+    why=; return 1
 }
 pull() {   # a clone belongs to git: it brings the version, and an edited file that the version does not change stays as it is. Only where the histories part nothing may be unpushed
     git_works || { unpushed "$1"; return 1; }
@@ -1522,6 +1560,7 @@ pull() {   # a clone belongs to git: it brings the version, and an edited file t
     [ "$(version_of "$T/then")" = "$version" ] || { why="git has fetched something else than the version expected"; return 1; }
     if ! clone_git "$1" merge-base --is-ancestor "$version_at" HEAD; then   # else it has this version, or a person has pulled a later one
         ! stuck "$1" || return 1
+        take_back "$1"
         came_from=$(clone_git "$1" rev-parse HEAD) from_branch=$(clone_git "$1" symbolic-ref -q --short HEAD); to_branch=$from_branch
         if clone_git "$1" merge-base --is-ancestor HEAD "$version_at"; then
             f=$(changed_by_both "$1"); [ -z "$f" ] || { why="you have changed $(shown "$f") in this folder and the new version changes it too, so it is left as it is"; return 1; }
@@ -1532,8 +1571,10 @@ pull() {   # a clone belongs to git: it brings the version, and an edited file t
             [ "$to_branch" = "$branch" ] || to_branch=   # another branch of the person's stays where it is
         fi
         # All or nothing: else a file that could not be replaced would pass for one that the person has edited.
-        go_to "$1" "$version_at" "$to_branch" || { said=$why; go_to "$1" "$came_from" "$from_branch"; why=$said; return 1; }
+        clone_git "$1" update-ref "refs/$NAME/$version_at" "$version_at"
+        go_to "$1" "$version_at" "$to_branch" || { said=$why; ! go_to "$1" "$came_from" "$from_branch" || forget_begun "$1"; why=$said; return 1; }
     fi
+    forget_begun "$1"
     take_along "$1"
 }
 go_to() {   # go_to CLONE COMMIT BRANCH: what the person has edited or added stays, and where that is not possible it is refused
@@ -1543,10 +1584,10 @@ go_to() {   # go_to CLONE COMMIT BRANCH: what the person has edited or added sta
     {   names_by "$1" diff -z --name-only HEAD > "$T/edits"; names_by "$1" diff -z --name-only "$2" > "$T/differ"
         comm -12 "$T/edits" "$T/others" | comm -23 - "$T/differ"
         names_by "$1" diff -z --name-only --diff-filter=A HEAD "$2" | while IFS= read -r f; do
-            [ ! -f "$1/$f" ] || [ -L "$1/$f" ] || linked "$1" "$f" || [ "$(clone_git "$1" hash-object -- "$f")" != "$(clone_git "$1" rev-parse "$2:$f")" ] || printf '%s\n' "$f"
+            ! same_as "$1" "$2" "$f" || printf '%s\n' "$f"
         done
     } | sort -u > "$T/there_yet"
-    while IFS= read -r f; do clone_git "$1" --literal-pathspecs add -A -f -- "$f"; done < "$T/there_yet"
+    while IFS= read -r f; do clone_git "$1" --literal-pathspecs reset -q "$2" -- "$f"; done < "$T/there_yet"
     if [ -n "$3" ]; then set -- "$1" "$2" -B "$3"; else set -- "$1" "$2" --detach; fi
     clone_git "$1" checkout -q --no-overwrite-ignore "$3" ${4:+"$4"} "$2" >/dev/null || {
         while IFS= read -r f; do clone_git "$1" --literal-pathspecs reset -q -- "$f"; done < "$T/there_yet"
@@ -1708,7 +1749,9 @@ run() {   # what the scheduler calls
 alike_names() { [ "$(printf %s "$1" | tr A-Z a-z)" = "$(printf %s "$2" | tr A-Z a-z)" ]; }
 no_answer() { echo "$host:$limit" > "$T/refusal"; die "$(why_not). Nothing was changed."; }   # turn_on runs in a process of its own: whoever started it looks there
 change_source() {   # the state at hand is of another source, or there is none: begins one of the new source. Leaves in $T/old.was the files of the old one, sets until_now
-    [ -z "$host" ] || until_now=$(label) until_page=$(address)
+    if [ -n "$host" ]; then
+        until_now=$(label); until_page=$([ -z "$head" ] || path=$there; way_back "$S/SKILL.md")   # where it is now, though that version may still wait
+    fi
     cut -d' ' -f2- "$T/file" > "$T/old.was"; : > "$T/add.was"; : > "$T/way.was"
     if [ -n "$replacing" ] && [ -n "$host" ]; then   # its folders go over to the new source, and its days stay
         was_days=$days; cat "$T/old" >> "$T/old.was";
@@ -2177,20 +2220,36 @@ what_was_there() {   # for the answer: whose were the copies that give way, as f
         ! in_dir "$(real_path "$d")" || continue   # a link to this very skill
         ! sed -n 's/^dir [a-z]* //p' "$ROOT/$skill/state" 2>/dev/null | grep -qxF "$d" || on_from_here || continue
         (now="$host $repo"; recorded "$d"; case $? in
-            0) ! alike_names "$now" "$host $repo" || exit 1; printf 'from\t%s\t%s\n' "$(source_in_full)" "$(address)" ;;
-            2) printf 'from\t%s\t\n' "$elsewhere" ;;
-            *) exit 1 ;; esac) || printf 'none\t%s\n' "$d"
-    done | awk '!was[$0]++' | cat - "$T/links" > "$T/before"
+            0) ! alike_names "$now" "$host $repo" || exit 1; label=$(source_in_full) page=$(way_back "$d/SKILL.md") ;;
+            2) label=$elsewhere page= ;;
+            *) exit 1 ;; esac
+         # An installer's record is one of the past: nobody has looked since whether the skill is still from there.
+         if [ -e "$d/.git" ]; then known="the skill from"; elif [ -n "$from_gh" ] || [ "$d" = "$(real_path "$HOME/$SHARED/$skill")" ]; then known="a skill once installed from"; else exit 1; fi
+         printf 'from\t%s\t%s\t%s\n' "$d" "$known $label" "$page") || printf 'none\t%s\n' "$d"
+    done | cat - "$T/links" > "$T/before"
 }
-tell_before() {   # tell_before INDENT: what was there before, and how to take it back
+way_back() {   # way_back SKILL.md: the address for the command that brings the skill in hand back; nothing if add would not know it there by its name
+    c=${path##*/}; c=${c:-${repo##*/}}
+    ! { [ "$c" = "$skill" ] || [ "$(inner_name "$1")" = "$skill" ]; } || address
+}
+still_there() { { [ -e "$1" ] || [ -L "$1" ]; } && ! grep -qxF "dir ok $1" "$ROOT/$skill/state" 2>/dev/null; }   # still_there FOLDER: has what gives way not gone yet?
+tell_before() {   # tell_before INDENT: what was there before, and how to take it back; and what is still there, because the version has to wait or cannot be put there yet
     [ -n "$replacing" ] || return 0
-    [ -z "$until_now" ] || say "$1Until now it was kept up to date from $until_now. To take that back: $(how add "$until_page")"
-    while IFS='	' read -r known label page; do case $known in
-        from) say "$1In its place was the skill from $label.${page:+ To take that back: $(how add "$page")}" ;;
-        link) say "$1$(short "$label") was only a link to $(short "$page"), which stays as it is." ;;
-    esac; done < "$T/before"
-    sed -n 's/^none	//p' "$T/before" | while IFS= read -r d; do short "$d"; done > "$T/part"
+    [ -z "$until_now" ] || say "$1Until now it was kept up to date from $until_now.${until_page:+ To take that back, in its latest version: $(how add "$until_page")}"
+    : > "$T/part"; : > "$T/staying"; : > "$T/told"
+    while IFS='	' read -r known d label page; do
+        if still_there "$d"; then
+            if [ -n "$page" ]; then say "$1$(short "$d") still has $label, until the new version can be put there. To keep that one: $(how add "$page")"
+            else short "$d" >> "$T/staying"; fi
+        else case $known in
+            from) ! grep -qxF "$label" "$T/told" || continue; printf '%s\n' "$label" >> "$T/told"
+                say "$1In its place was $label.${page:+ To take that back, in its latest version: $(how add "$page")}" ;;
+            link) say "$1$(short "$d") was only a link to $(short "$label"), which stays as it is." ;;
+            none) short "$d" >> "$T/part" ;;
+        esac; fi
+    done < "$T/before"
     [ ! -s "$T/part" ] || say "$1What was there before was another skill of the same name, or one changed by hand: $(listed_in "$T/part")."
+    [ ! -s "$T/staying" ] || say "$1What lies there now stays until the new version can be put in its place: $(listed_in "$T/staying"). Until then you can move away what you want to keep."
 }
 no_address() { replacing= from_there=; for k in agreed into gives before notes odd; do : > "$T/$k"; done; rm -f "$T/skill.md"; }   # the skill in hand is taken without one: nothing gives way
 take_up() { new_skill "$1"; no_address; }   # take_up SKILL
@@ -2209,7 +2268,8 @@ edited() {   # edited FOLDER: is it this very skill, with changes of somebody's,
 on_from_here() { is_on "$skill" && alike_names "$(noted "$skill" host) $(noted "$skill" repo)" "$host $repo"; }
 yields() {   # yields in|out FOLDER_OF_SKILLS: may the other skill there be put out of the way? Into $T/gives, or into $T/taken why not
     its_at=$2/$skill real=$(real_path "$its_at") at=$(real_path "$2")/$skill
-    if [ -L "$its_at" ] && { [ "$1" = out ] || [ ! -e "$real" ] || ! grep -qxF "$real" "$T/meant_at"; }; then what="link $at"   # the link goes, what it leads to is not touched
+    if [ "$(real_path "$2")" != "$(straight "$2")" ] && in_git "$(real_path "$2")"; then note "$(short "$2") leads into a git checkout: left alone." >> "$T/taken"; return 1
+    elif [ -L "$its_at" ] && { [ "$1" = out ] || [ ! -e "$real" ] || ! grep -qxF "$real" "$T/meant_at"; }; then what="link $at"   # the link goes, what it leads to is not touched
     elif grep -qxF "link $real" "$T/other" && [ ! -L "$real/SKILL.md" ]; then note "$(short "$2") leads into a git checkout: left alone." >> "$T/taken"; return 1
     elif [ -e "$real/.git" ] && { unpushed "$real" || tied "$real"; }; then note "$(short "$its_at"): $why." >> "$T/taken"; return 1
     else what="$(hashes "$real/SKILL.md" | head -n 1) $real"; fi

@@ -109,6 +109,12 @@ def hidden(text):
     for f, has, _ in own:
         for v in sorted(has & shared - {'erroractionpreference'}):   # that one is meant for what is called
             yield f'{f} hides ${v}'
+    keys = {}   # a hashtable does not tell NowHere from Nowhere
+    for table, key in re.findall(r'\$([GX])\.(\w+)', text):
+        keys.setdefault((table, key.lower()), set()).add(key)
+    for (table, _), written in keys.items():
+        if len(written) > 1:
+            yield f'${table} has one key for {" and ".join(sorted(written))}'
 
 
 if __name__ == '__main__':

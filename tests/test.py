@@ -738,6 +738,59 @@ def clones_that_git_cannot_bring_on():
     h.daily()
     check('without it the rest comes, and what the person has edited stays', git('rev-parse', 'HEAD') == r.head and git('status', '--porcelain') == 'M config.json' and (clone / 'config.json').read_text() == 'mine', (h.do('status'), git('status', '--porcelain')))
 
+    # The same with a program, a file that has another name now, and a further version before anybody looks at the lock.
+    for further in False, True:
+        h, r, clone, git = clone_on(files={**V1, 'long.txt': 'a line\n' * 30, 'config.json': '{}'})
+        r.push({'same.txt': 'theirs', 'run.sh': ('run', 'new'), 'long.txt': None, 'other/long.txt': 'a line\n' * 30})
+        first = r.head
+        h.daily()
+        git('fetch', '-q', f'{world.web}github.com/maker/demo.git', first)
+        git('update-ref', f'refs/skill-refresher/{first}', first)
+        (clone / 'config.json').write_text('mine')
+        (clone / 'same.txt').write_text('theirs')
+        (clone / 'run.sh').write_text('new')
+        (clone / 'other').mkdir()
+        (clone / 'long.txt').rename(clone / 'other/long.txt')
+        (clone / '.git/index.lock').write_text('')
+        h.daily(2.1)
+        if further:
+            r.push({'same.txt': 'theirs again', 'run.sh': ('run', 'newer')})
+        h.daily()
+        (clone / '.git/index.lock').unlink()
+        h.daily(2.1)
+        check(f'killed in the middle, with a program and a file of another name{", and another version since" if further else ""}: it comes', git('rev-parse', 'HEAD') == r.head and git('-c', 'core.fileMode=false', 'status', '--porcelain') == 'M config.json' and not (clone / 'long.txt').exists() and not git('for-each-ref', 'refs/skill-refresher'), (h.do('status'), git('status', '--porcelain')))
+
+    # A file that has another name now and cannot be deleted.
+    h, r, clone, git = clone_on(files={**V1, 'data/long.txt': 'a line\n' * 30})
+    r.push({'data/long.txt': None, 'other/long.txt': 'a line\n' * 30})
+    at = git('rev-parse', 'HEAD')
+    if WINDOWS:
+        held = subprocess.Popen([sys.executable, '-c', 'import sys; f = open(sys.argv[1]); input()', str(clone / 'data/long.txt')], stdin=subprocess.PIPE)
+        time.sleep(1)
+    else:
+        (clone / 'data').chmod(0o555)
+    later(h)
+    check('a file that was renamed and cannot be deleted: the former version stays whole', git('rev-parse', 'HEAD') == at and git('status', '--porcelain') == '' and 'could not be replaced' in h.do('status'), (h.out, git('status')))
+    if WINDOWS:
+        held.communicate(b'\n')
+    else:
+        (clone / 'data').chmod(0o755)
+    h.daily()
+    check('and comes when it can', fine(h, r, git) and not (clone / 'data/long.txt').exists(), h.out)
+
+    # Something of the person's is half done.
+    h, r, clone, git = clone_on()
+    git(*ME, 'checkout', '-q', '-b', 'side')
+    git(*ME, 'commit', '-q', '--allow-empty', '-m', 'side')
+    git('checkout', '-q', 'main')
+    git(*ME, 'merge', '-q', '--no-ff', '--no-commit', 'side')
+    r.push(V2)
+    later(h)
+    check('a merge that is not finished stays as it is, and it is said', (clone / '.git/MERGE_HEAD').exists() and 'a merge, rebase or the like is not finished' in h.do('status'), h.out)
+    git(*ME, 'merge', '--abort')
+    h.daily()
+    check('without it the version comes', fine(h, r, git), h.out)
+
     # After a rewritten history the commits of before are known by the journal.
     for own_fetch in False, True:
         h, r, clone, git = clone_on()
@@ -977,8 +1030,8 @@ def adding_again():
     h.put(CLAUDE, {'SKILL.md': md('demo', 'foreign'), 'x': 'y'})
     h.do('add', 'https://github.com/another/place/tree/main/demo')
     check('another address takes over in every place where something of the name lies, and the answer tells how to take it back', h.code == 0 and h.state()['repo'] == 'another/place' and len(h.state()['dir']) == 3 and h.has(AGENTS, {'SKILL.md': md('demo', 'other'), 'tool.sh': None}) and h.has(CLAUDE, {'SKILL.md': md('demo', 'other'), 'x': None}) and
-          'Until now it was kept up to date from GitHub: maker/skills. To take that back: ' in h.out and 'What was there before was another skill of the same name, or one changed by hand: ~' in h.out, h.out)
-    back = re.search(r'take that back: .* add (https://\S+)', h.out).group(1)
+          'Until now it was kept up to date from GitHub: maker/skills. To take that back, in its latest version: ' in h.out and 'What was there before was another skill of the same name, or one changed by hand: ~' in h.out, h.out)
+    back = re.search(r'take that back, in its latest version: .* add (https://\S+)', h.out).group(1)
     h.do('add', back)
     check('and that command does', h.code == 0 and h.state()['repo'] == 'maker/skills' and all(h.has(d, LATER) for d in (AGENTS, CLAUDE, CODEX)) and 'from GitHub: another/place' in h.out, h.out)
     h.do('add', 'https://github.com/another/place/tree/main/demo')
@@ -3405,6 +3458,30 @@ def install_over_clones_with_more():
     h.do('install', PAGE, 'claude-code')
     check('when that folder is gone, it is replaced', h.code == 0 and h.has(CLAUDE, now), h.out)
 
+    # Commits that only its repository has, though the folder they were made in is not there.
+    for what in 'on no branch', 'on a branch, and locked', 'in a submodule':
+        h = begin()
+        clone, git = cloned(h)
+        if what[0] == 'i':
+            world.repo('fake/part', {'p.txt': 'p'})
+            git('submodule', '--quiet', 'add', f'{world.web}github.com/fake/part.git', 'part')
+            git('commit', '-q', '-m', 'part')
+            git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+            git('checkout', '-q', '-b', 'mine', at=clone / 'part')
+            git('commit', '-q', '--allow-empty', '-m', 'mine', at=clone / 'part')
+            git('checkout', '-q', '-', at=clone / 'part')
+            git('submodule', '--quiet', 'deinit', '-f', 'part')
+        else:
+            tree = h.path('worktree')
+            git('worktree', 'add', '-q', '--detach', str(tree))
+            if 'locked' in what:
+                git('worktree', 'lock', str(tree))
+            else:
+                git('commit', '-q', '--allow-empty', '-m', 'mine', at=tree)
+            tree.rename(h.path('elsewhere'))
+        h.do('install', PAGE, 'claude-code')
+        check(f'a commit made {what}: the folder that it belongs to is not there now, and still it is left alone', h.code == 1 and whole(clone) and ('git worktree' if 'locked' in what else UNPUSHED) in h.out, h.out)
+
     h = begin()
     clone, git = cloned(h)
     subprocess.run(['git', 'init', '-q', str(clone / 'data')], check=True)
@@ -3481,14 +3558,53 @@ def install_over_clones_with_more():
     clone, git = cloned(h)
     git('remote', 'set-url', 'origin', 'https://github.com/fake/demo.git')
     h.do('add', PAGE)
-    check('a clone of another repository: the answer names it, with the command that takes it back', h.code == 0 and h.has(CLAUDE, now) and re.search(r'In its place was the skill from GitHub: fake/demo\. To take that back: .* add https://github\.com/fake/demo"?\n', h.out), h.out)
+    check('a clone of another repository: the answer names it, with the command that takes it back', h.code == 0 and h.has(CLAUDE, now) and re.search(r'In its place was the skill from GitHub: fake/demo\. To take that back, in its latest version: .* add https://github\.com/fake/demo"?\n', h.out), h.out)
     h.do('add', 'https://github.com/fake/demo')
     check('and that command does', h.code == 0 and h.has(CLAUDE, foreign) and h.state()['repo'] == 'fake/demo', h.out)
     h = begin()
     h.put(AGENTS, foreign)
     h.path('.agents/.skill-lock.json').write_text(json.dumps({'version': 3, 'skills': {'demo': {'source': 'fake/demo', 'sourceType': 'github', 'sourceUrl': 'https://github.com/fake/demo.git', 'skillPath': 'SKILL.md'}}}))
     h.do('add', PAGE)
-    check('one that npx skills has put there too', h.code == 0 and h.has(AGENTS, now) and 'was the skill from GitHub: fake/demo.' in h.out, h.out)
+    check('one that npx skills has put there too', h.code == 0 and h.has(AGENTS, now) and 'In its place was a skill once installed from GitHub: fake/demo. To take' in h.out, h.out)
+    h = begin()   # the record is about the shared folder, not about this one
+    h.put(CLAUDE, foreign)
+    h.path('.agents').mkdir(exist_ok=True)
+    h.path('.agents/.skill-lock.json').write_text(json.dumps({'version': 3, 'skills': {'demo': {'sourceUrl': 'https://github.com/fake/demo.git', 'skillPath': 'SKILL.md'}}}))
+    h.do('add', PAGE)
+    check('a record about another folder says nothing about this one', h.code == 0 and h.has(CLAUDE, now) and 'fake/demo' not in h.out and 'one changed by hand: ~' in h.out, h.out)
+
+    # Its folder here has another name than at the source: add would not find it again.
+    h = begin()
+    world.repo('fake/tools', under('skills/tool', {'SKILL.md': md('tool', 'x')}))
+    h.put(CLAUDE, {'SKILL.md': md('tool', 'x')})
+    h.do('add', 'https://github.com/fake/tools/tree/main/skills/tool')
+    on_as = h.state() and h.state()['repo']
+    h.do('add', PAGE)
+    check('no command is shown that would not work', on_as == 'fake/tools' and h.code == 0 and 'from GitHub: fake/tools' in h.out and 'take that back' not in h.out, (on_as, h.out))
+
+    # The version has to wait: what is there is still there, and that is said.
+    h, r = Home(), two_versions(0)
+    world.repo('fake/demo', foreign)
+    h.put(AGENTS, V1)
+    h.put(CLAUDE, foreign)
+    clone = cloned(h, h.path(CODEX, 'demo'))[0]
+    subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/fake/demo.git'], check=True)
+    h.do('add', PAGE)
+    check('what waits to be replaced is not called gone', h.code == 0 and h.has(CLAUDE, foreign) and 'What lies there now stays until' in h.out and 'still has the skill from GitHub: fake/demo' in h.out and 'What was there before' not in h.out and 'In its place was' not in h.out, h.out)
+    h.daily(2.1)
+    check('and then it is replaced', all(h.has(d, now) for d in (AGENTS, CLAUDE, CODEX)), h.state())
+
+    # The person's own repository with a link in it to where they develop the skill.
+    h = begin()
+    dots = h.path('dots')
+    (dots / 'skills').mkdir(parents=True)
+    subprocess.run(['git', 'init', '-q', str(dots)], check=True)
+    h.put('dev', foreign)
+    link(dots / 'skills/demo', h.path('dev/demo'))
+    link(h.path(CLAUDE), dots / 'skills')
+    h.put('.trae/skills', foreign)
+    h.do('add', PAGE)
+    check('a folder of skills that leads into a checkout: a link in there stays too', h.code == 0 and h.has('.trae/skills', now) and (dots / 'skills/demo').resolve() == h.path('dev/demo').resolve() and 'Left alone: ~' in h.out, h.out)
 
 
 @scenario
