@@ -167,3 +167,8 @@ The numbers are those of `../paths/findings.md`. Decided by the lead, 29 Decembe
 - A file kept by Git LFS: the list has the small pointer, the folder may have the real file. Today such a version is refused as a whole, because the file differs. By the table it counts as edited: as long as the pointer stays the same, the version comes and the file stays. If the pointer changes, refused as now, with the reason. A scenario for each.
 
 **Open, asked on 29 December, do not build before I write:** whether a file that is empty, or nothing but zero bytes, where the author's is not, counts as missing and is brought again: this is what a sudden power-off leaves.
+
+**17 and 18, from the second part of the chains** (`../paths/findings.md`), after everything above:
+- **17:** `remove`, `remove-all` and `uninstall` first finish what was broken off, without asking a host: before the first file is moved all of them lie in the working folder, and their hashes say where each belongs. If it was broken off before that, the old version is still whole: only the working folder goes. Where the skill was only being
+  installed and cannot be finished, what the program has put there goes again, and nothing of the person's. The answer is true in each case. If this takes more than some thirty lines in a script, tell me first.
+- **18:** whatever moment `remove` is killed at, the next command still knows of the task and of a folder put aside. If another order of the steps does it (the task before the state), do it; if there is a reason against, leave it and write the reason beside the code.
