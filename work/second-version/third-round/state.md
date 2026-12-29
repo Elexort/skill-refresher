@@ -11,8 +11,7 @@ Whoever does it: the agent that built the first two rounds. The task: parts 3 to
 - **Part 6 of `brief.md` (486c93d), all but its last point** (edited and own files in an ordinary folder: wait for the lead): built in both scripts, scenarios `clones`, `clones_with_commits_of_the_person`,
   `files_that_an_older_version_had`, `what_status_says_of_the_time`; README, CHANGELOG, the skill, design.md follow. 5 takes some 25 lines in sh, 30 in ps1.
   Decided by me: a clone that has the source's latest version with commits of the person's on top is "up to date", since git refuses nothing there; a fork is not the source, so the renamed address of the source counts as none either.
-- Then: the scenarios concerned on both systems, the reviewer (a4e513f8093e1aab2, answer in `review-4.md`), `tests/paths.py` "clone" on a copy in WSL compared with its run before (`--compare`; %TEMP%/sr4/paths.json is of 7f26d6c),
-  `report.md` (@CHECKS@), report to the lead.
+- Reviewed (`review-4.md` with a second look), fixed in 53ab351 and 351294e; checks and chains are in `report.md`. **Reported to the lead.** Waiting for: the last point of part 6 (it will change `plan`), and the decision on `review-4.md` 3 (a commit on another branch of the source; turns 15 round).
 - **Not now:** the final whole suite, `menu/screens.md`: after the developer's answer.
 - The findings of the agent with `tests/paths.py` come through the lead. Not more than `--together 4` on this computer while it works.
 - GitHub's run 52485565841 of parts 1 and 2: no failures; macos-latest got no machine.
