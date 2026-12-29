@@ -124,6 +124,7 @@ class Folders(Case):
         for d in '.claude', '.codex':
             h.path(d).mkdir()
             h.path(d, 'settings').write_text('x')
+        self.linked = None   # a part of the skill that is a link, and where it leads
         self.precious, self.commits, self.links = {}, {}, {}   # what is nowhere else: {text: where}, {commit: what}
         for place, kind in self.lies.items():
             folder, name = NAMES[place]
@@ -137,7 +138,7 @@ class Folders(Case):
                 self.slots.setdefault(place, h.path(*NAMES[place]))
         self.copies = {p: 'plain' for p in self.slots.values()}
         self.turned, self.is_on, self.said_before = None, None, ''
-        self.obstacle, self.gives_way = False, set()
+        self.obstacle, self.gives_way = bool(self.linked), set()   # only the person can take the link away
         self.touched = set()   # files of the version that the person has edited, or has one of the same name of
         h.put(AGENTS, {'SKILL.md': md('neighbour', 'not concerned'), 'config.json': 'x'}, name='neighbour')
         h.put(AGENTS, {'loose.txt': 'x'}, name=None)
@@ -297,7 +298,7 @@ class Folders(Case):
         outside.parent.mkdir(exist_ok=True)
         shutil.move(self.at / 'lib', outside)
         link(self.at / 'lib', outside)
-        self.obstacle = True   # only the person can take it away
+        self.linked = self.at / 'lib', outside
 
     def lay_other(self):
         self.write(self.versions['theirs'][0][0])
@@ -1125,6 +1126,9 @@ class Folders(Case):
             for f in 'no-tasks', 'disk-is-full':
                 self.h.path(f).unlink(missing_ok=True)
             self.beside = self.outside()
+            if self.linked and is_link(self.linked[0]):
+                self.linked[0].rmdir() if WINDOWS else self.linked[0].unlink()
+                shutil.copytree(self.linked[1], self.linked[0])
             if getattr(self, 'held', None):
                 self.set_free()
         was, seen = self.snapshot(), self.seen[-1]['status']
@@ -1134,7 +1138,7 @@ class Folders(Case):
         waits = (self.h.state() or {}).get('waiting')
         hindered = self.steps[-1] in ('install', 'on', 'other by address', 'on by address', 'day', 'wait', 'comes', 'again', 'install other') and any(s in ('no network', 'files do not come', 'no git', 'in use') for s in self.steps) or 'broken' in self.text
         self.steps.append('(day)')
-        if self.snapshot() != was and not hindered and 'deletes folder' not in self.text:
+        if self.snapshot() != was and not hindered and not self.linked and 'deletes folder' not in self.text:
             self.note(f'the next day changes the folders although nothing has happened: {[p for p in was if was[p] != self.snapshot()[p]]}')
         if waits:
             self.steps.append('(wait)')

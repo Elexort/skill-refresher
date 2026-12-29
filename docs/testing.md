@@ -24,11 +24,13 @@ after the command runs only the scenarios with it in their names; a whole name r
 do, in many orders. After every step it checks what README promises: nothing of the person's lost, the version's files exact, nothing left behind, the answer true. It is not part of the
 suite, nor does it run on GitHub: run it after a change to updates, clones, `add` or `install`, on a copy of a commit if somebody else works in the checkout.
 
-- `python3 tests/paths.py --together 4`: the whole list, six to nine minutes in WSL, half an hour on Windows. "odd" is not "failed": what is known to be odd stands in the list too, so compare with a run
-  from before the change (`--out FILE`, then `--compare ONE OTHER`, which also compares the two systems).
-- A word runs the chains with it, a whole chain runs that one, be it in the list or not. The steps are the functions of `Case`.
+- `python3 tests/paths.py --group NAME --together 4` runs one part, up to ten minutes in WSL: `config` (a file of the skill has been edited; in `paths.py`), or one of `tests/paths_folders.py`, about whatever else can lie in the folder and happen: `lies`, `lies-git` (what lies there, by every command), `sources` (from one source to
+  another and back), `person`, `author`, `several` (skills, folders), `hindered`, and `broken-day`, `broken-own`, `broken-again`, `broken-off`: the same chain once for each change to a file that the program makes in it, killed before that one. Without `--group` all of them.
+- Windows takes about five times as long. `SR_STRIDE=3` tries only every third place of the parts "broken-…".
+- "odd" is not "failed": what is known to be odd stands in the list too, so compare with a run from before the change (`--out FILE`, then `--compare ONE OTHER`, which also compares the two systems).
+- A word runs the chains with it, a whole chain runs that one, be it in the list or not. The steps are the functions of `Case`, or of `Folders` in `paths_folders.py`; "broken at 14" after a step kills the program before its 14th change.
 - `--every --lines --out FILE` (sh only, over half an hour) runs all orders and notes the lines of the script that each goes through: do this when the script has got new
-  branches; `--unique FILE` then prints the list for `CHAINS`, `--unreached FILE FUNCTION ...` the lines that no chain comes to.
+  branches; `--unique FILE` then prints the list for `CHAINS` in `paths.py` (the one in `paths_folders.py` is kept by hand: add the chain that reaches the new branch), `--unreached FILE FUNCTION ...` the lines that no chain comes to.
 
 A push runs everything on GitHub on the three systems (`.github/workflows/test.yml`), unless it changes only documents or its
 last commit says `[skip ci]`. macOS can be tried only there. For a public repository the runs are free. A macOS job that is
