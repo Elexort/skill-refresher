@@ -8,30 +8,17 @@ scripts and tests are those of `37afb45`. The whole suite without failures: Wind
 I went through the dialogue on a copy of the developer's skills with the real hosts, also
 while GitLab refused: `browser-use` finds its author by itself.
 
-**Under discussion since 29 December; until it is settled the developer does not try 0.6.0** (their fifth and sixth answers, end of `work/second-version/menu/developer.md`).
-Proposed to them, waiting for their yes to all of it:
-1. *The name works at once*, by one rule on all systems (they are inclined to accept it). If the terminal knows `~/.local/bin` (it is in PATH), the starter goes there, on Windows too: the name works
-   at once, in open windows as well. If not, we make a folder known ourselves, and the name works in new windows: Windows as now (`.bin` and PATH), macOS and Linux `~/.local/bin` and a line
-   in the shell's profile, which `uninstall` takes out. This changes what `design.md` says ("no shell profile is edited"). Homebrew's folder, proposed before, is dropped: one more branch for the sake of
-   windows that are open already. Not `%LOCALAPPDATA%\Microsoft\WindowsApps`: Windows's own folder of aliases, and not needed.
-2. *"Choose all" asks nothing about skills whose source was not found or is only similar*: one line names them and says that each can be chosen by its number. It goes on asking where
-   several have published this very version. Whoever has typed the numbers is asked as now.
-3. *Does the person develop this skill here?* By the clone's own journal (`git log -g --format=%gs HEAD` has a line that begins with "commit"), not by the e-mail of the git settings, which may have changed
-   since. `read-page`: 59 such entries; 70 of its 93 commits have the address of the settings, a noreply one. The journal is kept some 90 days; an older clone is then taken by "all", and
-   git refuses by itself where there is work of the person's own.
-4. *`install` from another repository than the skill is updated from*: today a refusal, `remove`, a second refusal ("another skill of the same name"), and only then a question at a terminal (tried on
-   29 December). Proposed: at a terminal one question at once, "kept up to date from A; take it from B instead? The copies in all programs are replaced". Without a terminal, or with
-   programs named, it refuses and says that only a person can replace it at a terminal: else a stranger's instruction could swap a skill with one command.
+**The third round is with the same agent since 29 December;** the developer tries 0.6.0 only when it is in (their fifth to seventh answers, end of `work/second-version/menu/developer.md`). Brief:
+`work/second-version/third-round/brief.md`. Its parts: 1, the name works at once (accepted: «1 Принято»); 2, "Choose all" asks nothing about skills whose source is not known (shown to them twice, no objection); 3, the
+program does not guess who develops a skill (they doubted it, I agreed: git keeps a person's work by itself); 4, `install` replaces without a question (their proposal, I agreed).
 
-**A rule by the developer's word** («списки под конкретные скиллы не заводим 100%, даже какие то узкие механизмы … согласовывать со мной»); the wording was shown to them, into `CLAUDE.md` with their answer: «Никаких
-списков и правил под отдельные скиллы. Любой узкий признак, по которому программа сама что-то решает о скилле или о компьютере, сначала согласуется с разработчиком». The other signs of
-this kind were listed for them: a link into a git repository, more than half of the lines the same, a skill moved within its repository, a program is here if its folder holds something besides skills.
+**Waiting for the developer's answer:** one thing in part 4. «Сохранять ли рядом, как `SKILL.md.bak`, файл, который больше нигде не взять (написан или правлен руками), когда `install` ставит на его место
+скилл по ссылке?» I advise yes: names such as `code-review` coincide easily, and both `npx skills` and `gh skill` ask before they replace. Send the answer to the agent.
 
-Told them besides: no rule for a skill that its own tool renews (nothing in such a folder tells it; what another tool has put there stays until the author's next version has waited, tried on 29 December).
-
-After their yes: a brief, an agent (Opus), the suite on all systems, the text of the dialogue and README, then their trial. Only then the question that is still open: **may 0.6.0 go into
-`main`?** I promised: «Пока вы его не посмотрите, пользователям 0.6 не отправлю». Then: merge, push, look at GitHub's run (the commands of README for `install` run against the real `main` there for the
-first time), delete the branch, tell them the command from README.
+**When the agent reports:** look at the edit of the shell's profile and at the change of source first, then README and the skill for agents; go through the dialogue and `install` on the copy of the developer's
+skills; `ARCHITECTURE.md`, `docs/choice.md`, `ROADMAP.md` (the addition to `one-way-to-find` is built in part 2), `dialogue-ru.md` and the Russian README; tell the developer that "Choose all" now takes `read-page` too;
+then the command for their trial. Only then the question that is still open: **may 0.6.0 go into `main`?** I promised: «Пока вы его не посмотрите, пользователям 0.6 не отправлю». After their yes: merge, push, look at
+GitHub's run (the commands of README for `install` run against the real `main` there for the first time), delete the branch, tell them the command from README.
 
 **Facts for the name** (read in the installers themselves, 29 December): Claude Code, Codex and Cursor put their command into `~/.local/bin`, uv too, Claude Code and uv on Windows as well. The profile is
 edited by uv, Bun, OpenCode and Codex; Claude Code and Cursor print the command to be typed. Codex's choice of the file: macOS zsh `~/.zprofile`, macOS bash `~/.bash_profile`, Linux zsh `~/.zshrc`,

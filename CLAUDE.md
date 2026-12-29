@@ -16,6 +16,8 @@ there two days later. A tag publishes nothing.
   against hacked versions.
 - The wait is counted from when we first saw a version, by the git host's clock. A commit's date is set by
   its author and can be forged, the machine's clock can be moved, releases do not exist everywhere.
+- No lists and no special cases for particular skills. A narrow sign by which the program itself decides something about a skill or a
+  computer is agreed with the developer first: such a thing guesses wrong in silence.
 - Linux is systemd only: cron does not make up for missed starts.
 - After a push look at the result of the tests on the three systems.
 
