@@ -31,6 +31,9 @@ it, then come the reviewer, the documents and the final whole suite on all syste
 
 **Nothing waits for the developer's answer now.**
 
+**30 December:** the rule is built and with its reviewer (a6d346c, 6983f46). I decided the agent's two questions and findings 23 to 34 (end of part 6 of the brief); to be told to the developer with the trial: a copy none of whose files fits any version gets the author's files; going back to a former source keeps the person's own files.
+From now on only losses, half done folders and broken promises are mended before the trial, the rest goes to `ROADMAP.md`.
+
 Both agents broke off on 29 December, about 22:00, because the subscription could not be used, and were told to go on at 22:35.
 
 **When the agent reports:** look at the edit of the shell's profile and at the change of source first, then README and the skill for agents; go through the dialogue and `install` on the copy of the developer's

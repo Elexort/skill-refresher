@@ -182,3 +182,17 @@ ships empty is no damage.
 - **20, a loss:** before a clone is replaced, tags made here count as branches do. A tag of the author's may stand on a commit that no remote branch has (a release branch that is gone), so only for such tags ask the clone's own remote (`git ls-remote --tags`), without a prompt or a window for a login; no answer counts as not pushed.
 - **22:** an agreement that a folder may give way holds for the source it was given for: with another source it is gone. A clone goes back to its own source as a clone.
 - **21:** the answer says what is there: only the person's files, not the former skill, and nothing about a version that will not come there.
+
+**Decided on 30 December, on your two questions and findings 23 to 34:**
+- **32, `review-6.md` 9: your b).** A version is found only if something fits: if SKILL.md is only like it, and the folder has other files of the skill, and none of them is as any version ever had it, the version counts as unknown, the author's files go in and are named. A skill of SKILL.md alone, and a copy with one file that fits, stay as in your a).
+  The answer must not say "was another skill" of a copy that stays, nor "the latest version is installed" where files are not the author's.
+- **`review-6.md` 5: no limit, ask for the size first.** GitHub's `raw` answers a HEAD with the true size, uncounted, if no compression is asked for (tried with curl and with `HttpWebRequest`, a text and a font). Only a version of the same size as the file here, as it lies or without its CRs, can be the one. Whether it is, its hash says: download it if it is small, else ask for the list of that one
+  commit, one counted request. The other two hosts tell the hash in the header already.
+- **25:** where the folder was kept up to date by this program from the former source, its list is known: only the files of that version go, the person's own stay and are named, as in a clone. So going back and forth between two sources costs no login. A folder of which nothing is known is replaced as a whole, as decided.
+- **28:** whatever is going to give way later is named at once, in the words `add ADDRESS` has for it: what lies there stays until then, and can be moved away.
+- **31:** the last word of the person holds. `add` and `install` too finish or put back what was broken off before they do what is asked, as `remove` does by 17.
+- **33:** the mark "the person's own" goes with the file; the daily run brings the author's then.
+- **29, 30, 34:** as the findings say. **23:** leave the command out where it would lead to the address just given. **24:** if it takes a line or two.
+- **26, 27:** stay as they are.
+
+From here on only a loss, a folder left half done or a promise of README that is broken is mended before the developer's trial; whatever else is found is named, for `ROADMAP.md`.
