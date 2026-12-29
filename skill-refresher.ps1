@@ -1631,8 +1631,12 @@ function Get-Unpushed($Clone, $Commit) {   # is there something in it that is no
     }
 }
 function Get-WereThere($Clone) {   # commits that are published, though no remote branch may have them now: what this program has brought, and what the remote branches had before, by their journals
-    $log = Get-GitFile $Clone 'logs/HEAD'; $first = if ($log -and (Test-File $log)) { [IO.File]::ReadAllLines($log)[0] }
-    "$(@(Get-Brought) + @(Get-Journal $Clone) + @(if ($first -match '^[0-9a-f]+ ([0-9a-f]+) .*\tclone: from ') { $Matches[1] }) | Select-Object -Unique)"   # the last: what it began with; a clone of one commit at a tag has no remote branch
+    $log = Get-GitFile $Clone 'shallow'; $cut = @(if ($log -and (Test-File $log)) { [IO.File]::ReadAllLines($log) })
+    "$(@(Get-Brought) + @(Get-Journal $Clone) + @(Get-Began $Clone | ForEach-Object { $_.Commit }) + $cut | Select-Object -Unique)"   # a clone of one commit at a tag has no remote branch
+}
+function Get-Began($Clone) {   # with which commit and from where it was cloned
+    $log = Get-GitFile $Clone 'logs/HEAD'; $line = if ($log -and (Test-File $log)) { @([IO.File]::ReadAllLines($log))[0] }
+    if ($line -match '^[0-9a-f]+ ([0-9a-f]+) .*\tclone: from (.*)') { @{ Commit = $Matches[1]; From = $Matches[2] } }
 }
 function Get-Brought {   # the versions that this program has brought
     $at = $X.version_at; if (-not $at) { $at = try { [IO.File]::ReadAllLines("$Root\$($X.Skill)\state") | Where-Object { $_ -cmatch '^version_at ' } | ForEach-Object { $_.Substring(11) } } catch { } }
@@ -1643,7 +1647,7 @@ function Get-Journal($Clone, $Remote) {   # which commits its remote branches ha
     if ($j -and (Test-Folder $j)) { [IO.Directory]::GetFiles($j, '*', 'AllDirectories') | ForEach-Object { [IO.File]::ReadAllLines($_) } | ForEach-Object { ($_ -split ' ')[0, 1] } | Where-Object { $_ -match '^[0-9a-f]{40,64}$' -and $_ -notmatch '^0+$' } | Select-Object -Last 300 }
 }
 function Test-OwnCommits($Clone) {   # is there a commit in it that the source does not have, by what its remote branches have or had? A fork is not the source: whoever keeps a variant of their own there would find it gone from the folder. No answer counts as yes
-    $known = @(foreach ($r in @(Get-RemotesThere $Clone)) { "--remotes=`"$r`""; Get-Journal $Clone $r }) + @(Get-Brought)
+    $known = @(foreach ($r in @(Get-RemotesThere $Clone)) { "--remotes=`"$r`""; Get-Journal $Clone $r }) + @(Get-Began $Clone | Where-Object { Test-LeadsHere $_.From } | ForEach-Object { $_.Commit }) + @(Get-Brought)
     $r = Invoke-Git $Clone "rev-list --ignore-missing -n 1 HEAD --not $known --"; [bool]($r.Code -or $r.Out.Trim())
 }
 function Test-PushedAway($Clone) { $r = Invoke-Git $Clone "rev-list --ignore-missing -n 1 HEAD --not --remotes $(Get-WereThere $Clone) --"; -not ($r.Code -or $r.Out.Trim()) }   # are they pushed somewhere?
@@ -1790,11 +1794,11 @@ function Set-Commit($Clone, $At, $Branch) {   # goes to this commit. What the pe
     }
 }
 function Get-RemotesThere($Clone) {   # those of its remotes that are the source
-    foreach ($r in @(Get-GitLines $Clone 'remote')) {
-        $keep = $X.Clone(); $mine = $false
-        try { Read-Address (Get-AsPage (Invoke-Git $Clone "config remote.$r.url").Out.Trim()); $mine = "$($X.host) $($X.repo)" -eq "$($keep.host) $($keep.repo)" } catch { } finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }
-        if ($mine) { $r }
-    }
+    foreach ($r in @(Get-GitLines $Clone 'remote')) { if (Test-LeadsHere (Invoke-Git $Clone "config remote.$r.url").Out.Trim()) { $r } }
+}
+function Test-LeadsHere($Address) {   # is it the source?
+    $keep = $X.Clone()
+    try { Read-Address (Get-AsPage $Address); "$($X.host) $($X.repo)" -eq "$($keep.host) $($keep.repo)" } catch { $false } finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }
 }
 
 function Update-Self($Today, $File) {   # the program itself, by the same steps. File: the state of the skill whose run this is
@@ -1967,7 +1971,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         }
         $X.Adding = $true; $X.WasOn = $wasOn; $X.UntilNow = "$($X.UntilNow)"; $until = $X.UntilNow; $X.Given = "$($to.path)"; $X.Created = $to.Created; $X.head = ''; $X.touched = ''
         if ("$($G.Days)") { $X.days = $G.Days }
-        if ($G.Replacing) { $X.way = @($X.way) + $G.Gives }
+        if ($G.Replacing) { $new = @($G.Gives | ForEach-Object { $_.Path }); $X.way = @($X.way | Where-Object { $_.Path -notin $new }) + $G.Gives }   # what is agreed to now takes the place of what was before
         foreach ($d in $G.Agreed) { $X.yes += @{ Was = @(Get-Hashes "$d\SKILL.md")[0]; Path = $d } }
         # A copy that has the version's SKILL.md but was damaged elsewhere is put right; one of a program that install was given, whatever was changed in it.
         $md = "$(@($X.file | Where-Object { $_.File -ceq 'SKILL.md' } | ForEach-Object { $_.Hash })[0])"

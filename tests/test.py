@@ -682,7 +682,7 @@ def clones_with_commits_of_the_person():
     said = h.do('add', 'https://github.com/maker/demo')
     check('a clone of the source with another text committed on top is the source\'s all the same', fine(h, r, git) and 'Your own commits are not in ~' in said and 'another skill' not in said, said)
     # An address given while a version waits: what is committed after that is not agreed to.
-    for more in False, True:
+    for more in False, True, 'twice':
         h, r = Home(), world.repo('maker/demo', V1)
         clone = h.path(AGENTS, 'demo')
         subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
@@ -698,9 +698,13 @@ def clones_with_commits_of_the_person():
             git(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine too')
             git('update-ref', 'refs/remotes/own/main', 'HEAD')
             at = git('rev-parse', 'HEAD')
+        if more == 'twice':
+            h.do('add', 'https://github.com/maker/demo')
         h.daily(2.1)
-        if more:
+        if more is True:
             check('a commit made after the address was given stops the version', git('rev-parse', 'HEAD') == at and OWN in h.do('status'), h.out)
+            h.do('add', 'https://github.com/maker/demo')
+            check('the address given again counts for it too', fine(h, r, git), h.out)
         else:
             check('and it comes when it has waited', fine(h, r, git), h.out)
 
@@ -726,6 +730,21 @@ def clones_with_commits_of_the_person():
     subprocess.run(['git', 'clone', '-q', '--depth', '1', '--branch', 'v1', f'{world.web}github.com/fake/demo.git', str(clone)], check=True)
     h.do('install', PAGE, 'claude-code')
     check('a clone of one commit at a tag is replaced', h.code == 0 and h.has(CLAUDE, LATER) and not (clone / '.git').exists(), h.out)
+
+    # The same from the source itself, which has rewritten its history since.
+    h, r = Home(), world.repo('maker/demo', V1)
+    hosts.git(r.dir, 'tag', 'v1', r.head)
+    clone = h.path(AGENTS, 'demo')
+    subprocess.run(['git', 'clone', '-q', '--depth', '1', '--branch', 'v1', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
+    git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
+    log = clone / '.git/logs/HEAD'
+    log.write_bytes(re.sub(rb'clone: from .*', b'clone: from https://github.com/maker/demo.git', log.read_bytes()))   # as if it had come from the real host
+    world.later(1)
+    r.push({**V1, 'more.txt': 'a'}, new=True)
+    world.later(5)
+    h.do('add', 'demo')
+    check('a clone of one commit at a tag, and a rewritten history: nothing in it is the person\'s, so the version comes', h.code == 0 and git('rev-parse', 'HEAD') == r.head and (clone / 'more.txt').exists(), h.out)
 
     # A tag that only this repository has is no place where a commit is kept.
     h = Home()

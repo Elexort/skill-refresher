@@ -74,3 +74,43 @@ By the same reviewer as `review-3.md`, a separate agent on Opus. The change was 
 - Scenarios in WSL, no failures, 187 checks: `clones`, `clones_with_commits_of_the_person`, `files_that_an_older_version_had`, `what_status_says_of_the_time`, `clones_that_git_cannot_bring_on`, `adding_again`, `dialogue_addresses`, `install_over_clones_with_more`. None of the suite's scenarios was run on Windows this time, only probes.
 
 Not checked: macOS, bash 3.2 and the BSD tools in a run; the dialogue beyond `dialogue_addresses`; a long history; GitLab without its list of pushes.
+
+## The second look
+
+At 53ab351, by the same reviewer: only the fixes. The change was read in full in both scripts; probes on a copy on Windows 11 and in WSL (dash, mawk), with the same results on both. "New" is held against 4147411, the commit before part 6. No scenarios of the suite were run.
+
+### Must fix
+
+**S1. The address given a second time does not count, though the program asks for it** (`turn_on`, where `gives` is added to `way`; `Enable-Skill`, `$X.way = @($X.way) + $G.Gives`). New, reproduced in every run.
+- How it shows: `add ADDRESS` while a version waits; a further commit, pushed; `add ADDRESS` again. The answer says once more "Your own commits stay in ~/… until the new version comes there", but when it has waited: "there are commits of yours in it that GitHub: maker/demo does not have … or push them and give the address of the skill". Whoever does so gets the same answer for ever.
+  Also without a wait: the address is refused because of an edit, the edit is taken back, a commit is pushed, the address given again: exit code 1, the same words.
+- Why: the state then has two entries "on" for the folder, and `gives_way` / `Test-GivesWay` takes the first, with the former HEAD. While the entry held the hash of SKILL.md this showed only if that file was changed.
+- Fix, tried in both scripts, it helps in both cases: entries of a folder that is in `gives` now replace the former ones of that folder. In sh:
+  `awk '{ p = $0; sub(/^[^ ]* [^ ]* /, "", p) } FILENAME == ARGV[1] { new[p]; next } !(p in new)' "$T/gives" "$T/way" > "$T/part"; cat "$T/part" "$T/gives" > "$T/way"`; in ps1 the same with `Where-Object { $_.Path -notin … }`. A scenario with the address given twice.
+
+### Should fix
+
+**S2. A clone of one commit at a tag is said to have "commits of yours" if the author has rewritten the history since** (`own_commits`; `Test-OwnCommits`). New since 10b8fc7, I had not seen it there. Reproduced.
+- How it shows: `git clone --depth 1 --branch v1 …`, the author rewrites the history, then `add NAME`: refused, code 1, "there are commits of yours in it that GitHub: maker/demo does not have". There are none. With the address it comes. If the skill was turned on before the rewriting, all is well, because the state knows the commit.
+  By reading, the same for a tag on a side branch of the author's.
+- Why: the first line of `logs/HEAD` is asked in `were_there` only.
+- What I would do (not tried): ask it in `own_commits` too, but only if the address after "clone: from" is the source, or a fork's commit would pass for the source's.
+
+### Remarks
+
+- S3. The first line of `logs/HEAD` goes when git tidies up its journals (after 90 days by default, with `git gc`, which a fetch can start by itself). Then finding 4 is back; reproduced with `git reflog expire`. The commits in `.git/shallow` say the same and stay: they came from a remote, and a commit of the person's is never among them. Asking both costs a line.
+- S4. sh leaves two blanks where git has an empty line between two complaints ("in them: z.  The following"), ps1 one.
+
+### The findings
+
+| Finding | State |
+|---|---|
+| 1, a waiting version downloaded | done: by the new scenario for three hosts, by reading, and not when the author has taken a version back after a minute either |
+| 2, the sentence on files that are left | done, in the README and the skill for agents too |
+| 3 | left to the lead |
+| 4, one commit at a tag | done for replacing; see S2, S3 |
+| 5, a consent that outlives | done: a later commit stops the version, and the answer says what will become of the commits; but see S1 |
+| 6, never back | done: it waits and says so; and when the author has withdrawn the pulled version, the next one comes |
+| 7, 8, 12 | done; a name in Cyrillic is shown as it is on both, more than five are counted |
+
+No way was found in which the fixes lose anything of the person's: S1 and S2 refuse, they do not delete.

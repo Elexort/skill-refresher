@@ -1506,13 +1506,14 @@ unpushed() {   # unpushed CLONE [COMMIT]: is there something in it that is nowhe
 git_file() { f=$(clone_git "$1" rev-parse --git-path "$2") || return 1; case $f in /*) echo "$f" ;; *) echo "$1/$f" ;; esac; }   # git_file CLONE NAME: where git keeps it
 were_there() {   # were_there CLONE: commits that are published, though no remote branch may have them now: what this program has brought, and what the remote branches had before, by their journals
     {   brought; journal "$1"
-        log=$(git_file "$1" logs/HEAD) && head -n 1 "$log" 2>/dev/null | sed -n 's/^[0-9a-f]* \([0-9a-f]*\) .*	clone: from .*/\1/p'   # what it began with: a clone of one commit at a tag has no remote branch
+        began "$1" | cut -d' ' -f1; log=$(git_file "$1" shallow) && cat "$log" 2>/dev/null   # a clone of one commit at a tag has no remote branch
     } | sort -u
 }
+began() { log=$(git_file "$1" logs/HEAD) && head -n 1 "$log" 2>/dev/null | sed -n 's/^[0-9a-f]* \([0-9a-f]*\) .*	clone: from \(.*\)/\1 \2/p'; }   # began CLONE: "commit address", with which and from where it was cloned
 brought() { printf '%s\n' "${version_at:-$(noted "$skill" version_at 2>/dev/null)}" "${changed%%...*}" | grep -E '^[0-9a-f]{40,64}$'; }   # the versions that this program has brought
 journal() { j=$(git_file "$1" "logs/refs/remotes${2:+/$2}") && find "$j" -type f -exec cut -d' ' -f1,2 {} \; 2>/dev/null | tr ' ' '\n' | grep -v '^0*$' | tail -n 300; }   # journal CLONE [REMOTE]: which commits its remote branches have had
 own_commits() {   # own_commits CLONE: is there a commit in it that the source does not have, by what its remote branches have or had? A fork is not the source: whoever keeps a variant of their own there would find it gone from the folder. No answer counts as yes
-    own=$(clone_git "$1" rev-list --ignore-missing -n 1 HEAD --not $(remotes_there "$1" | while read -r r; do echo "--remotes=$r"; journal "$1" "$r"; done) $(brought) --) && [ -z "$own" ] && return 1
+    own=$(clone_git "$1" rev-list --ignore-missing -n 1 HEAD --not $(remotes_there "$1" | while read -r r; do echo "--remotes=$r"; journal "$1" "$r"; done) $(began "$1" | while read -r at url; do ! leads_here "$url" || echo "$at"; done) $(brought) --) && [ -z "$own" ] && return 1
     return 0
 }
 pushed_away() { own=$(clone_git "$1" rev-list --ignore-missing -n 1 HEAD --not --remotes $(were_there "$1") --) && [ -z "$own" ]; }   # pushed_away CLONE: are they pushed somewhere?
@@ -1629,7 +1630,7 @@ go_to() {   # go_to CLONE COMMIT BRANCH: what the person has edited or added sta
         git_says=/dev/null
         while IFS= read -r f; do clone_git "$1" --literal-pathspecs reset -q -- "$f"; done < "$T/there_yet"
         # Its own words: only git knows what was in its way.
-        why="git cannot put the new version there: $(awk '/^Aborting/ { next } { sub(/^[a-z]*: /, "") } /^\t/ { sub(/^\t/, ""); if (++n < 6) all = all (n > 1 ? ", " : " ") $0; next } { if (n > 5) all = all " and " n - 5 " more"; all = all (n ? ". " : all == "" ? "" : " ") $0; n = 0 } END { sub(/[. ]*$/, "", all); print all }' "$T/said" | tr -d '\001-\011\013-\037\177')"; return 1; }
+        why="git cannot put the new version there: $(awk '!NF || /^Aborting/ { next } { sub(/^[a-z]*: /, "") } /^\t/ { sub(/^\t/, ""); if (++n < 6) all = all (n > 1 ? ", " : " ") $0; next } { if (n > 5) all = all " and " n - 5 " more"; all = all (n ? ". " : all == "" ? "" : " ") $0; n = 0 } END { sub(/[. ]*$/, "", all); print all }' "$T/said" | tr -d '\001-\011\013-\037\177')"; return 1; }
     git_says=/dev/null
     # Git says that all went well even if it could not replace a file or delete it.
     why=$CANNOT again=" "
@@ -1652,9 +1653,10 @@ take_along() {   # take_along CLONE: its own remote branch goes on to the versio
 }
 remotes_there() {   # remotes_there CLONE: those of its remotes that are the source
     clone_git "$1" remote | while read -r r; do
-        (from="$host $repo"; understand "$(clone_git "$1" config "remote.$r.url" | as_page)" >/dev/null && alike_names "$from" "$host $repo") && echo "$r"
+        ! leads_here "$(clone_git "$1" config "remote.$r.url")" || echo "$r"
     done
 }
+leads_here() (from="$host $repo"; understand "$(echo "$1" | as_page)" >/dev/null && alike_names "$from" "$host $repo")   # leads_here ADDRESS: is it the source?
 
 renew() {   # the program itself, by the same steps
     load "$ITSELF"; host=github.com repo=$OWNER/$NAME id=$NUMBER path= days=$WAIT
@@ -1829,7 +1831,9 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
     fi
     days=${want_days:-$days} head= touched=
     while IFS= read -r d; do echo "$(hashes "$d/SKILL.md" | head -n 1) $d" >> "$T/yes"; done < "$T/agreed"
-    [ -z "$replacing" ] || cat "$T/gives" >> "$T/way"
+    if [ -n "$replacing" ]; then   # what is agreed to now takes the place of what was before
+        awk '{ p = $0; sub(/^[^ ]* [^ ]* /, "", p) } FILENAME == ARGV[1] { new[p]; next } !(p in new)' "$T/gives" "$T/way" > "$T/part"; cat "$T/part" "$T/gives" > "$T/way"
+    fi
     # A copy that has the version's SKILL.md but was damaged elsewhere is put right; one of a program that install was given, whatever was changed in it.
     h=$(awk 'substr($0, 49) == "SKILL.md" { print $2 }' "$T/file"); : > "$T/given"
     [ -z "$replacing" ] || [ -z "$version" ] || while IFS= read -r d; do real_path "$d/$skill"; done < "$T/into" > "$T/given"
