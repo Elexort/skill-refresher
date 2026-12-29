@@ -1195,7 +1195,7 @@ ours() {   # ours FOLDER: is the skill in it the one from the source? 1: no, 2: 
             proof=${hit%% *}; list "$proof" "${hit#* }" "$T/then"; case $? in 0) cut -d' ' -f2- "$T/then" >> "$T/old" ;; 1) return 2 ;; esac; return 0 ;;
         2) return 2 ;;
     esac
-    return 1
+    [ -e "$1/.git" ] && from_source "$1"; [ $? = 0 ]   # the author may have rewritten the history since it was cloned
 }
 aside_of() { echo "${1%/*}/.$NAME.${1##*/}"; }   # where a skill that gives way waits until the new one is in its place
 gives_way() {   # gives_way FOLDER in|out: is it still the one that is to give way, or has that begun?
@@ -1501,8 +1501,16 @@ unpushed() {   # unpushed CLONE [COMMIT]: is there something in it that is nowhe
 git_file() { f=$(clone_git "$1" rev-parse --git-path "$2") || return 1; case $f in /*) echo "$f" ;; *) echo "$1/$f" ;; esac; }   # git_file CLONE NAME: where git keeps it
 were_there() {   # were_there CLONE: commits that are published, though no remote branch may have them now: what this program has brought, and what the remote branches had before, by their journals
     {   echo "${version_at:-$(noted "$skill" version_at 2>/dev/null)}"; echo "${changed%%...*}"
-        j=$(git_file "$1" logs/refs/remotes) && find "$j" -type f -exec cut -d' ' -f1,2 {} \; 2>/dev/null | tr ' ' '\n' | tail -n 300
+        journal "$1"
     } | grep -E '^[0-9a-f]{40,64}$' | grep -v '^0*$' | sort -u
+}
+journal() { j=$(git_file "$1" "logs/refs/remotes${2:+/$2}") && find "$j" -type f -exec cut -d' ' -f1,2 {} \; 2>/dev/null | tr ' ' '\n' | grep -v '^0*$' | tail -n 300; }   # journal CLONE [REMOTE]: which commits its remote branches have had
+from_source() {   # from_source CLONE: does its commit come from the source, whatever the source has now? By what its remote branches have or had. 1: it is the person's own or from elsewhere, 2: none of its remotes is the source
+    known=2
+    for r in $(remotes_there "$1"); do
+        known=1; own=$(clone_git "$1" rev-list --ignore-missing -n 1 HEAD --not --remotes="$r" $(journal "$1" "$r") --) && [ -z "$own" ] && return 0
+    done
+    return $known
 }
 CANNOT="some of its files could not be replaced: another program is using them, or they may not be changed"
 by_whom() {   # by_whom CLONE COMMIT: which files are not as in HEAD, into $T/edits, and which of these are not as in this commit either, into $T/persons. 1: no answer
@@ -1512,6 +1520,17 @@ by_whom() {   # by_whom CLONE COMMIT: which files are not as in HEAD, into $T/ed
     done
     comm -12 "$T/staged" "$T/staged_by" | sort -u - "$T/differ" > "$T/others"
     sort -u "$T/edits" "$T/staged" > "$T/raw"; mv "$T/raw" "$T/edits"; comm -12 "$T/edits" "$T/others" > "$T/persons"
+    # Git deletes a file before it writes the new one: whoever ended it there has left nothing, or the beginning.
+    clone_git "$1" rev-parse -q --verify "refs/$NAME/$2" >/dev/null || return 0
+    names_by "$1" diff -z --name-only HEAD "$2" | comm -12 - "$T/persons" > "$T/touched"; comm -12 "$T/staged" "$T/staged_by" | comm -23 "$T/touched" - > "$T/raw"
+    while IFS= read -r f; do ! cut_off "$1" "$2" "$f" || printf '%s\n' "$f"; done < "$T/raw" > "$T/touched"
+    comm -23 "$T/persons" "$T/touched" > "$T/raw"; mv "$T/raw" "$T/persons"
+}
+cut_off() {   # cut_off CLONE COMMIT FILE: is it not there, or only the beginning of what the commit has?
+    [ -e "$1/$3" ] || [ -L "$1/$3" ] || return 0
+    [ -f "$1/$3" ] && [ ! -L "$1/$3" ] && ! linked "$1" "$3" || return 1
+    [ -s "$1/$3" ] || return 0
+    clone_git "$1" cat-file --filters "$2:$3" | head -c $(($(wc -c < "$1/$3"))) | cmp -s - "$1/$3"
 }
 begun_here() {   # begun_here CLONE: are the edits nothing but files that this program was putting there when it was broken off?
     : > "$T/unknown"; for at_last in $version_at $(begun_at "$1"); do
@@ -1525,15 +1544,15 @@ begun_at() { clone_git "$1" for-each-ref --format='%(objectname)' "refs/$NAME"; 
 forget_begun() { clone_git "$1" for-each-ref --format='%(refname)' "refs/$NAME" | while read -r r; do clone_git "$1" update-ref -d "$r"; done; }
 take_back() {   # take_back CLONE: files that another version had brought when it was broken off, there or on the way back, are again as in HEAD; else they would pass for the person's edits. 1: not all of them, says in why
     for at_last in $(begun_at "$1"); do
-        [ "$at_last" != "$version_at" ] && by_whom "$1" "$at_last" || continue
+        by_whom "$1" "$at_last" || continue
         comm -23 "$T/edits" "$T/persons" > "$T/ours_there"; : > "$T/not_back"
         while IFS= read -r f; do
-            { [ ! -e "$1/$f" ] && [ ! -L "$1/$f" ]; } || same_as "$1" "$at_last" "$f" || continue   # one that both have taken out of git is not named, though the person has kept their own
+            same_as "$1" "$at_last" "$f" || cut_off "$1" "$at_last" "$f" || continue   # one that both have taken out of git is not named, though the person has kept their own
             clone_git "$1" --literal-pathspecs reset -q HEAD -- "$f"; clone_git "$1" --literal-pathspecs checkout -q -- "$f"
             clone_git "$1" --literal-pathspecs diff --quiet HEAD -- "$f" || echo "$f" >> "$T/not_back"
         done < "$T/ours_there"
         names_by "$1" diff -z --name-only --diff-filter=A HEAD "$at_last" | while IFS= read -r f; do
-            ! same_as "$1" "$at_last" "$f" || rm -f "$1/$f" 2>/dev/null || echo "$f" >> "$T/not_back"
+            ! { same_as "$1" "$at_last" "$f" || cut_off "$1" "$at_last" "$f"; } || rm -f "$1/$f" 2>/dev/null || echo "$f" >> "$T/not_back"
         done
         [ ! -s "$T/not_back" ] || { why=$CANNOT; return 1; }
         clone_git "$1" update-ref -d "refs/$NAME/$at_last"
@@ -1574,8 +1593,8 @@ pull() {   # a clone belongs to git: it brings the version, and an edited file t
             f=$(changed_by_both "$1"); [ -z "$f" ] || { why="you have changed $(shown "$f") in this folder and the new version changes it too, so it is left as it is"; return 1; }
         else
             ! unpushed "$1" || return 1
-            # The author has rewritten the history. Which of the two is later only the dates can tell, and it never goes back.
-            [ "$(clone_git "$1" log --no-show-signature -1 --format=%ct HEAD)" -le "$(clone_git "$1" log --no-show-signature -1 --format=%ct "$version_at")" ] || return 0
+            # The author has rewritten the history, or the person has a commit of their own that is pushed elsewhere. Which of two of the author's is later only the dates can tell, and it never goes back.
+            from_source "$1"; [ $? = 1 ] || [ "$(clone_git "$1" log --no-show-signature -1 --format=%ct HEAD)" -le "$(clone_git "$1" log --no-show-signature -1 --format=%ct "$version_at")" ] || return 0
             [ "$to_branch" = "$branch" ] || to_branch=   # another branch of the person's stays where it is
         fi
         # All or nothing: else a file that could not be replaced would pass for one that the person has edited.
@@ -1612,7 +1631,7 @@ go_to() {   # go_to CLONE COMMIT BRANCH: what the person has edited or added sta
 changed_by_both() {   # changed_by_both CLONE: a file that the version changes and the person has edited in another way, or may have: of one that git was told to pass over it would not say so, and would write over it
     names_by "$1" diff -z --name-only HEAD "$version_at" > "$T/others"; names_by "$1" diff -z --name-only "$version_at" > "$T/differ"
     { names_by "$1" diff -z --name-only HEAD | comm -12 - "$T/differ"
-      names_by "$1" ls-files -z -v | sed -n 's/^[a-zS] //p' | while IFS= read -r f; do [ ! -e "$1/$f" ] || printf '%s\n' "$f"; done; } | sort -u | comm -12 - "$T/others" | head -n 1
+      names_by "$1" ls-files -z -v | sed -n 's/^[a-zS] //p'; } | while IFS= read -r f; do { [ ! -e "$1/$f" ] && [ ! -L "$1/$f" ]; } || printf '%s\n' "$f"; done | sort -u | comm -12 - "$T/others" | head -n 1
 }
 take_along() {   # take_along CLONE: its own remote branch goes on to the version too, as with git pull, or its git would call what we have brought not pushed
     [ -n "$branch" ] || return 0
@@ -2200,7 +2219,6 @@ survey() {   # what is in the folders of $T/into already? Those that ours can go
         if leads_out "$t" "$real"; then yields in "$place" && echo "$place" >> "$T/free"
         elif in_dir "$real"; then
             echo "$place" >> "$T/free"
-            ! grep -qxF "ok $real" "$T/dir" || [ ! -e "$real/.git" ] || ! unpushed "$real" || note "$(short "$t"): $why." >> "$T/odd"
         elif [ ! -f "$t/SKILL.md" ]; then note "$(short "$t") is there, but has no SKILL.md: left alone." >> "$T/odd"
         elif edited "$real"; then echo "$real" >> "$T/strange"; echo "$place" >> "$T/free"
         elif yields in "$place"; then echo "$place" >> "$T/free"; fi

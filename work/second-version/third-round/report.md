@@ -34,7 +34,8 @@ By an agent on Opus, the same through the round: `review.md` (parts 1, 4), `revi
 - A clone whose repository serves other folders (`git worktree`) is not replaced.
 - The clone remembers the version that it is being brought to in a ref of its own, `refs/skill-refresher/COMMIT`, only until it is there: without it, files left by a break would pass for the person's edits.
 - The record of `npx skills` is believed only for the shared folder and worded "once installed from": it is kept by the skill's name alone and never renewed.
-- After a rewritten history the dates of the two commits decide which is the later one.
+- After a rewritten history the dates of the two commits decide which is the later one, but only between two of the author's: a commit of the person's that is pushed elsewhere does not hold a version up.
+- A clone is known as the source's also by what its own remote branches have had, when the author has rewritten the history since it was cloned (`from_source`; `Test-FromSource`).
 - With an address a link to an ordinary folder outside the known ones goes too, not only one into a repository.
 - `add ADDRESS` where nothing but an edited copy lies installs the latest version at once, as `install` does.
 
@@ -51,7 +52,8 @@ By an agent on Opus, the same through the round: `review.md` (parts 1, 4), `revi
 - **A folder under git** (`pull`, `go_to`, `unpushed`, `alone`, `stuck`, `tied`; `Update-Clone`, `Set-Commit`, `Get-Unpushed`, `Test-Alone`, `Get-Stuck`, `Get-Tied`): git updates it. Beside an edited file only what the version changes is brought; where the histories part, and before a folder is
   *replaced*, nothing in it may be unpushed. Whatever git cannot tell counts as unpushed. `go_to` looks afterwards whether every file is really there, because git reports success even if it could not write one, and goes back if not. All of git goes through `clone_git` (`Invoke-Git`), which keeps the
   environment and the person's settings out.
-- **What was broken off in a clone** (`begun_at`, `take_back`, `begun_here`; `Get-BegunAt`, `Undo-Begun`, `Test-Begun`): `refs/skill-refresher/COMMIT` in the clone says to which version it was being brought. Files that are as in it are ours, not edits.
+- **What was broken off in a clone** (`begun_at`, `by_whom`, `take_back`, `begun_here`; `Get-BegunAt`, `Get-ByWhom`, `Undo-Begun`, `Test-Begun`): `refs/skill-refresher/COMMIT` in the clone says to which version it was being brought. Files that are as in it, not there, or only the beginning of its text are ours, not edits: git deletes a file before
+  it writes the new one. They are taken back to HEAD first, then the update begins anew.
 - **An address is the truth** (`replacing`, `where_it_lies`, `name_new`, `survey`, `yields`; `$G.Replacing`, `Find-WhereItLies`, `Set-NewName`, `Test-Targets`, `Add-Way`): the one way for `install`, `add ADDRESS` and a pasted one; they differ only in where it goes (`$T/into`). `survey` changes nothing: it says what gives
   way (`gives`), what is an edited copy (`strange`, goes into `agreed`), what is left alone (`taken`, `odd`). Every skill taken up without an address begins with `take_up` (`Start-Skill`), which clears all this.
 - **Giving way** (`swap`, `let_go`, `crowded`, the state's `way`; `Switch-Skill`, `Remove-Aside`, `Get-Crowd`): `way` is "in|out HASH|link FOLDER": what may go, only as long as its SKILL.md has that hash. The former folder is renamed to `.skill-refresher.<skill>` beside it until ours is in place; a break is finished by the
@@ -68,6 +70,11 @@ By an agent on Opus, the same through the round: `review.md` (parts 1, 4), `revi
 
 `docs/research.md`, about git: `checkout` and `merge` end with success although a file could not be written or deleted; `checkout COMMIT -- .` writes over files marked `assume-unchanged`; a renamed file is in neither the added nor the deleted ones of `git diff` unless `diff.renames=false`; in the repository of a submodule `HEAD` is also a
 file, so a revision needs `--` after it; `git add` under `core.fileMode=false` loses the mode of a program; names with a quote mark are written in quotes unless `-z` is given.
+
+## The findings of the agent that tries the chains
+
+I read `work/second-version/paths/findings.md` in the checkout, unfinished as it was, while my last runs went on. 2, 3, 4, 8 and 13 were plain faults of part 3 and are fixed, with scenarios. **Not touched, because they change a rule or are a decision:** 1 (a new file of the person's in an ordinary folder is overwritten by a version that brings one
+of its name: the only thing that gets lost in all its runs), 5 to 7, 9 to 12, 14. Its table was made on f3656a6.
 
 ## Seen along the way
 

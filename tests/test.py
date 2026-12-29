@@ -776,6 +776,52 @@ def clones_that_git_cannot_bring_on():
         later(h)
         check(f'a file that the author and the person have both taken out of git{", and a break" if broken else ""}: git refuses, and all stays as the person has it', (clone / 'config.json').read_text() == 'my key' and git('status', '--porcelain') == 'D  config.json\n?? config.json' and (clone / 'same.txt').read_text() == V1['same.txt'] and 'a new file of yours is in its way' in h.do('status'), (h.out, git('status', '--porcelain')))
 
+    # Git was killed while it wrote: one file is not there, one is cut short, a new one too.
+    for further in False, True:
+        h, r, clone, git = clone_on(files={**V1, 'long.txt': 'a line\n' * 30, 'config.json': '{}'})
+        r.push({'same.txt': 'theirs', 'long.txt': 'another line\n' * 30, 'more.txt': 'more\n' * 9})
+        first = r.head
+        h.daily()
+        git('fetch', '-q', f'{world.web}github.com/maker/demo.git', first)
+        git('update-ref', f'refs/skill-refresher/{first}', first)
+        (clone / 'config.json').write_text('mine')
+        (clone / 'same.txt').unlink()
+        (clone / 'long.txt').write_bytes(b'another line' + (b'\r' if git('config', '--default', 'false', 'core.autocrlf') == 'true' else b'') + b'\nanoth')
+        (clone / 'more.txt').write_bytes(b'mor')
+        if further:
+            r.push({'same.txt': 'theirs again', 'more.txt': None})
+        later(h)
+        check(f'killed while a file was written{", and another version since" if further else ""}: it comes', git('rev-parse', 'HEAD') == r.head and git('status', '--porcelain') == 'M config.json' and 'up to date' in h.do('status'), (h.out, git('status', '--porcelain')))
+
+    # A file that the person has deleted is no text of theirs.
+    h, r, clone, git = clone_on()
+    (clone / 'same.txt').unlink()
+    r.push({'same.txt': 'theirs'})
+    later(h)
+    check('a file that the person has deleted and the version changes: it comes back', fine(h, r, git), h.out)
+
+    # A commit of the person's own, pushed elsewhere, younger than the version.
+    h, r, clone, git = clone_on(files={**V1, 'config.json': '{}'})
+    r.push({'same.txt': 'theirs'})
+    h.daily()
+    (clone / 'config.json').write_text('mine')
+    subprocess.run(['git', '-C', str(clone), *ME, 'commit', '-q', '-a', '-m', 'mine'], env={**os.environ, 'GIT_COMMITTER_DATE': '2037-01-01T00:00:00Z'}, check=True)
+    git('update-ref', 'refs/remotes/own/main', 'HEAD')
+    h.daily(2.1)
+    check('a younger commit of the person\'s that is pushed elsewhere: the version comes all the same', fine(h, r, git) and (clone / 'same.txt').read_text() == 'theirs', h.out)
+
+    # Cloned before the history was rewritten, and turned on after that.
+    for how in ['add', 'demo'], ['add', 'https://github.com/maker/demo'], ['add-all']:
+        h, r = Home(), world.repo('maker/demo', V1)
+        clone = h.path(AGENTS, 'demo')
+        subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+        subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/maker/demo.git'], check=True)
+        world.later(1)
+        r.push({**V2, 'SKILL.md': md('demo', 'a new text')}, new=True)
+        world.later(5)
+        h.do(*how)
+        check(f'cloned before the author rewrote the history, {" ".join(how)}: it is known as the author\'s, and stays a clone', h.state() and (clone / '.git').exists() and subprocess.run(['git', '-C', str(clone), 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip() == r.head and 'another skill' not in h.out, h.out)
+
     # Broken off on the way back: HEAD is at the new version, one file is still the former one.
     h, r, clone, git = clone_on()
     former = git('rev-parse', 'HEAD')
