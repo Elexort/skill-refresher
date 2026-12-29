@@ -3204,7 +3204,7 @@ def install_from_another_source():
     check('the source changes, and its latest version goes into every folder that is kept and into the one named', h.code == 0 and s['repo'] == 'new/home' and all(h.has(d, NEW) for d in (AGENTS, CLAUDE, '.trae/skills')), out)
     check('what the old source had and the new one has not is deleted, what a person has put there stays', h.has(AGENTS, {'tool.sh': None}) and h.has(CLAUDE, {'tool.sh': None, 'mine.txt': 'mine'}), out)
     check('the days stay', s['days'] == '5' and len(h.tasks()) == 1, s)
-    check('the closing line names all of them, and it is said where it came from until now', re.search(r'(?m)^Done\. demo is installed: (?=.*Trae)(?=.*Universal)(?=.*Claude Code).*\. It will', out) and '\nUntil now it was kept up to date from GitHub: maker/skills. To take that back: ' in out and 'one source only' not in out, out)
+    check('the closing line names all of them, and it is said where it came from until now', re.search(r'(?m)^Done\. demo is installed: (?=.*Trae)(?=.*Universal)(?=.*Claude Code).*\. It will', out) and '\nUntil now it was kept up to date from GitHub: maker/skills. To take that back, in its latest version: ' in out and 'one source only' not in out, out)
     check('a folder that is not named and not kept is left alone, and it is said', h.has('.lmstudio/skills', {**foreign, 'new.txt': None}) and 'Left alone' in out, out)
     new.push({'demo/new.txt': 'later'})
     h.daily()

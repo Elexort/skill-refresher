@@ -74,9 +74,9 @@ def the_hosts(check):
             continue
         check(f'{host}: a version that is new waits', h.code == 0 and h.state(name)['waiting'] == s['version'] and abs(int(h.state(name)['seen']) - time.time()) < 600, h.state(name))
         h = t.Home()
-        h.put(t.AGENTS, {'SKILL.md': 'x'}, name)
+        h.put(t.AGENTS, {'SKILL.md': 'x', 'own.txt': 'x'}, name)
         if asked(h, 'add', page, script=script):
-            check(f'{host}: another skill of the same name is left alone', h.code == 1 and h.has(t.AGENTS, {'SKILL.md': 'x'}, name) and 'never published' in h.out, h.out)
+            check(f'{host}: the address replaces another skill of the same name', h.code == 0 and h.has(t.AGENTS, {'own.txt': None}, name) and h.path(t.AGENTS, name, 'SKILL.md').read_bytes() != b'x' and 'What was there before was another skill' in h.out, h.out)
     # The search, with a copy that is as published: of a skill that few have, and of one with dozens of copies.
     for page, name in (PLACES[0][1], 'exa-search'), ('https://github.com/remotion-dev/skills/tree/main/skills/remotion-render', 'remotion-render'):
         h = t.Home()
