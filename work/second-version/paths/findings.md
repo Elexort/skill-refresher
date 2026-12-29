@@ -103,6 +103,19 @@ The answer says only "another skill of the same name, or one changed by hand". B
 - The same after a break at the right moment: `install` of another skill killed before anything was moved, then back to the clone's own source.
 - Everything in it was pushed and the new files stay, so nothing is lost but the clone. Small.
 
+**32. An unedited copy of an old version stays a mixture for good if the author has rewritten the history** (an ordinary folder that something else installed; a6d346c, both twins; new with the rule for edited files: until c04a037 everything was written over).
+- The chain: version 1 lies there, nobody has edited it; the author replaces the history, version 2 is the only one now, with another SKILL.md, script and table and one file more; two days pass; `add demo`.
+- What happens: only the new file comes. SKILL.md, `tool.sh` and `lib/table.txt` stay those of version 1 until the author changes each of them: a new part beside an old SKILL.md. The answer says "The latest version is installed", and "What was there before was another skill of the same name, or one changed by hand", as if it had been replaced;
+  then "these files are not as the author has them, changed or damaged: SKILL.md, lib/table.txt, tool.sh".
+- Expected, by part 6: "a copy of any version that the author ever had, unedited, becomes exactly the new version", and "if the base is not known …, the files of the version go in as now, and nothing is taken for the person's". Here the base is not known, but the newest version passes for it, because more than half of its SKILL.md is the same.
+  Nobody can tell this copy from an edited one; but where SKILL.md is only *like* a version's and the other files fit no version either, the version is a guess. README names the case only for a copy that was "changed by hand since".
+- Whoever follows the answer (`install` with the address) gets the whole version. The first two sentences of the answer are wrong whatever is decided.
+
+**33. The author's file does not come after the person has deleted their own of that name** (small; ordinary folder, a6d346c, .sh). A version brings `lib/part2.txt`, where the person has a file of their own: theirs stays, and `status` says so, as decided. They delete it. The daily run does not bring the author's, today or later, and `status` still says
+"these files are your own …: lib/part2.txt": the skill lacks a file. `add demo` (which `status` names) or the next version bring it. Expected, by part 6: what is missing is brought; the state remembers the person's file "until it is gone".
+
+**34. README and `install`** (a sentence). "Every file of the skill that is not as the author has it is replaced and named": a file of the person's own of the name of one that the skill has stays, and is named, with the way to get the author's. That is right by part 6; the sentence does not say it.
+
 **28. A folder with files of the person's goes the next day without a word, if `install` could not finish** (another skill of the name with a `login.txt` of theirs in the shared folder; there is no room on the disk).
 - The chain: `install ADDRESS` for two programs. The answer has one line, exit code 1: "demo: not finished, it will be tried again by itself: ~/.claude/skills/demo: cannot write there." Of the shared folder it says nothing, though the agreement to replace it is written down. There is room again; the next day the other skill is gone,
   and `login.txt` with it. Neither the answer nor `status` had ever named that folder.

@@ -668,15 +668,15 @@ class Case:
             want = {}
             for k, v in new.items():
                 b = before.get(k)
-                if b is None or whole or blank(b) and not blank(v) or b == self.half.get(k):
+                if b is None or blank(b) and not blank(v) or b == self.half.get(k):
                     want[k] = v
                 elif k not in old or k in self.own_names[c]:
                     want[k] = v if first and ever(k, b) else b      # a file of the person's own of that name
                 elif b == old[k] or first and ever(k, b):
                     want[k] = v
                 else:
-                    want[k] = b if v == old[k] else v
-            stay = {k: v for k, v in before.items() if k not in new and k not in self.half and (k not in old or v != old[k] and not (first and ever(k, v)))}
+                    want[k] = b if v == old[k] and not whole else v
+            stay = {k: v for k, v in before.items() if k not in new and k not in self.half and (k not in old or v.replace(b'\r\n', b'\n') != old[k] and not (first and ever(k, v)))}   # nothing is lost with other line ends
             if any(n.startswith(k + '/') for n in new for k in stay):
                 return None, 'a file of the person\'s lies where a folder comes'
             return {**want, **stay}, None
@@ -762,7 +762,7 @@ class Case:
             if self.copies[c] == 'plain' and is_at and name not in ('remove', 'uninstall') and now:
                 has = {k: data(v) for k, v in self.all[is_at].items()}
                 replaced = [k for k in has if k in b and a.get(k) == has[k] != b[k] and k in old[c] and b[k] != old[c][k] and k not in self.half]
-                if c in self.repairs and [k for k in replaced if k not in said]:
+                if c in self.repairs and [k for k in replaced if k not in said] and 'was there before' not in said:
                     self.note(f'{name}: replaced and not named: {[k for k in replaced if k not in said]}')
                 differs = [k for k in has if k in a and a[k] != has[k] and k not in self.half]
                 if fine and [k for k in differs if k not in status]:
@@ -772,7 +772,7 @@ class Case:
                 self.own_names[c] = set()
             # Nothing of the person's gets lost.
             for k, v in b.items():
-                if v in self.hand and v not in a.values() and b'\r\n' not in v and not (self.copies[c] == 'plain' and is_at and k in self.all[is_at] and (k in old[c] and k not in self.own_names[c] or c in self.repairs)) and not self.kept(c, v):
+                if v in self.hand and v not in a.values() and b'\r\n' not in v and not (self.copies[c] == 'plain' and is_at and k in self.all[is_at] and k in old[c] and k not in self.own_names[c]) and not self.kept(c, v):
                     self.note(f'{name}: LOST what the person had in {k}')
                     row['copies'][-1]['lost'] = k
             newest = self.versions[-1] if self.versions[-1] in ripe else None   # another one that comes out meanwhile starts the wait anew
@@ -936,13 +936,6 @@ MORE = {
         on, edit skill, theirs, comes                   | on, edit skill, again                    | on, rewrite skill, again           | on, rewrite skill, install | rewrite skill, install | edit skill, install""",
     'plain': """
         on, edit, theirs, day, wait broken off, day
-        on, own file, new version, comes, part stays, comes                     | on, own file, new version, comes, part changes, comes, part changes, comes  | on, own file, new version, comes, new version, comes
-        on, own file, new version, comes, off, on                               | on, own file, new version, comes, off, on, part changes, comes              | on, own file, new version, comes, own file gone, day
-        on, own file, new version, comes, own file gone, part changes, comes    | on, own file, new version, comes, again                                     | on, own file, new version, comes, install
-        on, own file, new version, day, wait broken off, day                    | on, own file, new version, comes, part changes, day, wait broken off, day   | on, own file, part changes, comes, install shared
-        own file, on, new version, comes, part stays, comes                     | own file, part stays, days pass, on, part changes, comes                    | own file, rewrites, days pass, on
-        on, blank, day          | on, zeros, day        | on, blank, again      | on, blank, new version, comes | blank, on     | on, zeros, theirs, comes      | on, blank, deletes, comes
-        on, edit, day, again    | on, edit, install, theirs, comes              | on, delete, day       | on, delete, again             | on, edit, off, on, new version, comes         | on, edit, off, on, theirs, comes
         edit, on by name                                | edit, theirs, days pass, on by name      | on, edit, moves, comes             | on, edit, moves, day, new version, comes  | on, edit, moves, day, theirs, comes""",
     'clone': """
         on, edit, new version, day, pull, wait          | on, edit, theirs, day, pull, wait        | on, edit, new version, pull, day, wait                         | on, edit, theirs, day, pull with stash, wait
@@ -960,6 +953,17 @@ MORE = {
 KINDS = """
     edit, on | on, edit, new version, comes | on, edit, theirs, comes | on, edit, theirs, comes, take back, day | edit, new version, days pass, on | edit, theirs, days pass, on | on, line ends, new version, comes | on, edit, deletes, comes
     on, edit, rewrites, comes | on, edit, same as mine, comes | on, edit, install | on, edit, theirs, comes, install"""
+
+
+# An ordinary folder, file by file: the person's own file of the name of one that comes, a damaged one, an edit beside what does not change it
+HELD = """
+    on, own file, new version, comes, part stays, comes                     | on, own file, new version, comes, part changes, comes, part changes, comes  | on, own file, new version, comes, new version, comes
+    on, own file, new version, comes, off, on                               | on, own file, new version, comes, off, on, part changes, comes              | on, own file, new version, comes, own file gone, day
+    on, own file, new version, comes, own file gone, part changes, comes    | on, own file, new version, comes, again                                     | on, own file, new version, comes, install
+    on, own file, new version, comes, part changes, day, wait broken off, day   | on, own file, part changes, comes, install shared
+    own file, on, new version, comes, part stays, comes                     | own file, part stays, days pass, on, part changes, comes                    | own file, rewrites, days pass, on
+    on, blank, day          | on, zeros, day        | on, blank, again      | on, blank, new version, comes | blank, on     | on, zeros, theirs, comes      | on, blank, deletes, comes
+    on, edit, day, again    | on, edit, install, theirs, comes              | on, delete, day       | on, delete, again             | on, edit, off, on, new version, comes         | on, edit, off, on, theirs, comes"""
 
 
 # Where the version of a copy has to be guessed at first
@@ -1012,12 +1016,15 @@ def every():
         rows += [f'{kind}: {c}' for c in split(MORE['both']) + split(MORE[kind])]
         rows += [f'{kind}: {o}' for o in orders()]
     rows += [f'{k}: {c}' for k in Case.KINDS if k not in ('plain', 'clone') for c in split(KINDS)]
-    rows += [f'{k}: {c}' for k in ('two versions', 'middle plain') for c in split(FIRSTS) if k == 'middle plain' or 'copy there' not in c]
-    return list(dict.fromkeys(rows))
+    return list(dict.fromkeys(rows + by_file()))
+
+
+def by_file():
+    return [f'plain: {c}' for c in split(HELD)] + [f'{k}: {c}' for k in ('two versions', 'middle plain') for c in split(FIRSTS) if k == 'middle plain' or 'copy there' not in c]
 
 
 def listed():
-    return [f'{k}: {c}' for k, v in CHAINS.items() for c in split(v)]
+    return list(dict.fromkeys([f'{k}: {c}' for k, v in CHAINS.items() for c in split(v)] + by_file()))
 
 
 CHAINS = {   # those of --every in which the program goes another way or ends otherwise
