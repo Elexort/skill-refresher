@@ -11,12 +11,12 @@ while GitLab refused: `browser-use` finds its author by itself.
 **The third round** (`work/second-version/third-round/`: `brief.md`, `report.md`, `review.md`; the developer's fifth to eleventh answers at the end of `work/second-version/menu/developer.md`). The developer tries 0.6.0 only when all of it is in.
 - Built, reviewed twice and pushed (`6b8694f`), read by me where it writes into the user's own files: the name works at once; "Choose all" asks nothing about skills whose source is not known; `install` replaces without a question in
   ordinary folders. GitHub's run of it (52485565841): no failures on Windows, macOS 15 and Ubuntu, the real hosts and schedulers included, and a new window of zsh on macOS knows the name; macos-latest got no machine and was not tried.
-- With the agent `ad201ed9a1552ecdf` since the eleventh answer: parts 3 to 5 of the brief. The developer's rule: a folder under git is neither updated nor replaced while something in it is not pushed, otherwise it is like any other; nothing is
-  put aside, no `.bak`; other skills of the name are replaced. What I made of it and told them: new files that git does not know do not count and stay; an ordinary folder is replaced whole; of a link only the link goes.
+- With the agent `ad201ed9a1552ecdf`: parts 3 to 5 of the brief, by the developer's eleventh and twelfth answer. A folder under git is neither updated nor replaced while something in it is not pushed (new files and those in `.gitignore` do not count and
+  stay), otherwise it is like any other; nothing is put aside, no `.bak`; an ordinary folder with another skill is replaced whole; an address is the truth for `install`, for `add` and in the dialogue, and the answer says from where the skill was before and how to take it back;
+  with an address a link is replaced by a copy.
 
-**Waiting for the developer's answer:** «Оставляем `add` проверку, что ссылка подходит к скиллу, который уже стоит?» `add` with an address refuses if none of the copies is from there, and gives the `install` command. I advise to keep it: with
-`add` nobody has asked for another skill, and an address that does not fit is most often a wrong one, found by an agent. The other way (their words «где откажет одна команда там откажет и другая» can be read so): `add` replaces as `install` does. Then
-tell the agent.
+**Waiting for the developer's answer:** «Если вы поправили файл, который пришёл вместе со скиллом, обновлять ли остальные файлы?» Under git such a config counts as not pushed, so by the rule the clone is not updated any more (tried); 7 of 2,252 skills ship one. I advise yes: git brings the rest,
+leaves the person's file, and refuses only if the author has changed the same file; `install` of another skill stays refused. Then tell the agent: one condition, the place is named in the brief at the end of part 3.
 
 **When the agent reports:** look at the edit of the shell's profile and at the change of source first, then README and the skill for agents; go through the dialogue and `install` on the copy of the developer's
 skills; `ARCHITECTURE.md`, `docs/choice.md`, `ROADMAP.md` (the addition to `one-way-to-find` is built in part 2), `dialogue-ru.md` and the Russian README; tell the developer that "Choose all" now takes `read-page` too;

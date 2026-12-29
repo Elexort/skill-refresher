@@ -4,8 +4,8 @@ The developer has seen the finished 0.6.0 and answered: the fifth to the seventh
 the version only when this is in. You built the first two rounds; the branch is `dialogue`, `VERSION` stays 0.6.0 (it is not in `main` yet).
 Keep your state in `state.md` and your report in `report.md` in this folder; `menu/screens.md` stays the place of the screens.
 
-**As it stands since the developer's eleventh answer (29 December).** Parts 1 and 2 are built and accepted; of part 4 what concerns ordinary folders. Parts 3 and 4 below are written anew and say what holds now:
-part 3 is to be built, part 4 to be brought in line. Nothing is open any more but the point named at the end of part 4.
+**As it stands since the developer's eleventh and twelfth answer (29 December).** Parts 1 and 2 are built and accepted; of part 4 what concerns ordinary folders. Parts 3 and 4 below are written anew and say what holds now:
+part 3 is to be built, part 4 to be brought in line. Nothing is open any more but the point named at the end of part 3.
 
 ## 1. The program is called by its name at once, wherever that can be had
 
@@ -58,7 +58,7 @@ The developer: «Установка или обновление работают
 - **A folder with `.git` in it is not touched while something in it is not pushed. Otherwise it is updated, or replaced, like any other.** The guess by the e-mail address (`own_work`, `Test-OwnWork`) goes with all its
   texts; "Choose all" and `add-all` take every clone. The question is asked anew at each update: what is not pushed today may be tomorrow.
 - **Not pushed** is: an edit of a file that git knows; a commit that HEAD or a local branch has, but no remote branch and no tag; a stash. If git cannot be asked (it is not installed, or refuses the folder), it counts as not pushed.
-  **New files do not count:** skills keep settings, logins and `.venv` there (`docs/research.md`), and updates would stop for just these. They stay where they are, and the version must not be written over one: then it is refused, as git does it today.
+  **New files do not count, those in `.gitignore` neither:** skills keep settings, logins and `.venv` there (`docs/research.md`), and updates would stop for just these. They stay where they are, and the version must not be written over one: then it is refused, as git does it today.
 - `status`, `add` and `install` give the reason in plain words: there are changes in this folder that are not pushed, so it is left as it is.
 - If nothing is unpushed, the update has to succeed, also when the author has rewritten the history. Tried: today such a clone stays behind for ever, and `status` says "there are changes of your own in it", which is not true.
 - I asked git about 110 fresh clones of real repositories with skills on Windows, with `core.autocrlf=true`: none was called changed or not pushed. So the sign can be trusted, but for this:
@@ -66,6 +66,11 @@ The developer: «Установка или обновление работают
     remote branch along, as `git pull` would. The commit in the state (`version_at`) counts as pushed in any case: an earlier version may have updated the clone.
   - A person may have pulled a newer version than the one that has waited. The clone never goes back, not after a rewritten history either.
   - `git status` writes into the index: `--no-optional-locks`, or it gets in the way of the person's own git.
+  - A person's own `git fetch` after a rewritten history (you named it in `state.md`): what a remote branch has had before, by its own journal in the clone, counts as pushed too, if that takes a line or two.
+
+**Open, asked on 29 December:** a file that comes with the skill and that the person has changed because the skill says so, a shipped `config.json`: 7 of 2,252 skills have one. By the rule such a clone is not updated any more (tried on
+78a9cf2). My advice to the developer: an *update* lets git try even so (`merge --ff-only`, as before this round): it brings the rest, leaves the person's file as it is, and refuses only if the author has changed the same file. To *replace* the folder
+stays refused. Leave it strict until I write; keep it a change in one place.
 
 ## 4. `install`: the address is the truth, it replaces without a question
 
@@ -83,10 +88,17 @@ The developer: «Установка или обновление работают
 - The former folder must not be half gone when the new one cannot come: rename it first, which on Windows fails at once if a program stands in it (tried; then nothing is changed there, and it is said), then place, then delete.
 - **A program that reads the shared folder and has another skill of the name in a folder of its own** (`~/.codex/skills`), named or meant by `--all` and "Choose all": that copy gives way too, and the new skill comes into the shared folder
   only. No program chosen shows the former one, or the new one twice.
-- The dialogue stays as it is: where an address is pasted for a skill that is there and the copy is not from it, it asks. There the program itself often proposes the source.
-
-**Open:** `add ADDRESS`, when none of the copies is from there. Until the developer answers it stays as built: it refuses and gives the `install` command. My advice to them is to keep it: there an address that does not fit is
-most often a wrong one, found by an agent.
+- **`add ADDRESS`: the address is the truth there too.** The developer: «предлагаю считать ссылку абсолютным источником истины. Если агент дал ссылку значит знает что делает, предлагаю только вернуть ответ что мол вот, кажется
+  раньше был скилл из другого источника. Если агент все же ошибся заменит другим источником точно так же обратно».
+  - It is `install ADDRESS` into the places where something of the name lies already, all of them; it makes no new ones. What is from there is kept up to date as now, the rest gives way by the very rules of `install`: git, links, new files, no SKILL.md, when
+    the new one comes. One way through the code for both, and for the name they go by (finding 8 of the review), as far as nothing that has to wait is downloaded for it.
+  - The refusal "none of the copies is from there" goes with its hint. In no folder at all: as now, `install` it.
+  - **The answer says what was there before,** with `install` as well: from where, if that can be told without asking a host (the state, the record of `npx skills` or `gh skill`, the clone's remote), and the ready command that takes it back,
+    `add` with the former address; else that it was another skill of the name, or one changed by hand.
+  - **An address pasted in the dialogue** is the same: it is not asked about any more, and the result says what was there. A source that the program itself proposes and that is not proved is asked about as now.
+  - `add NAME`, `add-all`, "Choose all" and the daily run have been given no address: another skill of the name is left alone and said, as now.
+- **A link, with an address given:** a link that leads out of the known folders goes, and a folder comes in its place, also if it leads to the same skill in a bigger checkout: only so can it be kept up to date. If it leads to the root of a clone of the
+  very repository, it stays, and git updates that clone. Without an address links into a checkout are left alone as now: people develop skills in this way and see their edits at once.
 
 ## 5. Small things from your report
 
