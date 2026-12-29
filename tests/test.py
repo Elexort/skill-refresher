@@ -543,7 +543,7 @@ def link(path, target):
 
 
 UNPUSHED = 'there are changes in this folder that are not pushed, so it is left as it is; push them or take them back'
-OWN = 'there are commits of yours in it that GitHub: maker/demo does not have, so it is left as it is'
+OWN = 'it has commits that are not in main of GitHub: maker/demo, so it is left as it is'
 
 
 ME = ['-c', 'user.name=Me', '-c', 'user.email=me@example.com']
@@ -609,7 +609,7 @@ def clones():
         'an edit of a file that the version changes': (edit('SKILL.md'), BOTH, lambda c, g: g('checkout', '--', 'SKILL.md')),
         'the same, and git was told to pass over it': (hide('SKILL.md', '--skip-worktree'), BOTH, lambda c, g: (g('update-index', '--no-skip-worktree', 'SKILL.md'), g('checkout', '--', 'SKILL.md'))),
         'the same, and git takes it for unchanged': (hide('SKILL.md', '--assume-unchanged'), BOTH, lambda c, g: (g('update-index', '--no-assume-unchanged', 'SKILL.md'), g('checkout', '--', 'SKILL.md'))),
-        'a commit': (lambda c, g: g(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine'), OWN, lambda c, g: g('update-ref', 'refs/remotes/origin/mine', 'HEAD')),
+        'a commit': (lambda c, g: g(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine'), OWN, lambda c, g: g('update-ref', 'refs/remotes/origin/main', 'HEAD')),
         'a commit on no branch': (lambda c, g: (g('checkout', '-q', '--detach'), g(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')), OWN, lambda c, g: g('checkout', '-q', 'main')),
     }
     for what, (do, why, undo) in refused.items():
@@ -668,7 +668,7 @@ def clones_with_commits_of_the_person():
         else:
             check('with the address it goes over to the version, stays a clone, and it is said where the commits are', h.code == 0 and fine(h, r, git) and (clone / 'config.json').read_text() == '{}' and git('branch', '-r', '--contains', at) and git('symbolic-ref', '--short', 'HEAD') == 'main', h.out)
             h.do('add', 'https://github.com/maker/demo')
-            check('and that is told once', 'our own commits' not in h.out, h.out)
+            check('and that is told once', 'pushed to' not in h.out, h.out)
 
     # On top of the latest version, and the skill is only turned on now, with a version that waits.
     h, r = Home(), world.repo('maker/demo', V1)
@@ -680,7 +680,7 @@ def clones_with_commits_of_the_person():
     git(*ME, 'commit', '-q', '-a', '-m', 'mine')
     git('update-ref', 'refs/remotes/own/main', 'HEAD')
     said = h.do('add', 'https://github.com/maker/demo')
-    check('a clone of the source with another text committed on top is the source\'s all the same', fine(h, r, git) and 'Your own commits are not in ~' in said and 'another skill' not in said, said)
+    check('a clone of the source with another text committed on top is the source\'s all the same', fine(h, r, git) and 'They are only where they are pushed to now' in said and 'another skill' not in said, said)
     # An address given while a version waits: what is committed after that is not agreed to.
     for more in False, True, 'twice':
         h, r = Home(), world.repo('maker/demo', V1)
@@ -693,7 +693,7 @@ def clones_with_commits_of_the_person():
         r.push({'same.txt': 'theirs'})
         at = git('rev-parse', 'HEAD')
         h.do('add', 'https://github.com/maker/demo')
-        check('an address given while a version waits: it is said what will become of the commits', git('rev-parse', 'HEAD') == at and 'waits until' in h.out and 'Your own commits stay in ~' in h.out, h.out)
+        check('an address given while a version waits: it is said what will become of the commits', git('rev-parse', 'HEAD') == at and 'waits until' in h.out and 'that are not in main of GitHub: maker/demo stay there until' in h.out, h.out)
         if more:
             git(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine too')
             git('update-ref', 'refs/remotes/own/main', 'HEAD')
@@ -738,13 +738,13 @@ def clones_with_commits_of_the_person():
     subprocess.run(['git', 'clone', '-q', '--depth', '1', '--branch', 'v1', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
     git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
     git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
-    log = clone / '.git/logs/HEAD'
-    log.write_bytes(re.sub(rb'clone: from .*', b'clone: from https://github.com/maker/demo.git', log.read_bytes()))   # as if it had come from the real host
     world.later(1)
     r.push({**V1, 'more.txt': 'a'}, new=True)
     world.later(5)
     h.do('add', 'demo')
-    check('a clone of one commit at a tag, and a rewritten history: nothing in it is the person\'s, so the version comes', h.code == 0 and git('rev-parse', 'HEAD') == r.head and (clone / 'more.txt').exists(), h.out)
+    check('a clone of one commit at a tag, and a rewritten history: nobody can tell whether that was ever in main, and that is what is said', h.code == 1 and OWN in h.out, h.out)
+    h.do('add', 'https://github.com/maker/demo')
+    check('with the address the version comes', h.code == 0 and git('rev-parse', 'HEAD') == r.head and (clone / 'more.txt').exists(), h.out)
 
     # A tag that only this repository has is no place where a commit is kept.
     h = Home()
@@ -787,11 +787,73 @@ def files_that_an_older_version_had():
 
 
 @scenario
+def an_edited_copy_of_an_old_version():
+    # Eight of twelve lines are others from one version to the next, so that the newest does not know the first.
+    page = {'github.com': '/tree/main/', 'gitlab.com': '/-/tree/main/', 'codeberg.org': '/src/branch/main/'}
+    text = lambda n: [f'line {i}' for i in range(4)] + [f'line {i} of version {n}' for i in range(8)]
+    files = lambda n: {'SKILL.md': md('demo', *text(n)), f'only{n}.txt': f'{n}', 'same.txt': 'same'}
+    edited = {**files(1), 'SKILL.md': md('demo', *text(1), 'mine'), '.env': 'key'}
+    now = {**files(3), 'only1.txt': None, 'only2.txt': None}
+    foreign = {'SKILL.md': md('demo', 'something', 'quite', 'different'), '.env': 'x'}
+
+    def published(host='github.com', third=9):
+        r = world.repo('maker/skills', under('skills/demo', files(1)), age=60, host=host)
+        r.push(under('skills/demo', {**files(2), 'only1.txt': None}), ago=30)
+        if third is not None:
+            r.push(under('skills/demo', {**files(3), 'only2.txt': None}), ago=third)
+        return r, f'https://{host}/maker/skills{page[host]}skills/demo'
+
+    for host in page:
+        for how in ['add'], ['install', 'universal']:
+            h, (r, url) = Home(), published(host)
+            h.put(AGENTS, edited)
+            h.do(how[0], url, *how[1:])
+            check(f'{host}, {how[0]}: an edited copy of an old version is updated, and the login beside it stays', h.code == 0 and h.has(AGENTS, {**now, '.env': 'key'}), h.out)
+        h.put(CLAUDE, foreign)
+        h.do('install', url, 'claude-code')
+        check(f'{host}: another skill still gives way as a whole', h.code == 0 and h.has(CLAUDE, {**now, '.env': None}), h.out)
+
+    # More versions than are asked for at once.
+    h, r = Home(), world.repo('maker/skills', under('skills/demo', files(1)), age=90)
+    for n in range(2, 50):
+        r.push(under('skills/demo', {**files(n), f'only{n - 1}.txt': None}), ago=90 - n)
+    h.put(AGENTS, edited)
+    h.do('add', PAGE)
+    check('the oldest of many versions is known too', h.code == 0 and h.has(AGENTS, {**files(49), 'only1.txt': None, '.env': 'key'}), h.out)
+
+    # The host does not say what there was.
+    h, (r, url) = Home(), published()
+    h.put(AGENTS, edited)
+    h.put(CLAUDE, foreign)
+    world.instead = lambda a: (503, b'down') if 'SKILL.md.atom' in a or 'commits?' in a else None
+    h.do('add', url)
+    world.instead = None
+    check('no answer about the older versions: nothing gives way', h.code == 1 and h.has(AGENTS, edited) and h.has(CLAUDE, foreign) and 'did not answer' in h.out, h.out)
+
+    # On already, and a version waits: that one is not looked at, so what may be a copy of it stays until then.
+    h, (r, url) = Home(), published(third=None)
+    h.put(AGENTS, {**files(2)})
+    h.do('add', url)
+    r.push(under('skills/demo', {**files(3), 'only2.txt': None}))
+    h.daily()
+    h.put(CODEX, edited)
+    h.put(CLAUDE, {**files(3), 'SKILL.md': md('demo', *text(3), 'mine'), '.env': 'key'})
+    h.put('.trae/skills', foreign)
+    world.asked.clear()
+    h.do('install', url, 'codex', 'claude-code', 'trae')
+    check('while a version waits: an edited copy of an old one goes on, the rest is left until then, and the waiting one is not downloaded',
+          h.code == 0 and h.has(CODEX, {**files(2), 'only1.txt': None, '.env': 'key'}) and h.has(CLAUDE, {'.env': 'key', 'SKILL.md': md('demo', *text(3), 'mine')}) and h.has('.trae/skills', foreign) and 'What lies there now stays until' in h.out and not any(r.head in a for a in world.downloads()), (h.out, world.downloads()))
+    h.daily(2.1)
+    check('and then: the edited copy of it keeps its login, the other skill gives way', all(h.has(d, {**now, '.env': 'key'}) for d in (CODEX, CLAUDE)) and h.has('.trae/skills', {**now, '.env': None}) and 'up to date' in h.do('status'), (h.out, h.state()))
+
+
+@scenario
 def what_status_says_of_the_time():
     h, r, clone, git = clone_on()
     (clone / 'SKILL.md').write_text('mine')
     r.push(V2)
     later(h)
+    check('a version that no folder has got is the new one, not the last update', 'the new version: https' in h.do('status') and 'the last update' not in h.out, h.out)
     day = h.state()['checked']
     check('refused, and still checked: the day of the check is told', f'last checked {day}' in h.do('status') and 'waits until' not in h.out, h.out)
     h = Home()
@@ -842,7 +904,22 @@ def clones_and_files_of_the_person():
     dev = git('rev-parse', 'HEAD')
     r.push(V2)
     later(h)
-    check('on a branch of the person\'s with everything pushed: the version comes, and the branch stays where it was', (clone / 'tool.sh').exists() and fine(h, r, git) and git('rev-parse', 'dev') == dev, h.out)
+    check('on another branch of the source, with a commit that main does not have: it is left alone, and said', not (clone / 'tool.sh').exists() and git('rev-parse', 'HEAD') == dev and OWN in h.do('status') and 'up to date' not in h.out, h.out)
+    h.do('add', 'https://github.com/maker/demo')
+    check('with the address the version comes, and the branch stays where it was', (clone / 'tool.sh').exists() and fine(h, r, git) and git('rev-parse', 'dev') == dev, h.out)
+
+    # The main branch had another name when the clone was made.
+    h, r, clone, git = clone_on()
+    git('branch', '-q', '-m', 'main', 'master')
+    git('update-ref', 'refs/remotes/origin/master', 'HEAD')
+    git('update-ref', '-d', 'refs/remotes/origin/main')
+    git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/master')
+    git(*ME, 'commit', '-q', '--allow-empty', '-m', 'of the source, by its main branch of then')
+    git('update-ref', 'refs/remotes/origin/master', 'HEAD')
+    h.edit(version_at='', changed='')
+    r.push(V2, new=True)
+    later(h)
+    check('what the main branch of then has is the source\'s', (clone / 'tool.sh').exists() and git('rev-parse', 'HEAD') == r.head and 'up to date' in h.do('status'), h.out)
 
     h, r, clone, git = clone_on()
     r.push({**V2, 'new.txt': 'n'})

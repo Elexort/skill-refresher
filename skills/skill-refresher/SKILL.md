@@ -57,7 +57,7 @@ powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/E
 - No copy is kept of another skill that an address replaces. If one of this name may be the user's own work, tell them before you
   run `install`, or `add` with an address.
 - When `add` or `install` refuses, tell the user why. Do not look for a way around it. "Changes that are not pushed" are the user's
-  own work in a git folder, and so are "commits of yours": do not push, commit, merge or throw them away unasked, and do not give an
+  own work in a git folder, and so may be "commits that are not in main": do not push, commit, merge or throw them away unasked, and do not give an
   address to get past them. If the answer names files that are "not in this version", leave them: settings and logins may be among them. If `add` says that the skill is not installed and shows
   an `install` command, ask into which programs it is to go. If it names several repositories that have
   published the skill, show them to the user and let them choose: neither stars nor installs tell who the author is.

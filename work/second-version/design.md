@@ -127,7 +127,7 @@ main branch is followed.
 
 A file of the skill that a person has edited is overwritten, a shipped settings file too, and no copy of it is kept: few
 complain of that in other tools. Marks of outside auditors are not asked for. A clone goes by git: edited
-files stay, and it is refused where the version changes them too or where there are commits that the source does not have, for git refuses there
+files stay, and it is refused where the version changes them too or where there are commits that the main branch of the source never had, for git refuses there
 as well; that is asked anew at each update. An address lets it leave such commits if they are pushed somewhere. Attempts: three, after 1 and 10 minutes; a file that cannot be replaced is tried again the next day.
 
 A skill whose folder is no longer there is looked for in the same repository: the same file, else the one folder of its name, else

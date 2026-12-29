@@ -20,8 +20,8 @@ What changes for those who use it. Nothing has been released yet: the versions b
 - An address that you paste is checked at once: only this very skill is looked for there.
 - Ctrl+C at any moment leaves the terminal as it was and nothing half done.
 - `add-all` and "choose all" take skills installed with `git clone` too. In a folder under git a file that you have edited stays,
-  and the others are updated; it is left as it is if the new version changes the same file, or if you have commits there that the
-  skill's repository does not have. With the address of the skill it goes over to the author's version, if these are pushed somewhere. It
+  and the others are updated; it is left as it is if the new version changes the same file, or if there are commits that the main
+  branch of the skill's repository never had. With the address of the skill it goes over to the author's version, if these are pushed somewhere. It
   is updated also when the author has rewritten the history.
 - Files of an older version are deleted also from a copy whose `SKILL.md` you had edited before it was turned on. Anything else that
   the version does not have stays, and is named once in the answer.

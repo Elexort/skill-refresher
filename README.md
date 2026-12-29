@@ -162,9 +162,9 @@ the skill's folder.
   you turn a skill on. If you set the variable later, repeat `add`.
 - A skill installed by `git clone` is updated by git. A file that you have edited, a settings file for example, stays as it is, and the
   others are updated, also if the author has rewritten the history. If the new version changes the very same file, if you have not
-  finished a merge, or if you have commits there that the skill's repository does not have, the folder is left as it is, and `status`
-  says so and what helps. New files of yours stay. With the address of the skill's page the folder leaves your commits for the author's version,
-  if you have pushed them somewhere, to a fork for example; then they are only there.
+  finished a merge, or if there are commits that the main branch of the skill's repository never had, yours or of another branch, the folder is
+  left as it is, and `status` says so and what helps. New files of yours stay. With the address of the skill's page the folder leaves such commits
+  for the author's version, if they are pushed somewhere, to a fork for example; then they are only there.
 - A skill behind a link that lies inside another repository is not updated: somebody probably develops it there. If you give the
   address of the skill's page, the link is replaced by a folder that can be updated; what it leads to is not touched.
 
