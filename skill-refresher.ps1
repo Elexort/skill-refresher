@@ -1760,12 +1760,7 @@ function Set-Commit($Clone, $At, $Branch) {   # goes to this commit. What the pe
     $others = @(Get-GitLines $Clone "diff --name-only HEAD $At"); $tracked = @(Get-GitLines $Clone 'ls-files')
     $dropped = @(Get-GitLines $Clone "diff --name-only --diff-filter=D HEAD $At" | Where-Object { $_ -cin $tracked })   # one that the person has taken out of git themselves stays
     # What is of that commit already, because it was broken off, is no obstacle for git once it is in its index.
-    $differ = @(Get-GitLines $Clone "diff --name-only $At")
-    # One that both have taken out of git is not named, though the person has kept their own.
-    $there = @(Get-GitLines $Clone 'diff --name-only HEAD' | Where-Object { $_ -cin $others -and $_ -cnotin $differ } | Where-Object { $q = Join-File $Clone $_; (Test-SameAs $Clone $At $_) -or -not ((Test-Path -LiteralPath $q) -or (Test-LinkAt $q)) })
-    foreach ($f in Get-GitLines $Clone "diff --name-only --diff-filter=A HEAD $At") {
-        if (Test-SameAs $Clone $At $f) { $there += $f }
-    }
+    $there = @(@(Get-GitLines $Clone 'diff --name-only HEAD' | Where-Object { $_ -cin $others }) + @(Get-GitLines $Clone "diff --name-only --diff-filter=A HEAD $At") | Select-Object -Unique | Where-Object { Test-SameAs $Clone $At $_ })
     foreach ($f in $there) { [void](Invoke-Git $Clone "--literal-pathspecs reset -q $At -- `"$f`"") }
     if ((Invoke-Git $Clone "checkout -q --no-overwrite-ignore $(if ($Branch) { '-B "{0}"' -f $Branch } else { '--detach' }) $At").Code) {
         foreach ($f in $there) { [void](Invoke-Git $Clone "--literal-pathspecs reset -q -- `"$f`"") }

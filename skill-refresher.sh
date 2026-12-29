@@ -1608,15 +1608,8 @@ go_to() {   # go_to CLONE COMMIT BRANCH: what the person has edited or added sta
     names_by "$1" diff -z --name-only HEAD "$2" > "$T/others"
     names_by "$1" ls-files -z > "$T/raw"; names_by "$1" diff -z --name-only --diff-filter=D HEAD "$2" | comm -12 - "$T/raw" > "$T/dropped"   # one that the person has taken out of git themselves stays
     # What is of that commit already, because it was broken off, is no obstacle for git once it is in its index.
-    {   names_by "$1" diff -z --name-only HEAD > "$T/edits"; names_by "$1" diff -z --name-only "$2" > "$T/differ"
-        comm -12 "$T/edits" "$T/others" | comm -23 - "$T/differ" | while IFS= read -r f; do
-            # One that both have taken out of git is not named, though the person has kept their own.
-            { [ -e "$1/$f" ] || [ -L "$1/$f" ]; } && ! same_as "$1" "$2" "$f" || printf '%s\n' "$f"
-        done
-        names_by "$1" diff -z --name-only --diff-filter=A HEAD "$2" | while IFS= read -r f; do
-            ! same_as "$1" "$2" "$f" || printf '%s\n' "$f"
-        done
-    } | sort -u > "$T/there_yet"
+    { names_by "$1" diff -z --name-only HEAD | comm -12 - "$T/others"; names_by "$1" diff -z --name-only --diff-filter=A HEAD "$2"; } | sort -u |
+        while IFS= read -r f; do ! same_as "$1" "$2" "$f" || printf '%s\n' "$f"; done > "$T/there_yet"
     while IFS= read -r f; do clone_git "$1" --literal-pathspecs reset -q "$2" -- "$f"; done < "$T/there_yet"
     if [ -n "$3" ]; then set -- "$1" "$2" -B "$3"; else set -- "$1" "$2" --detach; fi
     clone_git "$1" checkout -q --no-overwrite-ignore "$3" ${4:+"$4"} "$2" >/dev/null || {

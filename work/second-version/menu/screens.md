@@ -30,6 +30,7 @@ New versions are not installed on the day they come out, but when they have stoo
 We recommend 2 days. How many days to wait? From 0 to 30
 > 2
 Done. Automatic updates are on: demo. The latest version is installed.
+In a new terminal window this program is called by its name: skill-refresher
 
 Install this program as a skill for your agents too, so that next time they can set up automatic updates of any skill themselves when you ask them to?
    1) Yes
@@ -146,7 +147,7 @@ Installed skills found:
    4) Choose all
 Choose skills. If you need several, type the number of each.
 > 1
-GitHub asks to wait until 02:46: too many requests from this internet address.
+GitHub asks to wait until 19:16: too many requests from this internet address.
 Nothing was changed.
 
 Installed skills found:
@@ -396,22 +397,22 @@ Where to update own from? It was not found.
   -1) Back (or Esc)
 Paste the address of the skill's page. If you do not know it, type ?
 > https://github.com/maker/skills
+Your copy is not from there, it will be replaced: GitHub: maker/skills, folder x/own
 
-The copy in ~\.agents\skills\own matches no version that GitHub: maker/skills has ever published.
-Perhaps it is another skill of the same name, somebody has changed it by hand, or its author has uploaded the skill anew.
-  -1) Back, change nothing (or Esc)
-   1) Replace it with the published one and keep it up to date. Files of your own in the folder stay
+New versions are not installed on the day they come out, but when they have stood for a while: if there is a mistake in one, its author usually corrects it in the first days.
+  -1) Back (or Esc)
+We recommend 2 days. How many days to wait? From 0 to 30
 > 
 
 Where to update own from? It was not found.
   -1) Back (or Esc)
 Paste the address of the skill's page. If you do not know it, type ?
 > https://github.com/maker/skills
+Your copy is not from there, it will be replaced: GitHub: maker/skills, folder x/own
 
-The copy in ~\.agents\skills\own matches no version that GitHub: maker/skills has ever published.
-Perhaps it is another skill of the same name, somebody has changed it by hand, or its author has uploaded the skill anew.
-  -1) Back, change nothing (or Esc)
-   1) Replace it with the published one and keep it up to date. Files of your own in the folder stay
+New versions are not installed on the day they come out, but when they have stood for a while: if there is a mistake in one, its author usually corrects it in the first days.
+  -1) Back (or Esc)
+We recommend 2 days. How many days to wait? From 0 to 30
 > 
 
 Where to update own from? It was not found.
@@ -502,8 +503,7 @@ Installed skills found:
 Choose skills. If you need several, type the number of each.
 > 7
 
-Turning automatic updates on: demo, lost, own, second, zz.
-Left out: cloned. You work on it yourself. To turn it on all the same, choose its number.
+Turning automatic updates on: cloned, demo, lost, own, second, zz.
 New versions are not installed on the day they come out, but when they have stood for a while: if there is a mistake in one, its author usually corrects it in the first days.
   -1) Back (or Esc)
 We recommend 2 days. How many days to wait? From 0 to 30
@@ -511,12 +511,7 @@ We recommend 2 days. How many days to wait? From 0 to 30
 
 demo     kept up to date from GitHub: maker/skills
 second   kept up to date from GitHub: maker/skills
-
-Where to update lost from? It was not found.
-  -1) Back to the list of skills (or Esc)
-   1) Skip this skill
-Or paste the address of the skill's page. If you do not know it, type ?
-> 
+It was not found where these come from, so they were left out: cloned, lost, own, zz. To turn one on, choose it by its number.
 Done. Automatic updates are on: demo, second.
 
 Install this program as a skill for your agents too, so that next time they can set up automatic updates of any skill themselves when you ask them to?
@@ -564,8 +559,8 @@ s0   kept up to date from GitHub: maker/s0
 s1   kept up to date from GitHub: maker/s1
 s2   kept up to date from GitHub: maker/s2
 s3   kept up to date from GitHub: maker/s3
-GitHub asks to wait until 02:48: too many requests from this internet address.
-Automatic updates are on: s0, s1, s2, s3. Choose the rest again after 02:48: the program will go on from the same place.
+GitHub asks to wait until 19:21: too many requests from this internet address.
+Automatic updates are on: s0, s1, s2, s3. Choose the rest again after 19:21: the program will go on from the same place.
 
 Install this program as a skill for your agents too, so that next time they can set up automatic updates of any skill themselves when you ask them to?
    1) Yes
@@ -580,6 +575,64 @@ Installed skills found:
    4) s3   kept up to date from GitHub: maker/s3
    5) s4
    6) s5
+   7) Choose all
+Choose skills. If you need several, type the number of each.
+> 
+```
+
+## choose all, with sources of every kind
+
+```
+skill-refresher 0.6.0
+
+Installed skills found:
+  -1) Exit (or Esc)
+   1) alpha
+   2) beta
+   3) gone
+   4) mine
+   5) site
+   6) unsure
+   7) Choose all
+Choose skills. If you need several, type the number of each.
+> 7
+
+Turning automatic updates on: alpha, beta, gone, mine, site, unsure.
+New versions are not installed on the day they come out, but when they have stood for a while: if there is a mistake in one, its author usually corrects it in the first days.
+  -1) Back (or Esc)
+We recommend 2 days. How many days to wait? From 0 to 30
+> 2
+
+beta     kept up to date from GitHub: maker/both
+alpha    kept up to date from GitHub: maker/both
+gone: GitHub: maker/gone had it, but has no such skill now. Your copy stays as it is.
+site: it was installed from https://x.dev/docs, which is not on GitHub, GitLab or Codeberg, so it cannot be kept up to date.
+
+All of these have published this very version, but it is not certain which of them is the author.
+Where to update unsure from?
+  -1) Back to the list of skills (or Esc)
+   1) GitHub: twin0/skills   9 installs, 5 stars, since 2026-Sep
+   2) GitHub: twin1/skills   9 installs, 5 stars, since 2026-Sep
+   3) Skip this skill
+Or paste the address of the skill's page.
+> 1
+unsure   kept up to date from GitHub: twin0/skills
+It was not found where this one comes from, so it was left out: mine. To turn it on, choose it by its number.
+Done. Automatic updates are on: beta, alpha, unsure.
+
+Install this program as a skill for your agents too, so that next time they can set up automatic updates of any skill themselves when you ask them to?
+   1) Yes
+   2) No
+> 
+
+Installed skills found:
+  -1) Exit (or Esc)
+   1) alpha    kept up to date from GitHub: maker/both
+   2) beta     kept up to date from GitHub: maker/both
+   3) gone
+   4) mine
+   5) site
+   6) unsure   kept up to date from GitHub: twin0/skills
    7) Choose all
 Choose skills. If you need several, type the number of each.
 > 
@@ -722,6 +775,15 @@ For example: powershell -c "& ([scriptblock]::Create((irm https://raw.githubuser
 To install it into all of them write --all in place of the names. Nothing was changed.
 ```
 
+## install from another source
+
+```
+Done. demo is installed: Trae, Universal, Claude Code. It will update itself from now on.
+Until now it was kept up to date from GitHub: maker/skills. To take that back, in its latest version: skill-refresher add https://github.com/maker/skills/tree/HEAD/skills/demo
+Left alone: ~\.lmstudio\skills\demo, another skill of the same name or one changed by hand.
+To see how it goes: skill-refresher status
+```
+
 ## install
 
 ```
@@ -735,6 +797,7 @@ Type the number of each program to install it into.
 The same without questions: powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/maker/skills/tree/main/skills/demo Universal LM Studio --safe-days 4"
 > 1, 2
 Done. demo is installed: Universal, Claude Code. It will update itself from now on.
+In a new terminal window this program is called by its name: skill-refresher
 ```
 
 ## install over another skill
@@ -749,31 +812,8 @@ Where to install demo?
 Type the number of each program to install it into.
 The same without questions: skill-refresher install https://github.com/maker/skills/tree/main/skills/demo Universal LM Studio
 > 3
-
-The copy in ~\.lmstudio\skills\demo matches no version that GitHub: maker/skills has ever published.
-Perhaps it is another skill of the same name, somebody has changed it by hand, or its author has uploaded the skill anew.
-  -1) Back (or Esc)
-   1) Replace it with the published one and keep it up to date. Files of your own in the folder stay
-> 
-
-Where to install demo?
-  -1) Exit (or Esc)
-   1) Universal   the folder ~\.agents\skills: Codex, Cline and dozens of other programs read it
-   2) Claude Code
-   3) LM Studio
-   4) Choose all
-Type the number of each program to install it into.
-The same without questions: skill-refresher install https://github.com/maker/skills/tree/main/skills/demo Universal LM Studio
-> 2 3
-
-The copy in ~\.lmstudio\skills\demo matches no version that GitHub: maker/skills has ever published.
-Perhaps it is another skill of the same name, somebody has changed it by hand, or its author has uploaded the skill anew.
-  -1) Back (or Esc)
-   1) Replace it with the published one and keep it up to date. Files of your own in the folder stay
-   2) Leave it as it is, install the skill only into the other programs
-> 2
-Done. demo is installed: Claude Code. It will update itself from now on.
-Left alone: ~\.lmstudio\skills\demo, another skill of the same name or one changed by hand.
+Done. demo is installed: LM Studio. It will update itself from now on.
+What was there before was another skill of the same name, or one changed by hand: ~\.lmstudio\skills\demo.
 ```
 
 ## --help

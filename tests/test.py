@@ -800,6 +800,12 @@ def clones_that_git_cannot_bring_on():
     later(h)
     check('a file that the person has deleted and the version changes: it comes back', fine(h, r, git), h.out)
 
+    h, r, clone, git = clone_on(files={**V1, 'config.json': '{}'})
+    (clone / 'config.json').unlink()
+    r.push({'config.json': None, 'config.json/a': 'a'})
+    later(h)
+    check('and if the version has a folder of that name, it comes too', fine(h, r, git) and (clone / 'config.json/a').exists(), h.out)
+
     # A commit of the person's own, pushed elsewhere, younger than the version.
     h, r, clone, git = clone_on(files={**V1, 'config.json': '{}'})
     r.push({'same.txt': 'theirs'})
@@ -3325,7 +3331,7 @@ def install_from_another_source():
     def slowly(what):
         if 'slow.txt' in what:
             begun.set()
-            done.wait(60)
+            done.wait(170 if WINDOWS else 60)   # install takes long on a busy computer
     world.later(5.1)
     h.edit(day='2000-01-01')
     world.hook = slowly

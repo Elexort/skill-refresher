@@ -7,9 +7,11 @@ Whoever does it: the agent that built the first two rounds. The task: parts 3 to
 - `review-3.md`: 4 must fix, 5 should fix, 8 remarks. Fixes for 1 to 8, 10 written in both scripts with scenarios; 9: the answer says "in its latest version"; 12 to 14 left.
 - The first whole run on Windows (of 1daf174) found `$G.Nowhere` and `$G.NowHere` to be one key: renamed, `tests/names.py` looks for such pairs now.
 - The last look of the reviewer (at the end of `review-3.md`): L1 to L3 fixed (35a62c3). Of `../paths/findings.md` 2, 3, 4, 8, 13 are fixed; the rest is for the lead.
-- Left, in this order:
-  1. the whole suite: Windows, then WSL (never both at once: 4 scenarios is the limit), then GitHub (push without `[skip ci]`; macos-latest without a machine: `gh run rerun <run> --failed`);
-  2. `../menu/screens.md` anew; the results into `report.md` (the place is marked @CHECKS@); clean up; the last message.
+- The whole suite of 5b3762f / 7f26d6c: Windows, WSL, GitHub's Windows, Ubuntu, macos-15 without a fault of the program; macos-latest: see run 52542551751.
+- **Now: part 6 of `brief.md` (486c93d), all but its last point** (edited and own files in an ordinary folder: wait for the lead). In both scripts, with scenarios:
+  9 and 4 (own commits), 11, 12, 13, 14, 5 (ask first if it takes more than some 30 lines a script), 16 (done), tags do not count in `unpushed`.
+- Then: commit with `[skip ci]`, names.py, the scenarios concerned, the reviewer (a4e513f8093e1aab2), `tests/paths.py` "clone" on a copy in WSL compared with its run before (`--compare`; %TEMP%/sr4/paths.json is of 7f26d6c), README, CHANGELOG, `report.md` (@CHECKS@), report to the lead.
+- **Not now:** the final whole suite, `menu/screens.md`: after the developer's answer.
 - The findings of the agent with `tests/paths.py` come through the lead. Not more than `--together 4` on this computer while it works.
 - GitHub's run 52485565841 of parts 1 and 2: no failures; macos-latest got no machine.
 - To name in the report: dates decide which of two versions is later after a rewritten history; the journal of a remote branch expires (30 or 90 days), then an old HEAD counts as not pushed again;
