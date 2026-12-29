@@ -1,11 +1,14 @@
 # State of the third round of 0.6.0
 
-Whoever does it: the agent that built the first two rounds. Order: parts 1, 2, 3, 4 of `brief.md`; then documents, review of 1 and 4 (Opus), the whole suite here, in WSL, on GitHub, `../menu/screens.md`, `report.md`.
+Whoever does it: the agent that built the first two rounds. The task: parts 3 to 5 of `brief.md` as written anew, then the reviewer, the whole suite here, in WSL and on GitHub, `../menu/screens.md`, `report.md`; one report at the end.
 
-- Waiting for the lead's answer: is a file that is replaced and can be got nowhere else kept as `SKILL.md.bak` (part 4)? Build so that it can be added in one place.
-- **On hold by the lead's word until they write** (under discussion with the developer): the whole of part 3; in part 4 what `install` does with a folder that is a git repository or a link into one (as now: left alone and said); the `.bak`.
-  If parts 1, 2 and the rest of 4 are done before that: stop and report, without the whole suite.
-- Parts 1, 2 and the rest of 4 are built, reviewed twice (`review.md`), reported (`report.md`) and pushed. Stopped until the lead writes.
-- Then, with the answer: part 3, the texts about git folders, `.bak` (its one place: `place`/`Set-Files`, before a file is put over another); the two questions of `report.md`; the whole suite here, in WSL and on GitHub (`real.py` and the workflow's new step have never run); `menu/screens.md` anew.
-- With the answer comes: `add-all` is to name a folder left alone because another skill of the name lies there (`STATE.md`).
-- zsh and fish for a try in WSL: unpacked in `/tmp/shells/bin` there, to be deleted at the end, as are `%TEMP%/sr4` and my registry keys `sr-test-*`.
+- Parts 1, 2, ordinary folders of 4: accepted. Parts 3 and 4: code and tests in 78a9cf2. Part 5: PATH entry and `add-all` in 647cfd2; the split of `many_on`, `turn_on` and their twins: written, being tested, a commit of its own.
+- Left, in this order:
+  1. documents: README, `skills/skill-refresher/SKILL.md`, `CHANGELOG.md`, `docs/testing.md`, `design.md`;
+  2. the reviewer (Opus) for parts 1, 3, 4 into `review.md`, with the question of `brief.md`; fixes looked at once more;
+  3. the whole suite here, in WSL, on GitHub (push without `[skip ci]`; macOS 15 without a machine: `gh run rerun <run> --failed`);
+  4. `menu/screens.md` anew, `report.md` for the whole round with lines for the lead's documents.
+- Stays as built until the lead writes: `add ADDRESS` when none of the copies is from there.
+- To name in the report: dates decide which of two versions is later after a rewritten history; a person's own `git fetch` after a rewritten history makes the old HEAD "not pushed" (the brief's definition kept);
+  a folder of skills that is itself a link into a checkout stays left alone; "this very skill" for an edited copy is `alike`; the remote of a renamed repository is not taken along.
+- To delete at the end: `/tmp/shells` in WSL, `%TEMP%/sr4`, own `sr-*` folders in `%TEMP%`, own registry keys `sr-test-*` by exact name.

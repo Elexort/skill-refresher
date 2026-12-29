@@ -544,25 +544,31 @@ def link(path, target):
 UNPUSHED = 'there are changes in this folder that are not pushed, so it is left as it is'
 
 
+ME = ['-c', 'user.name=Me', '-c', 'user.email=me@example.com']
+
+
+def clone_on(*more, files=V1):   # a clone that is on, and up to date
+    h, r = Home(), world.repo('maker/demo', files)
+    clone = h.path(AGENTS, 'demo')
+    subprocess.run(['git', 'clone', '-q', *more, f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
+    git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
+    h.do('add', 'demo')
+    check('(it is on)', bool(h.state()), h.out)
+    return h, r, clone, git
+
+
+def later(h, days=2.1):
+    h.daily(); h.daily(days)
+
+
+def fine(h, r, git):   # the clone is at the latest commit, with nothing changed
+    return git('rev-parse', 'HEAD') == r.head and git('-c', 'core.fileMode=false', 'status', '--porcelain', '--untracked-files=no') == '' and 'up to date' in h.do('status')
+
+
 @scenario
 def clones():
-    me = ['-c', 'user.name=Me', '-c', 'user.email=me@example.com']
-
-    def begin(*more, files=V1):   # a clone that is on, and up to date
-        h, r = Home(), world.repo('maker/demo', files)
-        clone = h.path(AGENTS, 'demo')
-        subprocess.run(['git', 'clone', '-q', *more, f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
-        git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
-        git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
-        h.do('add', 'demo')
-        check('(it is on)', bool(h.state()), h.out)
-        return h, r, clone, git
-
-    def later(h, days=2.1):
-        h.daily(); h.daily(days)
-    fine = lambda h, r, git: git('rev-parse', 'HEAD') == r.head and git('-c', 'core.fileMode=false', 'status', '--porcelain', '--untracked-files=no') == '' and 'up to date' in h.do('status')
-
-    h, r, clone, git = begin()
+    h, r, clone, git = clone_on()
     r.push(V2)
     later(h)
     check('after an update its own remote branch has come along: nothing is ahead', fine(h, r, git) and git('status', '-sb') == '## main...origin/main', git('status', '-sb'))
@@ -579,13 +585,13 @@ def clones():
         'an edit': (lambda c, g: (c / 'same.txt').write_text('mine'), lambda c, g: g('checkout', '--', 'same.txt')),
         'an edit that is staged': (lambda c, g: ((c / 'same.txt').write_text('mine'), g('add', 'same.txt')), lambda c, g: g('reset', '-q', '--hard')),
         'an edit that git was told to pass over': (lambda c, g: ((c / 'same.txt').write_text('mine'), g('update-index', '--skip-worktree', 'same.txt')), lambda c, g: (g('update-index', '--no-skip-worktree', 'same.txt'), g('checkout', '--', 'same.txt'))),
-        'a commit': (lambda c, g: g(*me, 'commit', '-q', '--allow-empty', '-m', 'mine'), lambda c, g: g('update-ref', 'refs/remotes/origin/mine', 'HEAD')),
-        'a commit on another branch': (lambda c, g: (g('checkout', '-q', '-b', 'mine'), g(*me, 'commit', '-q', '--allow-empty', '-m', 'mine'), g('checkout', '-q', 'main')), lambda c, g: g('update-ref', 'refs/remotes/origin/mine', 'mine')),
-        'a commit on no branch': (lambda c, g: (g('checkout', '-q', '--detach'), g(*me, 'commit', '-q', '--allow-empty', '-m', 'mine')), lambda c, g: g('tag', 'mine')),
-        'a stash': (lambda c, g: ((c / 'same.txt').write_text('mine'), g(*me, 'stash', '-q')), lambda c, g: g('stash', 'drop', '-q')),
+        'a commit': (lambda c, g: g(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine'), lambda c, g: g('update-ref', 'refs/remotes/origin/mine', 'HEAD')),
+        'a commit on another branch': (lambda c, g: (g('checkout', '-q', '-b', 'mine'), g(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine'), g('checkout', '-q', 'main')), lambda c, g: g('update-ref', 'refs/remotes/origin/mine', 'mine')),
+        'a commit on no branch': (lambda c, g: (g('checkout', '-q', '--detach'), g(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')), lambda c, g: g('tag', 'mine')),
+        'a stash': (lambda c, g: ((c / 'same.txt').write_text('mine'), g(*ME, 'stash', '-q')), lambda c, g: g('stash', 'drop', '-q')),
     }
     for what, (do, undo) in mine.items():
-        h, r, clone, git = begin()
+        h, r, clone, git = clone_on()
         do(clone, git)
         r.push(V2)
         at = git('rev-parse', 'HEAD')
@@ -595,7 +601,10 @@ def clones():
         h.daily()
         check('pushed, or taken back: the next day brings the version', (clone / 'tool.sh').exists() and 'up to date' in h.do('status'), h.out)
 
-    h, r, clone, git = begin()
+
+@scenario
+def clones_and_files_of_the_person():
+    h, r, clone, git = clone_on()
     (clone / 'settings.json').write_text('mine')
     (clone / '.git/info/exclude').write_text('secret\n')
     (clone / 'secret').write_text('mine')
@@ -613,7 +622,7 @@ def clones():
 
     # A person has pulled what still waits.
     for new in False, True:
-        h, r, clone, git = begin()
+        h, r, clone, git = clone_on()
         r.push({**r.files, 'a.txt': 'one'}, new=new)
         h.daily()
         r.push({'a.txt': 'two'})
@@ -622,16 +631,16 @@ def clones():
         later(h)
         check(f'a person has pulled a later version{", after a rewritten history" if new else ""}: it never goes back', (clone / 'a.txt').read_text() == 'two' and fine(h, r, git), (h.out, h.state()))
 
-    h, r, clone, git = begin()
+    h, r, clone, git = clone_on()
     git('checkout', '-q', '-b', 'dev')
-    git(*me, 'commit', '-q', '--allow-empty', '-m', 'mine')
+    git(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')
     git('update-ref', 'refs/remotes/origin/dev', 'HEAD')
     dev = git('rev-parse', 'HEAD')
     r.push(V2)
     later(h)
     check('on a branch of the person\'s with everything pushed: the version comes, and the branch stays where it was', (clone / 'tool.sh').exists() and fine(h, r, git) and git('rev-parse', 'dev') == dev, h.out)
 
-    h, r, clone, git = begin()
+    h, r, clone, git = clone_on()
     r.push({**V2, 'new.txt': 'n'})
     h.daily()
     (clone / 'new.txt').write_bytes(b'n')   # as an update that was broken off leaves it
@@ -639,7 +648,7 @@ def clones():
     h.daily(2.1)
     check('what is left of an update that was broken off is not taken for somebody\'s own', fine(h, r, git) and (clone / 'tool.sh').exists(), h.out)
 
-    h, r, clone, git = begin()
+    h, r, clone, git = clone_on()
     lock = clone / '.git/index.lock'
     lock.write_text('')
     r.push(V2)
@@ -2670,10 +2679,8 @@ def dialogue_several():
     check('Esc at an unclear one ends it, and what is on stays on', 'Where to update lost' in out and '\nDone. Automatic updates are on: demo, second.\n' in out, out)
     check('turning several off: those that are on', not h.state() and not h.tasks() and '\nDone. Automatic updates are off: demo, second. The skills themselves stay in their places.\n' in out, out)
     out = SHOWN['choose all'] = h.talk('7', '2', ESC)
-    check('"Choose all" leaves out what the user works on, and says so', 'Turning automatic updates on: demo, lost, own, second, zz.\nLeft out: cloned. You work on it yourself. To turn it on all the same, choose its number.\n' in out and 'What to do' not in out and not h.state('cloned') and h.state(), out)
-    check('those whose source was not found are named, without a question', 'Where to update' not in out and '\nIt was not found where these come from, so they were left out: lost, own, zz. To turn one on, choose it by its number.\nDone. Automatic updates are on: demo, second.\n' in out, out)
-    out = h.talk('7 1')
-    check('unless it is chosen by its number too', 'Chosen skills: cloned, demo, lost, own, second, zz. What' in out and 'Left out' not in out, out)
+    check('"Choose all" takes all, a clone too, and does not ask what to do', 'Turning automatic updates on: cloned, demo, lost, own, second, zz.\n' in out and 'Left out' not in out and 'What to do' not in out and h.state(), out)
+    check('those whose source was not found are named, without a question', 'Where to update' not in out and '\nIt was not found where these come from, so they were left out: cloned, lost, own, zz. To turn one on, choose it by its number.\nDone. Automatic updates are on: demo, second.\n' in out, out)
     h.do('remove-all')
     out = h.talk('1')
     check('one by itself is asked about its source', 'Where to update cloned from? It was not found.' in out, out)

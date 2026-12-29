@@ -8,8 +8,8 @@ What changes for those who use it. Nothing has been released yet: the versions b
   with each of them. Updates can be changed and turned off there too. While the program is busy, it says with what.
 - `install`: puts a new skill into the programs that you name, or into all with `--all`, and keeps it up to date. In a terminal it
   asks where to. It takes the place of `--force-install`, which is gone. The programs are named as the list shows them, without
-  quotes: `Universal Antigravity LM Studio`. The address you give counts: what those programs have under the skill's name is
-  replaced, and a skill kept up to date from elsewhere is taken from there from now on.
+  quotes: `Universal Antigravity LM Studio`. The address you give counts: another skill that those programs have under the
+  name is replaced as a whole, and a skill kept up to date from elsewhere is taken from there from now on.
 - The name `skill-refresher` works at once where the terminal knows `~/.local/bin`, and otherwise in every new terminal window, on
   macOS and Linux too. `uninstall` takes out again what was added for that.
 - "Choose all" asks nothing about skills whose source was not found: it names them. A skill is also found if it lies in a repository
@@ -17,8 +17,10 @@ What changes for those who use it. Nothing has been released yet: the versions b
 - An address that you paste is checked at once: only this very skill is looked for there, and you are told if your copy is
   not like it.
 - Ctrl+C at any moment leaves the terminal as it was and nothing half done.
-- `add-all` and "choose all" take skills installed with `git clone` too, and leave out only those that you work on yourself: the
-  clones with commits of yours.
+- `add-all` and "choose all" take skills installed with `git clone` too. A folder under git is left as it is while there are changes in it
+  that are not pushed; otherwise it is updated, also when the author has rewritten the history.
+- `add-all` names the folders that it leaves alone, as `add` does.
+- Windows: if you take the program's folder out of your PATH variable, it does not come back.
 - `--help` explains the commands. `add` with the name of a skill that you do not have says how to install it.
 - Long lines end between words, where the window ends.
 - A copy on GitLab that does not answer no longer keeps the author from being chosen, if it was made after the author had published.

@@ -51,6 +51,8 @@ command than the dialogue. The window is 300 columns wide, so that a paragraph i
   two of GitHub's machines each time. The script takes HTTP/1.1 there (`TOGETHER`).
 - Whatever a scenario prints is also searched for complaints of the shell itself ("Illegal number", "No such file"): then the
   script has tripped over its own text, even if it did the right thing. A new scenario gets this by calling `do` and `talk`.
+- A clone of a stand-in's repository needs the address of the real host as its remote afterwards (`clone_on`), or its source is not known.
+- `r.push(files, new=True)` rewrites the history: give it all files, `{**r.files, …}`.
 - `real.py` starts the commands of README as they are, and what is on `main` answers: a command there must be one that changes nothing in
   an empty home folder, so `install` stands there without programs in the commands for the web.
 - In PowerShell compare with `-cmatch` when looking for `PACK` in a host's answer: a refusal holds the words `upload-pack`.

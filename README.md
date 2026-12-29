@@ -48,8 +48,8 @@ says so. The full path always works: `~/.local/bin/skill-refresher`, on Windows
   `Universal Antigravity LM Studio`, or write `--all`: every program found. What the programs you choose have under the skill's
   name is replaced without a question.
 - `skill-refresher add <skill>`: turn on updates of a skill that you have already. Instead of its name you can give the address of its page.
-- `skill-refresher add-all`: turn on updates of all skills found. If one cannot be turned on, it says why. What you develop
-  yourself, a clone with commits of yours, it leaves out.
+- `skill-refresher add-all`: turn on updates of all skills found. If one cannot be turned on, it says why. One that is
+  only a link to a folder where somebody develops it, it leaves out.
 - `skill-refresher status`: what is updated and from where, whether a new version is waiting and until what day, whether all
   is well: it notices, for example, that updates were switched off in the system's scheduler. For GitHub also a link to
   what the last update changed.
@@ -91,8 +91,8 @@ A new skill is installed by the same command with `install` in place of `add`:
 install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search Universal Antigravity LM Studio
 ```
 
-It never asks when the programs are named, and a copy of the skill that is there already, from elsewhere or changed by hand, is
-replaced. Without them, if there is no terminal, it changes nothing and answers with the programs
+It never asks when the programs are named. A copy of the skill that is there already is brought to the latest version, and another
+skill of the same name is replaced as a whole. Without them, if there is no terminal, it changes nothing and answers with the programs
 found on this computer, by the names that the command takes, and with a command ready to be copied: let the user choose. `--all`
 means all of them.
 
@@ -119,7 +119,7 @@ powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/E
 ```
 
 The latest version is installed at once, only the later ones wait. If a program can already read the universal folder, no needless
-copy is made in its own. A copy that people have already, from elsewhere too, is replaced by yours. Agents get on with the same command: see
+copy is made in its own. A copy that people have already, from elsewhere too, gives way to yours. Agents get on with the same command: see
 "For an agent".
 
 If people get your skill in another way, it can still keep itself up to date. Put the program's file into it and offer the
@@ -157,8 +157,9 @@ the skill's folder.
 - Updates skills in the home folder, not inside separate projects or plugins.
 - If a variable such as `CLAUDE_CONFIG_DIR` or `CODEX_HOME` puts a program's folder elsewhere, the new place is noted when
   you turn a skill on. If you set the variable later, repeat `add`.
-- A skill installed by `git clone` is updated by git, if there are no edits of yours in it. A skill behind a link that lies inside
-  another repository is not touched: somebody probably develops it there.
+- A skill installed by `git clone` is updated by git. As long as there are changes in the folder that are not pushed, it is left as
+  it is, and `status` says so: an edited file, a commit, a stash. New files of yours are no obstacle, they stay.
+- A skill behind a link that lies inside another repository is not updated: somebody probably develops it there.
 
 **Where it takes updates from**
 
@@ -182,9 +183,14 @@ the skill's folder.
 
 - A program counts as found if its folder has anything besides skills in it. You may name one that was not found: the skill is
   put into its folder all the same, and you are told.
-- The latest version is put into the programs that you choose. Another skill of the same name there, or a copy changed by hand, is
-  replaced; files that the new one does not have stay. A folder that is a git repository itself, or a link to where somebody
-  develops the skill, is not touched, and you are told.
+- The latest version is put into the programs that you choose. A copy of this very skill, older or changed by hand, is updated:
+  files that the skill does not have stay.
+- Another skill of the same name there is **replaced as a whole**, with all that lies in its folder; no copy is kept. If it was
+  installed by `git clone`, new files of yours stay. If there is only a link to where somebody develops it, the link goes, and
+  what it leads to is not touched. Some programs read the universal folder and one of their own too, as Codex does: another skill of the
+  name goes from there too, and the new one is in the universal folder only.
+- Not touched, and you are told: a folder under git with changes that are not pushed, and a folder without a `SKILL.md` of its own,
+  because other skills may lie in it.
 - In programs that you have not chosen, another skill of the name is left alone, and you are told.
 - If the skill is kept up to date already, the new program gets the version that the others have, and a newer one goes on waiting.
 - If it is kept up to date from another source, the address you give takes its place: the latest version from there goes into all

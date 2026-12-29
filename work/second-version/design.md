@@ -94,7 +94,7 @@ gets the skill when the command is repeated.
 `add-all` prints each skill with its source, so that a wrong one can be removed, and those not found with the
 command to complete. A repository that had the very file but has no such skill now is named so. For skills that are
 on already it changes only the number of days, if one is given. It takes git clones too, for many skills are installed that way, and
-leaves out only those with commits of the user's own: they work on these themselves; an `add` of its own turns one on.
+leaves out only those that are nothing but a link into a checkout.
 
 Addresses to understand: the page of a folder or of its SKILL.md on the three hosts, a bare repository. Only the
 main branch is followed.
@@ -124,8 +124,8 @@ main branch is followed.
 6. Write down the new version and its list last. Whatever was cut short is therefore finished at the next start.
 
 A file of the skill that a person has edited is overwritten, a shipped settings file too, and no copy of it is kept: few
-complain of that in other tools. Marks of outside auditors are not asked for. A clone goes by git, as
-now. Attempts: three, after 1 and 10 minutes; a file that cannot be replaced is tried again the next day.
+complain of that in other tools. Marks of outside auditors are not asked for. A clone goes by git, unless
+something in it is not pushed; that is asked anew at each update. Attempts: three, after 1 and 10 minutes; a file that cannot be replaced is tried again the next day.
 
 A skill whose folder is no longer there is looked for in the same repository: the same file, else the one folder of its name, else
 the one SKILL.md with its name inside; authors move folders often (36 of 153). It goes on from the new place, and what has not changed
