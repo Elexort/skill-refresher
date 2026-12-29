@@ -12,15 +12,22 @@ while GitLab refused: `browser-use` finds its author by itself.
 `work/second-version/third-round/brief.md`. Its parts: 1, the name works at once (accepted: «1 Принято»); 2, "Choose all" asks nothing about skills whose source is not known (shown to them twice, no objection); 3, the
 program does not guess who develops a skill (they doubted it, I agreed: git keeps a person's work by itself); 4, `install` replaces without a question (their proposal, I agreed).
 
-**Waiting for the developer's answer;** the agent has been told not to build these three until I write. The developer got confused by my words (I called one thing now a clone, now a repository), so on 29 December, after their ninth
-answer, I explained anew by an example and put this to them:
-1. *"Choose all"* (part 3 of the brief) has no special behaviour for git: it takes a folder with `.git` like any other skill, and git updates it from its own address, as `git pull` would. No line of its own about
-   git on the next screen (I had proposed one and took it back: the skill is named in the list of the chosen ones anyway). A clone and one's own repository cannot be told apart without the guess that goes.
-2. *`install`* (part 4): their own wording, b): only the folder that is itself under git with another address is skipped, and said; the other programs named get the skill (tried: so it is already). Nothing is searched
-   for on the disk. A link into a repository is skipped for the same reason. The text must name git as the reason, with the repository's address, and say: move or delete the folder and repeat the command.
-   A clone of the very repository in the address is turned on (tried).
-3. *`SKILL.md.bak`* (part 4): where `install` puts a skill in the place of quite another one of the same name, the file it replaces is kept beside, with a line that says so. An edited copy of the same skill is overwritten
-   without that, as an update does it.
+**Waiting for the developer's answer;** the agent has been told not to build these until I write. Their tenth answer showed that skipping a folder under git is wrong: who has cloned a fake could not replace it, and it
+would go on working. I took that proposal back and put this in its place:
+- **`install` always replaces, and the former folder is not deleted but moved whole into the program's own folder** (`~/.skill-refresher/.replaced/`, no agent reads it there), with a line that says where it is and that it may
+  be deleted. One rule for all folders, under git or not. It takes the place of both the exception for git and `SKILL.md.bak`. `uninstall` leaves what was moved there and says so.
+  - Moved: another skill of the name, whoever it is from. Not moved but written over as by an update: a copy of the same source, an edited one too, and what this program put there from the source before.
+  - A clone of the very repository in the address stays a clone and is turned on. A link: only the link goes, what it leads to is not touched, and it is said where it led.
+  - A folder without a SKILL.md at its top is no skill (it may hold ten others, as Hermes has them): left alone and said, as now.
+- "Choose all" has no special behaviour for git: it takes such a folder like any other skill, and git updates it from its own address.
+
+What it rests on (29 December):
+- In the issues of `npx skills`, which replaces without keeping anything, the losses were in ordinary folders, none under git: [604](https://github.com/vercel-labs/skills/issues/604) skills written by the person themself (`remove --all`),
+  [1906](https://github.com/vercel-labs/skills/issues/1906) somebody's own version replaced by the published one, [455](https://github.com/vercel-labs/skills/issues/455) own files beside a skill lost at an update,
+  [1723](https://github.com/vercel-labs/skills/issues/1723) ten skills in a folder `research` lost when a skill of that name was installed. So git is the wrong sign both ways.
+- Claude Code itself keeps what it takes away in `~/.claude/skills/.trash`.
+- Tried: a clone with an unpushed commit, an edit, a second branch and an ignored `.env` is whole after the move. On Windows a folder in which some program stands cannot be moved: nothing is changed then, and it must be said.
+- Tried: today `install` over an ordinary copy of a fake leaves the fake's own script in the folder. With the move the new skill comes in clean.
 
 **For the agent with the answer:** `add-all` does not name a folder that is left alone because another skill of the same name lies there; `add`, `install`, `status` and the dialogue do (tried with two skills called `demo`).
 
