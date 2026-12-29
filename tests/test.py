@@ -542,7 +542,8 @@ def link(path, target):
         path.symlink_to(target)
 
 
-UNPUSHED = 'there are changes in this folder that are not pushed, so it is left as it is'
+UNPUSHED = 'there are changes in this folder that are not pushed, so it is left as it is; push them or take them back'
+OWN = 'there are commits of yours in it that GitHub: maker/demo does not have, so it is left as it is'
 
 
 ME = ['-c', 'user.name=Me', '-c', 'user.email=me@example.com']
@@ -603,13 +604,13 @@ def clones():
             r.push({'more.txt': 'a'})
             later(h)
             check('and the next one too', (clone / 'more.txt').exists() and (clone / 'same.txt').read_text() == 'mine' and 'up to date' in h.do('status'), h.out)
-    BOTH = 'you have changed SKILL.md in this folder and the new version changes it too, so it is left as it is'
+    BOTH = 'you have changed SKILL.md in this folder and the new version changes it too, so it is left as it is; take your change back, for example with git stash'
     refused = {
         'an edit of a file that the version changes': (edit('SKILL.md'), BOTH, lambda c, g: g('checkout', '--', 'SKILL.md')),
         'the same, and git was told to pass over it': (hide('SKILL.md', '--skip-worktree'), BOTH, lambda c, g: (g('update-index', '--no-skip-worktree', 'SKILL.md'), g('checkout', '--', 'SKILL.md'))),
         'the same, and git takes it for unchanged': (hide('SKILL.md', '--assume-unchanged'), BOTH, lambda c, g: (g('update-index', '--no-assume-unchanged', 'SKILL.md'), g('checkout', '--', 'SKILL.md'))),
-        'a commit': (lambda c, g: g(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine'), UNPUSHED, lambda c, g: g('update-ref', 'refs/remotes/origin/mine', 'HEAD')),
-        'a commit on no branch': (lambda c, g: (g('checkout', '-q', '--detach'), g(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')), UNPUSHED, lambda c, g: g('tag', 'mine')),
+        'a commit': (lambda c, g: g(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine'), OWN, lambda c, g: g('update-ref', 'refs/remotes/origin/mine', 'HEAD')),
+        'a commit on no branch': (lambda c, g: (g('checkout', '-q', '--detach'), g(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')), OWN, lambda c, g: g('checkout', '-q', 'main')),
     }
     for what, (do, why, undo) in refused.items():
         h, r, clone, git = clone_on()
@@ -617,15 +618,115 @@ def clones():
         r.push(V2)
         at, text = git('rev-parse', 'HEAD'), (clone / 'SKILL.md').read_text()
         later(h)
-        check(f'{what}: it is left as it is, and said', git('rev-parse', 'HEAD') == at and (clone / 'SKILL.md').read_text() == text and not (clone / 'tool.sh').exists() and why in h.do('status'), h.out)
+        check(f'{what}: it is left as it is, and said', git('rev-parse', 'HEAD') == at and (clone / 'SKILL.md').read_text() == text and not (clone / 'tool.sh').exists() and why in h.do('status') and 'by itself' not in h.out, h.out)
         undo(clone, git)
         h.daily()
         check('pushed, or taken back: the next day brings the version', (clone / 'tool.sh').exists() and 'up to date' in h.do('status'), h.out)
+    for what, do in kept.items():
+        h, r, clone, git = clone_on()
+        do(clone, git)
+        text = (clone / 'same.txt').read_text()
+        r.push({**r.files, 'more.txt': 'rewritten'}, new=True)
+        later(h)
+        check(f'{what}, and a rewritten history: the version comes, and it stays', git('rev-parse', 'HEAD') == r.head and (clone / 'more.txt').exists() and (clone / 'same.txt').read_text() == text and 'up to date' in h.do('status') and ('mine' in git('branch', '--list', 'mine') or 'branch' not in what) and (git('stash', 'list') or 'stash' not in what), h.out)
+    for what in 'an edit of a file that it changes', 'a commit':
+        h, r, clone, git = clone_on()
+        (clone / 'same.txt').write_text('mine')
+        if what == 'a commit':
+            git(*ME, 'commit', '-q', '-a', '-m', 'mine')
+        r.push({**r.files, 'same.txt': 'theirs'}, new=True)
+        later(h)
+        check(f'{what}, and a rewritten history: it is left as it is, and said', (clone / 'same.txt').read_text() == 'mine' and (OWN if what == 'a commit' else 'you have changed same.txt in this folder') in h.do('status') and 'by itself' not in h.out, h.out)
+
+
+@scenario
+def clones_with_commits_of_the_person():
+    # Theirs is pushed, but the source does not have it: nothing but an address makes the folder leave it.
+    for where in 'beside the source', 'in a fork that it was cloned from', 'nowhere':
+        h, r, clone, git = clone_on(files={**V1, 'config.json': '{}'})
+        if 'fork' in where:
+            git('remote', 'set-url', 'origin', 'https://github.com/me/demo.git')
+        r.push({'same.txt': 'theirs'})
+        h.daily()
+        (clone / 'config.json').write_text('mine')
+        git(*ME, 'commit', '-q', '-a', '-m', 'mine')
+        if where != 'nowhere':
+            git('update-ref', f'refs/remotes/{"origin" if "fork" in where else "own"}/main', 'HEAD')
+        at = git('rev-parse', 'HEAD')
+        h.daily(2.1)
+        check(f'a commit of the person\'s, pushed {where}: it is left alone, and said', git('rev-parse', 'HEAD') == at and OWN in h.do('status') and 'up to date' not in h.out and 'by itself' not in h.out, h.out)
+        h.do('add', 'demo')
+        check('add with its name says so too, and that is no success', h.code == 1 and git('rev-parse', 'HEAD') == at and OWN in h.out and 'another skill' not in h.out, h.out)
+        h.do('add', 'https://github.com/maker/demo')
+        if where == 'nowhere':
+            check('with the address it stays as well, for it is nowhere else', h.code == 1 and git('rev-parse', 'HEAD') == at and OWN in h.out and 'another skill' not in h.out, h.out)
+            h.do('install', 'https://github.com/maker/demo', 'universal')
+            check('install says the same in the same way', h.code == 1 and git('rev-parse', 'HEAD') == at and OWN in h.out, h.out)
+            git(*ME, 'merge', '-q', '-m', 'both', r.head if not git('fetch', '-q', f'{world.web}github.com/maker/demo.git') else '')
+            h.daily()
+            check('merged by hand, it is up to date', (clone / 'same.txt').read_text() == 'theirs' and (clone / 'config.json').read_text() == 'mine' and 'up to date' in h.do('status'), h.out)
+        else:
+            check('with the address it goes over to the version, stays a clone, and it is said where the commits are', h.code == 0 and fine(h, r, git) and (clone / 'config.json').read_text() == '{}' and git('branch', '-r', '--contains', at) and git('symbolic-ref', '--short', 'HEAD') == 'main', h.out)
+            h.do('add', 'https://github.com/maker/demo')
+            check('and that is told once', 'our own commits' not in h.out, h.out)
+
+    # On top of the latest version, and the skill is only turned on now, with a version that waits.
+    h, r = Home(), world.repo('maker/demo', V1)
+    clone = h.path(AGENTS, 'demo')
+    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
+    git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
+    (clone / 'SKILL.md').write_text(md('demo', 'quite', 'another', 'text'))
+    git(*ME, 'commit', '-q', '-a', '-m', 'mine')
+    git('update-ref', 'refs/remotes/own/main', 'HEAD')
+    said = h.do('add', 'https://github.com/maker/demo')
+    check('a clone of the source with another text committed on top is the source\'s all the same', fine(h, r, git) and 'Your own commits are not in ~' in said and 'another skill' not in said, said)
+    # A tag that only this repository has is no place where a commit is kept.
+    h = Home()
+    two_versions(5)
+    world.repo('fake/demo', {'SKILL.md': md('demo', 'foreign')})
+    clone = h.path(CLAUDE, 'demo')
+    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/fake/demo.git', str(clone)], check=True)
+    git(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')
+    git('tag', 'mine')
+    h.do('install', PAGE, 'claude-code')
+    check('a commit that only a tag has is not pushed: the folder is not replaced', h.code == 1 and (clone / '.git').exists() and UNPUSHED in h.out, h.out)
+
+
+@scenario
+def files_that_an_older_version_had():
+    text = [f'line {i}' for i in range(9)]
+    old, new = {'SKILL.md': md('demo', *text), 'old.txt': 'old', 'was/a.txt': 'a', 'was/b.txt': 'b', 'same.txt': 'same'}, {'SKILL.md': md('demo', *text, 'more'), 'old.txt': None, 'was/a.txt': None, 'was/b.txt': None}
+    for how in ['add', PAGE], ['install', PAGE, 'universal']:
+        h = Home()
+        r = world.repo('maker/skills', under('skills/demo', old), age=20)
+        r.push(under('skills/demo', new), ago=9)
+        h.put(AGENTS, {**old, 'SKILL.md': md('demo', *text[:7], 'mine', 'mine too'), 'was/b.txt': 'edited', 'mine/x': 'x', 'mine/y': 'y', 'notes.txt': 'n'})
+        h.do(*how)
+        check(f'{how[0]}, a copy whose SKILL.md was edited: what the version most like it had and the newest has not goes, unless it was changed', h.code == 0 and h.has(AGENTS, {'SKILL.md': new['SKILL.md'], 'old.txt': None, 'was/a.txt': None, 'was/b.txt': 'edited', 'mine/x': 'x', 'notes.txt': 'n'}), h.out)
+        check('what cannot be told from a file of the person\'s is named', 'Not in this version, so delete it if you have not put it into ~' in h.out and 'yourself: mine/, notes.txt, was/.' in h.out, h.out)
+        h.daily()
+        check('and only once', 'Not in this version' not in h.do('status') + h.do('add', 'demo'), h.out)
+
+
+@scenario
+def what_status_says_of_the_time():
     h, r, clone, git = clone_on()
-    (clone / 'same.txt').write_text('mine')
-    r.push({**r.files, 'more.txt': 'rewritten'}, new=True)
+    (clone / 'SKILL.md').write_text('mine')
+    r.push(V2)
     later(h)
-    check('an edit and a rewritten history: it is left as it is', not (clone / 'more.txt').exists() and (clone / 'same.txt').read_text() == 'mine' and UNPUSHED in h.do('status'), h.out)
+    day = h.state()['checked']
+    check('refused, and still checked: the day of the check is told', f'last checked {day}' in h.do('status') and 'waits until' not in h.out, h.out)
+    h = Home()
+    r = two_versions(5)
+    h.put(AGENTS, V1)
+    h.do('add', PAGE)
+    r.push(under('skills/demo', {'tool.sh': 'x'}))
+    h.daily()
+    check('(a version waits)', 'waits until' in h.do('status'), h.out)
+    wipe(h.path(AGENTS, 'demo'))
+    h.daily(2.1)
+    check('the folder is gone and the wait is over: no date that has passed', 'waits until' not in h.do('status') and 'it is in no folder now' in h.out, h.out)
 
 
 @scenario
@@ -641,7 +742,7 @@ def clones_and_files_of_the_person():
     check('new files are no obstacle, nor is a file that may be started now; they stay', (clone / 'tool.sh').exists() and (clone / 'settings.json').read_text() == (clone / 'secret').read_text() == 'mine' and 'up to date' in h.do('status'), h.out)
     r.push({'secret': 'theirs'})
     later(h)
-    check('unless the version has a file of that name: then nothing is written over it', (clone / 'secret').read_text() == 'mine' and 'a new file of yours is in its way' in h.do('status'), h.out)
+    check('unless the version has a file of that name: then nothing is written over it', (clone / 'secret').read_text() == 'mine' and re.search(r'git cannot put the new version there: [^\n]*secret', h.do('status')) and 'by itself' not in h.out, h.out)
     (clone / 'secret').unlink()
     h.daily()
     check('and when it is gone, the version comes', (clone / 'secret').read_text() == 'theirs' and fine(h, r, git), h.out)
@@ -774,7 +875,7 @@ def clones_that_git_cannot_bring_on():
             (clone / 'same.txt').write_text('theirs')
             r.push({'same.txt': 'theirs again'})
         later(h)
-        check(f'a file that the author and the person have both taken out of git{", and a break" if broken else ""}: git refuses, and all stays as the person has it', (clone / 'config.json').read_text() == 'my key' and git('status', '--porcelain') == 'D  config.json\n?? config.json' and (clone / 'same.txt').read_text() == V1['same.txt'] and 'a new file of yours is in its way' in h.do('status'), (h.out, git('status', '--porcelain')))
+        check(f'a file that the author and the person have both taken out of git{", and a break" if broken else ""}: git refuses, and all stays as the person has it', (clone / 'config.json').read_text() == 'my key' and git('status', '--porcelain') == 'D  config.json\n?? config.json' and (clone / 'same.txt').read_text() == V1['same.txt'] and re.search(r'git cannot put the new version there: [^\n]*config\.json', h.do('status')), (h.out, git('status', '--porcelain')))
 
     # Git was killed while it wrote: one file is not there, one is cut short, a new one too.
     for further in False, True:
@@ -805,16 +906,6 @@ def clones_that_git_cannot_bring_on():
     r.push({'config.json': None, 'config.json/a': 'a'})
     later(h)
     check('and if the version has a folder of that name, it comes too', fine(h, r, git) and (clone / 'config.json/a').exists(), h.out)
-
-    # A commit of the person's own, pushed elsewhere, younger than the version.
-    h, r, clone, git = clone_on(files={**V1, 'config.json': '{}'})
-    r.push({'same.txt': 'theirs'})
-    h.daily()
-    (clone / 'config.json').write_text('mine')
-    subprocess.run(['git', '-C', str(clone), *ME, 'commit', '-q', '-a', '-m', 'mine'], env={**os.environ, 'GIT_COMMITTER_DATE': '2037-01-01T00:00:00Z'}, check=True)
-    git('update-ref', 'refs/remotes/own/main', 'HEAD')
-    h.daily(2.1)
-    check('a younger commit of the person\'s that is pushed elsewhere: the version comes all the same', fine(h, r, git) and (clone / 'same.txt').read_text() == 'theirs', h.out)
 
     # Cloned before the history was rewritten, and turned on after that.
     for how in ['add', 'demo'], ['add', 'https://github.com/maker/demo'], ['add-all']:

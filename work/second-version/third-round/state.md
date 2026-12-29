@@ -8,9 +8,11 @@ Whoever does it: the agent that built the first two rounds. The task: parts 3 to
 - The first whole run on Windows (of 1daf174) found `$G.Nowhere` and `$G.NowHere` to be one key: renamed, `tests/names.py` looks for such pairs now.
 - The last look of the reviewer (at the end of `review-3.md`): L1 to L3 fixed (35a62c3). Of `../paths/findings.md` 2, 3, 4, 8, 13 are fixed; the rest is for the lead.
 - The whole suite of 5b3762f / 7f26d6c: Windows, WSL, GitHub's Windows, Ubuntu, macos-15 without a fault of the program; macos-latest: see run 52542551751.
-- **Now: part 6 of `brief.md` (486c93d), all but its last point** (edited and own files in an ordinary folder: wait for the lead). In both scripts, with scenarios:
-  9 and 4 (own commits), 11, 12, 13, 14, 5 (ask first if it takes more than some 30 lines a script), 16 (done), tags do not count in `unpushed`.
-- Then: commit with `[skip ci]`, names.py, the scenarios concerned, the reviewer (a4e513f8093e1aab2), `tests/paths.py` "clone" on a copy in WSL compared with its run before (`--compare`; %TEMP%/sr4/paths.json is of 7f26d6c), README, CHANGELOG, `report.md` (@CHECKS@), report to the lead.
+- **Part 6 of `brief.md` (486c93d), all but its last point** (edited and own files in an ordinary folder: wait for the lead): built in both scripts, scenarios `clones`, `clones_with_commits_of_the_person`,
+  `files_that_an_older_version_had`, `what_status_says_of_the_time`; README, CHANGELOG, the skill, design.md follow. 5 takes some 25 lines in sh, 30 in ps1.
+  Decided by me: a clone that has the source's latest version with commits of the person's on top is "up to date", since git refuses nothing there; a fork is not the source, so the renamed address of the source counts as none either.
+- Then: the scenarios concerned on both systems, the reviewer (a4e513f8093e1aab2, answer in `review-4.md`), `tests/paths.py` "clone" on a copy in WSL compared with its run before (`--compare`; %TEMP%/sr4/paths.json is of 7f26d6c),
+  `report.md` (@CHECKS@), report to the lead.
 - **Not now:** the final whole suite, `menu/screens.md`: after the developer's answer.
 - The findings of the agent with `tests/paths.py` come through the lead. Not more than `--together 4` on this computer while it works.
 - GitHub's run 52485565841 of parts 1 and 2: no failures; macos-latest got no machine.

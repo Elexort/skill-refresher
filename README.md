@@ -161,9 +161,10 @@ the skill's folder.
 - If a variable such as `CLAUDE_CONFIG_DIR` or `CODEX_HOME` puts a program's folder elsewhere, the new place is noted when
   you turn a skill on. If you set the variable later, repeat `add`.
 - A skill installed by `git clone` is updated by git. A file that you have edited, a settings file for example, stays as it is, and the
-  others are updated. If the new version changes the very same file, or if there are commits of yours that are not pushed, the
-  folder is left as it is, and `status` says so. The same goes for a merge that you have not finished, and for any edit if the author has
-  rewritten the history. New files of yours stay.
+  others are updated, also if the author has rewritten the history. If the new version changes the very same file, if you have not
+  finished a merge, or if you have commits there that the skill's repository does not have, the folder is left as it is, and `status`
+  says so and what helps. New files of yours stay. With the address of the skill's page the folder leaves your commits for the author's version,
+  if you have pushed them somewhere, to a fork for example; then they are only there.
 - A skill behind a link that lies inside another repository is not updated: somebody probably develops it there. If you give the
   address of the skill's page, the link is replaced by a folder that can be updated; what it leads to is not touched.
 
@@ -193,7 +194,8 @@ something of the skill's name lies already.
 - A program counts as found if its folder has anything besides skills in it. You may name one that was not found: the skill is
   put into its folder all the same, and you are told.
 - The latest version is put into the programs that you choose. A copy of this very skill, older or changed by hand, is updated:
-  files that the skill does not have stay.
+  files that the skill does not have stay. What an older version had and this one has not is deleted if you have not changed it;
+  what may be either is named once in the answer, so that you can delete it.
 - Another skill of the same name there is **replaced as a whole**, with all that lies in its folder; no copy is kept. If it was
   installed by `git clone`, new files of yours stay. If there is only a link to a folder elsewhere, the link goes, and
   what it leads to is not touched; a link to a clone of the very repository of the skill stays, and git updates that clone. Some programs read the universal folder and one of their own too, as Codex does: another skill of the

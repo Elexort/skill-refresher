@@ -231,9 +231,9 @@ function Join-File($Folder, $File) { Join-Path $Folder ($File -replace '/', '\')
 # touched: the last commit that touched the folder there, by GitHub's feed; empty if it is not known.
 # yes: a folder with another text that a person has agreed to replace, with the hash of its SKILL.md, until that is done.
 # way: a folder with quite another skill, which gives way as a whole: "in", this one comes in its place, or "out", nothing does; with the
-# hash of its SKILL.md, or "link" if it is only a link that goes; until that is done.
+# hash of its SKILL.md, or "link" if it is only a link that goes; until that is done. "on": a clone of this one, which git may bring on though there are commits of the person's in it.
 $Lists = 'dir', 'other', 'yes', 'way', 'file', 'old'
-$Keys = 'host repo id path there touched days task day head version version_at waiting waiting_at seen refused gone missing error changed' -split ' '
+$Keys = 'host repo id path there touched days task day head version version_at waiting waiting_at seen refused gone missing error changed checked' -split ' '
 function Read-State($Folder) {   # into $X
     $X.Clear(); $X.Folder = $Folder; $X.Skill = [IO.Path]::GetFileName($Folder); $X.Now = @()
     foreach ($k in $Keys) { $X[$k] = '' }
@@ -601,7 +601,7 @@ function Find-Proof($Hashes) {
         if ($null -eq $then) { return $null }
         $young += @($then | Where-Object { $_.File -ceq 'SKILL.md' } | ForEach-Object { @{ Hash = $_.Hash; Commit = $c.Commit; At = $c.At; Folder = $X.path } })
     }
-    $past.All = @($young) + @($past.All); $past.Young = $true
+    $past.All = @($young) + @($past.All); $past.Young = $true; $past.Fresh = @($young | ForEach-Object { $_.Commit })
     $hit = @($past.All | Where-Object { $_.Hash -in $Hashes })
     if ($hit) { $hit[0] } else { $false }
 }
@@ -1211,7 +1211,7 @@ function Update-Folders {   # sets Unasked, if there was no answer about a new o
     foreach ($p in Get-Places $X.Skill) {
         if ($X.way) {
             $real = "$(Get-RealPath ([IO.Path]::GetDirectoryName($p.At)))\$($X.Skill)"
-            if (Test-GivesWay $real 'in') { if (-not $seen[$real]) { $seen[$real] = 1; $dir += @{ Was = 'add'; Path = $real } }; continue }
+            if ((Test-GivesWay $real 'in') -or (Test-GivesWay $real 'on')) { if (-not $seen[$real]) { $seen[$real] = 1; $dir += @{ Was = 'add'; Path = $real } }; continue }
         }
         if (-not $adding -and -not (Test-Folder $p.At)) { continue }
         $real = Get-RealPath $p.At
@@ -1267,10 +1267,10 @@ function Test-Ours($Folder, $Was) {   # is the skill in it the one from the sour
         if ($X.Judging) { return $true }
         $X.Proof = $proof.Commit; $then = Get-List $proof.Commit $proof.Folder; if ($null -eq $then) { return $null }; Add-Old $then; return $true
     }
-    (Test-Path -LiteralPath "$Folder\.git") -and [bool](Test-FromSource $Folder)   # the author may have rewritten the history since it was cloned
+    (Test-Path -LiteralPath "$Folder\.git") -and [bool]@(Get-RemotesThere $Folder)   # a clone of the source is one whatever is committed on top, and the author may have rewritten the history since
 }
 function Get-Aside($Folder) { "$([IO.Path]::GetDirectoryName($Folder))\.$Name.$([IO.Path]::GetFileName($Folder))" }   # where a skill that gives way waits until the new one is in its place
-function Test-GivesWay($Folder, $To) {   # To: in or out. Is it still the one that is to give way, or has that begun?
+function Test-GivesWay($Folder, $To) {   # To: in, out or on. Is it still the one that is to give way, or has that begun?
     $w = @($X.way | Where-Object { $_.Path -eq $Folder -and $_.To -eq $To })[0]; if (-not $w) { return $false }
     if (Test-Path -LiteralPath (Get-Aside $Folder)) { return $true }
     if ($w.Was -eq 'link') { return Test-LinkAt $Folder }
@@ -1397,6 +1397,7 @@ function Update-Knowledge {   # asks what is new. $false: no answer
             }
         }
     }
+    $X.checked = Get-Today
     if (-not $X.gone) { Add-Places }
     Update-Folders
     if ($X.gone) { $X.Unasked = $false }   # nobody can answer
@@ -1407,6 +1408,7 @@ function Update-Knowledge {   # asks what is new. $false: no answer
 function Get-WaitEnd { [long]"0$($X.seen)" + [int]$X.days * $Day - $(if ([int]$X.days) { 10800 } else { 0 }) }
 function Test-Due { $X.waiting -and -not $X.refused -and $X.HostNow -ge (Get-WaitEnd) }
 
+function Set-Wrong($Folder, $Why) { $X.error = "$(if ($Why[0] -ne ' ') { '!' })$(Get-Unbroken $Folder): $($Why.TrimStart())" }   # "!" stands before what only the person can put right; a reason where trying again may help begins with a blank
 function Update-Copies {   # brings the folders to the version whose time has come. $false: no answer
     if ($X.dir -and $X.Now -and (Test-Due)) {
         Add-Old $X.file
@@ -1425,13 +1427,9 @@ function Update-Copies {   # brings the folders to the version whose time has co
     } else { Save-State; return $true }
     foreach ($d in $X.dir) {
         if (Test-Gone) { throw 'removed' }
-        $why = ''
-        if ($d.Plan) {
-            $gives = Test-GivesWay $d.Path 'in'; $why = if ($gives) { Switch-Skill $d.Path $d.Plan $got } else { Set-Files $d.Path $d.Plan $got }
-            if (-not $why) { $d.Was = 'ok'; if ($gives) { $X.way = @($X.way | Where-Object { $_.Path -ne $d.Path }) } }   # done, once and for all
-        }
-        elseif ($d.Was -ne 'ok') { $why = Update-Clone $d.Path; if (-not $why) { $d.Was = 'ok' } }
-        if ($why) { $X.error = "$(Get-Unbroken $d.Path): $why" }
+        $gives = @('in', 'on' | Where-Object { Test-GivesWay $d.Path $_ })[0]
+        $why = if ($d.Plan) { if ($gives -eq 'in') { Switch-Skill $d.Path $d.Plan $got } else { Set-Files $d.Path $d.Plan $got } } elseif ($d.Was -ne 'ok') { Update-Clone $d.Path -Gives:($gives -eq 'on') }
+        if ($why) { Set-Wrong $d.Path $why } elseif ($d.Plan -or $d.Was -ne 'ok') { $d.Was = 'ok'; if ($gives) { $X.way = @($X.way | Where-Object { $_.Path -ne $d.Path }) } }   # done, once and for all
         if ($d.Was -eq 'ok' -and -not (Test-Path -LiteralPath "$($d.Path)\.git")) { try { [IO.File]::Copy("$($d.Path)\SKILL.md", (Join-Path $X.Folder 'SKILL.md'), $true) } catch { } }
     }
     if (-not @($X.dir | Where-Object { $_.Was -ne 'ok' })) {
@@ -1440,7 +1438,7 @@ function Update-Copies {   # brings the folders to the version whose time has co
         $X.way = @(foreach ($w in $X.way) {
             if ($w.To -ne 'out' -or -not (Test-GivesWay $w.Path 'out')) { continue }
             $led = Get-RealPath $w.Path; $why = Switch-Skill $w.Path
-            if ($why) { $X.error = "$(Get-Unbroken $w.Path): $why"; $w } else { $X.other = @($X.other | Where-Object { $_.Path -ne $led }) }
+            if ($why) { Set-Wrong $w.Path $why; $w } else { $X.other = @($X.other | Where-Object { $_.Path -ne $led }) }
         })
     }
     Save-State
@@ -1514,7 +1512,7 @@ function Set-Files($Folder, $Plan, $Got) {   # first sees that everything can be
             Move-Over "$stage\$i" $p
         }
         ''
-    } catch { "cannot write there: $($_.Exception.GetBaseException().Message)" } finally { if ($held) { Resume-Break }; try { Remove-Folder $stage } catch { } }
+    } catch { " cannot write there: $($_.Exception.GetBaseException().Message)" } finally { if ($held) { Resume-Break }; try { Remove-Folder $stage } catch { } }
 }
 function Get-Obstacle($Folder, $File, $Drop) {   # why the file cannot be put there or taken away
     $shown = Get-Shown $File
@@ -1523,18 +1521,18 @@ function Get-Obstacle($Folder, $File, $Drop) {   # why the file cannot be put th
     if ($p.Length -ge 260 -and (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -ErrorAction SilentlyContinue).LongPathsEnabled -ne 1) { return "the path of $shown is too long for this Windows" }
     if (Test-Folder $p) {
         if (Test-LinkAt $p) { return "$shown is a link to a folder" }
-        if (@(Get-ChildItem -LiteralPath $p -Recurse -Force | Where-Object { (Test-Link $_) -or ($_ -isnot [IO.DirectoryInfo] -and $leaves -notcontains $_.FullName) })) { return "there is a folder in the place of $shown" }
+        if (@(Get-ChildItem -LiteralPath $p -Recurse -Force | Where-Object { (Test-Link $_) -or ($_ -isnot [IO.DirectoryInfo] -and $leaves -notcontains $_.FullName) })) { return "there is a folder in the place of $shown; move it elsewhere, and the version comes" }
     } elseif (Test-File $p) {
         try {
             if (([IO.File]::GetAttributes($p) -band [IO.FileAttributes]::ReadOnly) -and -not (Test-LinkAt $p)) { [IO.File]::SetAttributes($p, 'Normal') }
             [IO.File]::Open($p, 'Open', 'ReadWrite', 'None').Dispose()
-        } catch { return "$shown is in use by another program, or may not be changed" }
+        } catch { return " $shown is in use by another program, or may not be changed" }
     }
     $up = $File
     while ($up.Contains('/')) {
         $up = $up.Substring(0, $up.LastIndexOf('/')); $p = Join-File $Folder $up
         if (Test-Folder $p) { break }
-        if ((Test-File $p) -and $leaves -notcontains $p) { return "there is a file in the place of the folder $(Get-Shown $up)" }
+        if ((Test-File $p) -and $leaves -notcontains $p) { return "there is a file in the place of the folder $(Get-Shown $up); move it elsewhere, and the version comes" }
     }
 }
 function Switch-Skill($Folder, $Plan, $Got) {   # the skill there gives way as a whole: it is put aside, ours comes in its place, then it goes. Without Plan nothing comes. Returns why not
@@ -1546,7 +1544,7 @@ function Switch-Skill($Folder, $Plan, $Got) {   # the skill there gives way as a
         try { if (Test-Folder $Folder) { [IO.Directory]::Move($Folder, $away) } else { [IO.File]::Move($Folder, $away) } }
         catch {
             if (Test-LinkAt $Folder) { try { Remove-Link $Folder; $why = if ($Plan) { Set-Files $Folder $Plan $Got }; return $why } catch { } }   # one that leads nowhere cannot be moved
-            return 'it cannot be replaced: nothing may be written there, or something is at work in this folder'
+            return ' it cannot be replaced: nothing may be written there, or something is at work in this folder'
         }
     }
     Suspend-Break
@@ -1555,7 +1553,7 @@ function Switch-Skill($Folder, $Plan, $Got) {   # the skill there gives way as a
         if (-not $why) { return Remove-Aside $Folder }
         if (-not $begun) { Remove-Folder $Folder; [IO.Directory]::Move($away, $Folder) }   # nothing but ours is there yet
         $why
-    } catch { "cannot write there: $($_.Exception.GetBaseException().Message)" } finally { Resume-Break }
+    } catch { " cannot write there: $($_.Exception.GetBaseException().Message)" } finally { Resume-Break }
 }
 function Remove-Link($Path) { (Get-Item -LiteralPath $Path -Force).Delete() }   # itself, and nothing of what it leads to
 function Get-Crowd($Clone, $Plan) {   # is a new file of the person's in the way of the version? Returns the reason to leave it alone, or nothing
@@ -1568,7 +1566,7 @@ function Get-Crowd($Clone, $Plan) {   # is a new file of the person's in the way
     foreach ($e in $Plan.Put) {
         $p = $e.File; $hit = $files[$p] -or $folders[$p]
         while (-not $hit -and $p.Contains('/')) { $p = $p.Substring(0, $p.LastIndexOf('/')); $hit = $files[$p] }
-        if ($hit) { return "there is a new file of yours in the place of $(Get-Shown $e.File)" }
+        if ($hit) { return "there is a new file of yours in the place of $(Get-Shown $e.File); move it elsewhere, and the version comes" }
     }
 }
 function Remove-Aside($Folder) {   # deletes what was put aside for it. The new files of a clone come back first: they are nowhere else. Returns why not
@@ -1587,21 +1585,21 @@ function Remove-Aside($Folder) {   # deletes what was put aside for it. The new 
         # Broken off from here on, it is not asked for new files any more.
         if (Test-Folder "$away\.git") { [IO.Directory]::Move("$away\.git", "$away\.$Name") } else { [IO.File]::Delete("$away\.git") }
     }
-    try { Remove-Folder $away } catch { "what was there before could not be deleted: $(Get-Short $away)" }
+    try { Remove-Folder $away } catch { " what was there before could not be deleted: $(Get-Short $away)" }
 }
 function Invoke-Git($Folder, $Arguments, [switch]$Breakable, [switch]$Bytes) {   # asks this very folder's repository, whatever the environment says or lies above it. Git's index is left to the person's own git, and whether a file may be started is no edit. Breakable: a Ctrl+C may end it, even where nothing else may be broken off
     $i = New-Object Diagnostics.ProcessStartInfo 'git.exe', "-C `"$Folder`" --work-tree=. -c core.fileMode=false -c core.quotePath=false -c diff.renames=false $Arguments"
     $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.RedirectStandardInput = $true; $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true
-    $i.StandardOutputEncoding = $Utf8; $i.EnvironmentVariables['GIT_TERMINAL_PROMPT'] = '0'; $i.EnvironmentVariables['GIT_OPTIONAL_LOCKS'] = '0'
+    $i.StandardOutputEncoding = $Utf8; $i.StandardErrorEncoding = $Utf8; $i.EnvironmentVariables['LC_ALL'] = 'C'; $i.EnvironmentVariables['GIT_TERMINAL_PROMPT'] = '0'; $i.EnvironmentVariables['GIT_OPTIONAL_LOCKS'] = '0'
     foreach ($v in 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY') { $i.EnvironmentVariables.Remove($v) }
     $i.EnvironmentVariables['GIT_CEILING_DIRECTORIES'] = [IO.Path]::GetDirectoryName($Folder)
-    try { $p = [Diagnostics.Process]::Start($i) } catch { return @{ Code = -1; Out = '' } }
-    $p.StandardInput.Close(); [void]$p.StandardError.ReadToEndAsync(); $raw = New-Object IO.MemoryStream
+    try { $p = [Diagnostics.Process]::Start($i) } catch { return @{ Code = -1; Out = ''; Said = '' } }
+    $p.StandardInput.Close(); $said = $p.StandardError.ReadToEndAsync(); $raw = New-Object IO.MemoryStream
     $out = if ($Bytes) { $p.StandardOutput.BaseStream.CopyToAsync($raw) } else { $p.StandardOutput.ReadToEndAsync() }
     try { while (-not $p.WaitForExit(200)) { if ($Breakable -and $G.Held -and (Test-Break)) { break } } } finally { $ErrorActionPreference = 'Continue'; if (-not $p.HasExited) { & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $p.Id 2>&1 | Out-Null } }   # with its helpers: they would go on, and hold the folder. It complains of those that have just ended by themselves, and in 5.1 a complaint is thrown
     $p.WaitForExit()
     if ($Bytes) { $out.Wait(); return @{ Code = $p.ExitCode; Out = $raw.ToArray() } }
-    @{ Code = $p.ExitCode; Out = $out.Result }
+    @{ Code = $p.ExitCode; Out = $out.Result; Said = $said.Result }
 }
 function Get-GitLines($Clone, $Arguments) { @((Invoke-Git $Clone $Arguments).Out -split '\n' | Where-Object { $_ }) }
 function Get-GitFile($Clone, $Kept) {   # where git keeps it; nothing if there is no answer
@@ -1614,7 +1612,7 @@ function Get-Unpushed($Clone, $Commit) {   # is there something in it that is no
     $why = Get-Stuck $Clone; if ($why) { return $why }
     $edits = Invoke-Git $Clone 'status --porcelain --untracked-files=no --ignore-submodules=none'; $marked = Invoke-Git $Clone 'ls-files -v'
     if ($edits.Code -or $marked.Code) { return $silent }
-    $why = 'there are changes in this folder that are not pushed, so it is left as it is'
+    $why = 'there are changes in this folder that are not pushed, so it is left as it is; push them or take them back'
     # Of a file that git was told to pass over it does not say that it has been edited.
     foreach ($m in $marked.Out -split '\n') { if ($m -cmatch '^[a-zS] (.+)$' -and (Test-Path -LiteralPath (Join-File $Clone $Matches[1]))) { return $why } }
     if ($edits.Out -and -not (Test-Begun $Clone)) { return $why }
@@ -1631,24 +1629,23 @@ function Get-Unpushed($Clone, $Commit) {   # is there something in it that is no
     }
 }
 function Get-WereThere($Clone) {   # commits that are published, though no remote branch may have them now: what this program has brought, and what the remote branches had before, by their journals
+    "$(@(Get-Brought) + @(Get-Journal $Clone) | Select-Object -Unique)"
+}
+function Get-Brought {   # the versions that this program has brought
     $at = $X.version_at; if (-not $at) { $at = try { [IO.File]::ReadAllLines("$Root\$($X.Skill)\state") | Where-Object { $_ -cmatch '^version_at ' } | ForEach-Object { $_.Substring(11) } } catch { } }
-    $all = @($at, ("$($X.changed)" -split '\.\.\.')[0]) + @(Get-Journal $Clone)
-    "$($all | Where-Object { $_ -match '^[0-9a-f]{40,64}$' } | Select-Object -Unique)"
+    @($at, ("$($X.changed)" -split '\.\.\.')[0]) | Where-Object { $_ -match '^[0-9a-f]{40,64}$' }
 }
 function Get-Journal($Clone, $Remote) {   # which commits its remote branches have had
     $j = Get-GitFile $Clone "logs/refs/remotes$(if ($Remote) { "/$Remote" })"
     if ($j -and (Test-Folder $j)) { [IO.Directory]::GetFiles($j, '*', 'AllDirectories') | ForEach-Object { [IO.File]::ReadAllLines($_) } | ForEach-Object { ($_ -split ' ')[0, 1] } | Where-Object { $_ -match '^[0-9a-f]{40,64}$' -and $_ -notmatch '^0+$' } | Select-Object -Last 300 }
 }
-function Test-FromSource($Clone) {   # does its commit come from the source, whatever the source has now? By what its remote branches have or had. $false: it is the person's own or from elsewhere, $null: none of its remotes is the source
-    $known = $null
-    foreach ($r in @(Get-RemotesThere $Clone)) {
-        $known = $false; $only = Invoke-Git $Clone "rev-list --ignore-missing -n 1 HEAD --not --remotes=`"$r`" $(Get-Journal $Clone $r) --"
-        if (-not $only.Code -and -not $only.Out.Trim()) { return $true }
-    }
-    $known
+function Test-OwnCommits($Clone) {   # is there a commit in it that the source does not have, by what its remote branches have or had? A fork is not the source: whoever keeps a variant of their own there would find it gone from the folder. No answer counts as yes
+    $known = @(foreach ($r in @(Get-RemotesThere $Clone)) { "--remotes=`"$r`""; Get-Journal $Clone $r }) + @(Get-Brought)
+    $r = Invoke-Git $Clone "rev-list --ignore-missing -n 1 HEAD --not $known --"; [bool]($r.Code -or $r.Out.Trim())
 }
+function Test-PushedAway($Clone) { $r = Invoke-Git $Clone "rev-list --ignore-missing -n 1 HEAD --not --remotes $(Get-WereThere $Clone) --"; -not ($r.Code -or $r.Out.Trim()) }   # are they pushed somewhere?
 function Test-Ancestor($Clone, $First, $Then) { (Invoke-Git $Clone "merge-base --is-ancestor $First $Then").Code -eq 0 }   # does the history of the second have the first?
-$Cannot = 'some of its files could not be replaced: another program is using them, or they may not be changed'
+$Cannot = ' some of its files could not be replaced: another program is using them, or they may not be changed'
 function Get-ByWhom($Clone, $Commit) {   # which files are not as in HEAD, and which of these, Persons, are not as in this commit either? $null: no answer
     if ((Invoke-Git $Clone "rev-parse -q --verify `"$Commit^{commit}`"").Code) { return }
     $names = @{}
@@ -1702,20 +1699,20 @@ function Test-SameAs($Clone, $Commit, $File) {   # is this file there, and as in
 function Test-Alone($Clone, $Known) {   # is there a stash in its repository, or a commit that no remote branch has? One on no branch may be only in another folder that works with it. Known: commits known to be published. No answer counts as yes
     if ((Invoke-Git $Clone 'rev-parse -q --verify refs/stash').Code -eq 0) { return $true }
     $heads = @(Get-GitLines $Clone 'worktree list --porcelain' | Where-Object { $_ -cmatch '^HEAD ' -and $_ -notmatch '^HEAD 0+$' } | ForEach-Object { $_.Substring(5) })
-    $r = Invoke-Git $Clone "rev-list --ignore-missing -n 1 HEAD $heads --branches --not --remotes --tags $(Get-WereThere $Clone) $Known --"   # "--": in the repository of a submodule HEAD is a file too
+    $r = Invoke-Git $Clone "rev-list --ignore-missing -n 1 HEAD $heads --branches --not --remotes $(Get-WereThere $Clone) $Known --"   # "--": in the repository of a submodule HEAD is a file too
     [bool]($r.Code -or $r.Out.Trim())
 }
 function Get-Tied($Clone) {   # are there other folders that live from its repository? Without it they would be dead. One on a drive that is not there now is locked. Returns the reason to leave it alone
     if (Test-Folder "$Clone\.git") {
         $others = @(Get-GitLines $Clone 'worktree list --porcelain' | Where-Object { $_ -cmatch '^(worktree|locked)\b' } | Select-Object -Skip 1 | Where-Object { $_ -clike 'locked*' -or (Test-Folder $_.Substring(9)) })
-        if ($others) { 'other folders work with the repository in this one (git worktree), so it is left as it is' }
+        if ($others) { 'other folders work with the repository in this one (git worktree), so it is left as it is; git worktree remove takes them away' }
     }
 }
 function Get-Stuck($Clone) {   # is git at work there, did it leave its lock, or is something of the person's half done? Returns what to say
     $lock = Get-GitFile $Clone 'index.lock'
     if ($lock -and (Test-Path -LiteralPath $lock)) { "git is at work in this folder, or was broken off there; if no git is running, delete $(Get-Short $lock)"; return }
     foreach ($k in 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG', 'rebase-merge', 'rebase-apply') {
-        $f = Get-GitFile $Clone $k; if ($f -and (Test-Path -LiteralPath $f)) { 'a merge, rebase or the like is not finished in this folder, so it is left as it is'; return }
+        $f = Get-GitFile $Clone $k; if ($f -and (Test-Path -LiteralPath $f)) { 'a merge, rebase or the like is not finished in this folder, so it is left as it is; finish it or break it off, and the version comes'; return }
     }
 }
 function Get-ChangedByBoth($Clone) {   # a file that the version changes and the person has edited in another way, or may have: of one that git was told to pass over it would not say so, and would write over it
@@ -1723,26 +1720,28 @@ function Get-ChangedByBoth($Clone) {   # a file that the version changes and the
     $marked = @(Get-GitLines $Clone 'ls-files -v' | Where-Object { $_ -cmatch '^[a-zS] .' } | ForEach-Object { $_.Substring(2) })
     @(@(Get-GitLines $Clone 'diff --name-only HEAD' | Where-Object { $_ -cin $differ }) + $marked | Where-Object { $_ -and $_ -cin $new -and ((Test-Path -LiteralPath (Join-File $Clone $_)) -or (Test-LinkAt (Join-File $Clone $_))) })[0]
 }
-function Update-Clone($Folder) {   # a clone belongs to git: it brings the version, and an edited file that the version does not change stays as it is. Only where the histories part nothing may be unpushed. Returns why not
+function Update-Clone($Folder, [switch]$Gives) {   # a clone belongs to git: it brings the version, and what the person has edited stays, or it is refused. Gives: an address was given, so commits of the person's that are pushed somewhere are left for the version. Returns why not
     if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { return Get-Unpushed $Folder }
     $at = $X.version_at
     # A clone is whole at any moment of this, so this one may be broken off.
-    if ((Invoke-Git $Folder "-c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 fetch -q $Web$($X.host)/$($X.repo).git $at" -Breakable).Code) { return 'git could not fetch the new version' }
+    if ((Invoke-Git $Folder "-c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 fetch -q $Web$($X.host)/$($X.repo).git $at" -Breakable).Code) { return ' git could not fetch the new version' }
     $rows = @((Invoke-Git $Folder "ls-tree -r -z $at").Out -split "`0" | Where-Object { $_ -match '^(\d+) \w+ (\w+)\t([\s\S]*)$' } | ForEach-Object { @{ Mode = $Matches[1]; Hash = $Matches[2]; File = $Matches[3] } })
     [Array]::Sort([string[]]@($rows | ForEach-Object { $_.File }), $rows, [StringComparer]::Ordinal)
-    if ((Get-Version $rows) -ne $X.version) { return 'git has fetched something else than the version expected' }
-    if (-not (Test-Ancestor $Folder $at 'HEAD')) {   # else it has this version, or a person has pulled a later one
+    if ((Get-Version $rows) -ne $X.version) { return ' git has fetched something else than the version expected' }
+    $leaves = $Gives -and (Test-OwnCommits $Folder) -and (Test-PushedAway $Folder)
+    if ($leaves -or -not (Test-Ancestor $Folder $at 'HEAD')) {   # else it has this version, or a person has pulled a later one
         $why = Get-Stuck $Folder; if (-not $why) { $why = Undo-Begun $Folder }; if ($why) { return $why }
         $from = (Invoke-Git $Folder 'rev-parse HEAD').Out.Trim(); $branch = (Invoke-Git $Folder 'symbolic-ref -q --short HEAD').Out.Trim(); $toBranch = $branch
-        if (Test-Ancestor $Folder 'HEAD' $at) {
-            $f = Get-ChangedByBoth $Folder; if ($f) { return "you have changed $(Get-Shown $f) in this folder and the new version changes it too, so it is left as it is" }
-        } else {
-            $why = Get-Unpushed $Folder; if ($why) { return $why }
-            # The author has rewritten the history, or the person has a commit of their own that is pushed elsewhere. Which of two of the author's is later only the dates can tell, and it never goes back.
-            $when = { param($Of) [long](Invoke-Git $Folder "log --no-show-signature -1 --format=%ct $Of").Out }
-            if ($false -ne (Test-FromSource $Folder) -and (& $when 'HEAD') -gt (& $when $at)) { return }
+        if (-not (Test-Ancestor $Folder 'HEAD' $at)) {
+            if (-not $leaves) {
+                if (Test-OwnCommits $Folder) { return "there are commits of yours in it that $(Get-Label) does not have, so it is left as it is; merge the new version into them, or push them and give the address of the skill, to go over to its version" }
+                # The author has rewritten the history. Which of the two is later only the dates can tell, and it never goes back.
+                $when = { param($Of) [long](Invoke-Git $Folder "log --no-show-signature -1 --format=%ct $Of").Out }
+                if ((& $when 'HEAD') -gt (& $when $at)) { return }
+            }
             if ($branch -cne $X.Branch) { $toBranch = '' }   # another branch of the person's stays where it is
         }
+        $f = Get-ChangedByBoth $Folder; if ($f) { return "you have changed $(Get-Shown $f) in this folder and the new version changes it too, so it is left as it is; take your change back, for example with git stash, and the version comes" }
         # All or nothing: else a file that could not be replaced would pass for one that the person has edited.
         [void](Invoke-Git $Folder "update-ref refs/$Name/$at $at")
         $why = Set-Commit $Folder $at $toBranch; if ($why) { [void](Invoke-Git $Folder "update-ref refs/$Name/$from $from"); if (-not (Set-Commit $Folder $from $branch)) { Clear-Begun $Folder }; return $why }
@@ -1762,9 +1761,10 @@ function Set-Commit($Clone, $At, $Branch) {   # goes to this commit. What the pe
     # What is of that commit already, because it was broken off, is no obstacle for git once it is in its index.
     $there = @(@(Get-GitLines $Clone 'diff --name-only HEAD' | Where-Object { $_ -cin $others }) + @(Get-GitLines $Clone "diff --name-only --diff-filter=A HEAD $At") | Select-Object -Unique | Where-Object { Test-SameAs $Clone $At $_ })
     foreach ($f in $there) { [void](Invoke-Git $Clone "--literal-pathspecs reset -q $At -- `"$f`"") }
-    if ((Invoke-Git $Clone "checkout -q --no-overwrite-ignore $(if ($Branch) { '-B "{0}"' -f $Branch } else { '--detach' }) $At").Code) {
+    $r = Invoke-Git $Clone "checkout -q --no-overwrite-ignore $(if ($Branch) { '-B "{0}"' -f $Branch } else { '--detach' }) $At"
+    if ($r.Code) {
         foreach ($f in $there) { [void](Invoke-Git $Clone "--literal-pathspecs reset -q -- `"$f`"") }
-        return 'git could not put the new version there: a new file of yours is in its way, or something is at work in this folder'
+        return "git cannot put the new version there: $($r.Said -replace '(?m)^(Aborting.*|[a-z]*: )' -replace '\s+', ' ' -replace '[^ -~]+', '?' -replace '[. ]+$')"   # its own words: only git knows what was in its way
     }
     # Git says that all went well even if it could not replace a file or delete it.
     if (@(Get-GitLines $Clone 'diff --name-only HEAD' | Where-Object { $_ -cin $others }) -or @($dropped | Where-Object { (Invoke-Git $Clone "--literal-pathspecs ls-files -o -- `"$_`"").Out })) {
@@ -1902,6 +1902,29 @@ function Stop-NoneThere {   # none of the copies is from the source: says whose 
     if (-not $X.other) { throw "$($X.Skill) is in no folder of a known program: install it first. Nothing was changed." }
     throw "none of the copies of $($X.Skill) is from $(Get-Label). Nothing was changed."
 }
+function Add-Likely($Folder) {   # which version it was nobody knows, because SKILL.md was edited or the history rewritten. The files of the one whose SKILL.md is most like it count as old, so what the newest does not have goes too, unless it was changed
+    if ($false -ne (Find-Proof 'none')) { return }
+    $past = $G.Past[(Get-PastKey)]; $seen = @{}; $best = 0; $like = $null
+    $may = @($past.All | Where-Object { $_.Hash -ne '-' -and $_.Commit -notin $past.Fresh -and -not $seen[$_.Hash]; $seen[$_.Hash] = 1 } | Select-Object -First 40)
+    $linesOf = { param($Text) , (New-Object 'Collections.Generic.HashSet[string]' (, [string[]]@($Text -split '\r?\n' | Where-Object { $_.Trim() }))) }
+    try { $mine = & $linesOf ([IO.File]::ReadAllText("$Folder\SKILL.md")) } catch { return }
+    $answers = @(if ($may) { Send-Many @($may | ForEach-Object { Get-Raw $_.Commit $(if ($_.Folder) { "$($_.Folder)/SKILL.md" } else { 'SKILL.md' }) }) })
+    for ($i = 0; $i -lt $answers.Count; $i++) {
+        if ($answers[$i].Code -ne 200) { continue }
+        $its = & $linesOf $Utf8.GetString($answers[$i].Bytes); $all = $its.Count + $mine.Count; $its.IntersectWith($mine)
+        if (4 * $its.Count -gt $all -and $its.Count / $all -gt $best) { $best = $its.Count / $all; $like = $may[$i] }
+    }
+    if ($like) { $then = Get-List $like.Commit $like.Folder; if ($then) { Add-Old @($then | Where-Object { $_.File -cne 'SKILL.md' }) } }
+}
+function Add-Superfluous($Folder) {   # names what is in it and not in the version, whole folders by their own name: a file of an older version cannot be told from one of the person's
+    $files = @{}; $folders = @{ '' = 1 }; foreach ($e in $X.file) { $f = $e.File; $files[$f] = 1; while ($f.Contains('/')) { $f = $f.Substring(0, $f.LastIndexOf('/')); $folders[$f] = 1 } }
+    $look = { param($In) foreach ($i in [IO.Directory]::GetFileSystemEntries((Join-File $Folder $In))) {
+        $f = "$(if ($In) { "$In/" })$([IO.Path]::GetFileName($i))"; if ($f -in '.git', ".$Name" -or $files[$f]) { continue }
+        if (-not (Test-Folder $i) -or (Test-LinkAt $i)) { $f } elseif ($folders[$f]) { & $look $f } elseif (-not (Test-Empty $i)) { "$f/" }
+    } }
+    $more = @(& $look '')
+    if ($more) { $G.Odd += "Not in this version, so delete it if you have not put it into $(Get-Short $Folder) yourself: $(@($more | Select-Object -First 10 | ForEach-Object { Get-Shown $_ }) -join ', ')$(if ($more.Count -gt 10) { " and $($more.Count - 10) more" })." }
+}
 function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
     $to = $X.Clone(); $folder = Join-Path $Root $to.Skill; $held = $false; $locked = $false
     try {
@@ -1940,6 +1963,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         if (-not $X.dir) {
             Stop-NoneThere
         }
+        foreach ($d in $G.Agreed) { Add-Likely $d }
         Add-Old @($earlier | Where-Object { $_.File -cne 'SKILL.md' })   # of the source it had until now. By its SKILL.md the next run would take a copy for ours that is left alone now
         $fresh = $G.Into -and -not $wasOn -and ($command -eq 'install' -or -not $G.FromThere)   # to be installed at once. If the skill is on already, the new folder gets what the others have, and what waits goes on waiting
         if ($X.waiting -and ($fresh -or $X.waiting -eq $had -or (-not $X.version -and (Test-OldEnough)))) { $X.seen = 0 }   # had: it was installed before, from another folder
@@ -1959,6 +1983,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         Set-InPlace
         if ($null -eq $got -or -not (Update-Copies) -or $X.Unasked) { $X.error = Get-WhyNot; Save-State }
         if (-not $X.error) { $X.day = Get-Today; Save-State }
+        foreach ($d in $G.Agreed) { if (@($X.dir | Where-Object { $_.Path -eq $d -and $_.Was -eq 'ok' })) { Add-Superfluous $d } }
     } finally { if ($held) { Resume-Break }; Unlock-Folder; if ($locked -and -not (Test-File "$folder\state")) { try { Remove-Folder $folder } catch { } } }
 }
 function Get-OursSoFar($Folder) {   # the folders of the state at hand that still have the skill of its source, as we put it there or with a few changes; the clones among them into $G.Gives
@@ -1997,12 +2022,14 @@ function Test-OldEnough {   # by the host's own log, were the files the same whe
 function Get-Outcome {   # what a person wants to know about a skill, in a line
     if ($X.gone) { "$($X.gone); your copies stay as they are" }
     elseif (Test-Off $X.Skill) { "its task in the scheduler is switched off or gone, so nothing is updated; to turn it on again: $(Get-How add $X.Skill)" }
+    elseif ($X.error -like '!*') { "not finished: $($X.error.Substring(1))" }
     elseif ($X.error) { "not finished, it will be tried again by itself: $($X.error)" }
+    elseif ($X.missing) { "$(if ($X.other) { 'none of its copies can be updated' } else { 'it is in no folder' }) now; after a month this turns itself off" }
     elseif ($X.waiting -and $X.refused) { "the latest version cannot be installed: $($X.refused); waiting for the next one" }
     elseif ($X.waiting -and "$($X.seen)" -eq '0') { 'not finished, it will be tried again by itself: it was broken off' }
+    elseif ($X.waiting -and (Get-Now) -ge (Get-WaitEnd)) { 'a new version has waited long enough and comes at the next check' }
     elseif ($X.waiting) { "a new version waits until $(Get-Text (Get-WaitEnd) 'yyyy-MM-dd HH:mm')" }
     elseif (@($X.dir | Where-Object { $_.Was -ne 'ok' })) { 'not finished, it will be tried again by itself: it was broken off' }
-    elseif ($X.missing) { 'it is in no folder now; after a month this turns itself off' }
     else { 'up to date' }
 }
 function Get-Standing { $o = Get-Outcome; "$(Get-Capital $(if ($o -eq 'up to date') { 'the latest version is installed' } else { $o }))." }   # the same as a sentence
@@ -2137,7 +2164,9 @@ function Add-One($What) {   # an address or a name
             if (-not $found) { throw "$(if ($X.Elsewhere) { "$(Get-Foreign), so it cannot be kept up to date. " } else { "$((Get-Unknown) -join "`r`n")`r`n" })Nothing was changed." }
         }
     }
-    Enable-Skill; Write-Result; Assert-NotBroken; Write-Out "To see how it goes: $(Get-How status)"; Write-NewName
+    Enable-Skill; Write-Result; Assert-NotBroken
+    if ($X.error -and -not @($X.dir | Where-Object { $_.Was -eq 'ok' })) { $G.Exit = 1; return }   # as with install
+    Write-Out "To see how it goes: $(Get-How status)"; Write-NewName
 }
 function Get-SourceInFull { "$(Get-Label)$(if ($X.path) { ", folder $(Get-Shown $X.path)" })" }
 function Write-Result {   # what a command says when a skill is on
@@ -2315,6 +2344,7 @@ function Test-Targets {   # what is in the folders of $G.Into already? Those tha
         if ($leadsOut) { if (Add-Way 'in' $p $links $meant) { $G.Free += $p } }
         elseif ($d) {
             $G.Free += $p
+            if ($G.Replacing -and (Test-Path -LiteralPath "$real\.git") -and (Test-OwnCommits $real) -and (Test-PushedAway $real)) { $G.Gives += @{ To = 'on'; Was = @(Get-Hashes "$real\SKILL.md")[0]; Path = $real } }
         } elseif (-not (Test-File "$t\SKILL.md")) { $G.Odd += "$(Get-Short $t) is there, but has no SKILL.md: left alone." }
         elseif (& $edited $real) { $G.Strange += $real; $G.Free += $p }
         elseif (Add-Way 'in' $p $links $meant) { $G.Free += $p }
@@ -2345,7 +2375,8 @@ function Add-Way($To, $Folder, $Links, $Meant) {   # may the other skill in this
 }
 function Get-WhatWasThere($Before, $Kept) {   # for the answer: whose were the copies that give way, as far as it is written down here? Before: the folders of the source until now, which is said by itself; Kept: those that have this very skill
     foreach ($d in @(@($G.Gives | ForEach-Object { $_.Path }) + $G.Strange | Select-Object -Unique)) {
-        if ($d -in $Before -or (Get-RealPath $d) -in $Kept) { continue }
+        if ((Get-RealPath $d) -in $Kept) { if ((Test-Path -LiteralPath "$d\.git") -and -not (Test-LinkAt $d)) { @{ Folder = $d; Own = $true } }; continue }   # commits on top of this very skill; else a link to it
+        if ($d -in $Before) { continue }
         $keep = $X.Clone()
         try {
             $told = Get-Recorded $d
@@ -2367,9 +2398,11 @@ function Write-Before($Indent) {   # what was there before, and how to take it b
     $said = @(); $gone = @(); $staying = @(); $done = @($X.dir | Where-Object { $_.Was -eq 'ok' } | ForEach-Object { $_.Path })
     foreach ($b in $G.WasThere) {
         if ($b.Folder -notin $done -and ((Test-Path -LiteralPath $b.Folder) -or (Test-LinkAt $b.Folder))) {
-            if ($b.Page) { Write-Out "${Indent}$(Get-Short $b.Folder) still has $($b.From), until the new version can be put there. To keep that one: $(Get-How add $b.Page)" } else { $staying += Get-Short $b.Folder }
+            if ($b.Own) { }   # why, it is said by itself
+            elseif ($b.Page) { Write-Out "${Indent}$(Get-Short $b.Folder) still has $($b.From), until the new version can be put there. To keep that one: $(Get-How add $b.Page)" } else { $staying += Get-Short $b.Folder }
         } elseif ($b.From) {
             if ($b.From -notin $said) { $said += $b.From; Write-Out "${Indent}In its place was $($b.From).$(if ($b.Page) { " To take that back, in its latest version: $(Get-How add $b.Page)" })" }
+        } elseif ($b.Own) { Write-Out "${Indent}Your own commits are not in $(Get-Short $b.Folder) any more, only where you have pushed them."
         } elseif ($b.Led) { Write-Out "${Indent}$(Get-Short $b.Folder) was only a link to $(Get-Short $b.Led), which stays as it is." }
         else { $gone += Get-Short $b.Folder }
     }
@@ -2509,7 +2542,7 @@ function Show-Status {
     if (-not $on) { Write-Out "No skill is kept up to date yet. To begin: $(Get-How)"; return }
     foreach ($s in $on) {
         if (-not (Read-State "$Root\$s")) { Write-Out "$($s): its state cannot be read. Turn it on again: $(Get-How add $s)"; continue }
-        Write-Out "$s   $(Get-Label)$(if ($X.there) { ", folder $(Get-Shown $X.there)" })", "    $(Get-Outcome); the wait is $($X.days) $(Get-DayWord); last checked $(if ($X.day) { $X.day } else { 'never' })"
+        Write-Out "$s   $(Get-Label)$(if ($X.there) { ", folder $(Get-Shown $X.there)" })", "    $(Get-Outcome); the wait is $($X.days) $(Get-DayWord); last checked $(if ($X.checked) { $X.checked } elseif ($X.day) { $X.day } else { 'never' })"
         if ($X.host -eq 'github.com' -and $X.changed) { Write-Out "    the last update: https://github.com/$($X.repo)/compare/$($X.changed)" }
         Write-LeftAlone '    '
     }
