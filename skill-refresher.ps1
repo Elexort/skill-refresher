@@ -205,13 +205,30 @@ function Get-Sha([byte[]]$Bytes) {
     $s = [Security.Cryptography.SHA1]::Create()
     try { ([BitConverter]::ToString($s.ComputeHash($Bytes)) -replace '-').ToLowerInvariant() } finally { $s.Dispose() }
 }
-function Get-Blob([byte[]]$Bytes) { Get-Sha ([byte[]]([Text.Encoding]::ASCII.GetBytes("blob $($Bytes.Length)`0") + $Bytes)) }   # git's hash of a file
-function Get-Hashes($File) {   # one hash or two: a clone made on Windows has other line ends than the repository
-    $b = [IO.File]::ReadAllBytes($File)
-    Get-Blob $b
-    if ([Array]::IndexOf($b, [byte]13) -ge 0) { Get-Blob $Latin.GetBytes($Latin.GetString($b).Replace("`r", '')) }
+function Get-Blob([byte[]]$Bytes) { $s = New-Object IO.MemoryStream (, $Bytes); Get-BlobOf $s $Bytes.Length }   # git's hash of a file
+function Get-BlobOf($Stream, $Length, [switch]$NoReturns) {   # the same, read piece by piece: a file may be larger than the memory
+    $s = [Security.Cryptography.SHA1]::Create(); $b = New-Object byte[] 1048576
+    try {
+        $n = [Text.Encoding]::ASCII.GetBytes("blob $Length`0"); [void]$s.TransformBlock($n, 0, $n.Length, $n, 0)
+        while (($n = $Stream.Read($b, 0, $b.Length)) -gt 0) {
+            if ($NoReturns) { $p = $Latin.GetBytes($Latin.GetString($b, 0, $n).Replace("`r", '')); [void]$s.TransformBlock($p, 0, $p.Length, $p, 0) } else { [void]$s.TransformBlock($b, 0, $n, $b, 0) }
+        }
+        [void]$s.TransformFinalBlock($b, 0, 0); ([BitConverter]::ToString($s.Hash) -replace '-').ToLowerInvariant()
+    } finally { $s.Dispose() }
 }
-function Get-FileBlob($File) { try { Get-Blob ([IO.File]::ReadAllBytes($File)) } catch { '' } }
+function Get-Hashes($File) {   # one hash or two: a clone made on Windows has other line ends than the repository
+    $f = [IO.File]::Open($File, 'Open', 'Read', 'ReadWrite, Delete')
+    try {
+        Get-BlobOf $f $f.Length
+        $f.Position = 0; $b = New-Object byte[] 1048576; $returns = 0L
+        while (($n = $f.Read($b, 0, $b.Length)) -gt 0) {
+            if ($f.Position -eq $n -and [Array]::IndexOf($b, [byte]0, 0, [Math]::Min($n, 8000)) -ge 0) { break }   # no text, by git's own sign
+            $returns += $n - $Latin.GetString($b, 0, $n).Replace("`r", '').Length
+        }
+        if ($returns) { $f.Position = 0; Get-BlobOf $f ($f.Length - $returns) -NoReturns }
+    } finally { $f.Dispose() }
+}
+function Get-FileBlob($File) { try { $f = [IO.File]::Open($File, 'Open', 'Read', 'ReadWrite, Delete') } catch { return '' }; try { Get-BlobOf $f $f.Length } catch { '' } finally { $f.Dispose() } }
 function ConvertTo-Address($Path) { [Uri]::EscapeDataString($Path).Replace('%2F', '/').Replace("'", '%27').Replace('(', '%28').Replace(')', '%29').Replace('!', '%21').Replace('*', '%2A') }   # slashes stay
 function Test-File($Path) { [IO.File]::Exists($Path) }
 function Test-Folder($Path) { [IO.Directory]::Exists($Path) }
