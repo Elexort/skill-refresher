@@ -213,3 +213,9 @@ To the question "Оставлять в обычной папке ваши пра
 > А как мы отличаем "Вы изменили, автор нет" от "Автор изменил, вы нет" - результат то технически один: 1 файл отличается. Мне надо это понять чтобы
 > утвердить механизм
 > Пустой файл или файл из одних нулей считать испорченным только если он при этом на сервере не такой. Согласен.
+
+## Their sixteenth answer, the same day
+
+To the mechanism (three checksums; the first time the version is looked up in the history, and a file that differs is asked about by itself) and the question "Утверждаем такой механизм?":
+
+> Да, ок.

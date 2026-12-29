@@ -8,7 +8,7 @@ scripts and tests are those of `37afb45`. The whole suite without failures: Wind
 I went through the dialogue on a copy of the developer's skills with the real hosts, also
 while GitLab refused: `browser-use` finds its author by itself.
 
-**The third round** (`work/second-version/third-round/`: `brief.md`, `report.md`, `review.md`; the developer's fifth to thirteenth answers at the end of `work/second-version/menu/developer.md`). The developer tries 0.6.0 only when all of it is in.
+**The third round** (`work/second-version/third-round/`: `brief.md`, `report.md`, `review.md`; the developer's fifth to sixteenth answers at the end of `work/second-version/menu/developer.md`). The developer tries 0.6.0 only when all of it is in.
 - Built, reviewed twice and pushed (`6b8694f`), read by me where it writes into the user's own files: the name works at once; "Choose all" asks nothing about skills whose source is not known; `install` replaces without a question in
   ordinary folders. GitHub's run of it (52485565841): no failures on Windows, macOS 15 and Ubuntu, the real hosts and schedulers included, and a new window of zsh on macOS knows the name; macos-latest got no machine and was not tried.
 - With the agent `ad201ed9a1552ecdf`: parts 3 to 5 of the brief, by the developer's eleventh and twelfth answer. A folder under git is neither updated nor replaced while something in it is not pushed (new files and those in `.gitignore` do not count and
@@ -26,8 +26,10 @@ while GitLab refused: `browser-use` finds its author by itself.
 **The rule for an ordinary folder is decided** (their fourteenth answer): an edit stays until the author changes that very file, a file of the person's own always stays, the rest is updated. The table is at the end of part 6 of the brief of the third round, with what I found about big files: on Windows the checksum of 50 MB takes 10 s and 2.3 GB of
 memory, and a version with a Git LFS file is refused as a whole. Sent to the first agent.
 
-**Waiting for the developer's word (29 December):** «Утверждаем такой механизм?» They asked how "you changed it" is told from "the author changed it", to approve the mechanism. I explained: three checksums and not two, what was installed, what lies there, what the author has now; the first time the installed version is looked up in the history.
-Until they say yes the first agent does not begin with the rule for ordinary folders. When they do: tell it. An empty file or one of zero bytes where the author's is not such counts as missing: agreed.
+The mechanism is approved («Да, ок»): three checksums, what was installed, what lies there, what the author has now; the first time the installed version is looked up in the history, and a file that differs is asked about by itself. An empty file or one of zero bytes where the author's is not such counts as missing. The first agent builds
+it, then come the reviewer, the documents and the final whole suite on all systems.
+
+**Nothing waits for the developer's answer now.**
 
 Both agents broke off on 29 December, about 22:00, because the subscription could not be used, and were told to go on at 22:35.
 

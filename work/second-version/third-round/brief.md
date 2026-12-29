@@ -144,7 +144,7 @@ The numbers are those of `../paths/findings.md`. Decided by the lead, 29 Decembe
   (`refs/remotes/R/HEAD`), that one counts as well. Make the four questions of `review-4.md` 13 one function while you are there.
 - `status` shows "the last update: …compare…" for a version that no folder has got yet: say there that it is the new one, or leave the line out.
 
-**1, 6, 7, 10, an ordinary folder: what is to happen is agreed with the developer (their fourteenth answer, «Да, на счет обновления файлов»). How the person's change is told from the author's they want to understand before they approve it: begin with this only when I write; 17, 18 and the big files come first.** The same rule as under git, file by file, held against the version that this very folder had before, its base:
+**1, 6, 7, 10, an ordinary folder: what is to happen is agreed with the developer (their fourteenth answer, «Да, на счет обновления файлов»). The mechanism is approved too, three checksums: what was installed, what lies there, what the author has now («Да, ок»).** The same rule as under git, file by file, held against the version that this very folder had before, its base:
 
 | The new version | The base | In the folder | What is done |
 |---|---|---|---|
