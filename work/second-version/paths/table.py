@@ -94,9 +94,9 @@ DOES = {**SAYS, 'disk full': 'no room on the disk', 'disk has room': 'there is r
         'renamed and taken': 'the repository is renamed, and somebody makes another of the old name', 'goes back': 'the author undoes the last version with a new one', 'adds file': 'the person puts a file into the folder', 'deletes folder': 'the person deletes the folder', 'puts other there': 'the person puts another skill of the name there',
         'puts unknown in claude': 'the person puts a skill of their own into Claude Code\'s folder', 'moves to claude': 'the person moves the folder to Claude Code', 'copies to claude': 'the person copies the folder to Claude Code'}
 ODD = [   # number, what tests/paths_folders.py has noted, the chain
-    (17, r'half done, and nobody|(remove|uninstall|install|day): left behind', 'broken .*(off|uninstall)'), (18, r'but of tasks there are', ''), (20, r'LOST a commit on no branch|other clone tag only', ''), (21, r'given way, and the answer|shell complains|yet something has changed', r'clone.*(codex|in use)|codex.*clone|clone'),
-    (35, r'LOST', 'puts mine there'), (36, r'is not kept up to date, and nobody says so', 'puts mine there'), (28, r'will give way later', ''), (30, r'on already", and it is half done', ''), (31, r'"in no folder", and it is half done', ''), (27, r'given way, and the answer', 'broken'), (22, r'now it is an ordinary folder|but by the promises: .*under git', ''), (24, r'says "up to date", but in \w+ there is \(.nothing', '')]
-KNOWN = [(23, r'renamed and taken, on by address'), (25, r'clone.* with own.*(other by address|install other), take that back'), (26, r'moves near another'), (29, r'with linked part')]
+    (21, r'given way, and the answer|shell complains|yet something has changed', r'clone.*(codex|in use)|codex.*clone|clone'),
+    (32, r'says "up to date", but in \w+ there is \(.folder|but by the promises: ours', 'made anew the same'), (35, r'LOST', 'puts mine there'), (35, r'says "up to date", but', 'puts mine there'), (36, r'is not kept up to date, and nobody says so', 'puts mine there'), (28, r'will give way later', ''), (30, r'on already", and it is half done', ''), (31, r'"in no folder", and it is half done', ''), (27, r'given way, and the answer', 'broken'), (24, r'says "up to date", but in \w+ there is \(.nothing', '')]
+KNOWN = [(23, r'renamed and taken, on by address'), (26, r'moves near another'), (29, r'with linked part: (?!other)')]
 
 
 def lies_there(kind):
@@ -141,7 +141,7 @@ def told_of_places(r):
     said = re.sub(r'"~/\.skill-refresher/skill-refresher\.sh"|curl -fsSL \S+ \| sh( -s --)?', '`skill-refresher`', said)
     said = re.sub(r'(demo|second)   (\S+ [^|]*)\| |; the wait is .*?last checked (DATE|never)', lambda m: f'{m[1]}: ' if m[1] == 'second' else '', said)
     said = re.sub(r'(^| \| )neighbour: not found where[^|]*', '', said)
-    return '; '.join(did) or 'nothing', '; '.join(lies), said.replace(' | ', ' / ').replace('|', '/')
+    return '; '.join(did) or 'nothing', '; '.join(lies) or 'nothing', said.replace(' | ', ' / ').replace('|', '/')
 
 
 def folders(files):
@@ -154,7 +154,7 @@ def folders(files):
             see = {n for n, odd, chain in ODD if any(re.search(odd, o) for o in r['odd']) and re.search(chain, r['chain'])} | {n for n, chain in KNOWN if re.search(chain, r['chain'])}
             if 27 in see:
                 see -= {21}
-            verdict = f'{"yes, but" if set(see) <= {25, 26} else "no"}: see {" and ".join(map(str, sorted(see)))}' if see else 'yes' if not r['odd'] else '**?** ' + ' / '.join(r['odd'])[:300]
+            verdict = f'{"yes, but" if see <= {26, 32} else "no, small" if see <= {21, 23, 24, 25, 26, 27, 28, 29, 30, 33, 34, 36} else "no"}: see {" and ".join(map(str, sorted(see)))}' if see else 'yes' if not r['odd'] else '**?** ' + ' / '.join(r['odd'])[:300]
             if 'ends' in r:
                 said = f'({r["changes"]} places to break it off) ' + said
                 did, lies = 'after every one of them, in the end', ' **or** '.join(sorted({'; '.join(f'{PLACES[x.split(": ", 1)[0]]}: ' + re.sub(r'(ours|theirs|second|stranger) (\d+)', lambda m: version(m[1], m[2]), x.split(': ', 1)[1]) for x in e.split('; ') if x) for e in r['ends']}))

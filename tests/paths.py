@@ -119,6 +119,7 @@ class Case:
         self.blocked = self.by_address = self.hidden = self.removed = False
         self.repairs, self.knew = [], set()   # the folders that `install` names; those whose version is written down
         self.own_names = collections.defaultdict(set)   # files of the person's own of which the author has one of that name too
+        self.forgotten = []
         self.agreed = set()   # the commits of the person's that were there when an address was given
         self.noted = {}                        # commit: from when its days are counted
         self.half = {}                         # what an update that was broken off has put there
@@ -197,6 +198,8 @@ class Case:
         self.n += 1
         was = {} if new else {k: None for k in self.r.files}
         c = self.r.push({**was, **{self.under + k: v for k, v in files.items()}, **({} if self.git_kind else {'README.md': 'x'})}, ago=ago, new=new)
+        if new:
+            self.forgotten = [*self.all.values()]   # versions that nobody can ask the host for any more
         self.versions.append((c, files, world.now() - ago * 86400))
         self.all[c] = files
 
@@ -258,6 +261,11 @@ class Case:
 
     def rewrites(self):
         self._new(new=True)
+
+    def rewrites_all(self):
+        """the same, and no file is as it was, so nothing tells which version a copy from before has"""
+        n = self.n + 1
+        self.author({**version(n, self.config(lambda c: {CONFIG: re.sub('"port": .*', f'"port": {n},', c[CONFIG])})), 'data/same.txt': 'not the same\n'}, new=True)
 
     def rewrites_theirs(self):
         n = self.n + 1
@@ -664,6 +672,7 @@ class Case:
             blank = lambda v: v is not None and not v.strip(b'\0')
             whole = self.repairs and c in self.repairs
             first = c not in self.knew   # the version that lies there is only known by its text: what the author ever had is the author's
+            gone = [x for x in self.forgotten if first]
             ever = lambda k, v: any(data(x[k]) == v for x in self.all.values() if k in x)
             want = {}
             for k, v in new.items():
@@ -676,7 +685,7 @@ class Case:
                     want[k] = v
                 else:
                     want[k] = b if v == old[k] and not whole else v
-            stay = {k: v for k, v in before.items() if k not in new and k not in self.half and (k not in old or v.replace(b'\r\n', b'\n') != old[k] and not (first and ever(k, v)))}   # nothing is lost with other line ends
+            stay = {k: v for k, v in before.items() if k not in new and k not in self.half and (k not in old or v.replace(b'\r\n', b'\n') != old[k] and not (first and ever(k, v)) or gone and not any(k in x for x in self.all.values() if x not in gone))}   # nothing is lost with other line ends
             if any(n.startswith(k + '/') for n in new for k in stay):
                 return None, 'a file of the person\'s lies where a folder comes'
             return {**want, **stay}, None
@@ -961,7 +970,7 @@ HELD = """
     on, own file, new version, comes, off, on                               | on, own file, new version, comes, off, on, part changes, comes              | on, own file, new version, comes, own file gone, day
     on, own file, new version, comes, own file gone, part changes, comes    | on, own file, new version, comes, again                                     | on, own file, new version, comes, install
     on, own file, new version, comes, part changes, day, wait broken off, day   | on, own file, part changes, comes, install shared
-    own file, on, new version, comes, part stays, comes                     | own file, part stays, days pass, on, part changes, comes                    | own file, rewrites, days pass, on
+    own file, on, new version, comes, part stays, comes                     | own file, part stays, days pass, on, part changes, comes                    | own file, rewrites, days pass, on   | rewrites all, days pass, on
     on, blank, day          | on, zeros, day        | on, blank, again      | on, blank, new version, comes | blank, on     | on, zeros, theirs, comes      | on, blank, deletes, comes
     on, edit, day, again    | on, edit, install, theirs, comes              | on, delete, day       | on, delete, again             | on, edit, off, on, new version, comes         | on, edit, off, on, theirs, comes"""
 

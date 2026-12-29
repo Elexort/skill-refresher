@@ -977,6 +977,10 @@ class Folders(Case):
         if name in ('add', 'install') and '://' in args[1]:
             for place, b in before.items():
                 if b[0] == 'folder' and 'SKILL.md' in b[-1] and self.told(place, b)[1] != ('theirs' if THEIRS in args[1] else 'ours') and (name == 'add' or set(args[2:]) & {{'shared': 'universal', 'claude': 'claude-code'}.get(place, place), '--all'} or was_on['demo']):
+                    was = was_on['demo'] or {}
+                    if 'ok ' + os.path.realpath(self.slots[place]) in was.get('dir', []) and self.told(place, b)[1] == ('theirs' if was['repo'] == THEIRS else 'ours'):
+                        self.gives_way.discard(place)   # the program has kept it, so it knows which files are the skill's: only these go
+                        continue
                     self.gives_way.add(place)
                     if self.lies.get('claude') == 'through a link':
                         self.gives_way |= {'shared', 'claude'}

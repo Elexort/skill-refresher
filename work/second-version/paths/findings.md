@@ -4,6 +4,7 @@ Found by `tests/paths.py`, for the case of `config.md`: a file that comes with t
 35a62c3, then again on 5b3762f, which repairs some of them; each entry says how it stands there. Both scripts did and said the same in all chains, so every entry holds for both.
 
 **Still there on 5b3762f:** 1, what is left of 4, 5, 6, 7, 9 to 12, 14, 15 and 16. **Repaired by it, tried:** 2, 3, 8, 13 (but for one reason given), and 4 for a clone without a commit of the person's. The worst first in each part.
+**How the entries from 17 on stand on 12a103c,** tried again in Linux: put right are 17, 18, 19, 20, 22, 25, 28, 30 and 31; also 1, 2, 6, 7 and 10 from the first part, by the rule for edited files. OPEN
 
 ## Faults
 
