@@ -177,3 +177,8 @@ ships empty is no damage.
 - **17:** `remove`, `remove-all` and `uninstall` first finish what was broken off, without asking a host: before the first file is moved all of them lie in the working folder, and their hashes say where each belongs. If it was broken off before that, the old version is still whole: only the working folder goes. Where the skill was only being
   installed and cannot be finished, what the program has put there goes again, and nothing of the person's. The answer is true in each case. If this takes more than some thirty lines in a script, tell me first.
 - **18:** whatever moment `remove` is killed at, the next command still knows of the task and of a folder put aside. If another order of the steps does it (the task before the state), do it; if there is a reason against, leave it and write the reason beside the code.
+
+**20, 21 and 22, from the second part of the chains:**
+- **20, a loss:** before a clone is replaced, tags made here count as branches do. A tag of the author's may stand on a commit that no remote branch has (a release branch that is gone), so only for such tags ask the clone's own remote (`git ls-remote --tags`), without a prompt or a window for a login; no answer counts as not pushed.
+- **22:** an agreement that a folder may give way holds for the source it was given for: with another source it is gone. A clone goes back to its own source as a clone.
+- **21:** the answer says what is there: only the person's files, not the former skill, and nothing about a version that will not come there.
