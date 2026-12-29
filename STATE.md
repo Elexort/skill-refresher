@@ -8,9 +8,10 @@ scripts and tests are those of `37afb45`. The whole suite without failures: Wind
 I went through the dialogue on a copy of the developer's skills with the real hosts, also
 while GitLab refused: `browser-use` finds its author by itself.
 
-**The third round is with the same agent since 29 December;** the developer tries 0.6.0 only when it is in (their fifth to seventh answers, end of `work/second-version/menu/developer.md`). Brief:
-`work/second-version/third-round/brief.md`. Its parts: 1, the name works at once (accepted: «1 Принято»); 2, "Choose all" asks nothing about skills whose source is not known (shown to them twice, no objection); 3, the
-program does not guess who develops a skill (they doubted it, I agreed: git keeps a person's work by itself); 4, `install` replaces without a question (their proposal, I agreed).
+**The third round** (brief, `report.md`, `review.md` in `work/second-version/third-round/`; the developer's fifth to tenth answers at the end of `work/second-version/menu/developer.md`). The developer tries 0.6.0 only when all of it is in.
+- Built, reviewed twice and pushed (`6b8694f`): the name works at once (accepted: «1 Принято»); "Choose all" asks nothing about skills whose source is not known (shown to them twice, no objection); `install` replaces without a question
+  (their proposal) in ordinary folders. I have read the places that write into the user's own files, they are in order. GitHub's run of it, the first on macOS: 52485565841, started 29 December; a background command waits for it.
+- Not built, waits for the answer below: the guess who develops a skill goes (part 3), folders under git, what becomes of the former folder. The agent `ad201ed9a1552ecdf` has stopped and goes on by a message.
 
 **Waiting for the developer's answer;** the agent has been told not to build these until I write. Their tenth answer showed that skipping a folder under git is wrong: who has cloned a fake could not replace it, and it
 would go on working. I took that proposal back and put this in its place:
@@ -29,7 +30,11 @@ What it rests on (29 December):
 - Tried: a clone with an unpushed commit, an edit, a second branch and an ignored `.env` is whole after the move. On Windows a folder in which some program stands cannot be moved: nothing is changed then, and it must be said.
 - Tried: today `install` over an ordinary copy of a fake leaves the fake's own script in the folder. With the move the new skill comes in clean.
 
-**For the agent with the answer:** `add-all` does not name a folder that is left alone because another skill of the same name lies there; `add`, `install`, `status` and the dialogue do (tried with two skills called `demo`).
+**For the agent with the answer:**
+- Its question on Windows's PATH: yes, an entry of ours that the person has taken out does not come back with the next `add`, as on macOS and Linux.
+- Its question on `install --all` and "Choose all": if the former folder is moved away, then a copy of another skill in the own folder of a program that reads the shared one (`~/.codex/skills`) goes too, for a program that is named and for "all":
+  a fake must not go on working there. The new skill then comes only into the shared folder, so nothing shows twice.
+- `add-all` does not name a folder that is left alone because another skill of the same name lies there; `add`, `install`, `status` and the dialogue do (tried with two skills called `demo`).
 
 **When the agent reports:** look at the edit of the shell's profile and at the change of source first, then README and the skill for agents; go through the dialogue and `install` on the copy of the developer's
 skills; `ARCHITECTURE.md`, `docs/choice.md`, `ROADMAP.md` (the addition to `one-way-to-find` is built in part 2), `dialogue-ru.md` and the Russian README; tell the developer that "Choose all" now takes `read-page` too;
