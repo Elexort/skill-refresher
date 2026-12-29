@@ -19,7 +19,7 @@ Stopped by the lead's word: the rest waits for the developer's answers. Branch `
 ## Checked
 
 - The scenarios concerned, on Windows and in WSL, no failures: `the_name_in_the_terminal` (WSL with real bash, zsh 5.9, fish 4.10), `turning_off`, `install*` with the new `install_from_another_source`, `dialogue_answers`, `_addresses`, `_several`,
-  `dialogue_and_all_of_them` (new), `dialogue_with_very_many_skills`, `add_all`, `a_yes_is_kept`, `two_starts_at_once`, `names_of_programs`. After the last fixes only `install*` (without `install` and `install_in_a_terminal`) and the name were run again.
+  `dialogue_and_all_of_them` (new), `dialogue_with_very_many_skills`, `add_all`, `a_yes_is_kept`, `two_starts_at_once`, `names_of_programs`. After the last fixes run again: the name, all of `install*`, `dialogue_addresses`, `dialogue_several`, `a_yes_is_kept`, `add_all`, `the_choice`, `names_of_programs`.
 - Review by an agent on Opus, two looks: `review.md`. First 3 must-fix, 7 should-fix, 10 remarks; then 1, 2 and 5. The fixes for the second look (21 to 23) are its own proposals; they have scenarios but were not looked at a third time.
   Not accepted: 8 in full (the name inside SKILL.md of a version that may have to wait must not be downloaded by `add`; the text now says "To install the one from there"); 24, 25, 27, 28: left, harmless. Open by decision: 13 and 17, see below.
 
