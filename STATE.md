@@ -8,17 +8,26 @@ scripts and tests are those of `37afb45`. The whole suite without failures: Wind
 I went through the dialogue on a copy of the developer's skills with the real hosts, also
 while GitLab refused: `browser-use` finds its author by itself.
 
-**Under discussion since 29 December; until it is settled the developer does not try 0.6.0** (their fifth answer, end of `work/second-version/menu/developer.md`).
-Proposed to them, waiting for their answer:
-1. *The name works at once.* Today it works on Windows only in windows opened afterwards, on macOS mostly not at all (`~/.local/bin` is not in its PATH, and we edit no shell
-   profile). Proposed: the starter goes to a folder that the terminal knows already: `~/.local/bin` on every system if it is in PATH, on macOS else Homebrew's `bin`. If there is none:
-   Windows as now, macOS and Linux `~/.local/bin` and a line in the shell's profile, which `uninstall` takes out. This changes what `design.md` says ("no shell profile is edited"), so it
-   needs their yes. Not `%LOCALAPPDATA%\Microsoft\WindowsApps`: it is in everybody's PATH, but it is Windows's own folder of aliases.
+**Under discussion since 29 December; until it is settled the developer does not try 0.6.0** (their fifth and sixth answers, end of `work/second-version/menu/developer.md`).
+Proposed to them, waiting for their yes to all of it:
+1. *The name works at once*, by one rule on all systems (they are inclined to accept it). If the terminal knows `~/.local/bin` (it is in PATH), the starter goes there, on Windows too: the name works
+   at once, in open windows as well. If not, we make a folder known ourselves, and the name works in new windows: Windows as now (`.bin` and PATH), macOS and Linux `~/.local/bin` and a line
+   in the shell's profile, which `uninstall` takes out. This changes what `design.md` says ("no shell profile is edited"). Homebrew's folder, proposed before, is dropped: one more branch for the sake of
+   windows that are open already. Not `%LOCALAPPDATA%\Microsoft\WindowsApps`: Windows's own folder of aliases, and not needed.
 2. *"Choose all" asks nothing about skills whose source was not found or is only similar*: one line names them and says that each can be chosen by its number. It goes on asking where
    several have published this very version. Whoever has typed the numbers is asked as now.
+3. *Does the person develop this skill here?* By the clone's own journal (`git log -g --format=%gs HEAD` has a line that begins with "commit"), not by the e-mail of the git settings, which may have changed
+   since. `read-page`: 59 such entries; 70 of its 93 commits have the address of the settings, a noreply one. The journal is kept some 90 days; an older clone is then taken by "all", and
+   git refuses by itself where there is work of the person's own.
+4. *`install` from another repository than the skill is updated from*: today a refusal, `remove`, a second refusal ("another skill of the same name"), and only then a question at a terminal (tried on
+   29 December). Proposed: at a terminal one question at once, "kept up to date from A; take it from B instead? The copies in all programs are replaced". Without a terminal, or with
+   programs named, it refuses and says that only a person can replace it at a terminal: else a stranger's instruction could swap a skill with one command.
 
-Told them besides: no rule for a skill that its own tool renews (nothing in such a folder tells it; what another tool has put there stays until the author's next version has waited, tried on 29 December);
-the refusal of a second source compares the repository's number and folder.
+**A rule by the developer's word** («списки под конкретные скиллы не заводим 100%, даже какие то узкие механизмы … согласовывать со мной»); the wording was shown to them, into `CLAUDE.md` with their answer: «Никаких
+списков и правил под отдельные скиллы. Любой узкий признак, по которому программа сама что-то решает о скилле или о компьютере, сначала согласуется с разработчиком». The other signs of
+this kind were listed for them: a link into a git repository, more than half of the lines the same, a skill moved within its repository, a program is here if its folder holds something besides skills.
+
+Told them besides: no rule for a skill that its own tool renews (nothing in such a folder tells it; what another tool has put there stays until the author's next version has waited, tried on 29 December).
 
 After their yes: a brief, an agent (Opus), the suite on all systems, the text of the dialogue and README, then their trial. Only then the question that is still open: **may 0.6.0 go into
 `main`?** I promised: «Пока вы его не посмотрите, пользователям 0.6 не отправлю». Then: merge, push, look at GitHub's run (the commands of README for `install` run against the real `main` there for the
