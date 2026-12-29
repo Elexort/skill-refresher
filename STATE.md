@@ -15,8 +15,13 @@ while GitLab refused: `browser-use` finds its author by itself.
   stay), otherwise it is like any other; nothing is put aside, no `.bak`; an ordinary folder with another skill is replaced whole; an address is the truth for `install`, for `add` and in the dialogue, and the answer says from where the skill was before and how to take it back;
   with an address a link is replaced by a copy.
 
-**Waiting for the developer's answer:** «Если вы поправили файл, который пришёл вместе со скиллом, обновлять ли остальные файлы?» Under git such a config counts as not pushed, so by the rule the clone is not updated any more (tried); 7 of 2,252 skills ship one. I advise yes: git brings the rest,
-leaves the person's file, and refuses only if the author has changed the same file; `install` of another skill stays refused. Then tell the agent: one condition, the place is named in the brief at the end of part 3.
+- Decided last (thirteenth answer): in a folder under git where the person has edited a shipped file an update brings the other files and leaves theirs; it is refused only where git refuses. Sent to the agent.
+
+**Every chain of events, tried,** by the developer's word («составить таблицу всех уникальных вариантов путей событий … не только данный кейс а все кейсы, если есть время»): a second agent, which has not written the program, brief `work/second-version/paths/brief.md`. It
+stops after the first table, `config.md`, the edited shipped file. Then: read it, show the developer the table in Russian with whatever is odd, send the findings to the first agent, and let the second go on with all the other cases on the
+finished commit. 0.6.0 goes to the developer for their trial only when both are through.
+
+**Nothing waits for the developer's answer now.**
 
 **When the agent reports:** look at the edit of the shell's profile and at the change of source first, then README and the skill for agents; go through the dialogue and `install` on the copy of the developer's
 skills; `ARCHITECTURE.md`, `docs/choice.md`, `ROADMAP.md` (the addition to `one-way-to-find` is built in part 2), `dialogue-ru.md` and the Russian README; tell the developer that "Choose all" now takes `read-page` too;

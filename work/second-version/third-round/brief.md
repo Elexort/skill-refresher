@@ -5,7 +5,7 @@ the version only when this is in. You built the first two rounds; the branch is 
 Keep your state in `state.md` and your report in `report.md` in this folder; `menu/screens.md` stays the place of the screens.
 
 **As it stands since the developer's eleventh and twelfth answer (29 December).** Parts 1 and 2 are built and accepted; of part 4 what concerns ordinary folders. Parts 3 and 4 below are written anew and say what holds now:
-part 3 is to be built, part 4 to be brought in line. Nothing is open any more but the point named at the end of part 3.
+part 3 is to be built, part 4 to be brought in line. Nothing is open any more.
 
 ## 1. The program is called by its name at once, wherever that can be had
 
@@ -68,9 +68,8 @@ The developer: «Установка или обновление работают
   - `git status` writes into the index: `--no-optional-locks`, or it gets in the way of the person's own git.
   - A person's own `git fetch` after a rewritten history (you named it in `state.md`): what a remote branch has had before, by its own journal in the clone, counts as pushed too, if that takes a line or two.
 
-**Open, asked on 29 December:** a file that comes with the skill and that the person has changed because the skill says so, a shipped `config.json`: 7 of 2,252 skills have one. By the rule such a clone is not updated any more (tried on
-78a9cf2). My advice to the developer: an *update* lets git try even so (`merge --ff-only`, as before this round): it brings the rest, leaves the person's file as it is, and refuses only if the author has changed the same file. To *replace* the folder
-stays refused. Leave it strict until I write; keep it a change in one place.
+**A file that comes with the skill and that the person has changed,** because the skill says so: a shipped `config.json` (7 of 2,252 skills have one). The developer: «давай обновлять только нужные файлы». So an *update* lets git try even if
+something is not pushed (`merge --ff-only`): it brings the rest, leaves the person's file as it is, and is refused only where git refuses, that is, if the author has changed the same file. To *replace* the folder stays refused.
 
 ## 4. `install`: the address is the truth, it replaces without a question
 
