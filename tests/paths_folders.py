@@ -653,6 +653,25 @@ class Folders(Case):
         self.own('key.txt')
         self.whole_before = self.snapshot()
 
+    def commits_there(self):
+        """into the clone that lies there"""
+        self.place_name, self.at = 'shared', self.slots['shared']
+        if (self.at / '.git').exists():   # where the break has left none, there is nothing to commit
+            self.git('reset', '-q', where=self.at, ok=False)
+            self.committed()
+
+    def links_parts(self):
+        """two files of the skill are links to files of the person's elsewhere, one that the next version changes and one that it does not"""
+        self.place_name, self.at = self.first()
+        for f in 'data/same.txt', 'lib/table.txt':
+            to = self.h.path('Documents/dotfiles') / f.replace('/', '-')
+            to.parent.mkdir(parents=True, exist_ok=True)
+            to.write_text(f'linked {f}\n')
+            (self.at / f).unlink()
+            (self.at / f).symlink_to(to)
+            self.touched.add(f)
+        self.beside = self.outside()
+
     def adds_there(self):
         """a file into whatever lies there"""
         self.place_name, self.at = 'shared', self.slots['shared']
@@ -959,6 +978,8 @@ class Folders(Case):
             for place, b in before.items():
                 if b[0] == 'folder' and 'SKILL.md' in b[-1] and self.told(place, b)[1] != ('theirs' if THEIRS in args[1] else 'ours') and (name == 'add' or set(args[2:]) & {{'shared': 'universal', 'claude': 'claude-code'}.get(place, place), '--all'} or was_on['demo']):
                     self.gives_way.add(place)
+                    if self.lies.get('claude') == 'through a link':
+                        self.gives_way |= {'shared', 'claude'}
         self.lost(name, before, after, args, row)
         self.beyond(name, row, now)
         row['on'] = {k: dict(repo=v.get('repo'), waiting=bool(v.get('waiting')), dirs=len(v['dir']), way=len(v['way'])) for k, v in now.items() if v}
@@ -1209,7 +1230,7 @@ class Folders(Case):
             self.note('the day after that changes the folders once more')
         if calm(self.seen[-1]['status']) != calm(seen):
             self.note(f'the day after that says something else: {seen} >> {self.seen[-1]["status"]}')
-        if 'ot finished' in self.seen[-1]['status'] and not re.search('clone|repository|worktree|fork', self.kind):
+        if 'ot finished' in self.seen[-1]['status'] and not re.search('clone|repository|worktree|fork', self.kind) and 'clones there' not in self.text:
             self.note(f'it does not come to an end: {self.seen[-1]["status"]}')
 
     def step(self, s):
@@ -1382,7 +1403,7 @@ BROKEN = {
         'old': ['on, new version, comes broken anywhere, puts mine there, day', 'on, new version, comes broken anywhere, adds there, day', 'on, other by address broken anywhere, puts mine there, day'],
         'other with own': ['install broken anywhere, puts mine there, day', 'install broken anywhere, adds there, day', 'install broken anywhere, puts mine there, off', 'install broken anywhere, clones there, day'],
         'other clone new file': ['install broken anywhere, puts mine there, day'],
-        'its clone with own': ['on, other by address broken anywhere, clones there, day']}),
+        'its clone with own': ['on, other by address broken anywhere, clones there, day', 'on, new version, comes broken anywhere, commits there, day', 'on, other by address broken anywhere, commits there, day']}),
     'broken-twice': begun({
         'other with own': ['install broken at 25, day broken anywhere, day', 'install broken at 35, day broken anywhere, day'],
         'other clone new file': ['install broken at 25, day broken anywhere, day'],
@@ -1416,6 +1437,13 @@ for name in list(BROKEN):   # too many for ten minutes at once
 
 CHAINS = {   # of all that groups() makes, the fewest that reach every line of the sh script that any of them reaches, and every end; "steps: lies | lies"
     'lies': '''
+        on, new version, comes: old, claude through a link | its clone with own, claude through a link
+        install: old, claude through a link | other with own, claude through a link | other clone new file, claude through a link | nothing, claude through a link
+        install claude: old, claude through a link | other with own, claude through a link | other clone new file, claude through a link
+        install, install other, install: other with own, claude through a link
+        on, other by address, take that back: old, claude through a link | its clone with own, claude through a link
+        on, off: old, claude through a link
+        on, copies to claude, new version, comes: old
         on: nothing | unknown | empty | notes | file | link to other | link to nothing | link into checkout | link to other clone | own repository | its clone far behind edited with own | fork
         on by all: nothing | old | old with own | other | other with own | unknown | empty | notes | file | link to old | link to other | link to nothing | link into checkout | link to other clone | other clone | other worktree | own repository | its clone | its clone far behind edited with own | its worktree | fork
         install claude: nothing | other | unknown | notes | file | link to other | link to nothing | link into checkout | link into other checkout | link to other clone | other clone | other worktree | fork
@@ -1441,6 +1469,20 @@ CHAINS = {   # of all that groups() makes, the fewest that reach every line of t
         on by address, install other claude, on by address: old with own
         on by address, files do not come, other by address, day, files come, day: old, claude link to shared | its clone, claude old | old, claude other clone''',
     'person': '''
+        disk full, on by address, puts mine there, disk has room, day: other with own | other clone new file
+        disk full, on by address, clones there, disk has room, day: other with own
+        disk full, on by address, adds there, disk has room, day: other with own
+        on, new version, day, puts mine there, wait: old
+        on, new version, day, clones there, wait: old
+        on, new version, day, install, puts unknown in claude, wait: old, claude other with own
+        on, off, puts mine there, on: old
+        on, removes, day, puts mine there, puts back, day: old
+        on, moves and changes, day, puts mine there, wait: old
+        on, links parts, new version, comes: old | its clone
+        on, links parts, other by address: old
+        on, links parts, again: old
+        links parts, install: old
+        on, adds next by case, new version, comes: old
         on, adds file, new version, comes: old | its clone | link to old | old, claude link to shared
         on, deletes folder, day, new version, comes: old
         on, deletes folder, month: old
@@ -1456,6 +1498,7 @@ CHAINS = {   # of all that groups() makes, the fewest that reach every line of t
         on, copies to claude, new version, comes: its clone | link to its clone
         on, copies to claude, puts other there, day: its clone''',
     'author': '''
+        on, renames by case, comes, new version, comes: old | its clone
         on, moves and changes, day, comes: old
         on, repository deleted, comes: old | its clone | old, claude old with own | link to its clone
         on, repository deleted, on by address: old | its clone | old, claude old with own | link to its clone
@@ -1536,7 +1579,7 @@ def listed():
     parts = {}
     for name, text in CHAINS.items():
         rows = [row.strip().split(': ') for row in text.strip().splitlines()]
-        parts[name] = [f'{lies}: {steps}' for steps, kinds in rows for lies in kinds.split(' | ') if not (test.WINDOWS and 'disk full' in steps)]   # only the stand-in of `cp` can be full
+        parts[name] = [f'{lies}: {steps}' for steps, kinds in rows for lies in kinds.split(' | ') if not (test.WINDOWS and ('disk full' in steps or 'links parts' in steps))]   # only the stand-in of `cp` can be full; a link to a file needs an administrator there
     lies = parts.pop('lies')   # too many for ten minutes at once
     return {'lies': [c for c in lies if 'clone' not in c and 'repository' not in c and 'worktree' not in c and 'fork' not in c.partition(': ')[0]],
             'lies-git': [c for c in lies if 'clone' in c or 'repository' in c or 'worktree' in c or 'fork' in c.partition(': ')[0]], **parts, **BROKEN}

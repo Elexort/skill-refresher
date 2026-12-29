@@ -138,7 +138,8 @@ The answer says only "another skill of the same name, or one changed by hand". B
 **30. `add-all` says "is on already" of a skill that is half done, and does not finish it** (small). `add-all` is killed while it puts the files of the first skill in place; `add-all` once more: "demo: is on already, from GitHub: maker/skills", exit code 0. Its folder has files of both versions until the next start by the scheduler finishes it;
 only `status` says so ("not finished … it was broken off"). `add NAME` and `install` in the same place finish it at once. Expected: the same of `add-all`, or its answer says what `status` says. Seen in the .sh; the .ps1 was not tried.
 
-**36. A folder left alone after a break is not named** (small). `add` with the address of another source is killed before the first folder is touched; the person puts a skill of their own there. The next days leave it alone, rightly, but `status` says only "none of its copies can be updated now", without the line "Left alone: …" that it has in every other such case.
+**36. A folder that is left alone is not named, if another skill has come into it after the agreement** (small). The person has agreed that a folder may give way (`install` or `add` with the address), but it could not be done yet: broken off before the first folder is touched, or no room on the disk. They put a skill of their own there meanwhile. It is left alone,
+rightly, but `status` says only "none of its copies can be updated now", without the line "Left alone: …" that it has in every other such case.
 
 **29. "lib/part2.txt is behind a link" does not say what to do** (small). One of the skill's folders, `lib`, is a link of the person's to a folder outside. The version is refused as a whole and the folder stays as it was, which is right, every day anew. By point 12 of part 6 the reason should say what helps: put a folder in the place of the link.
 

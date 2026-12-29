@@ -85,7 +85,7 @@ CLONE = {'': '', 'new file': 'with new files', 'file in the way': 'with a new fi
          'tag here': 'on a commit that only a tag has', 'short': '`--depth 1`', 'merging': 'in the middle of a merge', 'rebasing': 'in the middle of a rebase', 'lock': 'with git\'s lock left', 'with worktree': 'whose repository another folder uses'}
 PLACES = {'shared': 'shared', 'claude': 'Claude Code', 'codex': 'Codex', 'second': 'the other skill'}
 DOES = {**SAYS, 'disk full': 'no room on the disk', 'disk has room': 'there is room again', 'no scheduler': 'the scheduler refuses', 'scheduler is back': 'the scheduler works again', 'unfit version': 'a version that may not be installed (with a link in it)',
-        'edits': 'the person edits a file that the next version changes and one that it does not', 'puts mine there': 'the person puts a skill of the name there that they have written', 'clones there': 'the person puts a clone of another repository there, with a commit and a new file', 'adds there': 'the person adds a file to what is there',
+        'edits': 'the person edits a file that the next version changes and one that it does not', 'puts mine there': 'the person puts a skill of the name there that they have written', 'clones there': 'the person puts a clone of another repository there, with a commit and a new file', 'adds there': 'the person adds a file to what is there', 'commits there': 'the person commits in the clone', 'links parts': 'the person puts links to files of their own in the place of two files of the skill',
         'renames by case': 'a new version, a file has its name in other letters (`Table.txt`)', 'adds next by case': 'the person adds a file of the name of one that comes next, in other letters', 'adds next': 'the person adds a file of the name of one that comes next', 'new version': 'a new version', 'on': '**`add NAME`**', 'on by address': '**`add ADDRESS`**', 'other by address': '**`add` with the address of another source**', 'again': '**the same once more**', 'second on': '**`add` of the other skill**', 'off': '**`remove`**', 'off all': '**`remove-all`**',
         'install': '**`install`** (shared, Claude Code)', 'install shared': '**`install`** (shared)', 'install claude': '**`install`** (Claude Code)', 'install codex': '**`install`** (Codex)', 'install all': '**`install --all`**', 'install other': '**`install` from another source**', 'install other claude': '**`install` from another source** (Claude Code)',
         'take that back': '**the command that the answer shows for going back**', 'new other version': 'a new version of the other source', 'new second': 'a new version of the other skill', 'files do not come': 'the site does not give the files', 'files come': 'the site gives them again', 'no network': 'no network', 'network': 'the network is back',
@@ -154,13 +154,13 @@ def folders(files):
             see = {n for n, odd, chain in ODD if any(re.search(odd, o) for o in r['odd']) and re.search(chain, r['chain'])} | {n for n, chain in KNOWN if re.search(chain, r['chain'])}
             if 27 in see:
                 see -= {21}
-            verdict = f'{"yes, but" if min(see) > 24 else "no"}: see {" and ".join(map(str, sorted(see)))}' if see else 'yes' if not r['odd'] else '**?** ' + ' / '.join(r['odd'])[:300]
+            verdict = f'{"yes, but" if set(see) <= {25, 26} else "no"}: see {" and ".join(map(str, sorted(see)))}' if see else 'yes' if not r['odd'] else '**?** ' + ' / '.join(r['odd'])[:300]
             if 'ends' in r:
                 said = f'({r["changes"]} places to break it off) ' + said
                 did, lies = 'after every one of them, in the end', ' **or** '.join(sorted({'; '.join(f'{PLACES[x.split(": ", 1)[0]]}: ' + re.sub(r'(ours|theirs|second|stranger) (\d+)', lambda m: version(m[1], m[2]), x.split(': ', 1)[1]) for x in e.split('; ') if x) for e in r['ends']}))
             table.setdefault((steps, did, lies, said, verdict), []).append(lies_there(kind))
         name = re.sub(r'.*[/\\]|\.json$', '', f)
-        print(f'\n## {PARTS[name]}\n\n`--group {name}`, {len(rows)} chains.\n\n| | What happened, in order | What had been there | What the program did | In the folders afterwards | What it said | As promised? |\n|---|---|---|---|---|---|---|')
+        print(f'\n## {PARTS[name.removesuffix('-git')] + ', under git' if name.endswith('-git') and name not in PARTS else PARTS[name]}\n\n`--group {name}`, {len(rows)} chains.\n\n| | What happened, in order | What had been there | What the program did | In the folders afterwards | What it said | As promised? |\n|---|---|---|---|---|---|---|')
         for (steps, did, lies, said, verdict), kinds in table.items():
             number += 1
             count += len(kinds)
@@ -169,7 +169,7 @@ def folders(files):
 
 
 PARTS = {'lies': 'Whatever lies there, not under git, and each command', 'lies-git': 'Whatever lies there, under git, and each command', 'sources': 'From one source to another and back', 'person': 'What the person does while the skill is on', 'author': 'What the author does',
-         'several': 'Several skills, and turning off', 'hindered': 'What keeps it from its work', 'broken-day': 'Broken off, and then the next day', 'broken-again': 'Broken off, and then a command', 'broken-off': 'Broken off, and then turned off'}
+         'several': 'Several skills, and turning off', 'hindered': 'What keeps it from its work', 'broken-day': 'Broken off, and then the next day', 'broken-again': 'Broken off, and then a command', 'broken-off': 'Broken off, and then turned off', 'broken-own': 'Broken off beside files of the skill that the person has edited, or has one of the same name of', 'broken-person': 'Broken off, and the person comes before the program', 'broken-twice': 'Broken off, and once more; a folder that is there twice'}
 
 
 def main():
