@@ -2172,6 +2172,7 @@ why_left() {   # why_left RESULT_OF_find_source: why one without a proved source
     elif [ -n "$gone_from" ]; then note "$gone_from had it, but has no such skill now. Your copy stays as it is."
     elif [ "$1" = 2 ] || [ -n "$limit" ]; then note "$(why_not).$([ -n "$limit" ] || echo " Try again later.")"; fi
 }
+on_for_all() { (turn_on; say "$skill is kept up to date from $(label). $(standing)"; left_alone "    "); }
 add_all() {
     patient=1 stopped=; : > "$T/later"; skills > "$T/every"; [ -s "$T/every" ] || die "no skills were found in the folders of known programs. Nothing was changed."
     while read -r skill <&4; do
@@ -2190,11 +2191,11 @@ add_all() {
                 continue
             fi
         fi
-        (turn_on; say "$skill is kept up to date from $(label). $(standing)")
+        on_for_all
     done 4< "$T/every"
     while read -r skill <&4; do
         new_skill "$skill"; limit=; look_again; result=$?
-        if [ $result = 0 ]; then (turn_on; say "$skill is kept up to date from $(label). $(standing)"); continue; fi
+        if [ $result = 0 ]; then on_for_all; continue; fi
         text=; [ $result = 3 ] || { text=$(why_left $result); [ -n "$text" ] || [ ! -s "$T/proved" ] || text=$(unknown); }
         say "$skill: ${text:-$(cat "$T/asked.$skill.said")}"
     done 4< "$T/later"

@@ -1860,11 +1860,11 @@ function Get-Outcome {   # what a person wants to know about a skill, in a line
 function Get-Standing { $o = Get-Outcome; "$(Get-Capital $(if ($o -eq 'up to date') { 'the latest version is installed' } else { $o }))." }   # the same as a sentence
 function Set-InPlace {   # the first skill is on: the program stays, and gets its name
     Remove-Folder "$Itself\fresh"
-    [void](Write-Starters $Bin)
+    $new = Write-Starters $Bin
     # The PATH that new windows get. What only this process has may come from a profile of PowerShell, which cmd does not read.
     $old = Get-UserPath; $all = "$old;$((Get-ItemProperty $MachineKey -ErrorAction SilentlyContinue).Path)"
-    if (Test-InPath $all $Bin) { return }
-    if ((Test-InPath $all $HomeBin) -and -not (Get-ForeignStarters)) { try { if (Write-Starters $HomeBin) { $G.NewName = $true }; return } catch { } }
+    if (-not $new -or (Test-InPath $all $Bin)) { return }   # only with new starters: whoever takes the entry out does not get it back
+    if ((Test-InPath $all $HomeBin) -and -not (Get-ForeignStarters)) { try { [void](Write-Starters $HomeBin); $G.NewName = $true; return } catch { } }
     Set-UserPath $(if ($old) { $old.TrimEnd(';') + ";$PathEntry" } else { $PathEntry }); $G.NewName = $true
 }
 function Write-NewName {   # said once, when the first skill has been turned on and this window does not know the name yet
@@ -2280,7 +2280,7 @@ function Add-All {
     if ($stopped) { Write-Out $stopped; $G.Exit = 1 }
 }
 function Enable-OneOfAll {
-    try { Enable-Skill; Write-Out "$($X.Skill) is kept up to date from $(Get-Label). $(Get-Standing)" } catch { Write-Refusal $_ }
+    try { Enable-Skill; Write-Out "$($X.Skill) is kept up to date from $(Get-Label). $(Get-Standing)"; Write-LeftAlone '    ' } catch { Write-Refusal $_ }
     Assert-NotBroken
 }
 function Show-Status {

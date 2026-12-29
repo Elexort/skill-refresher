@@ -2016,6 +2016,9 @@ def add_all():
     r.push({'lost/SKILL.md': md('lost', 'x')}, ago=20)
     r.push({'lost/SKILL.md': None}, ago=10)
     h.do('add-all', '--safe-days', '5')
+    h.put('.trae/skills', {'SKILL.md': md('demo', 'foreign')})
+    h.do('remove', 'demo'); h.do('add-all', '--safe-days', '5')
+    check('a folder that is left alone is named', re.search(r'demo is kept up to date [^\n]*\n    Left alone: ~.\.trae.skills.demo, another skill', h.out), h.out)
     check('add-all turns on what it can', h.code == 0 and h.has(AGENTS, LATER) and h.has(CLAUDE, LATER) and h.state()['days'] == '5' and len(h.tasks()) == 1, h.out)
     check('and names the source of each', 'demo is kept up to date from GitHub: maker/skills' in h.out, h.out)
     check('what was not found, with the command to complete', re.search('unknown: not found.*add <', h.out), h.out)
@@ -2136,6 +2139,10 @@ def the_name_on_windows():
     h.path('tools').mkdir(); h.path('.local').mkdir(); link(h.path('.local/bin'), h.path('tools'))
     h.do('add', PAGE); h.do('uninstall')
     check('nor does it touch an empty one that we have never used', h.path('.local/bin').exists(), h.out)
+    h = Home(); two_versions(5); h.put(AGENTS, V1); set_path(r'C:\x')
+    h.do('add', PAGE); was = user_path()[0]; set_path(r'C:\x'); h.do('add', PAGE)
+    check('whoever has taken the entry out of PATH does not get it back', was == rf'C:\x;{ours}' and user_path()[0] == r'C:\x' and NEW_NAME not in h.out, (was, user_path(), h.out))
+    h.do('uninstall')
     h = Home(); two_versions(5); h.put(AGENTS, V1); set_path(r'C:\x')
     h.do('add', PAGE, env={'PATH': f'{h.path(".local/bin")};{os.environ["PATH"]}'})
     check('only this process has the folder: cmd would not know it, so ours goes into PATH', user_path()[0] == rf'C:\x;{ours}' and not h.path('.local').exists(), user_path())
@@ -3150,7 +3157,7 @@ def install_over_another_skill():
     h, r = begin()
     clone = cloned(h, CLAUDE, 'tool.sh')
     h.do('install', PAGE, 'claude-code', 'trae')
-    check('one with a new file in the place of ours is left alone, and said; the other program gets the skill', h.has(CLAUDE, foreign) and (clone / 'tool.sh').read_text() == 'mine' and h.has('.trae/skills', now) and 'a new file of yours in the place of tool.sh' in h.out, h.out)
+    check('one with a new file in the place of ours is left alone, and said; the other program gets the skill', 'foreign' in (clone / 'SKILL.md').read_text() and (clone / '.git').exists() and (clone / 'tool.sh').read_text() == 'mine' and h.has('.trae/skills', now) and 'a new file of yours in the place of tool.sh' in h.out, h.out)
     h, r = begin()
     clone = cloned(h, CLAUDE)
     (clone / 'SKILL.md').write_text(foreign['SKILL.md'] + 'mine')
@@ -3190,7 +3197,7 @@ def install_over_another_skill():
             h.do('install', PAGE, *how)
             gone = left(h, CODEX) == [] if kind != 'a clone' else [str(p.relative_to(h.path(CODEX))) for p in h.path(CODEX).rglob('*') if p.is_file()] == [os.path.join('demo', 'login')]
             if how == ['universal']:
-                check(f'{kind} with another skill in Codex\'s own folder, which nobody has named: left alone, and said', h.code == 0 and h.has(CODEX, foreign) and 'Left alone' in h.out, h.out)
+                check(f'{kind} with another skill in Codex\'s own folder, which nobody has named: left alone, and said', h.code == 0 and 'foreign' in h.path(CODEX, 'demo/SKILL.md').read_text() and h.path(CODEX, 'demo/scripts/x.sh').exists() and 'Left alone' in h.out, h.out)
             else:
                 check(f'{kind} with another skill in Codex\'s own folder, {how[0]}: it goes, and the new one is in the shared folder only', h.code == 0 and gone and h.has(AGENTS, now) and 'Left alone' not in h.out and (kind != 'a link' or h.has('elsewhere', foreign)), (h.out, left(h, CODEX)))
 
