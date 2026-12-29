@@ -1580,7 +1580,7 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
         [ -z "$host" ] || until_now=$(label)
         cut -d' ' -f2- "$T/file" > "$T/old.was"; : > "$T/add.was"
         if [ -n "$replacing" ] && [ -n "$host" ]; then   # its folders go over to the new source, and its days stay
-            was_days=$days; cat "$T/old" >> "$T/old.was"; grep -v ' SKILL\.md$' "$T/old.was" > "$T/part"; mv "$T/part" "$T/old.was"   # by its SKILL.md the next run would take a copy for ours that is left alone now
+            was_days=$days; cat "$T/old" >> "$T/old.was";
             [ "$until_now" != "$(host=$new_host repo=$new_repo; label)" ] || until_now=$(source_in_full)
             grep '^add ' "$T/dir" > "$T/add.was"; ours_so_far >> "$T/agreed"
         fi
@@ -1607,9 +1607,9 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
         [ -z "$unasked" ] || no_answer
         [ -s "$T/other" ] || die "$skill is in no folder of a known program: install it first. Nothing was changed."
         case $command:$target in add:*://*) grep -v '^link ' "$T/other" | cut -d' ' -f2- | while IFS= read -r d; do [ -e "$d/.git" ] || echo "$d"; done | programs_with | paste -sd' ' - > "$T/have" ;; *) : > "$T/have" ;; esac
-        die "none of the copies of $skill is from $(label). Nothing was changed.$([ ! -s "$T/have" ] || [ -z "$(cat "$T/have")" ] || echo " To put the one from there in its place: $(how install "$(as_given)" "$(cat "$T/have")")")"
+        die "none of the copies of $skill is from $(label). Nothing was changed.$([ ! -s "$T/have" ] || [ -z "$(cat "$T/have")" ] || echo " To install the one from there: $(how install "$(as_given)" "$(cat "$T/have")")")"
     fi
-    [ -n "$was_on" ] || cat "$T/old.was" >> "$T/old"   # of the source it had until now
+    [ -n "$was_on" ] || grep -v ' SKILL\.md$' "$T/old.was" >> "$T/old"   # of the source it had until now. By its SKILL.md the next run would take a copy for ours that is left alone now
     fresh=; [ -n "$was_on" ] || [ ! -s "$T/into" ] || fresh=1   # to be installed at once. If the skill is on already, the new folder gets what the others have, and what waits goes on waiting
     if [ -n "$waiting" ] && { [ -n "$fresh" ] || [ "$waiting" = "$had" ] || { [ -z "$version" ] && old_enough; }; }; then seen=0; fi   # had: it was installed before, from another folder
     # All that the network is needed for comes before anything is written down: so far a Ctrl+C changes nothing.
@@ -1687,7 +1687,7 @@ shell_file() {   # the file that the person's shell reads in every new window; n
         fish:*) echo "${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/$NAME.fish" ;;
     esac
 }
-block() {   # block FILE: our lines. The empty one before them stands for an end of line that the last line of the file may not have
+block() {   # block FILE: our lines. If they are ever changed, take_out has to know the earlier ones too. The empty one before them stands for an end of line that the last line of the file may not have
     note "" "$BEGIN" "# These lines let the terminal find the command $NAME. \"$NAME uninstall\" takes them out."
     case $1 in
         *.fish) note 'contains -- "$HOME/.local/bin" $PATH; or set -gx PATH $PATH "$HOME/.local/bin"' ;;
@@ -1909,7 +1909,7 @@ on_from() {   # the skill that is on from this very folder, into skill; empty if
         [ "$(noted "$n" host)" = "$host" ] && { noted "$n" path; noted "$n" there; } | grep -qixF -e "$path" || continue
         if alike_names "$(noted "$n" repo)" "$repo"; then
             about known || return 1   # one made anew under the old name is another source
-            [ "$(noted "$n" id)" != "$id" ] || { skill=$n; return 0; }
+            [ "$(noted "$n" id)" != "$id" ] || { skill=$n repo=$(noted "$n" repo); return 0; }
             continue
         fi
         renamed_ones="$renamed_ones $n"
@@ -1928,18 +1928,18 @@ targets() {   # the folders of the programs of $T/meant into $T/into, "name<TAB>
         N=$meant awk -F'\t' '$2 == ENVIRON["N"]' "$T/programs" > "$T/of_it"
         grep '^own' "$T/of_it" | cut -f3 > "$T/own_ones"
         cut -f3 "$T/of_it" | while IFS= read -r place; do ! is_here "$place" || printf '%s\n' "$place"; done > "$T/here"
-        : > "$T/part"; [ -s "$T/own_ones" ] || cut -f3 "$T/of_it" | while IFS= read -r place; do [ ! -f "$place/$skill/SKILL.md" ] || printf '%s\n' "$place"; done > "$T/part"
-        if [ -s "$T/part" ]; then   # it reads the shared folder, but has a copy of its own: that one is meant. With another one in the shared folder it would show twice, so what is there is brought to the same
-            [ ! -f "$HOME/$SHARED/$skill/SKILL.md" ] || printf '%s\n' "$HOME/$SHARED" >> "$T/part"
+        cut -f3 "$T/of_it" | while IFS= read -r place; do [ ! -f "$place/$skill/SKILL.md" ] || printf '%s\n' "$place"; done > "$T/copies"   # what it has already is meant too, whatever folder it is in
+        if [ ! -s "$T/own_ones" ] && [ -s "$T/copies" ]; then   # it reads the shared folder, but has a copy of its own: that one is meant. With another one in the shared folder it would show twice, so what is there is brought to the same
+            : > "$T/part"; [ ! -f "$HOME/$SHARED/$skill/SKILL.md" ] || printf '%s\n' "$HOME/$SHARED" >> "$T/part"
         elif [ ! -s "$T/own_ones" ]; then
             printf '%s\n' "$HOME/$SHARED" > "$T/part"
             [ "$meant" = "$UNIVERSAL" ] || { grep -q "$TAB-$" "$T/of_it" || [ -s "$T/here" ] || note "$meant was not found on this computer."; note "$meant reads the universal folder, so the skill has no copy of its own there."; } >> "$T/notes"
             meant=$UNIVERSAL
         elif grep -xFf "$T/own_ones" "$T/here" > "$T/part"; then :
         else head -n 1 "$T/own_ones" > "$T/part"; note "$meant was not found on this computer. The skill is there for it all the same, in $(short "$(cat "$T/part")")." >> "$T/notes"; fi
-        while IFS= read -r place; do
+        cat "$T/copies" "$T/part" | while IFS= read -r place; do
             grep -qxF "$place" "$T/into" || { printf '%s\n' "$place" >> "$T/into"; printf '%s\t%s\n' "$meant" "$place" >> "$T/named_for"; }
-        done < "$T/part"
+        done
     done 4< "$T/meant"
 }
 survey() {   # what is in the folders of $T/into already? Free ones, and those with this very skill, into $T/free, another skill's into $T/strange; why the rest is left alone, into $T/taken, and into $T/odd what left_alone does not know. 1: no answer

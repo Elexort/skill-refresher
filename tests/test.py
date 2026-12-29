@@ -2931,6 +2931,26 @@ def install_from_another_source():
     h.do('install', PAGE, 'codex')
     check('one that is in the shared folder already is brought to the same', h.code == 0 and h.has(CODEX, LATER) and h.has(AGENTS, LATER), h.out)
 
+    h = Home(); two_versions(5)
+    h.path('.gemini/config').mkdir(parents=True); h.path('.gemini/config/settings').write_text('x')
+    h.put('.gemini/antigravity/skills', foreign)
+    h.do('install', PAGE, 'antigravity')
+    check('a program with folders of both kinds: its copy is replaced wherever it is', h.code == 0 and h.has('.gemini/antigravity/skills', LATER) and h.has('.gemini/config/skills', LATER) and 'Left alone' not in h.out, h.out)
+
+    h, r, new = home()
+    r.push({'skills/demo/new.txt': 'waits'})
+    h.daily()
+    world.rename(r, 'better/name')
+    h.do('install', PAGE, 'trae')
+    check('the old address of a renamed repository is the same source: what waits goes on waiting', h.code == 0 and h.has('.trae/skills', LATER | {'new.txt': None}) and h.has(AGENTS, {'new.txt': None}) and h.state()['waiting'] and 'ntil now' not in h.out, h.out)
+
+    h, r, new = home()
+    h.put('.trae/skills', {'SKILL.md': NEW['SKILL.md'], 'new.txt/mine': 'x'})   # of the new source, not to be finished yet
+    h.do('add', OTHER)
+    said = h.out
+    h.daily()
+    check('the source changed by add: the copies of the old one are left alone the next day too', 'Left alone' in said and h.state()['repo'] == 'new/home' and h.has(AGENTS, LATER | {'new.txt': None}) and h.has(CLAUDE, LATER | {'new.txt': None}), (said, h.state()))
+
     # While the scheduler's run is at work.
     h, r, new = home()
     r.push({'skills/demo/slow.txt': 's'})
@@ -2960,7 +2980,7 @@ def install_from_another_source():
     h.path('.claude/settings').write_text('x')
     h.put(CLAUDE, foreign)
     h.do('add', PAGE)
-    check('the refusal of add ends with the command that puts it in place', h.code == 1 and re.search(rf'To put the one from there in its place: .*install {re.escape(PAGE)} Claude Code"?\n', h.out) and not h.root.exists(), h.out)
+    check('the refusal of add ends with the command that puts it in place', h.code == 1 and re.search(rf'To install the one from there: .*install {re.escape(PAGE)} Claude Code"?\n', h.out) and not h.root.exists(), h.out)
     h.do('install', PAGE, 'Claude', 'Code')
     check('and that command does', h.code == 0 and h.has(CLAUDE, {**LATER, 'x': 'y'}), h.out)
 

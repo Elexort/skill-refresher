@@ -1655,7 +1655,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
             if ($X.host) { $until = Get-Label }
             $earlier = @($X.file)
             if ($G.Replacing -and $X.host) {   # its folders go over to the new source, and its days stay
-                $days = $X.days; $earlier = @($earlier + $X.old | Where-Object { $_.File -cne 'SKILL.md' })   # by its SKILL.md the next run would take a copy for ours that is left alone now
+                $days = $X.days; $earlier += $X.old
                 if ($until -eq (Get-Label $to)) { $until = Get-SourceInFull }
                 $adds = @($X.dir | Where-Object { $_.Was -eq 'add' }); $G.Agreed = @(@($G.Agreed) + @(Get-OursSoFar $folder) | Select-Object -Unique)
             }
@@ -1686,9 +1686,9 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
             if ($X.Unasked) { Stop-NoAnswer }
             if (-not $X.other) { throw "$($X.Skill) is in no folder of a known program: install it first. Nothing was changed." }
             $have = @(if ($command -eq 'add' -and $target -match '://') { Get-ProgramsWith @($X.other | Where-Object { $_.Was -ne 'link' -and -not (Test-Path -LiteralPath "$($_.Path)\.git") } | ForEach-Object { $_.Path }) })
-            throw "none of the copies of $($X.Skill) is from $(Get-Label). Nothing was changed.$(if ($have) { " To put the one from there in its place: $(Get-How install (Get-AsGiven) @have)" })"
+            throw "none of the copies of $($X.Skill) is from $(Get-Label). Nothing was changed.$(if ($have) { " To install the one from there: $(Get-How install (Get-AsGiven) @have)" })"
         }
-        Add-Old $earlier   # of the source it had until now
+        Add-Old @($earlier | Where-Object { $_.File -cne 'SKILL.md' })   # of the source it had until now. By its SKILL.md the next run would take a copy for ours that is left alone now
         $fresh = $G.Into -and -not $wasOn   # to be installed at once. If the skill is on already, the new folder gets what the others have, and what waits goes on waiting
         if ($X.waiting -and ($fresh -or $X.waiting -eq $had -or (-not $X.version -and (Test-OldEnough)))) { $X.seen = 0 }   # had: it was installed before, from another folder
         # All that the network is needed for comes before anything is written down: so far a Ctrl+C changes nothing.
@@ -1758,7 +1758,7 @@ function Write-NewName {   # said once, when the first skill has been turned on 
     if ($G.NewName -and (Get-How) -ne $Name) { Write-Out "In a new terminal window this program is called by its name: $Name" }
     $G.NewName = $false
 }
-function Get-Starter($File) {   # the text of ours at this place. "(goto)" ends the file before the program starts, so it may be deleted meanwhile
+function Get-Starter($File) {   # the text of ours at this place; if it is ever changed, Test-Starter has to know the earlier one too. "(goto)" ends the file before the program starts, so it may be deleted meanwhile
     $atHome = [IO.Path]::GetDirectoryName($File) -eq $HomeBin
     if ($File -like '*.cmd') { return "@(goto) 2>nul & `"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0..\$(if ($atHome) { "..\.$Name\" }).program\$Name.ps1`" %*`r`n" }
     (@('#!/bin/sh'
@@ -1971,9 +1971,9 @@ function Set-Targets {   # the folders of the programs of $G.Meant into $G.Into,
         $its = @($all | Where-Object { $_.Name -eq $m }); $places = @($its | Where-Object { $_.Kind -eq 'own' } | ForEach-Object { $_.Folder })
         $here = @($its | Where-Object { $_.Folder -and (Test-Here $_.Folder) } | ForEach-Object { $_.Folder })
         $common = "$UserHome\$($Shared -replace '/', '\')"
-        $copies = @(if (-not $places) { $its | Where-Object { $_.Folder -and (Test-File "$($_.Folder)\$($X.Skill)\SKILL.md") } | ForEach-Object { $_.Folder } })
-        if ($copies) {   # it reads the shared folder, but has a copy of its own: that one is meant. With another one in the shared folder it would show twice, so what is there is brought to the same
-            $to = $copies + @(if (Test-File "$common\$($X.Skill)\SKILL.md") { $common })
+        $copies = @($its | Where-Object { $_.Folder -and (Test-File "$($_.Folder)\$($X.Skill)\SKILL.md") } | ForEach-Object { $_.Folder })   # what it has already is meant too, whatever folder it is in
+        if ($copies -and -not $places) {   # it reads the shared folder, but has a copy of its own: that one is meant. With another one in the shared folder it would show twice, so what is there is brought to the same
+            $to = @(if (Test-File "$common\$($X.Skill)\SKILL.md") { $common })
         } elseif (-not $places) {
             if ($m -ne $Universal) {
                 if (-not $here -and -not @($its | Where-Object { -not $_.Folder })) { $G.Notes += "$m was not found on this computer." }
@@ -1984,7 +1984,7 @@ function Set-Targets {   # the folders of the programs of $G.Meant into $G.Into,
             $to = @($places | Where-Object { $_ -in $here })
             if (-not $to) { $to = @($places[0]); $G.Notes += "$m was not found on this computer. The skill is there for it all the same, in $(Get-Short $places[0])." }
         }
-        foreach ($d in $to) { if ($d -notin $G.Into) { $G.Into += $d; $G.NamedFor += @{ Name = $m; Folder = $d } } }
+        foreach ($d in $copies + $to) { if ($d -notin $G.Into) { $G.Into += $d; $G.NamedFor += @{ Name = $m; Folder = $d } } }
     }
 }
 function Test-Targets {   # what is in the folders of $G.Into already? Free ones, and those with this very skill, into $G.Free, another skill's into $G.Strange; why the rest is left alone, into $G.Taken, and into $G.Odd what Write-LeftAlone does not know. $false: no answer
