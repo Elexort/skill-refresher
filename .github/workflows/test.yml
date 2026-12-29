@@ -20,6 +20,9 @@ jobs:
         run: |
           sudo loginctl enable-linger "$USER"
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - name: the shells that the runner does not have
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y -q zsh fish
       - run: python3 tests/test.py --real --together 3
   windows:
     runs-on: windows-latest

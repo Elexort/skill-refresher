@@ -138,7 +138,12 @@ def the_scheduler(check):
     made = [p for p in (HOME / '.agents/skills', HOME / '.agents') if not p.exists()]
     h = t.Home()   # only for the words of the script; the home is the real one
     h.dir, h.root = HOME, HOME / f'.{t.NAME}'
-    h.env = lambda: dict(os.environ)
+    # The files of the person's shell are edited only on GitHub's machines, whose PATH may have the folder of the name already.
+    shell, names = ('/bin/zsh' if t.MAC else '/bin/bash') if ci else '/bin/sh', HOME / '.local/bin'
+    bare = {} if t.WINDOWS else {'SHELL': shell, 'PATH': ':'.join(p for p in os.environ['PATH'].split(':') if p.rstrip('/') != str(names))}
+    profile = HOME / ('.zprofile' if t.MAC else '.bashrc')
+    profile_was = profile.read_bytes() if profile.exists() else None
+    h.env = lambda: {**os.environ, **bare}
     r = t.world.repo('maker/skills', t.under(f'skills/{SKILL}', {**t.V1, 'SKILL.md': t.md(SKILL, 'one')}))
     r.push(t.under(f'skills/{SKILL}', {**t.V2, 'SKILL.md': t.md(SKILL, 'one', 'two')}))
     try:
@@ -156,11 +161,14 @@ def the_scheduler(check):
         check('and its own start updates the skill', h.has(t.AGENTS, {**t.V2, 'SKILL.md': t.md(SKILL, 'one', 'two')}, SKILL), h.state(SKILL))
         if t.WINDOWS and ci:
             now = real_path()
-            check('the real PATH has the folder', now and now[0].endswith(rf'%USERPROFILE%\.{t.NAME}\.bin') and now[0].startswith((before or ('',))[0].rstrip(';')), now)
-            code = quiet(*t.POWERSHELL, '-Command', "$env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path; " + f'{t.NAME} status')
+            check('the real PATH has the folder, or had ~/.local/bin', (names / f'{t.NAME}.cmd').exists() or now and now[0].endswith(rf'%USERPROFILE%\.{t.NAME}\.bin') and now[0].startswith((before or ('',))[0].rstrip(';')), now)
+            code = quiet(*t.POWERSHELL, '-Command', "$env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine'); " + f'{t.NAME} status')
             check('and the name works in a new terminal', SKILL in code.stdout, code)
         elif not t.WINDOWS:
-            check('the name works', SKILL in quiet(str(HOME / '.local/bin' / t.NAME), 'status').stdout)
+            check('the name works', SKILL in quiet(str(names / t.NAME), 'status').stdout)
+            if ci:
+                r = subprocess.run([shell, '-lc' if t.MAC else '-ic', f'command -v {t.NAME}'], capture_output=True, text=True, env=h.env(), stdin=subprocess.DEVNULL)
+                check('a new window knows it', str(names / t.NAME) in r.stdout, r)
         time.sleep(2)
     finally:
         h.do('uninstall')
@@ -169,6 +177,7 @@ def the_scheduler(check):
             p.rmdir()
     time.sleep(1)
     check('uninstall leaves nothing', h.code == 0 and not left(), f'{h.out} {left()}')
+    check('and the file of the shell is as it was', (profile.read_bytes() if profile.exists() else None) == profile_was)
     if t.WINDOWS and ci:
         now = real_path()
         check('and PATH is as it was', now is None and not before or now[0].rstrip(';') == (before or ('',))[0].rstrip(';'), now)

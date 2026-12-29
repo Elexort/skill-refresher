@@ -661,8 +661,10 @@ in_the_way() {   # in_the_way [MINUTES|all]: may one of those that gave no answe
     [ "$limit" != - ] || limit=
 }
 candidates() {   # into $T/named, whoever may have it: three searches by name, the links in FILE, the repositories at hand
-    now=
+    now= asked=$T/asked.$skill; mkdir -p "$asked"
+    rm -f "$T/cat" "$T/gh" "$T/gl"; for f in cat gh gl codes; do [ -z "$looks_again" ] || [ ! -f "$asked/$f" ] || cp "$asked/$f" "$T/$f"; done
     for try in 1 2; do
+        [ -z "$looks_again" ] || break
         rm -f "$T/cat" "$T/gh" "$T/gl"
         echo "cat skills.sh/api/search?q=$skill&limit=100
 gh api.github.com/search/repositories?q=$skill+in:name&per_page=30
@@ -672,6 +674,7 @@ gl gitlab.com/api/v4/projects?search=$skill&per_page=30&order_by=star_count" > "
         many 3 -m 20; grep -v ' gl ' "$T/codes" | grep -q -e '^403' -e '^429' && [ -n "$patient" ] && [ $try = 1 ] || break
         sleep 61
     done
+    for f in cat gh gl codes; do [ ! -f "$T/$f" ] || cp "$T/$f" "$asked/$f"; done
     [ -f "$T/gl" ] || : > "$T/gl"
     while read -r f key host until; do
         ! grep -q "\"$key\"" "$T/$f" 2>/dev/null || continue
@@ -686,7 +689,7 @@ END
     grep -oE 'https?://(www\.)?(github\.com|gitlab\.com|codeberg\.org)/[A-Za-z0-9._/-]+' "$1" | sed 's,^[a-z]*://,,; s,^www\.,,; s,/-/.*,,' |
         awk -F/ 'NF > 2 { r = $2 "/" $3; if ($1 == "gitlab.com") for (i = 4; i <= NF; i++) if ($i != "") r = r "/" $i; sub(/\.+$/, "", r); sub(/\.git$/, "", r); print $1, r }' | awk '!was[$0]++' | head -n 20 > "$T/by.link"
     # A repository read for another skill may have this very file: no search names it, but it is at hand.
-    for f in "$T"/tree.*.at; do [ ! -f "$f" ] || ! grep -qE "^[0-9]+ ($wanted) (.*/)?SKILL\.md$" "${f%.at}" || cut -d' ' -f2- "$f"; done > "$T/by.hand"
+    at_hand > "$T/by.hand"; cp "$T/by.hand" "$asked/by.hand"
     # The stars and the birthday of those that are not known yet, up to 40 with one request, which is not one of the 60.
     { grep -h '^github.com ' "$T/by.link" "$T/by.hand" | cut -d' ' -f2; cut -d' ' -f2 "$T/by.cat"; } | grep -E '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$' |
         awk 'FILENAME == ARGV[1] { was[tolower($4)] = 1; next } !was[tolower($1)]++' "$T/by.gh" - | head -n 40 > "$T/ask"
@@ -714,6 +717,7 @@ END
         END { for (j = 1; j <= n; j++) { k = order[j]; print !(k in now), installs[k] + 0, stars[k] + 0, born[k] + 0, fork[k] + 0, linked[k] + 0, host[k], repo[k] } }' kind=more "$T/by.more" kind=gh "$T/by.gh" kind=gl "$T/by.gl" kind=link "$T/by.link" kind=hand "$T/by.hand" kind=cat "$T/by.cat" | sort -k2,2nr -k8 > "$T/part"
     awk '$2 > 0' "$T/part" | first_five | awk 'FILENAME == ARGV[1] { front[$7, $8] = 1; next } ($7, $8) in front { $1 = 0 } { print }' - "$T/part" > "$T/named"
 }
+at_hand() { for f in "$T"/tree.*.at; do [ ! -f "$f" ] || ! grep -qE "^[0-9]+ ($wanted) (.*/)?SKILL\.md$" "${f%.at}" || cut -d' ' -f2- "$f"; done; }   # the repositories read so far that have the wanted file
 first_five() {   # of the rows read in the first five by installs, by stars and by age: by installs alone, five copies with bought installs would push the author out before any comparison
     awk 'function worth(v, i) { return v == 1 ? installs[i] : v == 2 ? stars[i] : born[i] ? 9999999999 - born[i] : 0 }
         { row[NR] = $0; installs[NR] = $2; stars[NR] = $3; born[NR] = $4 }
@@ -1637,9 +1641,69 @@ outcome() {   # what a person wants to know about a skill, in a line
     else echo "up to date"; fi
 }
 standing() { m=$(outcome); [ "$m" != "up to date" ] || m="the latest version is installed"; capital "$m."; }   # the same as a sentence
+# The name: a link in ~/.local/bin. If PATH has that folder, the name works at once. If not, a few lines in the file that the person's
+# shell reads put it there, for new windows: only when the link is made, so that whoever takes them out does not get them back.
+BEGIN="# >>> $NAME >>>" END="# <<< $NAME <<<"
 in_place() {   # the first skill is on: the program stays, and gets its name
     rm -rf "${ITSELF:?}/fresh"
-    [ -e "$LINK" ] || [ -L "$LINK" ] || { mkdir -p "$(dirname "$LINK")" && ln -s "$SELF" "$LINK"; } 2>/dev/null
+    [ ! -e "$LINK" ] && [ ! -L "$LINK" ] && { mkdir -p "${LINK%/*}" && ln -s "$SELF" "$LINK"; } 2>/dev/null || return 0
+    case :$PATH: in *":${LINK%/*}:"*|*":${LINK%/*}/:"*) ;; *) ! make_known || : > "$T/new_name" ;; esac
+}
+new_name() {   # said once, when the first skill has been turned on and this window does not know the name yet
+    [ -f "$T/new_name" ] || return 0
+    rm -f "$T/new_name"; tell "In a new terminal window this program is called by its name: $NAME"
+}
+shell_file() {   # the file that the person's shell reads in every new window; nothing for a shell that is not known
+    case ${SHELL##*/}:$OS in
+        zsh:Darwin) echo "${ZDOTDIR:-$HOME}/.zprofile" ;;
+        zsh:*) echo "${ZDOTDIR:-$HOME}/.zshrc" ;;
+        bash:Darwin) for f in .bash_profile .bash_login .profile; do [ ! -e "$HOME/$f" ] && [ ! -L "$HOME/$f" ] || break; f=.bash_profile; done; echo "$HOME/$f" ;;   # a new .bash_profile beside a .profile would hide that one
+        bash:*) echo "$HOME/.bashrc" ;;
+        fish:*) echo "${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/$NAME.fish" ;;
+    esac
+}
+block() {   # block FILE: our lines. The empty one before them stands for an end of line that the last line of the file may not have
+    note "" "$BEGIN" "# These lines let the terminal find the command $NAME. \"$NAME uninstall\" takes them out."
+    case $1 in
+        *.fish) note 'contains -- "$HOME/.local/bin" $PATH; or set -gx PATH $PATH "$HOME/.local/bin"' ;;
+        *) note 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$PATH:$HOME/.local/bin" ;; esac' ;;   # at the end: a tool of this folder must not win over the one in use
+    esac
+    note "$END"
+}
+cut_at() { dd if=/dev/null of="$1" bs=1 seek="$2" 2>/dev/null; }   # cut_at FILE BYTES: the file ends there. It stays the same file, with its mode, also behind a link
+make_known() {   # writes the lines. 1: it cannot be done, and nothing was changed
+    file=$(shell_file) made=kept
+    [ -n "$file" ] || return 1
+    if [ -e "$file" ]; then
+        [ -f "$file" ] && [ -r "$file" ] && [ -w "$file" ] || return 1
+        [ -z "$(awk -v m="$BEGIN" '$0 == m' "$file")" ] || return 0
+    else
+        [ ! -L "$file" ] || return 1
+        case $file in *.fish) mkdir -p "${file%/*}" 2>/dev/null ;; esac
+        made=made; { : >> "$file"; } 2>/dev/null || return 1
+    fi
+    block "$file" > "$T/block"; size=$(($(wc -c < "$file")))
+    { mkdir -p "$ITSELF" && echo "$made $file" > "$ITSELF/profile" && cat "$T/block" >> "$file"; } 2>/dev/null
+    ! tail -c +$((size + 1)) "$file" | cmp -s - "$T/block" || return 0
+    # Half of the lines, on a full disk, would be an error in every new window.
+    cut_at "$file" "$size"; rm -f "${ITSELF:?}/profile"; [ $made = kept ] || rm -f "$file"
+    return 1
+}
+make_unknown() {   # takes exactly our lines out. 1: they are still there; sets file
+    read -r made file 2>/dev/null < "$ITSELF/profile" && [ -f "$file" ] || return 0
+    first=$(awk -v m="$BEGIN" '$0 == m { print NR }' "$file") last=$(awk -v m="$END" '$0 == m { print NR }' "$file")
+    if [ -n "$first" ]; then
+        case $first$last in *[!0-9]*) return 1 ;; esac   # more than one: somebody has edited it
+        [ -n "$last" ] && [ "$first" -lt "$last" ] && [ -w "$file" ] || return 1
+        start=0; [ "$first" = 1 ] || start=$(($(head -n $((first - 1)) "$file" | wc -c)))
+        tail -n +$((last + 1)) "$file" > "$T/rest" || return 1
+        # The end of line before ours came with them, unless the line there had none and something has been written below since.
+        if [ $start -gt 0 ] && { [ $start = 1 ] || [ ! -s "$T/rest" ] || [ -z "$(tail -c +$((start - 1)) "$file" | head -c 1)" ]; }; then start=$((start - 1)); fi
+        cut_at "$file" $start && cat "$T/rest" >> "$file" || return 1
+    fi
+    [ $made = made ] && [ ! -s "$file" ] && [ ! -L "$file" ] || return 0
+    rm -f "$file"; case $file in *.fish) rmdir "${file%/*}" && rmdir "${file%/conf.d/*}" ;; esac 2>/dev/null
+    return 0
 }
 leave() {   # at the end of every start
     screen_off
@@ -1735,7 +1799,7 @@ add() {   # add ADDRESS|NAME
 Nothing was changed." ;; 2) die "$(why_not). Nothing was changed." ;; esac; fi ;;
     esac
     (turn_on; report) || exit 1
-    say "To see how it goes: $(how status)"
+    say "To see how it goes: $(how status)"; new_name
 }
 source_in_full() { echo "$(label)${path:+, folder $(shown "$path")}"; }
 report() {   # what a command says when a skill is on
@@ -1770,6 +1834,7 @@ To install it into all of them write --all in place of the names. Nothing was ch
     else ask_where || return 0; fi
     if [ -n "$asking" ]; then put_on report_places || exit 1
     else (turn_on; report_places) || exit 1; say "To see how it goes: $(how status)"; fi
+    new_name
 }
 on_this_computer() {
     note "On this computer there are:"
@@ -1921,8 +1986,19 @@ from_search() {   # the chosen one of those who are proved. 1: none, 2: no answe
     [ -s "$T/proved" ] || [ ! -s "$T/lost" ] || { take "$(head -n 1 "$T/lost")"; gone_from=$(label); }
     return 1
 }
+look_again() {   # for one that was not found: it may lie in a repository that has been read for another skill since. What the searches by name have said is not asked again. 0 to 2: as from_search, 3: there is nothing new
+    [ -f "$T/asked.$skill/by.hand" ] || return 3
+    wanted=$(hashes "$(copy_of "$skill")/SKILL.md" | paste -sd'|' -); at_hand > "$T/by.hand"
+    ! cmp -s "$T/by.hand" "$T/asked.$skill/by.hand" || return 3
+    looks_again=1; from_search; result=$?; looks_again=; return $result
+}
+why_left() {   # why_left RESULT_OF_find_source: why one without a proved source cannot be turned on; nothing if it was only not found
+    if [ -n "$elsewhere" ]; then note "$(foreign), so it cannot be kept up to date."
+    elif [ -n "$gone_from" ]; then note "$gone_from had it, but has no such skill now. Your copy stays as it is."
+    elif [ "$1" = 2 ] || [ -n "$limit" ]; then note "$(why_not).$([ -n "$limit" ] || echo " Try again later.")"; fi
+}
 add_all() {
-    patient=1; skills > "$T/every"; [ -s "$T/every" ] || die "no skills were found in the folders of known programs. Nothing was changed."
+    patient=1 stopped=; : > "$T/later"; skills > "$T/every"; [ -s "$T/every" ] || die "no skills were found in the folders of known programs. Nothing was changed."
     while read -r skill <&4; do
         named "$skill" || { say "$skill: left out, its name has characters that are not allowed."; continue; }
         new_skill "$skill"; c=$(copy_of "$skill")
@@ -1931,15 +2007,24 @@ add_all() {
             load "$ROOT/$skill"; id=
         elif [ -z "$(copy_of "$skill" own)" ]; then say "$skill: left out, it is a link to where somebody develops it."; continue
         elif own_work "$skill"; then say "$skill: left out, you work on it yourself. To turn it on all the same: $(how add $skill)"; continue
-        else find_source; case $? in
-            1) if [ -n "$elsewhere" ]; then say "$skill: $(foreign), so it cannot be kept up to date."; elif [ -n "$gone_from" ]; then say "$skill: $gone_from had it, but has no such skill now. Your copy stays as it is."; else say "$skill: $(unknown)"; fi; continue ;;
-            2) [ -n "$limit" ] || { say "$skill: $(why_not). Try again later."; continue; }
-                case $host in gitlab.com|codeberg.org) say "$skill: $(why_not)."; continue ;; esac   # the other skills hardly ever need it
-                say "$skill: $(why_not). The same command will go on from here."; exit 1 ;;
-        esac; fi
+        else find_source; result=$?
+            if [ $result = 2 ] && [ -n "$limit" ]; then case $host in gitlab.com|codeberg.org) ;; *) stopped="$skill: $(why_not). The same command will go on from here."; break ;; esac; fi   # the other skills hardly ever need those two
+            if [ $result != 0 ]; then
+                text=$(why_left $result); [ -n "$text" ] || text=$(unknown)
+                # Of one that nobody was proved for it is said at the end: another skill's repository may have it.
+                if [ -n "$elsewhere" ] || [ -s "$T/proved" ]; then say "$skill: $text"; else echo "$skill" >> "$T/later"; note "$text" > "$T/asked.$skill.said"; fi
+                continue
+            fi
+        fi
         (turn_on; say "$skill is kept up to date from $(label). $(standing)")
     done 4< "$T/every"
-    return 0
+    while read -r skill <&4; do
+        new_skill "$skill"; limit=; look_again; result=$?
+        if [ $result = 0 ]; then (turn_on; say "$skill is kept up to date from $(label). $(standing)"); continue; fi
+        text=; [ $result = 3 ] || { text=$(why_left $result); [ -n "$text" ] || [ ! -s "$T/proved" ] || text=$(unknown); }
+        say "$skill: ${text:-$(cat "$T/asked.$skill.said")}"
+    done 4< "$T/later"
+    [ -z "$stopped" ] || { say "$stopped"; return 1; }
 }
 status() {
     turned_on > "$T/names"
@@ -1971,6 +2056,7 @@ remove_all() { turned_on > "$T/names"; while read -r n; do remove "$n"; say "$n 
 uninstall() {
     remove_all
     [ ! "$LINK" -ef "$SELF" ] || { rm -f "${LINK:?}"; rmdir "$(dirname "$LINK")" 2>/dev/null; }
+    make_unknown || say "The lines between \"$BEGIN\" and \"$END\" in $(short "$file") could not be taken out. They do no harm; delete them by hand if you like."
     rm -rf "${ROOT:?}"
     say "The program is gone. The skills stay where they are."
 }
@@ -2174,7 +2260,7 @@ offers() {   # offers RESULT_OF_from_search: keeps what is to be shown in $found
         l=${l#, }; [ "$first" != "$host $repo" ] || l="$l: $reason"
         printf '%s\t%s\n' "$(label)" "$l"
     done < "$T/offer" > "$found/rows"
-    cp "$T/offer" "$T/before" "$found"
+    cp "$T/offer" "$T/before" "$T/proved" "$found"; why_left "$1" > "$found/why"
 }
 big() { [ "$1" = 0 ] || echo "$1 $2" | awk '{ if ($1 != 1) $2 = $2 "s"; for (s = ""; $1 >= 1000; $1 = int($1 / 1000)) s = sprintf(",%03d", $1 % 1000) s; print ", " $1 s " " $2 }'; }   # big 102078 install: ", 102,078 installs"
 set_source() {   # set_source [skip]: finds out, with the person, where the skill is updated from; skip: it is one of several. 1: back, 3: this one is passed over, 4: it cannot be done, it has been said why
@@ -2253,7 +2339,7 @@ one_on() {   # one that is on. 1: back
         if ask_days; then : > "$T/agreed"; put_on report_one; return 0; fi
     done
 }
-many_on() {   # many_on [LINES to be said before]: turns on the skills of $T/picked, by itself as far as it can. 1: back
+many_on() {   # many_on [LINES to be said before]: turns on the skills of $T/picked, by itself as far as it can. all_meant: nobody has named them one by one, so only those are asked about whose source is proved but not certain. 1: back
     ask_days "$@" || return 1
     patient=1 nth=0 of=$(wc -l < "$T/picked" | tr -d ' ') stopped_by= column=$(awk '{ if (length > w) w = length } END { print w }' "$T/picked"); : > "$T/unclear"; : > "$T/turned"; turned_new=; tell ""
     while read -r skill <&4; do nth=$((nth + 1))
@@ -2270,10 +2356,24 @@ many_on() {   # many_on [LINES to be said before]: turns on the skills of $T/pic
         fi
         put_on_one_of_many || break
     done 4< "$T/picked"
+    : > "$T/to_ask"; : > "$T/not_found"
+    while [ -z "$stopped_by" ] && read -r skill <&4; do
+        new_skill "$skill"; : > "$T/agreed"; limit= found=$T/found.$skill
+        if [ ! -s "$found/proved" ]; then
+            look_again; result=$?
+            if [ $result = 0 ]; then put_on_one_of_many || break; continue; fi
+            if [ $result != 3 ]; then if hourly; then stopped_by=$(when_over); break; fi; [ ! -s "$T/proved" ] || offers $result; fi
+        fi
+        if [ -z "$all_meant" ] || [ -s "$found/proved" ]; then echo "$skill" >> "$T/to_ask"
+        elif [ -s "$found/why" ]; then tell "$skill: $(cat "$found/why")"
+        else echo "$skill" >> "$T/not_found"; fi
+    done 4< "$T/unclear"
     while [ -z "$stopped_by" ] && read -r skill <&5; do
         new_skill "$skill"; : > "$T/agreed"
         set_source skip; case $? in 0) put_on_one_of_many || break ;; 3) ;; 4) [ -z "$limit" ] || ! hourly || { stopped_by=$(when_over); break; } ;; *) break ;; esac
-    done 5< "$T/unclear"
+    done 5< "$T/to_ask"
+    if several "$T/not_found"; then tell "It was not found where these come from, so they were left out: $(listed_in "$T/not_found"). To turn one on, choose it by its number."
+    elif [ -s "$T/not_found" ]; then tell "It was not found where this one comes from, so it was left out: $(cat "$T/not_found"). To turn it on, choose it by its number."; fi
     if [ -n "$stopped_by" ]; then
         host=github.com; tell "$(why_not)." "$([ ! -s "$T/turned" ] || echo "Automatic updates are on: $(listed_in "$T/turned"). ")Choose the rest again $stopped_by: the program will go on from the same place."
     elif [ -s "$T/turned" ]; then days=$want_days; tell "$(closing)"; else tell "Nothing was changed."; fi
@@ -2317,7 +2417,7 @@ offer_skill() {   # once, when the first skill has been turned on
 talk() {
     first_time=1 all_shown=; [ -z "$(turned_on)" ] || first_time=
     while :; do
-        busy "Looking for installed skills"; skill= left_out= want_days= patient=; rm -rf "${T:?}"/found.*; : > "$T/picked"; : > "$T/left"
+        busy "Looking for installed skills"; skill= left_out= want_days= patient= all_meant=; rm -rf "${T:?}"/found.* "${T:?}"/asked.*; : > "$T/picked"; : > "$T/left"
         skills | while read -r n; do ! named "$n" || echo "$n"; done > "$T/mine"; count=$(wc -l < "$T/mine" | tr -d ' ')
         [ "$count" -gt 0 ] || { tell "No skills were found in the folders of known programs. Install a skill first, then start this again."; return 0; }
         while read -r skill; do if is_on "$skill"; then load "$ROOT/$skill"; printf '%s\tkept up to date from %s\n' "$skill" "$(label)"; else echo "$skill"; fi; done < "$T/mine" > "$T/shown"
@@ -2328,7 +2428,7 @@ talk() {
             back=Exit help=help_start; reply || return 0
             case $chosen in
                 1) all_shown=1; continue ;;
-                2) everyone; name_left; [ -s "$T/picked" ] || { tell "" "$left_out"; continue; }; many_on ${left_out:+"$left_out"} || continue ;;
+                2) all_meant=1; everyone; name_left; [ -s "$T/picked" ] || { tell "" "$left_out"; continue; }; many_on ${left_out:+"$left_out"} || continue ;;
                 3)  sed -n "s/$TAB.*//p" "$T/shown" > "$T/on"
                     question "Turn automatic updates off for all skills? Kept up to date now: $(listed_in "$T/on")."
                     row "Turn them off"; help=help_action; reply || continue
@@ -2339,13 +2439,14 @@ talk() {
             [ -z "$all_shown" ] || back=Back
             under "Choose skills. If you need several, type the number of each."
             reply || { [ -n "$all_shown" ] || return 0; all_shown=; continue; }
-            if echo "$chosen" | grep -qx "$((count + 1))"; then everyone; fi
+            if echo "$chosen" | grep -qx "$((count + 1))"; then all_meant=1; everyone; fi
             for n in $chosen; do sed -n "${n}p" "$T/mine" >> "$T/picked"; done   # a clone that is chosen by its number is meant
             sort -fu "$T/picked" > "$T/part"; mv "$T/part" "$T/picked"; name_left
             [ -s "$T/picked" ] || { tell "" "$left_out"; continue; }
-            if several "$T/picked"; then several_picked
+            if several "$T/picked" || { [ -n "$all_meant" ] && ! is_on "$(cat "$T/picked")"; }; then several_picked
             else read -r skill < "$T/picked"; [ -z "$left_out" ] || tell "" "$left_out"; left_out=; if is_on "$skill"; then one_on; else new_skill "$skill"; one; fi; fi || continue
         fi
+        new_name
         [ -n "$first_time" ] && [ -n "$(turned_on)" ] || continue
         first_time=; is_on "$NAME" || { skill=; offer_skill; }
     done
@@ -2420,7 +2521,7 @@ fi
 case $command in
     '') talk ;;
     add) add "$target" ;;
-    add-all) add_all ;;
+    add-all) add_all; result=$?; new_name; exit $result ;;
     install) install ;;
     status) status ;;
     remove) remove_one "$target" ;;

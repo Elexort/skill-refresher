@@ -96,6 +96,7 @@ def patched(version=None, web=None, stubs=True):
         was['{ try { [Console]::WindowWidth } catch { } }'] = '{ if ($env:SR_WIDTH) { [int]$env:SR_WIDTH } else { [Console]::WindowWidth } }'
     if WINDOWS and (stubs or not os.environ.get('CI')):
         was["'HKCU:\\Environment'"] = f"'HKCU:\\Software\\{KEY}'"
+        was["'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'"] = f"'HKCU:\\Software\\{KEY}\\machine'"
     for k, v in was.items():
         assert t.count(k) == 1, k
         t = t.replace(k, v)
@@ -157,7 +158,8 @@ class Home:
             seven = pathlib.Path(shutil.which('pwsh') or r'C:\Program Files\PowerShell\7\pwsh.exe').resolve().parent / 'Modules'
             e.update(USERPROFILE=str(self.dir), PSModulePath=str(seven))
         else:
-            e.update(HOME=str(self.dir), PATH=f'{WORK / "bin"}:{e["PATH"]}')
+            e.update(HOME=str(self.dir), PATH=f'{WORK / "bin"}:{e["PATH"]}', SHELL='/bin/sh')   # one whose files are not edited
+            e.pop('ZDOTDIR', None)
         return e
 
     def installed(self):
@@ -1953,6 +1955,150 @@ def git_bash():   # an agent on Windows often has it for a shell
     return str(next(p / 'bin/bash.exe' for p in pathlib.Path(shutil.which('git')).parents if (p / 'bin/bash.exe').exists()))
 
 
+NEW_NAME = f'In a new terminal window this program is called by its name: {NAME}\n'
+
+
+def set_path(user=None, machine=None):   # in place of the registry's
+    import winreg
+    for key, value in (rf'Software\{KEY}', user), (rf'Software\{KEY}\machine', machine):
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as k:
+            if value is not None:
+                winreg.SetValueEx(k, 'Path', 0, winreg.REG_EXPAND_SZ, value)
+            elif 'Path' in [winreg.EnumValue(k, i)[0] for i in range(winreg.QueryInfoKey(k)[1])]:
+                winreg.DeleteValue(k, 'Path')
+
+
+def by_its_name(folder, h, skill='demo'):   # in every shell of Windows whose PATH has the folder
+    for shell in [git_bash(), '-c'], ['cmd', '/c'], [POWERSHELL[0], '-NoProfile', '-Command'], ['pwsh', '-NoProfile', '-Command']:
+        if shutil.which(shell[0]):
+            p = subprocess.run([*shell, f'{NAME} status'], env={**h.env(), 'PATH': f'{folder};{os.environ["PATH"]}'}, cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+            check(f'by its bare name in {pathlib.Path(shell[0]).stem}', p.returncode == 0 and skill.encode() in p.stdout, p)
+
+
+@scenario
+def the_name_in_the_terminal():
+    (the_name_on_windows if WINDOWS else the_name_by_a_file_of_the_shell)()
+
+
+def the_name_on_windows():
+    ours = f'%USERPROFILE%\\.{NAME}\\.bin'
+    for what, user, machine in (('the user\'s PATH has it, with a variable, other slashes and one at the end', r'C:\x;%userprofile%/.LOCAL/bin/;C:\y', None), ('the machine\'s has it', r'C:\x', '"%USERPROFILE%\\.local\\bin"')):
+        h = Home(); two_versions(5); h.put(AGENTS, V1); set_path(user, machine)
+        h.do('add', PAGE)
+        at = h.path('.local/bin')
+        check(f'~/.local/bin is known, {what}: the starters go there', h.code == 0 and sorted(p.name for p in at.iterdir()) == [NAME, f'{NAME}.cmd'] == sorted(p.name for p in (h.root / '.bin').iterdir()), h.out)
+        check('and PATH stays as it is', user_path()[0] == user, user_path())
+        check('this window does not know the name: it is said that a new one does', h.out.endswith(NEW_NAME) and f'how it goes: {NAME}' not in h.out, h.out)
+        by_its_name(at, h)
+        h.do('add', PAGE, env={'PATH': f'{at};{os.environ["PATH"]}'})
+        check('a window that knows it is shown the name, and it is not said again', f'how it goes: {NAME} status\n' in h.out and NEW_NAME not in h.out, h.out)
+        p = subprocess.run([str(at / f'{NAME}.cmd'), 'uninstall'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+        check('uninstall takes them out', p.returncode == 0 and b'batch file' not in p.stderr + p.stdout and not at.exists() and not h.root.exists() and user_path()[0] == user, p)
+    h = Home(); two_versions(5); h.put(AGENTS, V1); set_path(r'%USERPROFILE%\.local\bin')
+    h.do('add', PAGE, env={'PATH': f'{h.path(".local/bin")};{os.environ["PATH"]}'})
+    check('a window that knows the folder: the name works at once', h.out.endswith(f'how it goes: {NAME} status\n'), h.out)
+    h.do('uninstall')
+    for theirs in NAME, f'{NAME}.cmd', f'{NAME}.exe', f'{NAME}.ps1':
+        h = Home(); two_versions(5); h.put(AGENTS, V1); set_path(r'%USERPROFILE%\.local\bin')
+        h.put('.local', {theirs: 'somebody else\'s'}, 'bin')
+        h.do('add', PAGE)
+        check(f'somebody else\'s {theirs} there: as if the folder was not known', h.code == 0 and [p.name for p in h.path('.local/bin').iterdir()] == [theirs] and user_path()[0] == rf'%USERPROFILE%\.local\bin;{ours}' and h.out.endswith(NEW_NAME), (h.out, user_path()))
+        h.do('uninstall')
+        check('and it stays', h.path('.local/bin', theirs).read_text() == 'somebody else\'s' and user_path()[0] == r'%USERPROFILE%\.local\bin', user_path())
+    h = Home(); two_versions(5); h.put(AGENTS, V1); set_path(r'C:\x')
+    h.do('add', PAGE, env={'PATH': f'{h.path(".local/bin")};{os.environ["PATH"]}'})
+    check('only this process has the folder: cmd would not know it, so ours goes into PATH', user_path()[0] == rf'C:\x;{ours}' and not h.path('.local').exists(), user_path())
+    h.do('uninstall')
+    set_path()
+
+
+def the_name_by_a_file_of_the_shell():
+    link = f'.local/bin/{NAME}'
+    bare = {'PATH': '/usr/bin:/bin:/usr/sbin:/sbin'}   # as a new window has it
+
+    def ask(h, shell, *how):   # what a new window finds
+        r = subprocess.run([shell, *how, f'command -v {NAME}'], env={**h.env(), **bare, 'SHELL': shell}, cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True, text=True, start_new_session=True)
+        return r.stdout.strip().splitlines()[-1:] == [str(h.path(link))], (r.stdout, r.stderr)
+
+    def begin(shell, more=None, **files):
+        h = Home(); two_versions(5); h.put(AGENTS, V1)
+        for f, text in files.items():
+            h.path(f.replace('__', '.')).write_bytes(text)
+        h.do('add', PAGE, env={'SHELL': shell, **(more or {})})
+        return h
+    zsh, bash, fish = '.zprofile' if MAC else '.zshrc', '.bash_profile' if MAC else '.bashrc', f'.config/fish/conf.d/{NAME}.fish'
+    starts = {'zsh': ['-lc'] if MAC else ['-ic'], 'bash': ['-lc'] if MAC else ['-ic'], 'fish': ['-c']}
+    for name, file in ('zsh', zsh), ('bash', bash), ('fish', fish):
+        shell = shutil.which(name)
+        h = begin(shell or f'/bin/{name}')
+        check(f'{name}: the lines go into ~/{file}', h.code == 0 and h.path(file).is_file() and h.path(link).is_symlink() and h.out.endswith(NEW_NAME), h.out)
+        if shell:
+            check(f'a new window of {name} knows the name', *ask(h, shell, *starts[name]))
+            r = subprocess.run([shell, *starts[name], 'echo "$PATH"' if name != 'fish' else 'string join : $PATH'], env={**h.env(), 'PATH': f'{h.path(".local/bin")}:/usr/bin:/bin', 'SHELL': shell}, cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True, text=True, start_new_session=True)
+            check('one whose PATH has the folder already does not get it twice', r.stdout.count(str(h.path('.local/bin'))) == 1, r)
+        else:
+            print(f'skip  there is no {name} here', flush=True)
+        h.do('add', PAGE, env={'SHELL': shell or f'/bin/{name}'})
+        check('a second time nothing is written and nothing is said', h.path(file).read_text().count('>>>') == 2 and NEW_NAME not in h.out, h.out)
+        h.do('uninstall')
+        check('uninstall deletes the file that we had made', h.code == 0 and not h.path(file).exists() and not h.path('.config/fish').exists() and not h.path(link).exists(), h.out)
+    # What was there stays, byte for byte.
+    file, shell = bash, '/bin/bash'
+    for what, was in ('with an end of line', b'alias a=b\n'), ('without one', b'alias a=b'), ('that is empty', b''), ('that ends with empty lines', b'alias a=b\n\n\n'), ('with other letters, other line ends and no last one', 'alias ж=b\r\n# \xff'.encode('latin-1', 'replace') + b'\xff\xfe'):
+        h = begin(shell, **{file.replace('.', '__'): was})
+        now = h.path(file).read_bytes()
+        check(f'a file {what}: ours comes after it', now.startswith(was + b'\n# >>> ') and now.endswith(b' <<<\n'), now)
+        h.do('uninstall')
+        check('and goes again, byte for byte', h.path(file).read_bytes() == was, h.path(file).read_bytes())
+        h = begin(shell, **{file.replace('.', '__'): was})
+        with h.path(file).open('ab') as f:
+            f.write(b'export LATER=1')
+        h.do('uninstall')
+        check('also if something was written below since', h.path(file).read_bytes() == was + (b'\n' if was and not was.endswith(b'\n') else b'') + b'export LATER=1', h.path(file).read_bytes())
+    h = Home(); two_versions(5); h.put(AGENTS, V1)
+    h.put('dotfiles', {'rc': 'alias a=b\n'}, ''); h.path('dotfiles/rc').chmod(0o640); h.path(file).symlink_to('dotfiles/rc')
+    h.do('add', PAGE, env={'SHELL': shell})
+    check('behind a link: the link stays, and the mode', h.path(file).is_symlink() and '>>>' in h.path('dotfiles/rc').read_text() and h.path('dotfiles/rc').stat().st_mode & 0o777 == 0o640, h.out)
+    check('a new window knows the name', *ask(h, shell, *starts['bash']))
+    text = h.path(file).read_text()
+    h.path(file).write_text(text.split('\n# >>>')[0])
+    h.do('remove-all'); h.do('add', PAGE, env={'SHELL': shell})
+    check('whoever has taken the lines out does not get them back', '>>>' not in h.path(file).read_text() and NEW_NAME not in h.out, h.out)
+    h.path(file).write_text(text.replace('<<<', '<'))
+    h.do('uninstall')
+    check('lines that somebody has changed so that their end is not found are left, and it is said', h.path(file).read_text() == text.replace('<<<', '<') and 'could not be taken out' in h.out and not h.root.exists(), h.out)
+    if os.getuid():
+        h = Home(); two_versions(5); h.put(AGENTS, V1); h.path(file).write_text('alias a=b\n'); h.path(file).chmod(0o400)
+        h.do('add', PAGE, env={'SHELL': shell})
+        check('a file that cannot be written to is left alone, and the full path shown', h.code == 0 and h.path(file).read_text() == 'alias a=b\n' and NEW_NAME not in h.out and f'.{NAME}/{NAME}.sh" status' in h.out, h.out)
+    h = Home(); two_versions(5); h.put(AGENTS, V1); h.path(file).symlink_to('nowhere')
+    h.do('add', PAGE, env={'SHELL': shell})
+    check('a link that leads nowhere too', h.path(file).is_symlink() and not h.path('nowhere').exists() and NEW_NAME not in h.out, h.out)
+    h = Home(); two_versions(5); h.put(AGENTS, V1); h.put('.local/bin', {NAME: 'somebody else\'s'}, '')
+    h.do('add', PAGE, env={'SHELL': shell})
+    check('somebody else\'s program of the name is left alone, and nothing is written for it', h.path(link).read_text() == 'somebody else\'s' and not h.path(file).exists() and NEW_NAME not in h.out, h.out)
+    h.do('uninstall')
+    check('and stays', h.path(link).read_text() == 'somebody else\'s', h.out)
+    h = Home(); two_versions(5); h.put(AGENTS, V1)
+    h.do('add', PAGE, env={'SHELL': shell, 'PATH': f'{h.env()["PATH"]}:{h.path(".local/bin")}'})
+    check('PATH has the folder: the name works at once, and no file is written', h.out.endswith(f'how it goes: {NAME} status\n') and not h.path(file).exists(), h.out)
+    h = begin('/bin/tcsh')
+    check('another shell: nothing is written', h.path(link).is_symlink() and NEW_NAME not in h.out and not [p for p in h.dir.iterdir() if p.is_file()], (h.out, list(h.dir.iterdir())))
+    h = Home(); h.path('z d').mkdir(); two_versions(5); h.put(AGENTS, V1)
+    h.do('add', PAGE, env={'SHELL': '/bin/zsh', 'ZDOTDIR': str(h.path('z d'))})
+    check('zsh with a folder of its own for its files', h.path('z d', zsh).exists() and not h.path(zsh).exists(), h.out)
+    h.do('uninstall')
+    check('uninstall finds it without the variable', not list(h.path('z d').iterdir()), h.out)
+    if MAC:
+        for there, used in ({'.profile'}, '.profile'), ({'.profile', '.bash_login'}, '.bash_login'), ({'.profile', '.bash_profile'}, '.bash_profile'):
+            h = begin(shell, **{f.replace('.', '__'): b'x=1\n' for f in there})
+            check(f'of {", ".join(sorted(there))} bash reads {used}', [f for f in sorted({*there, '.bash_profile'}) if h.path(f).exists() and '>>>' in h.path(f).read_text()] == [used] and h.path('.bash_profile').exists() == ('.bash_profile' in there), h.out)
+            check('and a new window knows the name', *ask(h, shell, '-lc'))
+    h = Home(); two_versions(5); h.put(AGENTS, V1); world.catalogue = [('demo', 'maker/skills', 3)]
+    out = h.talk('1', '1', '2', '2', env={'SHELL': shell})
+    check('in the dialogue it is said after the first skill, once', out.count(NEW_NAME) == 1 and re.search(rf'Done\. .*\n\n?{re.escape(NEW_NAME)}', out), out)
+
+
 @scenario
 def turning_off():
     h, r = Home(), two_versions(5)
@@ -1987,11 +2133,7 @@ def turning_off():
         named = h.do('add', 'second', env={'MSYSTEM': 'MINGW64'}).split('To see how it goes: ')[-1].strip()
         p = subprocess.run([git_bash(), '-c', named], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
         check('in Git Bash the command it names starts it', p.returncode == 0 and b'second' in p.stdout, (named, p))
-        by_name = {**h.env(), 'PATH': f'{names};{os.environ["PATH"]}'}
-        for shell in [git_bash(), '-c'], ['cmd', '/c'], [POWERSHELL[0], '-NoProfile', '-Command'], ['pwsh', '-NoProfile', '-Command']:
-            if shutil.which(shell[0]):
-                p = subprocess.run([*shell, f'{NAME} status'], env=by_name, cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
-                check(f'by its bare name in {pathlib.Path(shell[0]).stem}', p.returncode == 0 and b'second' in p.stdout, p)
+        by_its_name(names, h, 'second')
         p = subprocess.run([str(names / f'{NAME}.cmd'), 'uninstall'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
         h.out, h.code = (p.stdout + p.stderr).decode('utf-8', 'replace'), p.returncode
         check('and bears it that the program removes it', p.returncode == 0 and b'batch file' not in p.stderr + p.stdout, p)
@@ -2369,6 +2511,7 @@ def dialogue_several():
     check('turning several off: those that are on', not h.state() and not h.tasks() and '\nDone. Automatic updates are off: demo, second. The skills themselves stay in their places.\n' in out, out)
     out = SHOWN['choose all'] = h.talk('7', '2', ESC)
     check('"Choose all" leaves out what the user works on, and says so', 'Turning automatic updates on: demo, lost, own, second, zz.\nLeft out: cloned. You work on it yourself. To turn it on all the same, choose its number.\n' in out and 'What to do' not in out and not h.state('cloned') and h.state(), out)
+    check('those whose source was not found are named, without a question', 'Where to update' not in out and '\nIt was not found where these come from, so they were left out: lost, own, zz. To turn one on, choose it by its number.\nDone. Automatic updates are on: demo, second.\n' in out, out)
     out = h.talk('7 1')
     check('unless it is chosen by its number too', 'Chosen skills: cloned, demo, lost, own, second, zz. What' in out and 'Left out' not in out, out)
     h.do('remove-all')
@@ -2415,6 +2558,48 @@ def the_width_of_the_window():
     check('what a command says at a terminal is broken in the same way', '\n    up to date; the wait is 2 days; last checked' in out and '\n    the last update:\n    https://github.com/maker/skills/compare/' in out, out)
     out = h.talk(args=('--help',), columns=60)
     check('only --help keeps its columns', 'installs a new skill into these programs' in re.sub(r'\n', '', out), out)
+
+
+@scenario
+def dialogue_and_all_of_them():
+    text = lambda n: {'SKILL.md': md(n, 'x')}
+
+    def home(*names):   # "alpha" lies in the repository of "beta", which no search for "alpha" names
+        h = Home()
+        world.repo('maker/both', {**under('beta', text('beta')), **under('odd/alpha', text('alpha'))})
+        world.catalogue = [('beta', 'maker/both', 300)]
+        for n in names:
+            h.put(AGENTS, text(n), n)
+        return h
+    h = home('alpha', 'beta', 'gone', 'mine', 'site', 'unsure')
+    for i in range(2):   # two that are equal: the version in one minute
+        world.catalogue.append(('unsure', world.repo(f'twin{i}/skills', under('unsure', text('unsure')), age=100).name, 9))
+    one, two = list(world.names.values())[-2:]
+    two.created, two.log = one.created, [(one.log[0][0], two.head)]
+    r = world.repo('maker/gone', under('gone', text('gone')), age=50)
+    r.push({'gone/SKILL.md': None, 'README.md': 'x'}, ago=10)
+    world.catalogue.append(('gone', 'maker/gone', 9))
+    h.path('.agents/.skill-lock.json').write_text('{"skills": {"site": {"sourceUrl": "https://x.dev/docs", "skillPath": "SKILL.md"}}}')
+    out = SHOWN['choose all, with sources of every kind'] = h.talk('7', '2', '1')
+    check('"Choose all" asks only about the one whose author is not certain', out.count('Where to update') == 1 and 'Where to update unsure from?' in out and 'not certain which of them is the author' in out and h.state('unsure'), out)
+    check('one that lies in a repository read later is found after all', (h.state('alpha') or {}).get('path') == 'odd/alpha', out)
+    check('and what the searches had said is not asked again', len([a for a in world.asked if 'search' in a and 'alpha' in a]) == 3, [a for a in world.asked if 'alpha' in a])
+    check('what cannot be kept up to date is said, without a question', '\ngone: GitHub: maker/gone had it, but has no such skill now. Your copy stays as it is.\n' in out and '\nsite: it was installed from https://x.dev/docs, which is not on GitHub, GitLab or Codeberg, so it cannot be kept up to date.\n' in out, out)
+    check('one that was not found is named before the closing line', '\nIt was not found where this one comes from, so it was left out: mine. To turn it on, choose it by its number.\nDone. Automatic updates are on: alpha, beta, unsure.\n' in out.replace('beta, alpha', 'alpha, beta'), out)
+    h = home('alpha', 'beta', 'mine')
+    out = h.talk('1 2 3', '2')
+    check('of those that are typed one by one too, before the question', h.state('alpha') and out.count('Where to update') == 1 and 'Where to update mine from? It was not found.' in out and 'left out' not in out, out)
+    h = home('mine')
+    out = h.talk('2', '2')
+    check('"Choose all" of a single one: no question about its source either', 'Where to update' not in out and 'left out: mine.' in out and '\nNothing was changed.\n' in out and not h.root.exists(), out)
+    h = home('alpha', 'beta', 'mine')
+    h.do('add-all')
+    check('add-all looks once more too', h.code == 0 and h.state('alpha') and h.state('beta') and re.search('mine: not found.*add <', h.out) and 'alpha: not' not in h.out, h.out)
+    h = home('alpha', 'beta')
+    world.instead = lambda what: (429, b'') if 'skills.sh' in what and 'alpha' in what else None
+    out = h.talk('3', '2')
+    world.instead = None
+    check('a search that gave no answer still keeps everybody from being chosen', not h.state('alpha') and h.state('beta') and 'Where to update alpha from?' in out and 'skills.sh asks to wait' in out, out)
 
 
 @scenario

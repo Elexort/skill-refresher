@@ -137,10 +137,12 @@ $UserHome = $env:USERPROFILE
 $Root = Join-Path $UserHome ".$Name"
 $Itself = Join-Path $Root '.program'          # the program and its own state; no skill has a name that begins with a dot
 $Self = Join-Path $Itself "$Name.ps1"
-$Bin = Join-Path $Root '.bin'                  # in the user's PATH: only what the name starts. PowerShell would take a .ps1 of the name first, and its policy forbids that
+$Bin = Join-Path $Root '.bin'                  # goes into the user's PATH: only what the name starts. PowerShell would take a .ps1 of the name first, and its policy forbids that
 $Starter = Join-Path $Bin "$Name.cmd"
 $BashStarter = Join-Path $Bin $Name            # Git Bash, where many agents are, finds no .cmd by its bare name; cmd and PowerShell do not take this one
+$HomeBin = Join-Path $UserHome '.local\bin'   # some other tools put this one into PATH: then the starters go there, and the name works at once
 $EnvKey = 'HKCU:\Environment'
+$MachineKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
 $PathEntry = "%USERPROFILE%\.$Name\.bin"      # holds whatever the home folder's name has in it
 $Shell = "$([Environment]::SystemDirectory)\WindowsPowerShell\v1.0\powershell.exe"
 $Terminal = -not ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected)
@@ -149,7 +151,7 @@ $Wait = 2                                     # days before a new version is ins
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Latin = [Text.Encoding]::GetEncoding(28591)  # a letter for a byte
 $Me = $MyInvocation.MyCommand.ScriptBlock.File # empty when it came from the web
-$G = @{ Limit = $null; Code = 0; Lock = $null; Exit = 0; Asking = $false; Days = $null; Into = @(); Agreed = @(); Broken = $false; Found = @{}; Held = 0; Moving = $null; Waiting = $false; Repos = @{}; BranchBorn = @{}; Trees = @{}; TreeAt = @{}; Past = @{}; Before = @{}
+$G = @{ Limit = $null; Code = 0; Lock = $null; Exit = 0; Asking = $false; Days = $null; Into = @(); Agreed = @(); Broken = $false; Found = @{}; Held = 0; Moving = $null; Waiting = $false; Asked = @{}; LooksAgain = $false; AllMeant = $false; Repos = @{}; BranchBorn = @{}; Trees = @{}; TreeAt = @{}; Past = @{}; Before = @{}
     Big = @{}; Main = @{}; Pushes = @{}; Now = 0L; Silent = $null }
 $X = @{}                                      # the skill in hand: see "State"
 
@@ -189,7 +191,7 @@ function Get-How {   # Get-How ARGUMENTS: the command to be typed here. While no
         $from = "irm ${Web}raw.githubusercontent.com/$Owner/$Name/main/$Name.ps1"
         return Get-Unbroken "powershell -c `"$(if ($with) { "& ([scriptblock]::Create(($from)))$with" } else { "$from | iex" })`""
     }
-    $c = if ($env:Path -split ';' -contains $Bin) { $Name }
+    $c = if ((Test-InPath $env:Path $Bin) -or ((Test-InPath $env:Path $HomeBin) -and (Test-Starter "$HomeBin\$Name.cmd"))) { $Name }
         elseif ($env:MSYSTEM) { $p = $BashStarter -replace '\\', '/'; if ($p -match '^[\w:/.-]+$') { $p } else { "'$($p -replace "'", "'\''")'" } }   # it is Git Bash that will read it
         elseif ($Starter -match '^[\w:\\.-]+$') { $Starter } else { "& `"$Starter`"" }
     Get-Unbroken "$c$with"
@@ -722,13 +724,16 @@ function Get-Candidates($File) {   # whoever may have it: three searches by name
         $k = "$On/$Repo".ToLowerInvariant(); if (-not $all[$k]) { $all[$k] = New-Candidate $On $Repo }
         $all[$k]
     }
+    $a = $G.Asked[$n].Answers
     foreach ($try in 1, 2) {
+        if ($G.LooksAgain) { break }
         $a = @(Send-Many "skills.sh/api/search?q=$n&limit=100", "api.github.com/search/repositories?q=$n+in:name&per_page=30", "gitlab.com/api/v4/projects?search=$n&per_page=30&order_by=star_count" -Seconds 20)
         # GitHub takes ten searches a minute: a place that refused may know the skill. GitLab is left out if it does not answer: it
         # refuses whole networks for hours, and few skills are there.
         if ($try -eq 2 -or -not $G.Patient -or -not @($a[0, 1] | Where-Object { $_.Code -in 403, 429 })) { break }
         Start-Sleep -Seconds 61
     }
+    $G.Asked[$n] = @{ Answers = $a; Hand = @(Get-AtHand) }
     $j = @($a | ForEach-Object { if ($_.Code -eq 200) { try { , (Get-Json $_) } catch { , $null } } else { , $null } })
     foreach ($m in [regex]::Matches($Latin.GetString([IO.File]::ReadAllBytes($File)), 'https?://(?:www\.)?(github\.com|gitlab\.com|codeberg\.org)/([A-Za-z0-9._/-]+)')) {
         $p = @($m.Groups[2].Value -replace '/-/.*$' -split '/' | Where-Object { $_ }); if ($p.Count -lt 2) { continue }
@@ -737,9 +742,7 @@ function Get-Candidates($File) {   # whoever may have it: three searches by name
         if ($all.Count -ge 20) { break }
     }
     # A repository read for another skill may have this very file: no search names it, but it is at hand.
-    foreach ($k in @($G.TreeAt.Keys)) {
-        if (@($G.Trees[$k] | Where-Object { $_.Hash -in $G.Wanted -and $_.File -cmatch '(^|/)SKILL\.md$' })) { $h, $r = ($k -replace '@HEAD$') -split '/', 2; $c = Add $h $r; if ($c) { $c.Later = $false; $c.Hand = $true } }
-    }
+    foreach ($k in $G.Asked[$n].Hand) { $h, $r = ($k -replace '@HEAD$') -split '/', 2; $c = Add $h $r; if ($c) { $c.Later = $false; $c.Hand = $true } }
     foreach ($i in 0, 1) {
         if ($j[$i] -is [Collections.IDictionary] -and $j[$i].ContainsKey(('skills', 'items')[$i])) { continue }
         $j[$i] = $null; Set-Silent ('skills.sh', 'github.com')[$i] $(if ($a[$i].Code -in 403, 429) { (0L, ((Get-Now) + 60))[$i] })
@@ -764,6 +767,7 @@ function Get-Candidates($File) {   # whoever may have it: three searches by name
     foreach ($c in Get-FirstFive @($rows | Where-Object { $_.Installs })) { $c.Later = $false }
     $rows
 }
+function Get-AtHand { foreach ($k in @($G.TreeAt.Keys)) { if (@($G.Trees[$k] | Where-Object { $_.Hash -in $G.Wanted -and $_.File -cmatch '(^|/)SKILL\.md$' })) { $k } } }   # the repositories read so far that have the wanted file
 function Get-FirstFive($Rows) {   # the first five by installs, by stars and by age: by installs alone, five copies with bought installs would push the author out before any comparison
     $chosen = @{}
     foreach ($worth in { $args[0].Installs }, { $args[0].Stars }, { if ($args[0].Born) { 9999999999 - $args[0].Born } else { 0 } }) {
@@ -1723,17 +1727,35 @@ function Get-Outcome {   # what a person wants to know about a skill, in a line
 function Get-Standing { $o = Get-Outcome; "$(Get-Capital $(if ($o -eq 'up to date') { 'the latest version is installed' } else { $o }))." }   # the same as a sentence
 function Set-InPlace {   # the first skill is on: the program stays, and gets its name
     Remove-Folder "$Itself\fresh"
-    [void][IO.Directory]::CreateDirectory($Bin)
+    Write-Starters $Bin '..\'
+    # The PATH that new windows get. What only this process has may come from a profile of PowerShell, which cmd does not read.
+    $old = Get-UserPath; $all = "$old;$((Get-ItemProperty $MachineKey -ErrorAction SilentlyContinue).Path)"
+    if (Test-InPath $all $Bin) { return }
+    if ((Test-InPath $all $HomeBin) -and -not (Get-ForeignStarters)) { try { Write-Starters $HomeBin "..\..\.$Name\"; $G.NewName = $true; return } catch { } }
+    Set-UserPath $(if ($old) { $old.TrimEnd(';') + ";$PathEntry" } else { $PathEntry }); $G.NewName = $true
+}
+function Write-NewName {   # said once, when the first skill has been turned on and this window does not know the name yet
+    if ($G.NewName -and (Get-How) -ne $Name) { Write-Out "In a new terminal window this program is called by its name: $Name" }
+    $G.NewName = $false
+}
+function Write-Starters($Folder, $Up) {   # Up: the way from there to the folder of the program
+    [void][IO.Directory]::CreateDirectory($Folder); $cmd = "$Folder\$Name.cmd"; $bash = "$Folder\$Name"
     # "(goto)" ends the file before the program starts, so it may be deleted meanwhile.
-    if (-not (Test-File $Starter)) { [IO.File]::WriteAllText($Starter, "@(goto) 2>nul & `"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0..\.program\$Name.ps1`" %*`r`n") }
-    if (-not (Test-File $BashStarter)) {
-        [IO.File]::WriteAllText($BashStarter, (@('#!/bin/sh'
+    if (-not (Test-File $cmd)) { [IO.File]::WriteAllText($cmd, "@(goto) 2>nul & `"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0$Up.program\$Name.ps1`" %*`r`n") }
+    if (-not (Test-File $bash)) {
+        [IO.File]::WriteAllText($bash, (@('#!/bin/sh'
             'command -v cygpath >/dev/null || { echo "NAME: this one is for Windows. In WSL install the one for Linux." >&2; exit 1; }'   # Windows's PATH is seen there too
-            'exec "$SYSTEMROOT/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$(dirname "$0")/../.program/NAME.ps1")" "$@"'
-            '') -join "`n").Replace('NAME', $Name))
+            'exec "$SYSTEMROOT/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$(dirname "$0")/UP.program/NAME.ps1")" "$@"'
+            '') -join "`n").Replace('UP', $Up.Replace('\', '/')).Replace('NAME', $Name))
     }
-    $old = Get-UserPath
-    if (($old -split ';') -notcontains $PathEntry) { Set-UserPath $(if ($old) { $old.TrimEnd(';') + ";$PathEntry" } else { $PathEntry }) }
+}
+function Test-Starter($File) {   # is it one of ours?
+    try { ([IO.FileInfo]$File).Length -lt 2000 -and [IO.File]::ReadAllText($File).Replace('\', '/').Contains(".program/$Name.ps1") } catch { $false }
+}
+function Get-ForeignStarters { try { [IO.Directory]::GetFiles($HomeBin) | Where-Object { $n = [IO.Path]::GetFileName($_); ($n -eq $Name -or $n -like "$Name.*") -and -not (Test-Starter $_) } } catch { } }   # somebody else's of our name, which must not be touched, and may win over ours
+function Test-InPath($Paths, $Folder) {   # with variables, quotes, slashes of the other kind and one at the end
+    foreach ($p in "$Paths" -split ';') { if ([Environment]::ExpandEnvironmentVariables($p).Trim(' "').Replace('/', '\').TrimEnd('\') -eq $Folder) { return $true } }
+    $false
 }
 function Get-UserPath { "$((Get-Item $EnvKey -ErrorAction SilentlyContinue | ForEach-Object { $_.GetValue('Path', '', 'DoNotExpandEnvironmentNames') }))" }
 function Set-UserPath($Value) {
@@ -1845,7 +1867,7 @@ function Add-One($What) {   # an address or a name
             if (-not $found) { throw "$(if ($X.Elsewhere) { "$(Get-Foreign), so it cannot be kept up to date. " } else { "$((Get-Unknown) -join "`r`n")`r`n" })Nothing was changed." }
         }
     }
-    Enable-Skill; Write-Result; Assert-NotBroken; Write-Out "To see how it goes: $(Get-How status)"
+    Enable-Skill; Write-Result; Assert-NotBroken; Write-Out "To see how it goes: $(Get-How status)"; Write-NewName
 }
 function Get-SourceInFull { "$(Get-Label)$(if ($X.path) { ", folder $(Get-Shown $X.path)" })" }
 function Write-Result {   # what a command says when a skill is on
@@ -1876,6 +1898,7 @@ function Install-Skill {   # install: the address is $target, the names of progr
     } elseif (-not (Read-Where $example)) { return }
     if ($G.Asking) { if (-not (Start-Updates 'Write-Places')) { $G.Exit = 1 } }
     else { Enable-Skill; $well = Write-Places; Assert-NotBroken; if ($well) { Write-Out "To see how it goes: $(Get-How status)" } else { $G.Exit = 1 } }
+    if (-not $G.Exit) { Write-NewName }
 }
 function Get-OnThisComputer { (@('On this computer there are:') + @(Get-Installable | ForEach-Object { if ($_.Name -eq $Universal) { '  {0,-13} {1}' -f $Universal, (Get-WhatUniversalIs) } else { "  $($_.Name)" } })) -join "`r`n" }
 function Get-WhatUniversalIs { "the folder ~\$($Shared -replace '/', '\'): Codex, Cline and dozens of other programs read it" }
@@ -2045,8 +2068,18 @@ function Find-Searched {   # the chosen one of those who are proved. $false: non
     if (-not $G.Proved -and $G.Lost) { $G.GoneFrom = Get-Label $G.Lost[0] }
     $false
 }
+function Search-Again {   # for one that was not found: it may lie in a repository that has been read for another skill since. What the searches by name have said is not asked again. As Find-Searched; 'same': there is nothing new
+    $was = $G.Asked[$X.Skill]; if (-not $was) { return 'same' }
+    $G.Wanted = @(Get-Hashes "$(Get-Copy $X.Skill)\SKILL.md"); if (-not @(Get-AtHand | Where-Object { $_ -notin $was.Hand })) { return 'same' }
+    $G.LooksAgain = $true; try { Find-Searched } finally { $G.LooksAgain = $false }
+}
+function Get-WhyLeft($Result) {   # Result of Find-Source: why one without a proved source cannot be turned on; nothing if it was only not found
+    if ($X.Elsewhere) { "$(Get-Foreign), so it cannot be kept up to date." }
+    elseif ($G.GoneFrom) { "$($G.GoneFrom) had it, but has no such skill now. Your copy stays as it is." }
+    elseif ($null -eq $Result -or $null -ne $G.Limit) { "$(Get-WhyNot).$(if ($null -eq $G.Limit) { ' Try again later.' })" }
+}
 function Add-All {
-    $G.Patient = $true; $skills = @(Get-Skills)
+    $later = [ordered]@{}; $stopped = ''; $G.Patient = $true; $skills = @(Get-Skills)
     if (-not $skills) { Stop-Unchanged 'no skills were found in the folders of known programs' }
     foreach ($s in $skills) {
         if (-not (Test-Name $s)) { Write-Out "$($s): left out, its name has characters that are not allowed."; continue }
@@ -2059,16 +2092,28 @@ function Add-All {
         elseif (Test-OwnWork $s) { Write-Out "$($s): left out, you work on it yourself. To turn it on all the same: $(Get-How add $s)"; continue }
         else {
             $found = Find-Source
-            if ($null -eq $found) {
-                if ($null -eq $G.Limit) { Write-Out "$($s): $(Get-WhyNot). Try again later."; continue }
-                if ($X.host -in 'gitlab.com', 'codeberg.org') { Write-Out "$($s): $(Get-WhyNot)."; continue }   # the other skills hardly ever need it
-                Write-Out "$($s): $(Get-WhyNot). The same command will go on from here."; $G.Exit = 1; return
+            if ($null -eq $found -and $null -ne $G.Limit -and $X.host -notin 'gitlab.com', 'codeberg.org') { $stopped = "$($s): $(Get-WhyNot). The same command will go on from here."; break }   # the other skills hardly ever need those two
+            if (-not $found) {
+                $text = @(Get-WhyLeft $found); if (-not $text) { $text = @(Get-Unknown) }
+                # Of one that nobody was proved for it is said at the end: another skill's repository may have it.
+                if ($X.Elsewhere -or $G.Proved) { $text[0] = "$($s): $($text[0])"; Write-Out $text } else { $later[$s] = $text }
+                continue
             }
-            if (-not $found) { Write-Out $(if ($X.Elsewhere) { "$($s): $(Get-Foreign), so it cannot be kept up to date." } elseif ($G.GoneFrom) { "$($s): $($G.GoneFrom) had it, but has no such skill now. Your copy stays as it is." } else { $lines = @(Get-Unknown); $lines[0] = "$($s): $($lines[0])"; $lines }); continue }
         }
-        try { Enable-Skill; Write-Out "$s is kept up to date from $(Get-Label). $(Get-Standing)" } catch { Write-Refusal $_ }
-        Assert-NotBroken
+        Enable-OneOfAll
     }
+    foreach ($s in @($later.Keys)) {
+        New-Skill $s; $G.Limit = $null; $G.GoneFrom = ''; $found = Search-Again; $text = @()
+        if ($found -eq $true) { Enable-OneOfAll; continue }
+        if ('same' -ne $found) { $text = @(Get-WhyLeft $found); if (-not $text -and $G.Proved) { $text = @(Get-Unknown) } }
+        if (-not $text) { $text = @($later[$s]) }
+        $text[0] = "$($s): $($text[0])"; Write-Out $text
+    }
+    if ($stopped) { Write-Out $stopped; $G.Exit = 1 }
+}
+function Enable-OneOfAll {
+    try { Enable-Skill; Write-Out "$($X.Skill) is kept up to date from $(Get-Label). $(Get-Standing)" } catch { Write-Refusal $_ }
+    Assert-NotBroken
 }
 function Show-Status {
     $on = @(Get-TurnedOn)
@@ -2106,6 +2151,8 @@ function Uninstall-Program {
     foreach ($i in 1..10) { try { Remove-Folder $Itself; break } catch { Start-Sleep -Seconds 1 } }
     if (Test-Folder $Itself) { throw "$(Get-Unbroken $Itself) is in use and could not be deleted. Repeat the command in a few minutes." }
     Remove-Folder $Bin
+    foreach ($f in "$HomeBin\$Name.cmd", "$HomeBin\$Name") { if (Test-Starter $f) { [IO.File]::Delete($f) } }
+    try { [IO.Directory]::Delete($HomeBin) } catch { }   # if it is empty
     Remove-Rest "$Root\.none"
     Write-Out 'The program is gone. The skills stay where they are.'
 }
@@ -2314,7 +2361,7 @@ function Save-Offers($Result) {   # Result of Find-Searched: keeps what is to be
         if ("$($_.host)/$($_.repo)" -eq $first) { $l += ": $($G.Reason)" }
         @{ Name = Get-Label $_; Remark = $l }
     })
-    $G.Found[$X.Skill] = @{ Offer = $offer; Rows = $rows; Before = $before }
+    $G.Found[$X.Skill] = @{ Offer = $offer; Rows = $rows; Before = $before; Proved = [bool]($G.Proved -and -not $X.Elsewhere); Why = "$(Get-WhyLeft $Result)" }
 }
 function Select-Source([switch]$Skip) {   # finds out, with the person, where the skill is updated from; Skip: it is one of several. 'yes', 'back', 'skip', 'no': it cannot be done, it has been said why
     $skill = $X.Skill; $G.AskedSource = $false
@@ -2386,7 +2433,7 @@ function Edit-One($Skill) {   # one that is on. $false: back
         if (Read-Days) { $G.Agreed = @(); [void](Start-Updates 'Write-One'); return $true }
     }
 }
-function Enable-Many($Picked, $Before) {   # turns them on, by itself as far as it can. Before: lines to be said first. $false: back
+function Enable-Many($Picked, $Before) {   # turns them on, by itself as far as it can. Before: lines to be said first. $G.AllMeant: nobody has named them one by one, so only those are asked about whose source is proved but not certain. $false: back
     if (-not (Read-Days $Before)) { return $false }
     $G.Patient = $true; $G.StoppedBy = $null; $G.Turned = @(); $G.TurnedNew = $false; $unclear = @(); $nth = 0
     $G.Column = ($Picked | ForEach-Object { $_.Length } | Measure-Object -Maximum).Maximum; Write-Out ''
@@ -2404,12 +2451,28 @@ function Enable-Many($Picked, $Before) {   # turns them on, by itself as far as 
         }
         if (-not (Start-OneOfMany)) { break }
     }
+    $ask = @(); $nowhere = @()
     foreach ($s in $unclear) {
+        if ($G.StoppedBy) { break }
+        New-Skill $s; $G.Agreed = @(); $G.Limit = $null
+        if (-not $G.Found[$s].Proved) {
+            $G.GoneFrom = ''; $found = Search-Again
+            if ('same' -ne $found) {   # in this order: a yes on the left would make a yes of the word
+                if ($found) { [void](Start-OneOfMany); continue }
+                if (Test-Hourly $X.host $G.Limit) { $G.StoppedBy = @{ Limit = $G.Limit }; break }
+                if ($G.Proved) { Save-Offers $found }
+            }
+        }
+        if (-not $G.AllMeant -or $G.Found[$s].Proved) { $ask += $s } elseif ($G.Found[$s].Why) { Write-Out "$($s): $($G.Found[$s].Why)" } else { $nowhere += $s }
+    }
+    foreach ($s in $ask) {
         if ($G.StoppedBy) { break }
         New-Skill $s; $G.Agreed = @(); $G.Limit = $null; $a = Select-Source -Skip
         if ($a -eq 'back') { break } elseif ($a -eq 'yes') { [void](Start-OneOfMany) }
         elseif ($a -eq 'no' -and (Test-Hourly $X.host $G.Limit)) { $G.StoppedBy = @{ Limit = $G.Limit } }
     }
+    if ($nowhere.Count -gt 1) { Write-Out "It was not found where these come from, so they were left out: $($nowhere -join ', '). To turn one on, choose it by its number." }
+    elseif ($nowhere) { Write-Out "It was not found where this one comes from, so it was left out: $nowhere. To turn it on, choose it by its number." }
     if ($G.StoppedBy) {
         $X.host = 'github.com'; $G.Limit = $G.StoppedBy.Limit
         Write-Out "$(Get-WhyNot).", "$(if ($G.Turned) { "Automatic updates are on: $($G.Turned -join ', '). " })Choose the rest again $(Get-WhenOver $G.Limit): the program will go on from the same place."
@@ -2453,7 +2516,7 @@ function Read-OfferSkill {   # once, when the first skill has been turned on
 function Start-Talk {
     $first = -not @(Get-TurnedOn); $all = $false
     while ($true) {
-        Show-Busy 'Looking for installed skills'; New-Skill ''; $G.LeftOut = ''; $G.Days = $null; $G.Patient = $false; $G.Found = @{}
+        Show-Busy 'Looking for installed skills'; New-Skill ''; $G.LeftOut = ''; $G.Days = $null; $G.Patient = $false; $G.AllMeant = $false; $G.Found = @{}; $G.Asked = @{}
         $mine = @(Get-Skills | Where-Object { Test-Name $_ })
         if (-not $mine) { Write-Out 'No skills were found in the folders of known programs. Install a skill first, then start this again.'; return }
         $rows = @(foreach ($s in $mine) { @{ Name = $s; Remark = $(if (Test-On $s) { [void](Read-State "$Root\$s"); "kept up to date from $(Get-Label)" }) } })
@@ -2464,7 +2527,7 @@ function Start-Talk {
             $G.Ask.Back = 'Exit'; $G.Ask.Help = 'Get-HelpStart'; if (-not (Read-Reply)) { return }
             if ($G.Chosen[0] -eq 1) { $all = $true; continue }
             elseif ($G.Chosen[0] -eq 2) {
-                $picked = @(Select-Everyone $mine); $G.LeftOut = Get-LeftOut $mine $picked
+                $G.AllMeant = $true; $picked = @(Select-Everyone $mine); $G.LeftOut = Get-LeftOut $mine $picked
                 if (-not $picked) { Write-Out '', $G.LeftOut; continue }
                 if (-not (Enable-Many $picked $G.LeftOut)) { continue }
             } else {
@@ -2476,17 +2539,18 @@ function Start-Talk {
             New-Question 'Installed skills found:'; $G.Ask.Rows = $rows; Add-Row 'Choose all'; $G.Ask.Wants = 'many'; $G.Ask.Help = 'Get-HelpStart'
             $G.Ask.Back = if ($all) { 'Back' } else { 'Exit' }; $G.Ask.Under = 'Choose skills. If you need several, type the number of each.'
             if (-not (Read-Reply)) { if ($all) { $all = $false; continue }; return }
-            $numbers = @($G.Chosen)
-            $picked = @(if ($numbers -contains $mine.Count + 1) { Select-Everyone $mine }) + @($numbers | Where-Object { $_ -le $mine.Count } | ForEach-Object { $mine[$_ - 1] })   # a clone that is chosen by its number is meant
-            $picked = @($mine | Where-Object { $_ -cin $picked }); if ($numbers -contains $mine.Count + 1) { $G.LeftOut = Get-LeftOut $mine $picked }
+            $numbers = @($G.Chosen); $G.AllMeant = $numbers -contains $mine.Count + 1
+            $picked = @(if ($G.AllMeant) { Select-Everyone $mine }) + @($numbers | Where-Object { $_ -le $mine.Count } | ForEach-Object { $mine[$_ - 1] })   # a clone that is chosen by its number is meant
+            $picked = @($mine | Where-Object { $_ -cin $picked }); if ($G.AllMeant) { $G.LeftOut = Get-LeftOut $mine $picked }
             if (-not $picked) { Write-Out '', $G.LeftOut; continue }
-            if ($picked.Count -gt 1) { $done = Edit-Many $picked }
+            if ($picked.Count -gt 1 -or ($G.AllMeant -and -not (Test-On $picked[0]))) { $done = Edit-Many $picked }
             else {
                 if ($G.LeftOut) { Write-Out '', $G.LeftOut; $G.LeftOut = '' }
                 if (Test-On $picked[0]) { $done = Edit-One $picked[0] } else { New-Skill $picked[0]; $done = Set-One }
             }
             if (-not $done) { continue }
         }
+        Write-NewName
         if (-not $first -or -not @(Get-TurnedOn)) { continue }
         $first = $false; if (-not (Test-On $Name)) { New-Skill ''; Read-OfferSkill }
     }
@@ -2577,7 +2641,7 @@ try {
     switch ($command) {
         '' { Start-Talk }
         'add' { Add-One $target }
-        'add-all' { Add-All }
+        'add-all' { Add-All; Write-NewName }
         'install' { Install-Skill }
         'status' { Show-Status }
         'remove' { Remove-One $target }
