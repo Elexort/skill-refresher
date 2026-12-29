@@ -144,7 +144,7 @@ The numbers are those of `../paths/findings.md`. Decided by the lead, 29 Decembe
   (`refs/remotes/R/HEAD`), that one counts as well. Make the four questions of `review-4.md` 13 one function while you are there.
 - `status` shows "the last update: …compare…" for a version that no folder has got yet: say there that it is the new one, or leave the line out.
 
-**1, 6, 7, 10, an ordinary folder: decided by the developer (their fourteenth answer, «Да, на счет обновления файлов»).** The same rule as under git, file by file, held against the version that this very folder had before, its base:
+**1, 6, 7, 10, an ordinary folder: what is to happen is agreed with the developer (their fourteenth answer, «Да, на счет обновления файлов»). How the person's change is told from the author's they want to understand before they approve it: begin with this only when I write; 17, 18 and the big files come first.** The same rule as under git, file by file, held against the version that this very folder had before, its base:
 
 | The new version | The base | In the folder | What is done |
 |---|---|---|---|
@@ -160,13 +160,18 @@ The numbers are those of `../paths/findings.md`. Decided by the lead, 29 Decembe
 - `status` names, without asking a host, the files that differ from the version in a folder kept up to date, edited or the person's own, and says that `install` with the address brings the author's: whether a file was edited or damaged nobody can tell.
 - Easy to get wrong: the base belongs to one folder. `old` mixes the files of several versions: one folder has version 1, another version 2, and the file was changed between the two. And it has to survive a break: the new version stands in the state before the first file is replaced; SKILL.md comes last, but it may be edited
   itself. After a break the author's file must not pass for the person's, nor theirs for the author's.
+- Easy to get wrong, and the worst of all: **the first time the base is only guessed.** Where the state has the version of a folder, its list is exact. A copy that somebody else has installed is known by its SKILL.md alone, and the history found for it holds only the commits that changed SKILL.md: so `hit` is the first of all versions with this text.
+  Authors change scripts without touching SKILL.md. Say version 2 adds `x.sh`, version 3 changes it together with SKILL.md; a copy of version 2, never edited, is turned on: held against version 1 its `x.sh` would pass for a file of the person's own and stay old for ever, beside the new SKILL.md. Today everything is written over, so this fault would be new.
+  What has to hold: **a copy of any version that the author ever had, unedited, becomes exactly the new version; an edit made before the first `add` stays.** So before a file in such a folder counts as edited or as the person's own, see whether the author ever had it like that: among the versions with this SKILL.md take the one that has the most files in
+  common with the folder, or go through the history of that very file (GitHub's feed and `raw` are not counted; the machinery of `proved` does it for SKILL.md). What still waits is not downloaded for this either. No answer from the host: nothing is replaced there today. Mind the 60 requests an hour, and tell me what it costs.
 - README ("damaged ones are repaired, edits made by hand are overwritten", "A file that comes with the skill is replaced by the new one even if you have edited it"), the skill for agents, CHANGELOG.
 
 **Big files.** The developer's example: weights of 10 GB that the author has not changed must not be downloaded again. File by file it is so already. But:
 - `Get-Blob` in the .ps1 joins two arrays with `+`: 50 MB take 10 s and 2.3 GB of memory (measured by the lead), and from 2 GB on `ReadAllBytes` fails. Read in pieces instead (`TransformBlock`: 50 MB in 0.13 s, the same hash), `Get-Hashes` too. The sh is fast enough: 1 GB in 0.8 s.
 - A file kept by Git LFS: the list has the small pointer, the folder may have the real file. Today such a version is refused as a whole, because the file differs. By the table it counts as edited: as long as the pointer stays the same, the version comes and the file stays. If the pointer changes, refused as now, with the reason. A scenario for each.
 
-**Open, asked on 29 December, do not build before I write:** whether a file that is empty, or nothing but zero bytes, where the author's is not, counts as missing and is brought again: this is what a sudden power-off leaves.
+**An empty file, or one of nothing but zero bytes, where the author's is not such,** counts as missing and is brought again (the developer: «считать испорченным только если он при этом на сервере не такой. Согласен»): this is what a sudden power-off leaves. "The author's" is the one of the base and of the new version alike: a file that the author
+ships empty is no damage.
 
 **17 and 18, from the second part of the chains** (`../paths/findings.md`), after everything above:
 - **17:** `remove`, `remove-all` and `uninstall` first finish what was broken off, without asking a host: before the first file is moved all of them lie in the working folder, and their hashes say where each belongs. If it was broken off before that, the old version is still whole: only the working folder goes. Where the skill was only being

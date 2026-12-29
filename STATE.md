@@ -26,7 +26,8 @@ while GitLab refused: `browser-use` finds its author by itself.
 **The rule for an ordinary folder is decided** (their fourteenth answer): an edit stays until the author changes that very file, a file of the person's own always stays, the rest is updated. The table is at the end of part 6 of the brief of the third round, with what I found about big files: on Windows the checksum of 50 MB takes 10 s and 2.3 GB of
 memory, and a version with a Git LFS file is refused as a whole. Sent to the first agent.
 
-**Waiting for the developer's answer (29 December):** «Считать пустой файл или файл из одних нулей испорченным и скачивать заново?» Whether a file was edited or damaged cannot be told; this is the one sure sign, what a sudden power-off leaves. I advise yes. Then tell the first agent.
+**Waiting for the developer's word (29 December):** «Утверждаем такой механизм?» They asked how "you changed it" is told from "the author changed it", to approve the mechanism. I explained: three checksums and not two, what was installed, what lies there, what the author has now; the first time the installed version is looked up in the history.
+Until they say yes the first agent does not begin with the rule for ordinary folders. When they do: tell it. An empty file or one of zero bytes where the author's is not such counts as missing: agreed.
 
 Both agents broke off on 29 December, about 22:00, because the subscription could not be used, and were told to go on at 22:35.
 
