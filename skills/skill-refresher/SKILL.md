@@ -58,6 +58,6 @@ powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/E
   run `install`, or `add` with an address.
 - When `add` or `install` refuses, tell the user why. Do not look for a way around it. "Changes that are not pushed" are the user's
   own work in a git folder, and so are "commits of yours": do not push, commit, merge or throw them away unasked, and do not give an
-  address to get past them. If the answer names files that are "not in this version", ask before you delete any. If `add` says that the skill is not installed and shows
+  address to get past them. If the answer names files that are "not in this version", leave them: settings and logins may be among them. If `add` says that the skill is not installed and shows
   an `install` command, ask into which programs it is to go. If it names several repositories that have
   published the skill, show them to the user and let them choose: neither stars nor installs tell who the author is.

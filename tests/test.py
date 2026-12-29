@@ -681,12 +681,59 @@ def clones_with_commits_of_the_person():
     git('update-ref', 'refs/remotes/own/main', 'HEAD')
     said = h.do('add', 'https://github.com/maker/demo')
     check('a clone of the source with another text committed on top is the source\'s all the same', fine(h, r, git) and 'Your own commits are not in ~' in said and 'another skill' not in said, said)
+    # An address given while a version waits: what is committed after that is not agreed to.
+    for more in False, True:
+        h, r = Home(), world.repo('maker/demo', V1)
+        clone = h.path(AGENTS, 'demo')
+        subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+        git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
+        git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
+        git(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')
+        git('update-ref', 'refs/remotes/own/main', 'HEAD')
+        r.push({'same.txt': 'theirs'})
+        at = git('rev-parse', 'HEAD')
+        h.do('add', 'https://github.com/maker/demo')
+        check('an address given while a version waits: it is said what will become of the commits', git('rev-parse', 'HEAD') == at and 'waits until' in h.out and 'Your own commits stay in ~' in h.out, h.out)
+        if more:
+            git(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine too')
+            git('update-ref', 'refs/remotes/own/main', 'HEAD')
+            at = git('rev-parse', 'HEAD')
+        h.daily(2.1)
+        if more:
+            check('a commit made after the address was given stops the version', git('rev-parse', 'HEAD') == at and OWN in h.do('status'), h.out)
+        else:
+            check('and it comes when it has waited', fine(h, r, git), h.out)
+
+    # The person has pulled what still waits, and has a commit on top.
+    h, r, clone, git = clone_on()
+    r.push({'same.txt': 'theirs'})
+    h.daily()
+    git('fetch', '-q', f'{world.web}github.com/maker/demo.git', '+main:refs/remotes/origin/main')
+    git('reset', '-q', '--hard', 'origin/main')
+    git(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')
+    git('update-ref', 'refs/remotes/own/main', 'HEAD')
+    h.do('add', 'https://github.com/maker/demo')
+    check('a pulled version that waits, and a commit on top: with the address it does not go back', (clone / 'same.txt').read_text() == 'theirs' and 'that still waits' in h.out, h.out)
+    h.daily(2.1)
+    check('and goes over to it when it has waited', fine(h, r, git) and (clone / 'same.txt').read_text() == 'theirs', h.out)
+
+    # A clone of one commit at a tag has no remote branch, and still nothing of the person's.
+    h = Home()
+    two_versions(5)
+    f = world.repo('fake/demo', {'SKILL.md': md('demo', 'foreign')})
+    hosts.git(f.dir, 'tag', 'v1', f.head)
+    clone = h.path(CLAUDE, 'demo')
+    subprocess.run(['git', 'clone', '-q', '--depth', '1', '--branch', 'v1', f'{world.web}github.com/fake/demo.git', str(clone)], check=True)
+    h.do('install', PAGE, 'claude-code')
+    check('a clone of one commit at a tag is replaced', h.code == 0 and h.has(CLAUDE, LATER) and not (clone / '.git').exists(), h.out)
+
     # A tag that only this repository has is no place where a commit is kept.
     h = Home()
     two_versions(5)
     world.repo('fake/demo', {'SKILL.md': md('demo', 'foreign')})
     clone = h.path(CLAUDE, 'demo')
     subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/fake/demo.git', str(clone)], check=True)
+    git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
     git(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')
     git('tag', 'mine')
     h.do('install', PAGE, 'claude-code')
@@ -704,9 +751,20 @@ def files_that_an_older_version_had():
         h.put(AGENTS, {**old, 'SKILL.md': md('demo', *text[:7], 'mine', 'mine too'), 'was/b.txt': 'edited', 'mine/x': 'x', 'mine/y': 'y', 'notes.txt': 'n'})
         h.do(*how)
         check(f'{how[0]}, a copy whose SKILL.md was edited: what the version most like it had and the newest has not goes, unless it was changed', h.code == 0 and h.has(AGENTS, {'SKILL.md': new['SKILL.md'], 'old.txt': None, 'was/a.txt': None, 'was/b.txt': 'edited', 'mine/x': 'x', 'notes.txt': 'n'}), h.out)
-        check('what cannot be told from a file of the person\'s is named', 'Not in this version, so delete it if you have not put it into ~' in h.out and 'yourself: mine/, notes.txt, was/.' in h.out, h.out)
+        check('what cannot be told from a file of the person\'s is named', 'but not in this version: mine/, notes.txt, was/. Perhaps left over' in h.out and 'delete only what you know' in h.out, h.out)
         h.daily()
-        check('and only once', 'Not in this version' not in h.do('status') + h.do('add', 'demo'), h.out)
+        check('and only once', 'not in this version' not in h.do('status') + h.do('add', 'demo'), h.out)
+    # What waits is not downloaded, not even to compare it.
+    for host, page in ('github.com', '/tree/main/'), ('gitlab.com', '/-/tree/main/'), ('codeberg.org', '/src/branch/main/'):
+        h = Home()
+        r = world.repo('maker/skills', under('skills/demo', old), age=20, host=host)
+        h.put(AGENTS, old)
+        h.do('add', f'https://{host}/maker/skills{page}skills/demo')
+        r.push(under('skills/demo', new))
+        h.put(CODEX, {**old, 'SKILL.md': md('demo', *text[:7], 'mine', 'mine too')})
+        world.asked.clear()
+        h.do('install', f'https://{host}/maker/skills{page}skills/demo', 'codex')
+        check(f'{host}, an edited copy while a version waits: that is not downloaded', 'waits until' in h.out and not any(r.head in a or '/HEAD/' in a for a in world.downloads()), (h.out, world.downloads()))
 
 
 @scenario
@@ -1340,6 +1398,7 @@ def where_from():
     h.put(AGENTS, {'SKILL.md': md('demo', 'version 3')})
     h.do('add', PAGE)
     check('a version beyond the hundredth is found', h.code == 0 and h.has(AGENTS, {'SKILL.md': md('demo', 'version 129')}), h.out)
+    wipe(h.path(AGENTS, 'demo'))   # which version an edited copy was is found out by the texts
     for host, page in (('gitlab.com', '/-/tree/main/'), ('codeberg.org', '/src/branch/main/')):
         r = world.repo('maker/other', host=host)
         for i in range(60):
