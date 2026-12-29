@@ -1660,6 +1660,27 @@ run() {   # what the scheduler calls
 }
 alike_names() { [ "$(printf %s "$1" | tr A-Z a-z)" = "$(printf %s "$2" | tr A-Z a-z)" ]; }
 no_answer() { echo "$host:$limit" > "$T/refusal"; die "$(why_not). Nothing was changed."; }   # turn_on runs in a process of its own: whoever started it looks there
+change_source() {   # the state at hand is of another source, or there is none: begins one of the new source. Leaves in $T/old.was the files of the old one, sets until_now
+    [ -z "$host" ] || until_now=$(label)
+    cut -d' ' -f2- "$T/file" > "$T/old.was"; : > "$T/add.was"; : > "$T/way.was"
+    if [ -n "$replacing" ] && [ -n "$host" ]; then   # its folders go over to the new source, and its days stay
+        was_days=$days; cat "$T/old" >> "$T/old.was";
+        [ "$until_now" != "$(host=$new_host repo=$new_repo; label)" ] || until_now=$(source_in_full)
+        grep '^add ' "$T/dir" > "$T/add.was"; cp "$T/way" "$T/way.was"; ours_so_far
+    fi
+    born=$created; new_skill "$skill"; created=$born S=$ROOT/$skill; cp "$T/add.was" "$T/dir"; cp "$T/way.was" "$T/way"
+    host=$new_host repo=$new_repo path=$new_path id=$new_id days=$was_days
+}
+none_from_there() {   # none of the copies is from the source: says whose they are, and ends
+    while read -r h d; do case $h in
+        link) say "$(echo "$d" | whole) is a link to where somebody develops the skill." ;;
+        *) say "$(echo "$d" | whole) is another skill of the same name, or somebody has changed it by hand: its SKILL.md was never published there." ;;
+    esac; done < "$T/other" >&2
+    [ -z "$unasked" ] || no_answer
+    [ -s "$T/other" ] || die "$skill is in no folder of a known program: install it first. Nothing was changed."
+    case $command:$target in add:*://*) grep -v '^link ' "$T/other" | cut -d' ' -f2- | while IFS= read -r d; do [ -e "$d/.git" ] || echo "$d"; done | programs_with | paste -sd' ' - > "$T/have" ;; *) : > "$T/have" ;; esac
+    die "none of the copies of $skill is from $(label). Nothing was changed.$([ ! -s "$T/have" ] || [ -z "$(cat "$T/have")" ] || echo " To install the one from there: $(how install "$(as_given)" "$(cat "$T/have")")")"
+}
 turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its own: a refusal ends only this
     trap 'exit 1' HUP INT TERM
     adding=1; S=$ROOT/$skill; mkdir -p "$S" || die "cannot write to $S"
@@ -1676,15 +1697,7 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
     fi
     had=$version until_now=
     if [ -z "$was_on" ]; then
-        [ -z "$host" ] || until_now=$(label)
-        cut -d' ' -f2- "$T/file" > "$T/old.was"; : > "$T/add.was"; : > "$T/way.was"
-        if [ -n "$replacing" ] && [ -n "$host" ]; then   # its folders go over to the new source, and its days stay
-            was_days=$days; cat "$T/old" >> "$T/old.was";
-            [ "$until_now" != "$(host=$new_host repo=$new_repo; label)" ] || until_now=$(source_in_full)
-            grep '^add ' "$T/dir" > "$T/add.was"; cp "$T/way" "$T/way.was"; ours_so_far
-        fi
-        born=$created; new_skill "$skill"; created=$born S=$ROOT/$skill; cp "$T/add.was" "$T/dir"; cp "$T/way.was" "$T/way"
-        host=$new_host repo=$new_repo path=$new_path id=$new_id days=$was_days
+        change_source
     fi
     days=${want_days:-$days} head= touched=
     while IFS= read -r d; do echo "$(hashes "$d/SKILL.md" | head -n 1) $d" >> "$T/yes"; done < "$T/agreed"
@@ -1700,14 +1713,7 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
     [ -z "$gone" ] || die "there is no such skill at $(label)${path:+, folder $(shown "$path")}: $gone. Nothing was changed."
     case $refused in *"no SKILL.md") die "the folder $(shown "${path:-of the repository}") at $(label) has no SKILL.md, so it is no skill. Nothing was changed." ;; esac
     if [ ! -s "$T/dir" ]; then
-        while read -r h d; do case $h in
-            link) say "$(echo "$d" | whole) is a link to where somebody develops the skill." ;;
-            *) say "$(echo "$d" | whole) is another skill of the same name, or somebody has changed it by hand: its SKILL.md was never published there." ;;
-        esac; done < "$T/other" >&2
-        [ -z "$unasked" ] || no_answer
-        [ -s "$T/other" ] || die "$skill is in no folder of a known program: install it first. Nothing was changed."
-        case $command:$target in add:*://*) grep -v '^link ' "$T/other" | cut -d' ' -f2- | while IFS= read -r d; do [ -e "$d/.git" ] || echo "$d"; done | programs_with | paste -sd' ' - > "$T/have" ;; *) : > "$T/have" ;; esac
-        die "none of the copies of $skill is from $(label). Nothing was changed.$([ ! -s "$T/have" ] || [ -z "$(cat "$T/have")" ] || echo " To install the one from there: $(how install "$(as_given)" "$(cat "$T/have")")")"
+        none_from_there
     fi
     [ -n "$was_on" ] || grep -v ' SKILL\.md$' "$T/old.was" >> "$T/old"   # of the source it had until now. By its SKILL.md the next run would take a copy for ours that is left alone now
     fresh=; [ -n "$was_on" ] || [ ! -s "$T/into" ] || fresh=1   # to be installed at once. If the skill is on already, the new folder gets what the others have, and what waits goes on waiting
@@ -2518,6 +2524,27 @@ one_on() {   # one that is on. 1: back
         if ask_days; then : > "$T/agreed"; put_on report_one; return 0; fi
     done
 }
+sort_unclear() {   # of the skills of $T/unclear: into $T/to_ask those that a person is to be asked about, into $T/not_found the others; one that is found after all is turned on
+    : > "$T/to_ask"; : > "$T/not_found"
+    while [ -z "$stopped_by" ] && read -r skill <&4; do
+        new_skill "$skill"; : > "$T/agreed"; limit= found=$T/found.$skill
+        if [ ! -s "$found/proved" ]; then
+            look_again; result=$?
+            if [ $result = 0 ]; then put_on_one_of_many || break; continue; fi
+            if [ $result != 3 ]; then if hourly; then stopped_by=$(when_over); break; fi; [ ! -s "$T/proved" ] || offers $result; fi
+        fi
+        if [ -z "$all_meant" ] || [ -s "$found/proved" ]; then echo "$skill" >> "$T/to_ask"
+        elif [ -s "$found/why" ]; then tell "$skill: $(cat "$found/why")"
+        else echo "$skill" >> "$T/not_found"; fi
+    done 4< "$T/unclear"
+}
+many_closing() {   # what is said at the end
+    if several "$T/not_found"; then tell "It was not found where these come from, so they were left out: $(listed_in "$T/not_found"). To turn one on, choose it by its number."
+    elif [ -s "$T/not_found" ]; then tell "It was not found where this one comes from, so it was left out: $(cat "$T/not_found"). To turn it on, choose it by its number."; fi
+    if [ -n "$stopped_by" ]; then
+        host=github.com; tell "$(why_not)." "$([ ! -s "$T/turned" ] || echo "Automatic updates are on: $(listed_in "$T/turned"). ")Choose the rest again $stopped_by: the program will go on from the same place."
+    elif [ -s "$T/turned" ]; then days=$want_days; tell "$(closing)"; else tell "Nothing was changed."; fi
+}
 many_on() {   # many_on [LINES to be said before]: turns on the skills of $T/picked, by itself as far as it can. all_meant: nobody has named them one by one, so only those are asked about whose source is proved but not certain. 1: back
     ask_days "$@" || return 1
     patient=1 nth=0 of=$(wc -l < "$T/picked" | tr -d ' ') stopped_by= column=$(awk '{ if (length > w) w = length } END { print w }' "$T/picked"); : > "$T/unclear"; : > "$T/turned"; turned_new=; tell ""
@@ -2535,27 +2562,12 @@ many_on() {   # many_on [LINES to be said before]: turns on the skills of $T/pic
         fi
         put_on_one_of_many || break
     done 4< "$T/picked"
-    : > "$T/to_ask"; : > "$T/not_found"
-    while [ -z "$stopped_by" ] && read -r skill <&4; do
-        new_skill "$skill"; : > "$T/agreed"; limit= found=$T/found.$skill
-        if [ ! -s "$found/proved" ]; then
-            look_again; result=$?
-            if [ $result = 0 ]; then put_on_one_of_many || break; continue; fi
-            if [ $result != 3 ]; then if hourly; then stopped_by=$(when_over); break; fi; [ ! -s "$T/proved" ] || offers $result; fi
-        fi
-        if [ -z "$all_meant" ] || [ -s "$found/proved" ]; then echo "$skill" >> "$T/to_ask"
-        elif [ -s "$found/why" ]; then tell "$skill: $(cat "$found/why")"
-        else echo "$skill" >> "$T/not_found"; fi
-    done 4< "$T/unclear"
+    sort_unclear
     while [ -z "$stopped_by" ] && read -r skill <&5; do
         new_skill "$skill"; : > "$T/agreed"
         set_source skip; case $? in 0) put_on_one_of_many || break ;; 3) ;; 4) [ -z "$limit" ] || ! hourly || { stopped_by=$(when_over); break; } ;; *) break ;; esac
     done 5< "$T/to_ask"
-    if several "$T/not_found"; then tell "It was not found where these come from, so they were left out: $(listed_in "$T/not_found"). To turn one on, choose it by its number."
-    elif [ -s "$T/not_found" ]; then tell "It was not found where this one comes from, so it was left out: $(cat "$T/not_found"). To turn it on, choose it by its number."; fi
-    if [ -n "$stopped_by" ]; then
-        host=github.com; tell "$(why_not)." "$([ ! -s "$T/turned" ] || echo "Automatic updates are on: $(listed_in "$T/turned"). ")Choose the rest again $stopped_by: the program will go on from the same place."
-    elif [ -s "$T/turned" ]; then days=$want_days; tell "$(closing)"; else tell "Nothing was changed."; fi
+    many_closing
 }
 put_on_one_of_many() {   # 1: GitHub's limit has come
     old_one=; ! is_on "$skill" || old_one=1

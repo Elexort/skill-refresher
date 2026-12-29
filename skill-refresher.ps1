@@ -152,7 +152,7 @@ $Wait = 2                                     # days before a new version is ins
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Latin = [Text.Encoding]::GetEncoding(28591)  # a letter for a byte
 $Me = $MyInvocation.MyCommand.ScriptBlock.File # empty when it came from the web
-$G = @{ Limit = $null; Code = 0; Lock = $null; Exit = 0; Asking = $false; Days = $null; Into = @(); Agreed = @(); Broken = $false; Found = @{}; Held = 0; Moving = $null; Waiting = $false; Asked = @{}; LooksAgain = $false; AllMeant = $false; Replacing = $false; Everywhere = $false; Gives = @(); Copies = @(); Latest = $null; Repos = @{}; BranchBorn = @{}; Trees = @{}; TreeAt = @{}; Past = @{}; Before = @{}
+$G = @{ Limit = $null; Code = 0; Lock = $null; Exit = 0; Asking = $false; Days = $null; Into = @(); Agreed = @(); Broken = $false; Found = @{}; Held = 0; Moving = $null; Waiting = $false; Asked = @{}; ToAsk = @(); Nowhere = @(); LooksAgain = $false; AllMeant = $false; Replacing = $false; Everywhere = $false; Gives = @(); Copies = @(); Latest = $null; Repos = @{}; BranchBorn = @{}; Trees = @{}; TreeAt = @{}; Past = @{}; Before = @{}
     Big = @{}; Main = @{}; Pushes = @{}; Now = 0L; Silent = $null }
 $X = @{}                                      # the skill in hand: see "State"
 
@@ -1746,12 +1746,36 @@ function Remove-Rest($Folder) {   # of a skill that was removed while it was bei
     try { Remove-Folder $Folder; if ((Test-Folder $Root) -and -not [IO.Directory]::GetFileSystemEntries($Root)) { [IO.Directory]::Delete($Root) } } catch { }
 }
 function Stop-NoAnswer { $G.Refusal = @{ Host = $X.host; Limit = $G.Limit }; throw "$(Get-WhyNot). Nothing was changed." }   # whoever turns on several skills looks there
+function Switch-Source($To, $Folder, $Days) {   # the state at hand is of another source, or there is none: begins one of the new source. Returns the files of the old one, sets UntilNow
+    $until = ''; $adds = @(); $ways = @()
+    if ($X.host) { $until = Get-Label }
+    $earlier = @($X.file)
+    if ($G.Replacing -and $X.host) {   # its folders go over to the new source, and its days stay
+        $days = $X.days; $earlier += $X.old
+        if ($until -eq (Get-Label $to)) { $until = Get-SourceInFull }
+        $adds = @($X.dir | Where-Object { $_.Was -eq 'add' }); $ways = $X.way; $G.Agreed = @(@($G.Agreed) + @(Get-OursSoFar $folder) | Select-Object -Unique)
+    }
+    [void](Read-State "$folder\none"); $X.Folder = $folder; $X.Skill = $to.Skill; $X.dir = $adds; $X.way = $ways
+    foreach ($k in 'host', 'repo', 'path', 'id') { $X[$k] = "$($to[$k])" }
+    $X.days = $days
+    $X.UntilNow = $until; $earlier
+}
+function Stop-NoneThere {   # none of the copies is from the source: says whose they are, and ends
+    foreach ($o in $X.other) {
+        Write-Out -Bad $(if ($o.Was -eq 'link') { "$(Get-Unbroken $o.Path) is a link to where somebody develops the skill." }
+            else { "$(Get-Unbroken $o.Path) is another skill of the same name, or somebody has changed it by hand: its SKILL.md was never published there." })
+    }
+    if ($X.Unasked) { Stop-NoAnswer }
+    if (-not $X.other) { throw "$($X.Skill) is in no folder of a known program: install it first. Nothing was changed." }
+    $have = @(if ($command -eq 'add' -and $target -match '://') { Get-ProgramsWith @($X.other | Where-Object { $_.Was -ne 'link' -and -not (Test-Path -LiteralPath "$($_.Path)\.git") } | ForEach-Object { $_.Path }) })
+    throw "none of the copies of $($X.Skill) is from $(Get-Label). Nothing was changed.$(if ($have) { " To install the one from there: $(Get-How install (Get-AsGiven) @have)" })"
+}
 function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
     $to = $X.Clone(); $folder = Join-Path $Root $to.Skill; $held = $false; $locked = $false
     try {
         [void][IO.Directory]::CreateDirectory($folder)
         if (-not (Wait-Lock $folder)) { throw "$($to.Skill) is being updated right now. Try again in a few minutes." }
-        $locked = $true; $earlier = @(); $wasOn = $false; $days = $Wait; $until = ''; $adds = @(); $ways = @(); $before = try { [IO.File]::ReadAllBytes("$folder\state") } catch { }
+        $locked = $true; $earlier = @(); $wasOn = $false; $days = $Wait; $before = try { [IO.File]::ReadAllBytes("$folder\state") } catch { }
         if ((Read-State $folder) -and "$($X.host) $($X.repo)" -eq "$($to.host) $($to.repo)" -and (-not $G.Replacing -or -not $to.id -or $X.id -eq $to.id)) {
             $days = $X.days
             $wasOn = $to.path -in $X.path, $X.there
@@ -1763,18 +1787,9 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         }
         $had = $X.version
         if (-not $wasOn) {
-            if ($X.host) { $until = Get-Label }
-            $earlier = @($X.file)
-            if ($G.Replacing -and $X.host) {   # its folders go over to the new source, and its days stay
-                $days = $X.days; $earlier += $X.old
-                if ($until -eq (Get-Label $to)) { $until = Get-SourceInFull }
-                $adds = @($X.dir | Where-Object { $_.Was -eq 'add' }); $ways = $X.way; $G.Agreed = @(@($G.Agreed) + @(Get-OursSoFar $folder) | Select-Object -Unique)
-            }
-            [void](Read-State "$folder\none"); $X.Folder = $folder; $X.Skill = $to.Skill; $X.dir = $adds; $X.way = $ways
-            foreach ($k in 'host', 'repo', 'path', 'id') { $X[$k] = "$($to[$k])" }
-            $X.days = $days
+            $earlier = Switch-Source $to $folder $days
         }
-        $X.Adding = $true; $X.WasOn = $wasOn; $X.UntilNow = $until; $X.Given = "$($to.path)"; $X.Created = $to.Created; $X.head = ''; $X.touched = ''
+        $X.Adding = $true; $X.WasOn = $wasOn; $X.UntilNow = "$($X.UntilNow)"; $until = $X.UntilNow; $X.Given = "$($to.path)"; $X.Created = $to.Created; $X.head = ''; $X.touched = ''
         if ("$($G.Days)") { $X.days = $G.Days }
         if ($G.Replacing) { $X.way = @($X.way) + $G.Gives }
         foreach ($d in $G.Agreed) { $X.yes += @{ Was = @(Get-Hashes "$d\SKILL.md")[0]; Path = $d } }
@@ -1791,14 +1806,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         if ($X.gone) { throw "there is no such skill at $(Get-Label)$($in): $($X.gone). Nothing was changed." }
         if ($X.refused -like '*no SKILL.md') { throw "the folder $(if ($X.path) { Get-Shown $X.path } else { 'of the repository' }) at $(Get-Label) has no SKILL.md, so it is no skill. Nothing was changed." }
         if (-not $X.dir) {
-            foreach ($o in $X.other) {
-                Write-Out -Bad $(if ($o.Was -eq 'link') { "$(Get-Unbroken $o.Path) is a link to where somebody develops the skill." }
-                    else { "$(Get-Unbroken $o.Path) is another skill of the same name, or somebody has changed it by hand: its SKILL.md was never published there." })
-            }
-            if ($X.Unasked) { Stop-NoAnswer }
-            if (-not $X.other) { throw "$($X.Skill) is in no folder of a known program: install it first. Nothing was changed." }
-            $have = @(if ($command -eq 'add' -and $target -match '://') { Get-ProgramsWith @($X.other | Where-Object { $_.Was -ne 'link' -and -not (Test-Path -LiteralPath "$($_.Path)\.git") } | ForEach-Object { $_.Path }) })
-            throw "none of the copies of $($X.Skill) is from $(Get-Label). Nothing was changed.$(if ($have) { " To install the one from there: $(Get-How install (Get-AsGiven) @have)" })"
+            Stop-NoneThere
         }
         Add-Old @($earlier | Where-Object { $_.File -cne 'SKILL.md' })   # of the source it had until now. By its SKILL.md the next run would take a copy for ours that is left alone now
         $fresh = $G.Into -and -not $wasOn   # to be installed at once. If the skill is on already, the new folder gets what the others have, and what waits goes on waiting
@@ -2608,6 +2616,31 @@ function Edit-One($Skill) {   # one that is on. $false: back
         if (Read-Days) { $G.Agreed = @(); [void](Start-Updates 'Write-One'); return $true }
     }
 }
+function Split-Unclear($Unclear) {   # of these skills: into $G.ToAsk those that a person is to be asked about, into $G.Nowhere the others; one that is found after all is turned on
+    $G.ToAsk = @(); $G.Nowhere = @()
+    foreach ($s in $unclear) {
+        if ($G.StoppedBy) { break }
+        New-Skill $s; $G.Agreed = @(); $G.Limit = $null
+        if (-not $G.Found[$s].Proved) {
+            $G.GoneFrom = ''; $found = Search-Again
+            if ('same' -ne $found) {   # in this order: a yes on the left would make a yes of the word
+                if ($found) { [void](Start-OneOfMany); continue }
+                if (Test-Hourly $X.host $G.Limit) { $G.StoppedBy = @{ Limit = $G.Limit }; break }
+                if ($G.Proved) { Save-Offers $found }
+            }
+        }
+        if (-not $G.AllMeant -or $G.Found[$s].Proved) { $G.ToAsk += $s } elseif ($G.Found[$s].Why) { Write-Out "$($s): $($G.Found[$s].Why)" } else { $G.Nowhere += $s }
+    }
+}
+function Write-ManyClosing {   # what is said at the end
+    $nowhere = @($G.Nowhere)
+    if ($nowhere.Count -gt 1) { Write-Out "It was not found where these come from, so they were left out: $($nowhere -join ', '). To turn one on, choose it by its number." }
+    elseif ($nowhere) { Write-Out "It was not found where this one comes from, so it was left out: $nowhere. To turn it on, choose it by its number." }
+    if ($G.StoppedBy) {
+        $X.host = 'github.com'; $G.Limit = $G.StoppedBy.Limit
+        Write-Out "$(Get-WhyNot).", "$(if ($G.Turned) { "Automatic updates are on: $($G.Turned -join ', '). " })Choose the rest again $(Get-WhenOver $G.Limit): the program will go on from the same place."
+    } elseif ($G.Turned) { $X.days = $G.Days; Write-Out (Get-Closing $G.Turned -New:$G.TurnedNew) } else { Write-Out 'Nothing was changed.' }
+}
 function Enable-Many($Picked, $Before) {   # turns them on, by itself as far as it can. Before: lines to be said first. $G.AllMeant: nobody has named them one by one, so only those are asked about whose source is proved but not certain. $false: back
     if (-not (Read-Days $Before)) { return $false }
     $G.Patient = $true; $G.StoppedBy = $null; $G.Turned = @(); $G.TurnedNew = $false; $unclear = @(); $nth = 0
@@ -2626,32 +2659,14 @@ function Enable-Many($Picked, $Before) {   # turns them on, by itself as far as 
         }
         if (-not (Start-OneOfMany)) { break }
     }
-    $ask = @(); $nowhere = @()
-    foreach ($s in $unclear) {
-        if ($G.StoppedBy) { break }
-        New-Skill $s; $G.Agreed = @(); $G.Limit = $null
-        if (-not $G.Found[$s].Proved) {
-            $G.GoneFrom = ''; $found = Search-Again
-            if ('same' -ne $found) {   # in this order: a yes on the left would make a yes of the word
-                if ($found) { [void](Start-OneOfMany); continue }
-                if (Test-Hourly $X.host $G.Limit) { $G.StoppedBy = @{ Limit = $G.Limit }; break }
-                if ($G.Proved) { Save-Offers $found }
-            }
-        }
-        if (-not $G.AllMeant -or $G.Found[$s].Proved) { $ask += $s } elseif ($G.Found[$s].Why) { Write-Out "$($s): $($G.Found[$s].Why)" } else { $nowhere += $s }
-    }
-    foreach ($s in $ask) {
+    Split-Unclear $unclear
+    foreach ($s in $G.ToAsk) {
         if ($G.StoppedBy) { break }
         New-Skill $s; $G.Agreed = @(); $G.Limit = $null; $a = Select-Source -Skip
         if ($a -eq 'back') { break } elseif ($a -eq 'yes') { [void](Start-OneOfMany) }
         elseif ($a -eq 'no' -and (Test-Hourly $X.host $G.Limit)) { $G.StoppedBy = @{ Limit = $G.Limit } }
     }
-    if ($nowhere.Count -gt 1) { Write-Out "It was not found where these come from, so they were left out: $($nowhere -join ', '). To turn one on, choose it by its number." }
-    elseif ($nowhere) { Write-Out "It was not found where this one comes from, so it was left out: $nowhere. To turn it on, choose it by its number." }
-    if ($G.StoppedBy) {
-        $X.host = 'github.com'; $G.Limit = $G.StoppedBy.Limit
-        Write-Out "$(Get-WhyNot).", "$(if ($G.Turned) { "Automatic updates are on: $($G.Turned -join ', '). " })Choose the rest again $(Get-WhenOver $G.Limit): the program will go on from the same place."
-    } elseif ($G.Turned) { $X.days = $G.Days; Write-Out (Get-Closing $G.Turned -New:$G.TurnedNew) } else { Write-Out 'Nothing was changed.' }
+    Write-ManyClosing
     $true
 }
 function Start-OneOfMany {   # $false: GitHub's limit has come
