@@ -63,6 +63,26 @@ Found by `tests/paths.py`, for the case of `config.md`: a file that comes with t
 **16. A deleted config where the author now has a folder: a day late, and with a wrong reason** (clone; new in 5b3762f). The person has deleted `config.json`, the next version has a folder `config.json/`.
 - What happens: the version does not come, but the deleted old file is back, and it says "some of its files could not be replaced: another program is using them, or they may not be changed". Nobody uses them. The next day the version comes by itself. Before 5b3762f it was refused as edited. Small and very rare.
 
+## Faults from the second part (whatever else can lie there and happen)
+
+Seen on 351294e, on both systems; the list is `tests/paths_folders.py`.
+
+**17. Turned off in the middle of an update that was broken off, a skill stays half done for good, and nobody says so** (ordinary folder).
+- The chain: the power goes, or the program is killed, while it puts files in place; before the next daily run the person says `remove`, `remove-all` or `uninstall`. The answer: "demo is no longer kept up to date. The skill itself stays where it is."
+- What is left, by the place where it was broken off: files of both versions, the old SKILL.md beside new scripts; or, where the skill was only being installed, a folder without SKILL.md. In both the program's own working folder `.skill-refresher/` stays inside, with copies of the new files.
+- If it was being installed, the way back is barred too: `add` does not see it, and `install` once more says "~/.agents/skills/demo is there, but has no SKILL.md: left alone", so the shared folder gets no skill until the person deletes that folder. A half updated one is put right by `add` or `install`.
+- Where another skill was being replaced, `remove` does put that one back, or finishes: the person's files are all there. Only what comes to an empty place, and an update of the skill itself, stay half done.
+- Expected: README, "Nothing breaks. A skill is never left half updated, even if the computer is switched off in the middle."
+- Rare, for it takes two things on one day; but it is silent and lasts, and turning off is what a person does who has seen that something went wrong.
+
+**18. `remove` that is killed leaves the task in the scheduler, and no command takes it away.** The state goes first, the task last. After a kill between them `remove` says "no skill is kept up to date", `uninstall` "The program is gone", and the task starts something every day that does nothing or is not there any more.
+- With `remove-all` and `uninstall` the same for the skill at hand. Turning the same skill on again and off takes it away.
+- Killed at this moment and also earlier in the middle of replacing another skill (two kills), the folder of the person's stays under the hidden name `.agents/skills/.skill-refresher.demo`, and no later command looks there. It is not lost, but nobody tells of it.
+- Expected: `remove` says of itself in the code "to its end: without the state nobody would know of the task"; that holds against Ctrl+C, not against a kill or the power. Harmless, but it breaks "leaves nothing behind".
+
+**19. A key is lost beside an edited copy of a version long past** (found by the lead, the same here). `add ADDRESS` or `install` on an old copy with a line of the person's in SKILL.md, of which less than half is still in the newest version: it is taken for another skill, and the folder is replaced with `login.txt` and `notes/mine.txt` in it.
+The answer says only "another skill of the same name, or one changed by hand". Being repaired.
+
 ## Right by the rules, and still a surprise
 
 **9. Whoever pushes their config loses it from the folder, whoever leaves it lying keeps it** (clone). Config edited, committed and pushed to a repository of their own; the next version comes: the folder gets the author's config. The person's is only in their own repository. If the config is

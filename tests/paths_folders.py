@@ -1,0 +1,1204 @@
+"""The second part of the chains of paths.py, which starts them: whatever can lie in the place of a skill, and what becomes of it.
+
+A chain is "LIES, claude LIES, codex LIES, second LIES: step, step": what lies in the shared folder, in that of Claude Code, in Codex's own, and as another skill called "second" in the shared folder; what is not named is not there.
+What can lie there is the functions of Folders beginning with lay_, with a blank for the underscore. A step "install broken at 7" is killed before the seventh change it makes to files; "install broken anywhere" is tried anew for every one of them.
+What has to come of it is worked out in Folders.may from README and the decisions, not from the script.
+"""
+import json, os, re, shutil, signal, subprocess, time
+import paths, test
+from paths import Case, Place, data, is_link
+from test import AGENTS, CLAUDE, CODEX, ME, WINDOWS, WORK, link, md, world
+from hosts import git as at_host, wipe
+
+NAMES = {'shared': (AGENTS, 'demo'), 'claude': (CLAUDE, 'demo'), 'codex': (CODEX, 'demo'), 'second': (AGENTS, 'second')}
+OURS, THEIRS, FORK = 'maker/skills', 'other/demo', 'fan/demo'
+LONG_AGO = [f'line {i} as it was long ago, in other words altogether' for i in range(12)]
+LONG = [f'line {i} of the skill, as its author wrote it' for i in range(12)]
+
+
+def ours(n, name='demo', far=False):
+    """far: of the text less than half is still in the next version"""
+    return {'SKILL.md': md(name, *(LONG[:3] + LONG_AGO[3:] if far else LONG), f'version {n}'), 'tool.sh': ('run', f'echo ours {n}\n'), 'lib/table.txt': f'table {n}\n', f'lib/part{n}.txt': f'part {n}\n', 'data/same.txt': 'same\n'}
+
+
+def theirs(n):
+    return {'SKILL.md': md('demo', *[f'quite another text {i}' for i in range(12)], f'number {n}'), 'tool.sh': ('run', f'echo other {n}\n'), 'scripts/x.sh': ('run', f'echo x {n}\n'), f'gone/b{n}.txt': 'b\n'}
+
+
+# ---- The kill: every change to a file outside the temporary folder is counted, and before the one asked for everything is ended ----
+COUNTED = r'''#!/bin/sh
+case " $* " in *" $HOME/tmp/"*" $HOME/tmp/"*|*" $HOME/tmp/"*) mine=1; for a; do case $a in "$HOME/tmp/"*|-*) ;; "$HOME"/*|[!/]*) mine= ;; esac; done ;; *) mine= ;; esac
+case "NAME $*" in "git "*) case " $* " in *" update-ref "*|*" reset "*|*" checkout "*|*" merge "*|*" fetch "*|*" clone "*|*" stash "*|*" worktree "*) ;; *) mine=1 ;; esac ;; esac   # git that only looks is no change
+if [ -z "$mine" ]; then
+    echo "NAME $*" >> "$SR_KILL/done"; n=$(wc -l < "$SR_KILL/done")
+    [ $((n)) != "$SR_AT" ] || kill -9 0
+fi
+exec REAL "$@"
+'''
+CLASS = r'''
+using System; using System.IO; using System.Text;
+public static class SrStep { public static void Go(string what) { var home = Environment.GetEnvironmentVariable("USERPROFILE"); if (what.StartsWith(home + "\\tmp\\", StringComparison.OrdinalIgnoreCase)) return;
+    var log = Environment.GetEnvironmentVariable("SR_KILL") + "\\done"; File.AppendAllText(log, what + "\n"); if (File.ReadAllLines(log).Length.ToString() == Environment.GetEnvironmentVariable("SR_AT")) System.Diagnostics.Process.GetCurrentProcess().Kill(); } }
+public static class SrFile {
+    public static void Delete(string a) { SrStep.Go(a); File.Delete(a); }
+    public static void Move(string a, string b) { SrStep.Go(b); File.Move(a, b); }
+    public static void Replace(string a, string b, string c, bool d) { SrStep.Go(b); File.Replace(a, b, string.IsNullOrEmpty(c) ? null : c, d); }
+    public static void Copy(string a, string b) { SrStep.Go(b); File.Copy(a, b); }
+    public static void Copy(string a, string b, bool c) { SrStep.Go(b); File.Copy(a, b, c); }
+    public static void WriteAllText(string a, string b) { SrStep.Go(a); File.WriteAllText(a, b); }
+    public static void WriteAllText(string a, string b, Encoding c) { SrStep.Go(a); File.WriteAllText(a, b, c); }
+    public static void WriteAllLines(string a, string[] b) { SrStep.Go(a); File.WriteAllLines(a, b); }
+    public static void WriteAllLines(string a, string[] b, Encoding c) { SrStep.Go(a); File.WriteAllLines(a, b, c); }
+    public static void WriteAllBytes(string a, byte[] b) { SrStep.Go(a); File.WriteAllBytes(a, b); }
+    public static void SetAttributes(string a, FileAttributes b) { SrStep.Go(a); File.SetAttributes(a, b); } }
+public static class SrFolder {
+    public static DirectoryInfo CreateDirectory(string a) { if (!Directory.Exists(a)) SrStep.Go(a); return Directory.CreateDirectory(a); }
+    public static void Delete(string a) { SrStep.Go(a); Directory.Delete(a); }
+    public static void Move(string a, string b) { SrStep.Go(b); Directory.Move(a, b); } }
+'''
+
+
+def killing():
+    """The script, or the tools it is given, with a counter of changes; made once"""
+    where = WORK / 'killing'
+    if where.exists():
+        return where
+    where.mkdir()
+    if WINDOWS:
+        t = test.patched()
+        t = re.sub(r'\[IO\.File\]::(Delete|Move|Replace|Copy|WriteAllText|WriteAllLines|WriteAllBytes|SetAttributes)\(', r'[SrFile]::\1(', t)
+        t = re.sub(r'\[IO\.Directory\]::(CreateDirectory|Delete|Move)\(', r'[SrFolder]::\1(', t)
+        t = re.sub(r'(\$(?:i|folder))\.Delete\(\)', r'[SrStep]::Go(\1.FullName); \1.Delete()', t)
+        t = t.replace('(Get-Item -LiteralPath $Path -Force).Delete()', '[SrStep]::Go($Path); (Get-Item -LiteralPath $Path -Force).Delete()')
+        at = re.search(r"(?m)^\s*\$Web = '", t).start()
+        (where / 'steps.cs').write_text(CLASS, encoding='utf-8')   # built once, beforehand: the compiler cannot do with the letters in the made-up home
+        subprocess.run(['powershell', '-NoProfile', '-Command', f"Add-Type -Path '{where}\\steps.cs' -OutputAssembly '{where}\\steps.dll'"], check=True, capture_output=True)
+        (where / test.SCRIPT.name).write_text(t[:at] + f"Add-Type -Path '{where}\\steps.dll'\n" + t[at:], encoding='utf-8', newline='\n')
+    else:
+        for tool in 'mv', 'rm', 'rmdir', 'mkdir', 'ln', 'cp', 'chmod', 'git':
+            under = WORK / 'bin' / tool   # the suite has a cp of its own there
+            real = str(under) if under.exists() else shutil.which(tool)
+            (where / tool).write_text(COUNTED.replace('NAME', tool).replace('REAL', real))
+            (where / tool).chmod(0o755)
+    return where
+
+
+class Folders(Case):
+    git_kind, half, hand, mine, hidden = False, {}, [], None, False
+    kill_at = steps_done = None
+    after_break = False
+
+    def __init__(self, text):
+        self.text = text
+        self.kind, _, steps = text.partition(': ')
+        self.steps = steps.split(', ')
+        self.odd, self.seen = [], []
+        self.h = h = Place()
+        if Place.lines:
+            Place.lines.write_text('')
+        self.slots, self.lies = {}, {}
+        for part in self.kind.split(', '):
+            first, _, rest = part.partition(' ')
+            place, kind = (first, rest) if first in NAMES and rest else ('shared', part)
+            self.lies[place] = kind
+        root = any(k.startswith(('its clone', 'link to its clone', 'fork', 'its worktree')) for k in self.lies.values())
+        self.under = '' if root else 'skills/demo/'
+        self.repos, self.pushed, self.all = {}, {}, {}   # pushed: the commits of the versions
+        self.ours_name = 'maker/demo' if root else OURS
+        self.page = {'ours': f'https://github.com/{self.ours_name}' + ('' if root else '/tree/main/skills/demo'), 'theirs': f'https://github.com/{THEIRS}', 'second': f'https://github.com/{OURS}/tree/main/skills/second'}
+        self.r = self.repos['ours'] = world.repo(self.ours_name, age=100)
+        self.n = {'ours': 0, 'theirs': 0, 'second': 0}
+        self.versions = {'ours': [], 'theirs': [], 'second': []}   # [files, when], the newest last
+        self.publish('ours', ago=90, files=ours(1, far=True) if 'far behind' in self.kind else None)
+        self.publish('ours', ago=20)
+        self.repos['theirs'] = world.repo(THEIRS, age=100)
+        self.publish('theirs', ago=80)
+        world.catalogue.append(('demo', self.ours_name, 5))
+        if 'second' in self.lies:
+            if root:
+                self.repos['second'] = world.repo(OURS, age=100)
+            else:
+                self.repos['second'] = self.r
+            self.publish('second', ago=90)
+            self.publish('second', ago=20)
+            world.catalogue.append(('second', OURS, 5))
+        for d in '.claude', '.codex':
+            h.path(d).mkdir()
+            h.path(d, 'settings').write_text('x')
+        self.precious, self.commits, self.links = {}, {}, {}   # what is nowhere else: {text: where}, {commit: what}
+        for place, kind in self.lies.items():
+            folder, name = NAMES[place]
+            self.at = h.path(folder, name)
+            self.slots[place] = self.at
+            self.at.parent.mkdir(parents=True, exist_ok=True)
+            self.place_name = place
+            getattr(self, 'lay_' + kind.replace(' ', '_'))()
+        for place in NAMES:
+            if place != 'second' or 'second' in self.lies:
+                self.slots.setdefault(place, h.path(*NAMES[place]))
+        self.copies = {p: 'plain' for p in self.slots.values()}
+        self.turned, self.is_on, self.said_before = None, None, ''
+        self.obstacle, self.gives_way = False, set()
+        h.put(AGENTS, {'SKILL.md': md('neighbour', 'not concerned'), 'config.json': 'x'}, name='neighbour')
+        h.put(AGENTS, {'loose.txt': 'x'}, name=None)
+        self.beside = self.outside()
+
+    # ---- the authors ----
+    def publish(self, who, ago=0, new=False, files=None):
+        self.n[who] += 1
+        n = self.n[who]
+        files = files or {'ours': ours, 'theirs': theirs, 'second': lambda n: ours(n, 'second')}[who](n)
+        r = self.repos[who]
+        under = {'ours': self.under, 'theirs': '', 'second': 'skills/second/'}[who]
+        was = {k: None for k in r.files if k.startswith(under) and k != 'README.md'}
+        c = r.push({**was, **{under + k: v for k, v in files.items()}, **({} if who == 'theirs' or who == 'ours' and not under else {'README.md': 'x'})}, ago=ago, new=new)
+        self.versions[who].append((files, world.now() - ago * 86400))
+        self.pushed.setdefault(who, []).append(c)
+        self.all[c] = files
+        return c
+
+    def new_version(self):
+        self.publish('ours')
+
+    def new_second(self):
+        self.publish('second')
+
+    def new_other_version(self):
+        self.publish('theirs')
+
+    def removes(self):
+        self.r.push({k: None for k in self.r.files if k.startswith(self.under)} | {'README.md': 'nothing here'})
+        self.gone = 'removed'
+
+    def puts_back(self):
+        files = self.versions['ours'][-1][0]
+        self.r.push({self.under + k: v for k, v in files.items()})
+        self.gone = None
+
+    def moves(self):
+        files = self.versions['ours'][-1][0]
+        was, self.under = self.under, 'tools/new-place/'
+        self.r.push({**{was + k: None for k in files}, **{self.under + k: v for k, v in files.items()}, 'README.md': 'x'})
+
+    def moves_and_changes(self):
+        self.moves()
+        self.publish('ours')
+
+    def moves_near_another(self):
+        """and another skill of the name is put in the former place"""
+        was = self.under
+        self.moves()
+        self.r.push({was + k: v for k, v in theirs(7).items()})
+
+    def replaced_by_another(self):
+        """in the very folder: another skill, all of it"""
+        self.r.push({**{k: None for k in self.r.files if k.startswith(self.under) and k != 'README.md'}, **{self.under + k: v for k, v in theirs(8).items()}})
+        self.versions['ours'].append((theirs(8), world.now()))
+
+    def repository_renamed(self):
+        world.rename(self.r, 'maker/new-name')
+
+    def repository_deleted(self):
+        world.delete(self.r)
+        self.gone = 'deleted'
+
+    def made_anew_the_same(self):
+        """deleted, and somebody makes one of the name with the same files and a new version"""
+        files = {self.under + k: v for k, v in ours(9).items()}
+        world.delete(self.r)
+        self.stranger = world.repo(self.ours_name, {**files, **({'README.md': 'x'} if self.under else {})}, age=1)
+        self.gone = 'anew'
+
+    def renamed_and_taken(self):
+        """renamed, and a stranger takes the former name"""
+        self.repository_renamed()
+        self.stranger = world.repo(self.ours_name, {self.under + k: v for k, v in theirs(9).items()}, age=1)
+
+    def rewrites(self):
+        self.publish('ours', new=True)
+
+    def goes_back(self):
+        """a new version with the files of the one before"""
+        self.publish('ours', files=self.versions['ours'][-2][0])
+
+    # ---- what can lie there ----
+    def write(self, files, at=None):
+        at = at or self.at
+        for f, v in files.items():
+            (at / f).parent.mkdir(parents=True, exist_ok=True)
+            (at / f).write_bytes(data(v))
+            if isinstance(v, tuple):
+                (at / f).chmod(0o755)
+
+    def own(self, name, at=None, text=None):
+        """a file that is nowhere else"""
+        at = at or self.at
+        text = (text or f'only here: {self.place_name} {name}\n').encode()
+        (at / name).parent.mkdir(parents=True, exist_ok=True)
+        (at / name).write_bytes(text)
+        self.precious[text] = (self.place_name, name)
+
+    def lay_nothing(self):
+        pass
+
+    def lay_newest(self):
+        self.write(self.versions['second' if self.place_name == 'second' else 'ours'][1][0])
+
+    def lay_old(self):
+        self.write(self.versions['second' if self.place_name == 'second' else 'ours'][0][0])
+
+    def lay_old_with_own(self):
+        self.lay_old()
+        self.own('login.txt')
+        self.own('notes/mine.txt')
+
+    def edited(self):
+        """a line of the person's in SKILL.md"""
+        with open(self.at / 'SKILL.md', 'ab') as f:
+            f.write(b'a line of mine\n')
+
+    def lay_old_edited_with_own(self):
+        self.lay_old_with_own()
+        self.edited()
+
+    lay_far_behind = lay_old
+    lay_far_behind_with_own = lay_old_with_own
+    lay_far_behind_edited_with_own = lay_old_edited_with_own
+
+    def lay_far_behind_edited(self):
+        self.lay_old()
+        self.edited()
+
+    def lay_other(self):
+        self.write(self.versions['theirs'][0][0])
+
+    def lay_other_with_own(self):
+        self.lay_other()
+        self.own('login.txt')
+
+    def lay_unknown(self):
+        """a skill that the person has written, nowhere published"""
+        self.write({'SKILL.md': md(self.at.name, *[f'my own words {i}' for i in range(12)]), 'my.sh': 'echo mine\n'})
+        self.precious[(self.at / 'SKILL.md').read_bytes()] = (self.place_name, 'SKILL.md')
+
+    def lay_empty(self):
+        self.at.mkdir()
+
+    def lay_notes(self):
+        """no SKILL.md"""
+        self.own('mine.txt')
+
+    def lay_skills_inside(self):
+        self.write({'one/SKILL.md': md('one', 'x'), 'two/SKILL.md': md('two', 'y')})
+        self.precious.update({(self.at / f'{k}/SKILL.md').read_bytes(): (self.place_name, f'{k}/SKILL.md') for k in ('one', 'two')})
+
+    def lay_file(self):
+        self.at.write_bytes(b'only here: a file\n')
+        self.precious[b'only here: a file\n'] = (self.place_name, '')
+
+    # -- links --
+    def lay_link_to_shared(self):
+        link(self.at, self.h.path(AGENTS, self.at.name))
+
+    def away(self, files, name='Documents/demo'):
+        d = self.h.path(name)
+        self.write(files, d)
+        link(self.at, d)
+        return d
+
+    def lay_link_to_old(self):
+        self.away(self.versions['ours'][0][0])
+
+    def lay_link_to_other(self):
+        self.away(self.versions['theirs'][0][0])
+
+    def lay_link_to_nothing(self):
+        d = self.away({'x': 'x'})
+        wipe(d)
+
+    def lay_link_into_checkout(self):
+        self.checkout(self.versions['ours'][0][0])
+
+    def lay_link_into_other_checkout(self):
+        self.checkout(self.versions['theirs'][0][0])
+
+    def checkout(self, files):
+        self.write(files, self.h.path('dev/skills/demo'))
+        self.write({'README.md': 'dev'}, self.h.path('dev'))
+        dev = self.h.path('dev')
+        for a in ['init', '-q', '-b', 'main'], ['add', '-A'], [*ME, 'commit', '-q', '-m', 'all']:
+            self.git(*a, where=dev)
+        link(self.at, dev / 'skills/demo')
+
+    def lay_link_to_its_clone(self):
+        self.clone('ours', self.h.path('dev/demo'), back=1)
+        link(self.at, self.h.path('dev/demo'))
+
+    def lay_link_to_other_clone(self):
+        self.clone('theirs', self.h.path('dev/demo'))
+        link(self.at, self.h.path('dev/demo'))
+
+    # -- under git --
+    def clone(self, who, at=None, back=0, more=()):
+        at, r = at or self.at, self.repos[who]
+        at.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(['git', 'clone', '-q', '-c', 'core.autocrlf=false', *more, f'{world.web}github.com/{r.name}.git', str(at)], check=True)
+        g = lambda *a: self.git(*a, where=at)
+        g('remote', 'set-url', 'origin', f'https://github.com/{r.name}.git')
+        if back:
+            g('reset', '-q', '--hard', f'HEAD~{back}')
+            g('update-ref', 'refs/remotes/origin/main', 'HEAD')
+        return g
+
+    def lay_its_clone(self):
+        self.clone('ours', back=1)
+
+    def lay_its_clone_newest(self):
+        self.clone('ours')
+
+    def lay_its_clone_with_own(self):
+        self.lay_its_clone()
+        self.own('login.txt')
+
+    def lay_its_clone_far_behind_with_own(self):
+        self.lay_its_clone_with_own()
+
+    def lay_its_clone_far_behind_edited_with_own(self):
+        self.lay_its_clone_with_own()
+        self.edited()
+
+    def lay_its_worktree(self):
+        self.clone('ours', self.h.path('dev/main'))('worktree', 'add', '-q', '-b', 'here', str(self.at))
+        self.git('reset', '-q', '--hard', 'HEAD~1', where=self.at)
+
+    def fork(self):
+        """somebody's fork of ours, one commit further"""
+        r = self.repos.get('fork')
+        if not r:
+            r = self.repos['fork'] = world.repo(FORK, age=50, parent=self.ours_name)
+            at_host(self.r.dir, 'push', '-q', str(r.dir), 'main:main')
+            r.files, r.log = dict(self.r.files), list(self.r.log)
+            r.push({'fork.txt': 'by the fork\n'}, ago=10)
+        return r
+
+    def lay_fork(self):
+        self.fork()
+        self.clone('fork')
+
+    def lay_fork_that_knows_ours(self):
+        self.lay_fork()
+        self.git('remote', 'add', 'upstream', f'https://github.com/{self.ours_name}.git', where=self.at)
+
+    def lay_other_clone(self):
+        self.clone('theirs')
+
+    def lay_other_clone_new_file(self):
+        self.clone('theirs')
+        self.own('login.txt')
+        self.own('scripts/mine.txt')
+
+    def lay_other_clone_file_in_the_way(self):
+        """new files of theirs, one where ours has a file, one where ours has a folder"""
+        self.clone('theirs')
+        self.own('lib/table.txt')
+
+    def lay_other_clone_file_for_a_folder(self):
+        self.clone('theirs')
+        self.own('lib')
+
+    def lay_other_clone_ignored_file(self):
+        self.clone('theirs')
+        (self.at / '.git/info/exclude').write_text('.env\nvenv/\n')
+        self.own('.env')
+        self.own('venv/lib/x.py')
+
+    def lay_other_clone_edited(self):
+        self.clone('theirs')
+        self.own('scripts/x.sh')
+
+    def lay_other_clone_staged(self):
+        self.lay_other_clone_edited()
+        self.git('add', '-A', where=self.at)
+
+    def lay_other_clone_new_file_staged(self):
+        self.clone('theirs')
+        self.own('mine.txt')
+        self.git('add', '-A', where=self.at)
+
+    def lay_other_clone_hidden_edit(self):
+        self.lay_other_clone_edited()
+        self.git('update-index', '--skip-worktree', 'scripts/x.sh', where=self.at)
+
+    def committed(self, what='a commit'):
+        (self.at / 'mine.txt').write_text('committed only here\n')
+        self.git('add', '-A', where=self.at)
+        self.git(*ME, 'commit', '-q', '-m', 'mine', where=self.at)
+        c = self.git('rev-parse', 'HEAD', where=self.at)
+        self.commits[c] = (self.place_name, what)
+        return c
+
+    def lay_other_clone_commit(self):
+        self.clone('theirs')
+        self.committed()
+
+    def lay_other_clone_commit_pushed(self):
+        """to a repository of the person's own"""
+        self.clone('theirs')
+        c = self.committed()
+        mine = world.repo('me/mine', {'x': 'x'})
+        self.git('push', '-q', str(mine.dir), 'HEAD:refs/heads/mine', where=self.at)
+        self.git('update-ref', 'refs/remotes/mine/mine', c, where=self.at)
+
+    def lay_other_clone_branch(self):
+        self.clone('theirs')
+        self.git('checkout', '-q', '-b', 'own', where=self.at)
+        self.committed('a commit on another branch')
+        self.git('checkout', '-q', 'main', where=self.at)
+
+    def lay_other_clone_stash(self):
+        self.clone('theirs')
+        (self.at / 'scripts/x.sh').write_text('stashed\n')
+        self.git(*ME, 'stash', '-q', where=self.at)
+        self.commits[self.git('rev-parse', 'refs/stash', where=self.at)] = (self.place_name, 'a stash')
+
+    def lay_other_clone_loose_commit(self):
+        self.clone('theirs')
+        self.git('checkout', '-q', '--detach', where=self.at)
+        self.committed('a commit on no branch')
+
+    def lay_other_clone_detached(self):
+        self.clone('theirs')
+        self.git('checkout', '-q', '--detach', where=self.at)
+
+    def lay_other_clone_tag_only(self):
+        """a commit that only a tag made here has"""
+        self.lay_other_clone_loose_commit()
+        self.git('tag', 'mine', where=self.at)
+        self.git('checkout', '-q', 'main', where=self.at)
+
+    def lay_other_clone_short(self):
+        self.clone('theirs', more=['--depth', '1', '--no-local'])
+
+    def lay_other_clone_merging(self):
+        self.clone('theirs')
+        self.git('checkout', '-q', '-b', 'own', where=self.at)
+        (self.at / 'tool.sh').write_text('one way\n')
+        self.git(*ME, 'commit', '-q', '-am', 'one', where=self.at)
+        self.commits[self.git('rev-parse', 'HEAD', where=self.at)] = (self.place_name, 'a commit on another branch')
+        self.git('checkout', '-q', 'main', where=self.at)
+        (self.at / 'tool.sh').write_text('another way\n')
+        self.git(*ME, 'commit', '-q', '-am', 'two', where=self.at)
+        self.commits[self.git('rev-parse', 'HEAD', where=self.at)] = (self.place_name, 'a commit')
+        self.git(*ME, 'merge', '-q', 'own', where=self.at, ok=False)
+
+    def lay_other_clone_rebasing(self):
+        self.lay_other_clone_merging()
+        self.git('merge', '--abort', where=self.at)
+        self.git(*ME, 'rebase', '-q', 'own', where=self.at, ok=False)
+
+    def lay_other_clone_lock(self):
+        self.clone('theirs')
+        (self.at / '.git/index.lock').write_text('')
+
+    def lay_other_clone_with_worktree(self):
+        g = self.clone('theirs')
+        g('worktree', 'add', '-q', '-b', 'there', str(self.h.path('dev/there')))
+
+    def lay_other_worktree(self):
+        self.clone('theirs', self.h.path('dev/main'))('worktree', 'add', '-q', '-b', 'here', str(self.at))
+
+    def lay_other_worktree_commit(self):
+        self.lay_other_worktree()
+        self.committed()
+
+    def lay_own_repository(self):
+        """made with git init, all of it committed, nowhere pushed"""
+        self.lay_unknown()
+        self.git('init', '-q', '-b', 'main', where=self.at)
+        self.committed()
+
+    def lay_own_repository_nothing_committed(self):
+        self.lay_unknown()
+        self.git('init', '-q', '-b', 'main', where=self.at)
+
+    # ---- the person ----
+    def adds_file(self):
+        self.place_name, self.at = self.first()
+        self.own('added.txt')
+
+    def first(self):
+        return next((k, v) for k, v in self.slots.items() if (v / 'SKILL.md').exists())
+
+    def deletes_folder(self):
+        for place, p in self.slots.items():
+            if place != 'second' and os.path.lexists(p):
+                if is_link(p):
+                    p.rmdir() if WINDOWS else p.unlink()
+                elif p.is_file():
+                    p.unlink()
+                else:
+                    wipe(p)
+        self.precious = {t: w for t, w in self.precious.items() if w[0] == 'second'}
+        self.commits = {}
+
+    def copies_to_claude(self):
+        shutil.copytree(self.first()[1], self.slots['claude'])
+
+    def puts_other_there(self):
+        """another skill of the name, by hand, in place of what is there"""
+        self.place_name, self.at = self.first()
+        if is_link(self.at):
+            self.at.rmdir() if WINDOWS else self.at.unlink()
+        else:
+            wipe(self.at)
+        self.lay_other_with_own()
+
+    def puts_unknown_in_claude(self):
+        self.place_name, self.at = 'claude', self.slots['claude']
+        wipe(self.at)
+        self.lay_unknown()
+
+    def moves_to_claude(self):
+        self.first()[1].rename(self.slots['claude']) if self.slots['claude'].parent.exists() else (self.slots['claude'].parent.mkdir(), self.first()[1].rename(self.slots['claude']))
+
+    # ---- the program ----
+    def snapshot(self):
+        """{place: what is there}"""
+        found = {}
+        for place, p in self.slots.items():
+            if not os.path.lexists(p):
+                found[place] = ('nothing', {})
+            elif is_link(p):
+                found[place] = ('link', {'to': os.path.realpath(p)}, self.tree(os.path.realpath(p)))
+            elif p.is_file():
+                found[place] = ('file', {'': p.read_bytes()})
+            else:
+                found[place] = ('git' if (p / '.git').exists() else 'folder', self.tree(p))
+        return found
+
+    def refs(self, p):
+        return self.git('for-each-ref', '--format=%(objectname)', where=p, ok=False)[1].split() + self.git('rev-parse', 'HEAD', where=p, ok=False)[1].split() if (p / '.git').exists() else []
+
+    def program(self, *args, daily=None, name=None, about='demo', ask=True):
+        before = self.snapshot()
+        world.asked.clear()
+        self.started = world.now()
+        was_on = {k: self.h.state(k) for k in ('demo', 'second')}
+        if daily is not None:
+            world.later(daily)
+            for k in 'demo', 'second':
+                if was_on[k] and k in self.tasks():
+                    self.h.daily(0, name=k)
+            if not any(was_on[k] and k in self.tasks() for k in was_on):
+                self.h.out, self.h.code = '', 0
+        elif self.kill_at is not None:
+            self.killed(*args)
+        else:
+            self.h.do(*args)
+        said, code = self.clean(self.h.out), self.h.code
+        after = self.snapshot()
+        self.h.do('status')
+        status = self.clean(self.h.out)
+        self.judge(name or args[0], args, before, after, said, code, status, was_on)
+
+    def killed(self, *args, daily=False):
+        """What it had to do is ended before the change number kill_at. If it comes to its end before that, it was the last."""
+        d, h = killing(), self.h
+        log = WORK / f'kill{test.Home.count}'
+        wipe(log)
+        log.mkdir()
+        (log / 'done').write_text('')
+        env = {**h.env(), 'SR_KILL': str(log), 'SR_AT': str(self.kill_at)}
+        cmd = h.cmd(*args)
+        if WINDOWS:
+            script = d / test.SCRIPT.name
+            if h.installed().exists():
+                shutil.copy(script, h.installed())
+            else:
+                cmd[cmd.index(str(test.program()))] = str(script)
+        else:
+            env['PATH'] = f'{d}:{env["PATH"]}'
+        r = subprocess.run(cmd, env=env, cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True, **({} if WINDOWS else {'start_new_session': True}))
+        h.out, h.code = '', r.returncode
+        self.steps_done = (log / 'done').read_text(encoding='utf-8', errors='replace').splitlines()
+        self.whole = len(self.steps_done) < self.kill_at
+        self.step_name = self.steps_name(self.steps_done[-1]) if self.steps_done else ''
+        if self.whole:
+            h.out = (r.stdout + r.stderr).decode('utf-8', 'replace').replace('\r\n', '\n')
+        if WINDOWS and h.installed().exists():
+            h.installed().write_bytes(test.program().read_bytes())
+        wipe(self.h.temp)
+        self.h.temp.mkdir()
+        self.broken = not self.whole
+
+    def steps_name(self, t):
+        return self.clean(t.replace('\\', '/').replace(str(self.h.dir).replace('\\', '/'), '~'))[:200]
+
+    def on(self, *args):
+        self.turned = args or ('add', 'demo')
+        self.program(*self.turned)
+
+    def on_by_address(self):
+        self.on('add', self.page['ours'])
+
+    def other_by_address(self):
+        self.on('add', self.page['theirs'])
+
+    def fork_by_address(self):
+        self.on('add', f'https://github.com/{FORK}')
+
+    def second_on(self):
+        self.on('add', 'second')
+
+    def on_by_all(self):
+        self.on('add-all')
+
+    def install(self):
+        self.on('install', self.page['ours'], 'universal', 'claude-code')
+
+    def install_shared(self):
+        self.on('install', self.page['ours'], 'universal')
+
+    def install_claude(self):
+        self.on('install', self.page['ours'], 'claude-code')
+
+    def install_codex(self):
+        self.on('install', self.page['ours'], 'codex')
+
+    def install_all(self):
+        self.on('install', self.page['ours'], '--all')
+
+    def install_other(self):
+        self.on('install', self.page['theirs'], 'universal', 'claude-code')
+
+    def install_other_claude(self):
+        self.on('install', self.page['theirs'], 'claude-code')
+
+    def again(self):
+        self.program(*self.turned)
+
+    def take_that_back(self):
+        """by the command that the answer has shown"""
+        m = re.search(r'To take that back[^:]*: (.*)', self.answer)
+        if not m:
+            return self.note('no command is shown that takes it back')
+        found = re.search(r' (add|install) (https://[^\s"\']+)', m[1])
+        self.on(found[1], found[2])
+
+    def off(self):
+        self.program('remove', 'demo')
+
+    def off_all(self):
+        self.program('remove-all')
+
+    def uninstall(self):
+        self.program('uninstall')
+
+    def day(self):
+        self.program(daily=1, name='day')
+
+    def wait(self):
+        self.program(daily=2.1, name='wait')
+
+    def comes(self):
+        self.program(daily=1, name='day')
+        self.wait()
+
+    def month(self):
+        self.program(daily=1, name='day')
+        self.program(daily=31, name='month')
+
+    def days_pass(self):
+        world.later(5)
+
+    def no_network(self):
+        world.down = {'github.com', 'api.github.com', 'raw.githubusercontent.com'}
+        self.obstacle = True
+
+    def network(self):
+        world.down = set()
+        self.obstacle = False
+
+    def files_do_not_come(self):
+        """the host answers all but the files of the skill"""
+        world.instead = lambda a: (500, b'') if re.search('raw.githubusercontent.com/.*(tool.sh|lib/)| fetch$', a) else None
+        self.obstacle = True
+
+    def files_come(self):
+        world.instead = None
+        self.obstacle = False
+
+    def no_git(self):
+        self.h.no_git = True
+        self.obstacle = True
+
+    def git_is_back(self):
+        self.h.no_git = False
+        self.obstacle = False
+
+    def in_use(self):
+        """a program stands in the folder (Windows), or nothing may be written in it and beside it"""
+        self.obstacle = True
+        self.held = []
+        for place, p in self.slots.items():
+            if place != 'second' and os.path.lexists(p) and not is_link(p) and p.is_dir():
+                if WINDOWS:
+                    self.held.append(subprocess.Popen([test.sys.executable, '-c', 'input()'], cwd=p, stdin=subprocess.PIPE))
+                else:
+                    self.held.append((p, p.stat().st_mode))
+                    p.chmod(0o555)
+        time.sleep(.5 if WINDOWS else 0)
+
+    def set_free(self):
+        for x in self.held:
+            if WINDOWS:
+                x.communicate(b'\n')
+            elif x[0].exists():
+                x[0].chmod(x[1])
+        self.obstacle, self.held = False, []
+
+    # ---- what may come of it ----
+    def is_version(self, tree, who):
+        """Which version of theirs is there, whole: (number, what is there besides)"""
+        for i in reversed(range(len(self.versions[who]))):
+            files = {k: data(v) for k, v in self.versions[who][i][0].items()}
+            if all(tree.get(k) == v for k, v in files.items()):
+                return i + 1, sorted(k for k in tree if k not in files)
+        return None, []
+
+    def told(self, place, there):
+        """What lies there, in words, and by what it is known: (kind, who, version, besides)"""
+        what, tree = there[0], there[-1]
+        if what in ('nothing', 'file'):
+            return what, None, None, []
+        who = 'second' if place == 'second' else None
+        for w in [who] if who else ['ours', 'theirs']:
+            n, more = self.is_version(tree, w)
+            if n:
+                return what, w, n, more
+        if what == 'git' or what == 'link' and (self.slots[place] / '.git').exists():   # with something edited: by its commit
+            for w in [who] if who else ['ours', 'theirs']:
+                for i, c in reversed(list(enumerate(self.pushed.get(w, []), 1))):
+                    if self.git('merge-base', '--is-ancestor', c, 'HEAD', where=self.slots[place], ok=False)[0] == 0:
+                        files = self.versions[w][i - 1][0]
+                        return what, w, i, sorted(k for k in tree if k not in files or tree[k] != data(files[k]))
+        if 'a line of mine' in tree.get('SKILL.md', b'').decode(errors='replace'):   # an old copy with a line of the person's is still a copy
+            files = self.versions['ours'][0][0]
+            return what, 'ours', 1, sorted(k for k in tree if k not in files or tree[k] != data(files[k]))
+        return what, None, None, sorted(tree)
+
+    def judge(self, name, args, before, after, said, code, status, was_on):
+        self.answer = self.h.out if False else said
+        now = {k: self.h.state(k) for k in ('demo', 'second')}
+        row = dict(step=name, at=getattr(self, 'at_step', 0), said=said, code=code, status=status, places={}, copies=[])
+        broken = getattr(self, 'broken', False)
+        for place in self.slots:
+            b, a = before[place], after[place]
+            tb, ta = self.told(place, b), self.told(place, a)
+            skill = 'second' if place == 'second' else 'demo'
+            row['places'][place] = dict(was=list(tb), now=list(ta), changed=a != b, files=sorted(a[-1]) if ta[1] is None else [])
+            if broken:
+                continue
+            real = os.path.realpath(self.slots[place])
+            kept = [x for x in (now[skill] or {}).get('dir', []) if os.path.normcase(x.split(' ', 1)[1]) == os.path.normcase(real)]
+            row['places'][place]['kept'] = [x.split(' ', 1)[0] for x in kept]
+            # A folder is one skill, whole, or it is not finished and that is said.
+            changed = a != b
+            if changed and ta[1] is None and a[0] not in ('nothing',) and not self.unfinished(status, said):
+                self.note(f'{name}: {place} holds neither this skill nor what was there: {sorted(a[-1])[:8]}')
+            if kept and 'up to date' in self.line(status, skill) and kept[0].startswith('ok'):
+                if ta[1] is None or b'a line of mine' in a[-1].get('SKILL.md', b'') and place in self.addressed(name, args) or ta[3] and [x for x in ta[3] if a[-1][x] not in self.precious and x not in self.known_besides(place, b)]:
+                    self.note(f'{name}: says "up to date", but in {place} there is {ta[:3]} and besides {ta[3]}')
+            may = None if self.after_break else self.may(name, args, place, b, tb, now, was_on)   # what is begun is finished or put back, whatever is asked for next
+            did = 'left' if not changed else f'{ta[1]} {ta[2]}' + (' under git' if a[0] == 'git' else ' behind the link' if a[0] == 'link' else '') if ta[1] else a[0]
+            row['places'][place]['did'] = did
+            if self.after_break and ta[1] is None and a[0] != 'nothing' and a[-1] != self.whole_before[place][-1] and not self.unfinished(status, said):
+                self.note(f'{name}: {place} is left half done, and nobody says so')
+            if b[0] == 'git' and a[0] == 'folder' and tb[1] and tb[1] == ta[1]:
+                self.note(f'{name}: {place} was a clone of this very repository, now it is an ordinary folder')
+            if may is not None and did not in may and not self.unfinished(status, said) and not self.obstacle:
+                self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}): {did}, but by the promises: {" or ".join(may)}')
+        # An ordinary folder with another skill is replaced whole, once the address of one has been given for its place.
+        if name in ('add', 'install') and '://' in args[1]:
+            for place, b in before.items():
+                if b[0] == 'folder' and 'SKILL.md' in b[-1] and self.told(place, b)[1] != ('theirs' if THEIRS in args[1] else 'ours') and (name == 'add' or set(args[2:]) & {{'shared': 'universal', 'claude': 'claude-code'}.get(place, place), '--all'} or was_on['demo']):
+                    self.gives_way.add(place)
+        self.lost(name, before, after, args, row)
+        self.beyond(name, row, now)
+        row['on'] = {k: dict(repo=v.get('repo'), waiting=bool(v.get('waiting')), dirs=len(v['dir']), way=len(v['way'])) for k, v in now.items() if v}
+        row['said'], row['status'] = said, status
+        if not broken:
+            self.true(name, args, before, after, said, code, status, now)
+        row['lines'] = self.read_lines()
+        self.seen.append(row)
+
+    def addressed(self, name, args):
+        """The places that a command with an address is about"""
+        if name not in ('add', 'install') or '://' not in args[1]:
+            return []
+        return [p for p, w in (('shared', 'universal'), ('claude', 'claude-code'), ('codex', 'codex')) if name == 'add' or w in args or '--all' in args]
+
+    def known_besides(self, place, b):
+        return set(b[-1])
+
+    def unfinished(self, status, said):
+        return bool(re.search('ot finished|still has|stays until|could not be|cannot be|will be there as soon', status + said))
+
+    def line(self, status, skill):
+        return next((x for x in status.split(' | ') if x.startswith(skill + ' ')), '') + ' ' + status.partition(skill + ' ')[2].split(' | second ')[0]
+
+    def newest(self, who, name):
+        """The numbers of the versions that a command may put there: the latest, or the one before while that waits"""
+        v = self.versions[who]
+        old = [i + 1 for i, x in enumerate(v) if world.now() - x[1] >= 2 * 86400 - 3 * 3600]
+        return sorted({len(v), *(old[-1:])})
+
+    def may(self, name, args, place, b, tb, now, was_on):
+        """What README and the decisions allow to come of a place, as judge writes it; None: they say nothing"""
+        what, who, n, more = tb
+        if place == 'second':
+            if name in ('add', 'install') and args[1:2] != ('second',):
+                return ['left']
+            return None
+        if name in ('remove', 'remove-all', 'uninstall'):
+            return ['left']
+        if name == 'add' and args[1] == 'second':
+            return ['left']
+        lies = b[0]
+        if name in ('add', 'install') and '://' in args[1]:
+            target = 'theirs' if THEIRS in args[1] else 'fork' if FORK in args[1] else 'ours'
+            if target == 'fork':
+                return None
+            named = {'universal': 'shared', 'claude-code': 'claude', 'codex': 'codex'}
+            meant = {named[x] for x in args[2:] if x in named} if name == 'install' else set(self.slots)
+            if '--all' in args:
+                meant = {'shared', 'claude'}
+            if name == 'install' and 'codex' in args:
+                meant |= {'shared'}
+            kept = was_on['demo'] is not None and any(os.path.normcase(x.split(' ', 1)[1]) == os.path.normcase(os.path.realpath(self.slots[place])) for x in was_on['demo']['dir'])
+            new = [f'{target} {i}' for i in self.newest(target, name)]
+            if name == 'install' and place not in meant and not kept:
+                return ['left', 'nothing', *new] if place == 'codex' else ['left', *new, *[x + e for x in new for e in (' under git', ' behind the link')]] if who == target else ['left']
+            if lies == 'nothing':
+                return ['left'] if name == 'add' or place == 'codex' else new
+            if lies == 'file' or not any(k == 'SKILL.md' for k in b[-1]):
+                return ['left', *(new if not b[-1] else [])] if lies != 'link' else new
+            if place == 'codex' and name == 'install' and who != target:
+                return ['nothing', 'left']
+            kind = self.lies.get(place, '')
+            if lies == 'link':
+                if 'its clone' in kind and target == 'ours':
+                    return [x + ' behind the link' for x in new] + ['left']
+                if 'to shared' in kind:
+                    return None
+                return new
+            if lies == 'git':
+                if self.unpushed(place):
+                    return ['left']
+                if who == target or target == 'ours' and kind.startswith(('its clone', 'its worktree', 'fork')):
+                    return [x + ' under git' for x in new] + (['left'] if n in self.newest(target, name) or 'fork' in kind else [])
+                return new + (['left'] if 'worktree' in kind or 'in the way' in kind or 'for a folder' in kind or 'nothing committed' in kind else [])
+            if who == target and n in self.newest(target, name):
+                return ['left', *new]
+            return new
+        # No address: only copies of the source that it is kept from.
+        repo = (now['demo'] or was_on['demo'] or {}).get('repo')
+        if not repo:
+            return ['left']
+        target = 'theirs' if repo == THEIRS else 'ours'
+        if lies in ('nothing', 'file') or not any(k == 'SKILL.md' for k in b[-1]):
+            return ['left', *([f'{target} {i}' for i in self.newest(target, name)] if (was_on['demo'] or {}).get('way') else [])]
+        if who != target:
+            return ['left', *([f'{target} {i}' for i in self.newest(target, name)] if (was_on['demo'] or {}).get('way') else [])]
+        if lies == 'link' and 'checkout' in self.lies.get(place, ''):
+            return ['left']
+        end = {'git': ' under git', 'link': ' behind the link'}.get(lies, '')
+        return ['left'] + [f'{target} {i}{end}' for i in self.newest(target, name)]
+
+    def unpushed(self, place):
+        kind = self.lies.get(place, '')
+        return bool(re.search(r'edited|staged|hidden|commit$|branch|stash|tag only|merging|rebasing|lock|own repository$', kind)) and self.slots[place].exists()
+
+    def lost(self, name, before, after, args, row):
+        """What was only here must be here still, or its fate be promised"""
+        everything = {v for a in after.values() for v in a[-1].values() if isinstance(v, bytes)}
+        for text, (place, what) in list(self.precious.items()):
+            if text in everything or text in self.beside.values():
+                continue
+            at = self.slots.get(place)
+            aside = [p for p in at.parent.glob('.skill-refresher*') if p.is_dir()] if at else []
+            if any(f.is_file() and f.read_bytes() == text for p in aside for f in p.rglob('*')):
+                continue   # it lies where it was put aside; leftovers are looked for elsewhere
+            promised = place in self.gives_way
+            row.setdefault('gone', []).append([place, what or 'the file', promised])
+            if not promised:
+                self.note(f'{name}: LOST {what or "the file"} in {place}')
+            del self.precious[text]
+        for c, (place, what) in list(self.commits.items()):
+            there = [p for p in [*self.slots.values(), self.h.path('dev/main')] if (p / '.git').exists() and self.git('cat-file', '-e', c, where=p, ok=False)[0] == 0]
+            at = self.slots[place]
+            aside = [p for p in at.parent.glob('.skill-refresher*') if (p / '.git').exists() and self.git('cat-file', '-e', c, where=p, ok=False)[0] == 0]
+            pushed = any(r.has(c) for r in world.names.values())
+            if not there and not aside:
+                row.setdefault('gone', []).append([place, what, pushed])
+                if not pushed:
+                    self.note(f'{name}: LOST {what} in {place}')
+                del self.commits[c]
+
+    def beyond(self, name, row, now):
+        """Nothing left behind, nothing else touched"""
+        if not getattr(self, 'broken', False):
+            left = [str(p.relative_to(self.h.dir)).replace(os.sep, '/') for p in self.h.dir.rglob('.skill-refresher*') if p != self.h.root and '.program' not in p.relative_to(self.h.dir).parts]
+            if left and not self.obstacle and not self.unfinished(row['status'], row['said']):
+                self.note(f'{name}: left behind {left}')
+            if os.listdir(self.h.temp):
+                self.note(f'{name}: left in the temporary folder {os.listdir(self.h.temp)[:4]}')
+                wipe(self.h.temp); self.h.temp.mkdir()
+            if not WINDOWS and ' broken ' not in self.text and any(os.path.lexists(self.h.root / x / 'lock') for x in ('demo', 'second', '.program')):
+                self.note(f'{name}: a lock is left')
+            for s, t in now.items():
+                if (t is not None) != (s in self.tasks()) and not (t and 'its task in the scheduler is switched off or gone' in self.line(row['status'], s)):
+                    self.note(f'{name}: {s} is {"on" if t else "off"}, but of tasks there are {self.tasks()}')
+        places = [p.parent.relative_to(self.h.dir).as_posix() + '/' for p in self.slots.values()]
+        outside, beside = ({k: v for k, v in x.items() if '.skill-refresher' not in k and k not in places} for x in (self.outside(), self.beside))
+        if outside != beside:
+            k = sorted(k for k in {**outside, **beside} if outside.get(k) != beside.get(k))
+            ours_there = 'link to its clone' in self.kind and all(x.startswith('dev/demo/') for x in k)   # git updates that clone
+            worktree = 'worktree' in self.kind and all(x.startswith('dev/main/.git/') for x in k)
+            if not ours_there and not worktree and not (self.kind.startswith('link to old') or 'link to old' in self.kind) or not k:
+                self.note(f'{name}: changed what is not concerned: {k[:6]}')
+            row['elsewhere'] = k[:6]
+            self.beside = outside
+
+    def tasks(self):
+        return [re.sub(r'^skill-refresher[-. ]([^.]*).*', r'\1', x) for x in self.h.tasks()]
+
+    def true(self, name, args, before, after, said, code, status, now):
+        """What is said fits what there is"""
+        text = said + ' | ' + status
+        short = lambda place: '~/' + '/'.join(NAMES[place])
+        on = now['demo']
+        for place in self.slots:
+            if place == 'second' or not on or name in ('remove', 'remove-all', 'uninstall'):
+                continue
+            b, a = before[place], after[place]
+            ta = self.told(place, a)
+            here = os.path.realpath(self.slots[place])
+            kept = any(os.path.normcase(x.split(' ', 1)[1]) == os.path.normcase(here) for x in on['dir'])
+            meant = place in self.lies and name in ('add', 'install') and '://' in args[1] and (name == 'add' or {'shared': 'universal', 'claude': 'claude-code'}.get(place) in args)
+            if a[0] != 'nothing' and not kept and short(place) not in text and ('SKILL.md' in a[-1] or meant and a[-1]):
+                self.unfinished(status, said) or 'switched off or gone' in status or self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}) is not kept up to date, and nobody says so')
+            other = self.told(place, b)[1]
+            if name in ('add', 'install') and '://' in args[1] and b[0] in ('folder', 'git') and a != b and other != ta[1] and 'SKILL.md' in b[-1] and not re.search('was there before|In its place|Until now', said):
+                self.note(f'{name}: what was in {place} has given way, and the answer does not say so')
+        if name in ('add', 'install') and '://' in args[1]:
+            target = 'theirs' if THEIRS in args[1] else 'ours'
+            done = [p for p in self.slots if p != 'second' and self.told(p, after[p])[1] == target]
+            if FORK not in args[1] and code == 0 and not done and not self.unfinished(status, said):
+                self.note(f'{name}: exit code 0, but the skill is nowhere')
+            if code and any(before[p] != after[p] for p in self.slots):
+                self.note(f'{name}: exit code {code}, and yet something has changed')
+        for d in re.findall(r'\d{4}-\d\d-\d\d', self.h.out):
+            if 'waits until ' + d in self.h.out and time.mktime(time.strptime(d, '%Y-%m-%d')) + 86400 < world.now():
+                self.note(f'{name}: "waits until" a day that has passed')
+        if re.search(r'not found in|Traceback|Exception|: line \d+:', text):
+            self.note(f'{name}: an error on the screen: {said[:200]}')
+
+    # ---- the end ----
+    def settle(self):
+        if self.steps[-1] in ('off', 'off all', 'uninstall') or not (self.h.state() or self.h.state('second')):
+            return
+        if self.obstacle:
+            for undo in 'network', 'files_come', 'git_is_back':
+                getattr(self, undo)()
+            if getattr(self, 'held', None):
+                self.set_free()
+        was, seen = self.snapshot(), self.seen[-1]['status']
+        self.at_step = len(self.steps) + 1
+        self.day()
+        calm = lambda t: re.sub(r'last checked \S+', '', t).replace('The skill has only just been turned on. ', '')
+        waits = (self.h.state() or {}).get('waiting')
+        hindered = self.steps[-1] in ('install', 'on', 'other by address', 'on by address', 'day', 'wait', 'comes', 'again', 'install other') and any(s in ('no network', 'files do not come', 'no git', 'in use') for s in self.steps) or 'broken' in self.text
+        self.steps.append('(day)')
+        if self.snapshot() != was and not hindered and 'deletes folder' not in self.text:
+            self.note(f'the next day changes the folders although nothing has happened: {[p for p in was if was[p] != self.snapshot()[p]]}')
+        if waits:
+            self.steps.append('(wait)')
+            self.wait()
+        was, seen = self.snapshot(), self.seen[-1]['status']
+        self.day()
+        self.steps.append('(day)')
+        if self.snapshot() != was:
+            self.note('the day after that changes the folders once more')
+        if calm(self.seen[-1]['status']) != calm(seen):
+            self.note(f'the day after that says something else: {seen} >> {self.seen[-1]["status"]}')
+        if 'ot finished' in self.seen[-1]['status'] and not re.search('clone|repository|worktree|fork', self.kind):
+            self.note(f'it does not come to an end: {self.seen[-1]["status"]}')
+
+    def step(self, s):
+        m = re.fullmatch(r'(.*) broken at (\d+)', s)
+        self.broken = False
+        if not m:
+            getattr(self, s.replace(' ', '_'))()
+            self.after_break = False
+            return
+        self.kill_at, self.whole_before = int(m[2]), self.snapshot()
+        if m[1] in ('comes', 'wait', 'day'):
+            if m[1] == 'comes':
+                self.day_alone()
+            world.later(1 if m[1] == 'day' else 2.1)
+            self.h.edit(day='2000-01-01')
+            self.program('run', 'demo', name=m[1])
+        else:
+            getattr(self, m[1].replace(' ', '_'))()
+        self.kill_at, self.after_break = None, self.broken
+        self.broken = False
+
+    def day_alone(self):
+        at, self.kill_at = self.kill_at, None
+        self.day()
+        self.kill_at = at
+
+    def run(self):
+        try:
+            for i, s in enumerate(list(self.steps)):
+                self.at_step = i + 1
+                if s == 'day' and not self.h.state() and self.kill_told():
+                    continue   # it was ended before it had written anything down
+                self.step(s)
+            self.ended = len(self.seen)
+            self.settle()
+        except Exception:
+            self.note('broken off: ' + paths.traceback.format_exc()[-900:])
+        if test.fails:
+            self.note(f'the shell complains: {test.fails}')
+            test.fails.clear()
+        world.down, world.instead = set(), None
+        wipe(self.h.dir)
+        return dict(chain=self.text, rested=self.steps, ended=getattr(self, 'ended', 0), seen=self.seen, odd=self.odd, leftover=None, rest=self.read_lines(),
+                    **({'changes': len(self.steps_done), 'last': self.step_name} if self.steps_done is not None else {}))
+
+    def kill_told(self):
+        return any(' broken at ' in s for s in self.steps)
+
+
+def together(whole, broken):
+    """One row for a chain that was broken off before each of its changes: that of the whole one, with all that was odd in the others and what they came to"""
+    odd, ends = {}, {}
+    for r in broken:
+        n = int(re.search(r' broken at (\d+)', r['chain'])[1])
+        for o in r['odd']:
+            odd.setdefault(re.sub(r'\d+', 'N', o), []).append((n, r['last'], o))
+        if r['seen']:
+            p = r['seen'][max(r['ended'], 1) - 1]['places']
+            ends.setdefault('; '.join(f'{k}: ' + (f'{v["now"][1]} {v["now"][2]}' if v['now'][1] else v['now'][0]) + (f' and {v["now"][3]}' if v['now'][1] and v['now'][3] else '') for k, v in p.items() if v['now'][0] != 'nothing'), []).append(n)
+    return {**whole, 'chain': whole['chain'].replace(' broken at 9999', ' broken anywhere'), 'ends': ends,
+            'odd': whole['odd'] + [f'broken at {[x[0] for x in v][:12]}, the first before "{v[0][1]}": {v[0][2]}' for v in odd.values()]}
+
+
+def outcome(row):
+    """The end of a step, without what differs from chain to chain only by its number"""
+    words = re.sub(r'part\d+|<\d+>', 'N', row['said'] + ' >> ' + row['status'])
+    return row['step'], row['code'], words, tuple((p, v.get('did'), tuple(v.get('kept', ())), v['now'][0], bool(v['now'][3])) for p, v in row['places'].items()), str(row.get('gone'))
+
+
+# ---- The chains ----
+CLONES = ['other clone', 'other clone new file', 'other clone file in the way', 'other clone file for a folder', 'other clone ignored file', 'other clone edited', 'other clone staged', 'other clone new file staged', 'other clone hidden edit', 'other clone commit',
+          'other clone commit pushed', 'other clone branch', 'other clone stash', 'other clone loose commit', 'other clone detached', 'other clone tag only', 'other clone short', 'other clone merging', 'other clone rebasing', 'other clone lock',
+          'other clone with worktree', 'other worktree', 'other worktree commit', 'own repository', 'own repository nothing committed']
+MINE = ['its clone', 'its clone newest', 'its clone with own', 'its clone far behind with own', 'its clone far behind edited with own', 'its worktree', 'fork', 'fork that knows ours', 'link to its clone']
+PLAIN = ['nothing', 'newest', 'old', 'old with own', 'old edited with own', 'far behind', 'far behind edited', 'far behind with own', 'far behind edited with own', 'other', 'other with own', 'unknown', 'empty', 'notes', 'skills inside', 'file']
+LINKS = ['link to old', 'link to other', 'link to nothing', 'link into checkout', 'link into other checkout', 'link to other clone']
+ALL = PLAIN + LINKS + CLONES + MINE
+
+
+def groups():
+    """All that was thought of, in parts that can be started by name"""
+    rows, found = [], {}
+
+    def done(name):
+        found[name] = list(dict.fromkeys(rows))
+        rows.clear()
+    # Whatever lies there, and each command that may replace it; alone, and beside a copy that is kept
+    for k in ALL:
+        rows.extend([f'{k}: install, again', f'{k}: on by address, again', f'{k}: on', f'{k}: on by all', f'{k}: install claude', f'claude {k}: install claude, day', f'old, claude {k}: on by address', f'old, claude {k}: on, new version, comes',
+                 f'old, claude {k}: on, install', f'old, claude {k}: on, install claude', f'old, claude {k}: on, other by address', f'claude {k}: install, off', f'old, codex {k}: install codex', f'codex {k}: install codex', f'old, codex {k}: install all',
+                 f'{k}: other by address', f'{k}: install other, install, install other'])
+    done('lies')
+    # From one source to another, and back
+    rows.extend([f'{k}: {c}' for k in ('old', 'old with own', 'its clone', 'its clone with own', 'its worktree', 'link to old', 'old, claude old', 'old, claude other with own', 'old, claude unknown', 'old, claude link to shared', 'its clone, claude old', 'old, claude other clone')
+             for c in ('on, other by address, take that back', 'on, install other, take that back', 'on by address, new other version, other by address, day', 'on by address, new version, day, other by address, day', 'on by address, other by address, new version, comes, new other version, comes',
+                       'on by address, install other claude, on by address', 'install, install other, install', 'on by address, files do not come, other by address, day, files come, day')])
+    done('sources')
+    # The person, while it is on
+    for k in 'old', 'old, claude old', 'its clone', 'link to its clone', 'link to old', 'old, claude link to shared':
+        rows.extend([f'{k}: on, {c}' for c in ('adds file, new version, comes', 'deletes folder, day, new version, comes', 'deletes folder, month', 'deletes folder, again', 'deletes folder, install', 'puts other there, new version, comes', 'puts other there, again',
+                                           'puts other there, on by address', 'puts other there, install', 'puts other there, off', 'puts unknown in claude, new version, comes', 'puts unknown in claude, install', 'puts unknown in claude, install shared',
+                                           'moves to claude, new version, comes', 'copies to claude, new version, comes', 'copies to claude, puts other there, day')])
+    done('person')
+    # The author
+    for k in 'old', 'its clone', 'old, claude old with own', 'link to its clone':
+        rows.extend([f'{k}: on, {c}' for c in ('removes, day, day', 'removes, comes, puts back, comes', 'moves, day', 'moves, comes, new version, comes', 'moves and changes, day, comes', 'moves near another, comes', 'replaced by another, comes', 'repository renamed, new version, comes',
+                                           'repository renamed, again', 'repository renamed, on by address', 'repository deleted, comes', 'repository deleted, again', 'repository deleted, on by address', 'repository deleted, install', 'made anew the same, comes', 'made anew the same, on',
+                                           'made anew the same, on by address', 'renamed and taken, new version, comes', 'renamed and taken, on by address', 'new version, day, new version, comes', 'new version, new version, comes', 'rewrites, comes', 'goes back, comes', 'new version, day, removes, wait',
+                                           'new version, day, moves, wait', 'new version, day, repository deleted, wait', 'removes, on by address', 'removes, install', 'removes, off', 'new version, day, install', 'new version, day, again')])
+        rows.extend([f'{k}: {c}' for c in ('removes, on', 'removes, on by address', 'moves, on', 'moves, on by address', 'repository deleted, on', 'repository renamed, on', 'repository renamed, on by address', 'made anew the same, on by address', 'replaced by another, days pass, on', 'replaced by another, days pass, on by address')])
+    done('author')
+    # Several skills, and turning off
+    rows.extend([f'{k}: {c}' for k in ('old, second old', 'old, claude other with own, second old', 'its clone, second unknown', 'old, second other', 'old, claude old, second notes')
+             for c in ('on by all', 'on by all, again', 'on by all, new version, new second, comes', 'on by all, off', 'on by all, off all', 'on by all, uninstall', 'on by all, off, new version, new second, comes', 'on, second on, off all, on by all', 'on, uninstall, on', 'on by all, uninstall, on by all',
+                       'on, on by all, off all', 'on by all, other by address, off all', 'on by all, new version, day, off', 'on by all, new version, day, off all', 'on by all, new version, day, uninstall', 'off', 'off all', 'uninstall')])
+    done('several')
+    # What keeps it from its work
+    for k in 'old', 'old, claude other with own', 'other with own', 'its clone', 'other clone new file', 'old, claude other clone new file':
+        rows.extend([f'{k}: {c}' for no, yes in (('no network', 'network'), ('files do not come', 'files come'), ('no git', 'git is back'), ('in use', 'set free'))
+                 for c in (f'{no}, install, {yes}, day', f'{no}, on by address, {yes}, day', f'on, {no}, install, {yes}, day', f'on, {no}, new version, comes, {yes}, day', f'on, {no}, other by address, {yes}, day', f'on, {no}, off, {yes}', f'on, {no}, uninstall')])
+    done('hindered')
+    for part, chains in BROKEN.items():
+        rows.extend(chains)
+        done(part)
+    return found
+
+
+def begun(at):
+    return [f'{k}: {c}' for k, cs in at.items() for c in cs]
+
+
+BROKEN = {
+    'broken-day': begun({
+        'old': ['on by address broken anywhere, day', 'on, new version, comes broken anywhere, day', 'on, other by address broken anywhere, day'],
+        'other with own': ['install broken anywhere, day'],
+        'old, claude other with own': ['on, install broken anywhere, day'],
+        'other clone new file': ['install broken anywhere, day'],
+        'other clone ignored file': ['install broken anywhere, day'],
+        'its clone with own': ['on, new version, comes broken anywhere, day', 'on, other by address broken anywhere, day'],
+        'link to other': ['install broken anywhere, day'],
+        'link into checkout': ['on by address broken anywhere, day'],
+        'codex other with own': ['install codex broken anywhere, day']}),
+    'broken-again': begun({
+        'old': ['install broken anywhere, install', 'on, other by address broken anywhere, other by address'],
+        'old with own': ['on, other by address broken anywhere, on by address'],
+        'other with own': ['install broken anywhere, install', 'on, on by address broken anywhere, new version, day, wait'],
+        'old, claude other with own': ['on, install broken anywhere, other by address'],
+        'other clone new file': ['install broken anywhere, install'],
+        'other clone': ['install broken anywhere, install other'],
+        'its clone with own': ['on, other by address broken anywhere, on by address'],
+        'old, second old': ['on by all broken anywhere, on by all']}),
+    'broken-off': begun({
+        'old': ['on, off broken anywhere, off', 'on, new version, comes broken anywhere, off', 'on, new version, comes broken anywhere, uninstall'],
+        'old with own': ['on by address broken anywhere, off'],
+        'other with own': ['on by address broken anywhere, off', 'on by address broken at 25, off broken anywhere, install', 'on by address broken at 25, off broken anywhere, day'],
+        'old, claude other with own': ['on, install broken anywhere, off'],
+        'other clone new file': ['install broken anywhere, off', 'install broken anywhere, uninstall'],
+        'its clone with own': ['on, new version, comes broken anywhere, off'],
+        'link to other': ['install broken anywhere, off'],
+        'codex other with own': ['install codex broken anywhere, off'],
+        'old, second old': ['on by all, off all broken anywhere, off all', 'on by all, uninstall broken anywhere, uninstall']}),
+}
+
+
+CHAINS = {}
+
+
+def listed():
+    return {g: paths.split(t) for g, t in CHAINS.items()} if CHAINS else groups()

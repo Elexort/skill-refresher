@@ -4,6 +4,7 @@ person's is lost, that the folder holds what it should, that nothing is left beh
     python tests/paths.py [WORD ...]     only the chains with one of the words in them, for instance "rewrites"; a whole
                                          chain, "clone: on, edit", is run even if it is not in the list
         --together 4                     so many at once
+        --group NAME                     one part: config (an edited file, here), or lies, sources, person, author, several, hindered, broken (in paths_folders.py)
         --these FILE                     the chains of this list, in JSON
         --list                           only name them
         --out FILE                       write down everything seen, as JSON
@@ -163,7 +164,7 @@ class Case:
                 p = os.path.join(top, f)
                 if p not in skip:
                     found[os.path.relpath(p, self.h.dir).replace(os.sep, '/')] = open(p, 'rb').read()
-            if not dirs and not files:
+            if not os.listdir(top):
                 found[os.path.relpath(top, self.h.dir).replace(os.sep, '/') + '/'] = b''
         return found
 
@@ -1009,6 +1010,9 @@ CHAINS = {   # those of --every in which the program goes another way or ends ot
 # ---- What was seen ----
 def outcome(row, versions):
     """The end of a step, without what differs from chain to chain only by its number."""
+    if 'places' in row:
+        import paths_folders
+        return paths_folders.outcome(row)
     copies = []
     for c in row['copies']:
         behind = 'none' if c['version'] is None else 'newest' if c['version'] == versions else 'behind'
@@ -1076,7 +1080,7 @@ def compare(one, other):
     alike = lambda s: re.sub(r'(If you know it|To begin|To take that back[^:]*|To keep that one): .*?(?= \| |$)', r'\1', json.dumps(outcome(s, 0)[:3], ensure_ascii=False)) + str(outcome(s, 0)[3])
     for r in one:
         for s, t in zip(r['seen'], others.get(r['chain'], r)['seen']):
-            if alike(s) != alike(t):
+            if (json.dumps(outcome(s, 0)) != json.dumps(outcome(t, 0)) if 'places' in s else alike(s) != alike(t)):
                 differ += 1
                 print(r['chain'], '', alike(s), alike(t), '', sep='\n')
                 break
@@ -1092,7 +1096,8 @@ def main():
         i = args.index(name)
         args.pop(i)
         return args.pop(i)
-    n, out, part, these = int(take('--together', 1)), take('--out'), take('--part'), take('--these')
+    n, out, part, these, group = int(take('--together', 1)), take('--out'), take('--part'), take('--these'), take('--group')
+    import paths_folders
     if '--compare' in args:
         i = args.index('--compare')
         compare(*(json.load(open(f, encoding='utf-8')) for f in args[i + 1:i + 3]))
@@ -1111,37 +1116,62 @@ def main():
     if part or these:
         chains = json.load(open(part or these, encoding='utf-8'))
     else:
-        chains = whole + [c for c in (every() if all_ else listed()) if c not in whole and (not words or any(w in c for w in words if w not in whole))]
+        chains = whole + [c for c in named(group, all_, paths_folders) if c not in whole and (not words or any(w in c for w in words if w not in whole))]
     if '--list' in args:
         print('\n'.join(chains), len(chains), sep='\n')
         return test.clean()
     began = time.time()
-    if n > 1:
+    rows = run_all([c.replace(' broken anywhere', ' broken at 9999') for c in chains], n, lines)
+    broken = {r['chain']: r for r in rows if ' broken at 9999' in r['chain']}   # it came to its end, so the changes could be counted; now it is broken off before each of them
+    if broken and not part:
+        step = int(os.environ.get('SR_STRIDE') or 1)
+        each = {c: [c.replace(' broken at 9999', f' broken at {i}') for i in range(1, r['changes'] + 1, step)] for c, r in broken.items()}
+        ends = {r['chain']: r for r in run_all([c for v in each.values() for c in v], n, lines)}
+        rows = [paths_folders.together(r, [ends[c] for c in each[r['chain']]]) if r['chain'] in each else r for r in rows]
+    if out:
+        json.dump(rows, open(out, 'w', encoding='utf-8'), ensure_ascii=False)
+    if not part:
+        for r in rows:
+            print(('odd   ' if r['odd'] else 'ok    ') + r['chain'] + (f' ({r["changes"]} places)' if 'changes' in r else '') + ''.join('\n      ' + o for o in r['odd']))
+        print(f'chains: {len(rows)} of {len(chains)}, odd: {sum(bool(r["odd"]) for r in rows)}, {time.time() - began:.0f} s')
+    test.clean()
+
+
+def run_all(chains, n, lines):
+    if n > 1 and len(chains) > 1:
         def work(i):
             f = WORK / f'part{i}.json'
-            f.write_text(json.dumps(chains[i::n * 4]), encoding='utf-8')
+            f.write_text(json.dumps(chains[i::n * 8]), encoding='utf-8')
             r = subprocess.run([sys.executable, '-X', 'utf8', __file__, '--part', str(f), '--out', str(f) + '.out', *(['--lines'] if lines else [])], capture_output=True)
             if r.returncode or not os.path.exists(str(f) + '.out'):
                 print(r.stdout.decode(errors='replace')[-2000:], r.stderr.decode(errors='replace')[-2000:])
                 return []
             return json.load(open(str(f) + '.out', encoding='utf-8'))
         with concurrent.futures.ThreadPoolExecutor(n) as pool:
-            rows = [r for p in pool.map(work, range(n * 4)) for r in p]
+            rows = [r for p in pool.map(work, range(n * 8)) for r in p]
         place = {c: i for i, c in enumerate(chains)}
         rows.sort(key=lambda r: place[r['chain']])
+        for f in WORK.glob('part*'):
+            f.unlink()
+        return rows
     else:
         if lines:
             measured()
             Place.lines = WORK / 'lines'
-        rows = [Case(c).run() for c in chains]
-    if out:
-        json.dump(rows, open(out, 'w', encoding='utf-8'), ensure_ascii=False)
-    if not part:
-        for r in rows:
-            print(('odd   ' if r['odd'] else 'ok    ') + r['chain'] + ''.join('\n      ' + o for o in r['odd']))
-        print(f'chains: {len(rows)} of {len(chains)}, odd: {sum(bool(r["odd"]) for r in rows)}, {time.time() - began:.0f} s')
-    test.clean()
+        return [make(c).run() for c in chains]
+
+
+def named(group, all_, folders):
+    """The chains of one part, or of all: "config" is what is in this file, the others are in paths_folders"""
+    parts = {'config': every() if all_ else listed(), **(folders.groups() if all_ else folders.listed())}
+    return parts[group] if group else [c for p in parts.values() for c in p]
+
+
+def make(chain):
+    import paths_folders
+    return Case(chain) if chain.partition(': ')[0] in Case.KINDS else paths_folders.Folders(chain)
 
 
 if __name__ == '__main__':
-    main()
+    import paths   # so that there is one module of this name, for paths_folders too
+    paths.main()
