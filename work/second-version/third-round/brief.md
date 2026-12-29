@@ -195,4 +195,9 @@ ships empty is no damage.
 - **29, 30, 34:** as the findings say. **23:** leave the command out where it would lead to the address just given. **24:** if it takes a line or two.
 - **26, 27:** stay as they are.
 
+**35 and 37, both to be mended before the trial:**
+- **35, a loss:** an agreement is for what lay there when it was given. After a break look before going on: if SKILL.md is there and is none of the versions that this program was putting there, somebody has put another skill in that place since. It is left alone and named, by the next run, by `install` and by `add`; what was put aside goes as agreed, but for new files of a
+  clone, which are named.
+- **37, half one skill and half the other:** what the finishing has just put there belongs to the former source, SKILL.md too, and goes with it when the person goes back. In the end each folder holds one skill whole, or what was there before, whatever the place of the break and whichever way the person goes afterwards.
+
 From here on only a loss, a folder left half done or a promise of README that is broken is mended before the developer's trial; whatever else is found is named, for `ROADMAP.md`.
