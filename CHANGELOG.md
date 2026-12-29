@@ -27,9 +27,10 @@ What changes for those who use it. Nothing has been released yet: the versions b
   place. This holds for edits made before the skill was turned on as well. A file of your own stays even if a later version brings one of the
   same name. What is missing, empty or full of zeros is brought again. `status` names the files that are not as the author has them, and `install` with the
   address brings the author's.
+- If a skill goes over to another source, and back, your own files in its folder stay.
 - An edited copy of an old version is known as this skill, and keeps your files, whichever version it is of.
 - `remove`, `remove-all` and `uninstall` first finish an update that was broken off, without the network; if they are broken off themselves,
-  the next command finishes them.
+  the next command finishes them. `add` and `install` with an address finish or put back first what was broken off, and `add-all` finishes it too.
 - A `git clone` with commits, stashes or tags that are nowhere else is never replaced.
 - Windows: large files are compared fast and in little memory.
 - Files of an older version are deleted also from a copy whose `SKILL.md` you had edited before it was turned on. Anything else that
