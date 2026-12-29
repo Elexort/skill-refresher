@@ -4,7 +4,7 @@ person's is lost, that the folder holds what it should, that nothing is left beh
     python tests/paths.py [WORD ...]     only the chains with one of the words in them, for instance "rewrites"; a whole
                                          chain, "clone: on, edit", is run even if it is not in the list
         --together 4                     so many at once
-        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, broken-day, broken-own, broken-again, broken-off (in paths_folders.py)
+        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, broken-day, broken-own, broken-again, broken-off, of these also NAME-git (in paths_folders.py)
         --these FILE                     the chains of this list, in JSON
         --list                           only name them
         --out FILE                       write down everything seen, as JSON

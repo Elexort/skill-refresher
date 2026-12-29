@@ -25,7 +25,7 @@ do, in many orders. After every step it checks what README promises: nothing of 
 suite, nor does it run on GitHub: run it after a change to updates, clones, `add` or `install`, on a copy of a commit if somebody else works in the checkout.
 
 - `python3 tests/paths.py --group NAME --together 4` runs one part, up to ten minutes in WSL: `config` (a file of the skill has been edited; in `paths.py`), or one of `tests/paths_folders.py`, about whatever else can lie in the folder and happen: `lies`, `lies-git` (what lies there, by every command), `sources` (from one source to
-  another and back), `person`, `author`, `several` (skills, folders), `hindered`, and `broken-day`, `broken-own`, `broken-again`, `broken-off`: the same chain once for each change to a file that the program makes in it, killed before that one. Without `--group` all of them.
+  another and back), `person`, `author`, `several` (skills, folders), `hindered`, and `broken-day`, `broken-own`, `broken-again`, `broken-off`: the same chain once for each change to a file that the program makes in it, killed before that one (each but `broken-own` also with `-git` behind, for clones). Without `--group` all of them.
 - Windows takes about five times as long. `SR_STRIDE=3` tries only every third place of the parts "broken-…".
 - "odd" is not "failed": what is known to be odd stands in the list too, so compare with a run from before the change (`--out FILE`, then `--compare ONE OTHER`, which also compares the two systems).
 - A word runs the chains with it, a whole chain runs that one, be it in the list or not. The steps are the functions of `Case`, or of `Folders` in `paths_folders.py`; "broken at 14" after a step kills the program before its 14th change.

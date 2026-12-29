@@ -1095,6 +1095,8 @@ class Folders(Case):
             leads = self.clean(str(here)).replace('\\', '/')
             if a[0] != 'nothing' and not kept and short(place) not in text and leads not in text.replace('\\', '/') and ('SKILL.md' in a[-1] or meant and a[-1]):
                 self.unfinished(status, said) or 'switched off or gone' in status or 'a new version waits' in status and any(x.startswith('add ') for x in on['dir']) or self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}) is not kept up to date, and nobody says so')
+            if self.after_break:   # by now it may be a mixture
+                b = self.whole_before[place]
             other = self.told(place, b)[1]
             if name in ('add', 'install') and '://' in args[1] and b[0] in ('folder', 'git') and a != b and other != ta[1] and 'SKILL.md' in b[-1] and not re.search('was there before|In its place|Until now', said):
                 self.note(f'{name}: what was in {place} has given way, and the answer does not say so')
@@ -1108,6 +1110,8 @@ class Folders(Case):
         for d in re.findall(r'\d{4}-\d\d-\d\d', self.h.out):
             if 'waits until ' + d in self.h.out and time.mktime(time.strptime(d, '%Y-%m-%d')) + 86400 < world.now():
                 self.note(f'{name}: "waits until" a day that has passed')
+        if 'is on already' in said and 'it was broken off' in status:
+            self.note(f'{name}: "is on already", and it is half done')
         if name in ('add', 'install') and '://' in args[1] and on and on['repo'] != (was or {}).get('repo'):
             for place, b in before.items():
                 other = self.told(place, b)[1]
@@ -1158,7 +1162,7 @@ class Folders(Case):
         self.broken = False
         if not m:
             getattr(self, s.replace(' ', '_'))()
-            self.after_break = False
+            self.after_break = self.after_break and 'it was broken off' in self.seen[-1]['status']
             return
         self.kill_at, self.whole_before = int(m[2]), self.snapshot()
         if m[1] in ('comes', 'wait', 'day'):
@@ -1338,6 +1342,10 @@ BROKEN = {
         'codex other with own': ['install codex broken anywhere, off'],
         'old, second old': ['on by all, off all broken anywhere, off all', 'on by all, uninstall broken anywhere, uninstall']}),
 }
+for name in list(BROKEN):   # too many for ten minutes at once
+    git = [c for c in BROKEN[name] if 'clone' in c]
+    if git:
+        BROKEN[name], BROKEN[name + '-git'] = [c for c in BROKEN[name] if c not in git], git
 
 
 CHAINS = {   # of all that groups() makes, the fewest that reach every line of the sh script that any of them reaches, and every end; "steps: lies | lies"
