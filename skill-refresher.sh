@@ -1567,7 +1567,7 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
     trap 'if [ "$(readlink "$S/lock")" != $$ ]; then rmdir "$S" 2>/dev/null; elif [ -f "$S/state" ]; then unlock; else rm -rf "${S:?}"; fi' EXIT   # another start may be at work there
     i=0; until mkdir -p "$S" && lock "$S"; do i=$((i + 1)); [ $i -lt 15 ] || die "$skill is being updated right now. Try again in a few minutes."; sleep 1; done
     new_host=$host new_repo=$repo new_path=$path new_id=$id was_on= was_days=$WAIT; rm -f "$T/state.was"; [ ! -f "$S/state" ] || cp "$S/state" "$T/state.was"
-    if load "$S" && alike_names "$host $repo" "$new_host $new_repo"; then was_days=$days
+    if load "$S" && alike_names "$host $repo" "$new_host $new_repo" && { [ -z "$replacing" ] || [ -z "$new_id" ] || [ "$id" = "$new_id" ]; }; then was_days=$days
         if alike_names "$path" "$new_path" || alike_names "$there" "$new_path"; then was_on=1
         else moment "$new_path" "$T/then"; case $? in
             0) is_skill "$T/then" || was_on=1 ;;
@@ -1580,7 +1580,8 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
         [ -z "$host" ] || until_now=$(label)
         cut -d' ' -f2- "$T/file" > "$T/old.was"; : > "$T/add.was"
         if [ -n "$replacing" ] && [ -n "$host" ]; then   # its folders go over to the new source, and its days stay
-            was_days=$days; cat "$T/old" >> "$T/old.was"; [ "$until_now" != "$(host=$new_host repo=$new_repo; label)" ] || until_now=$(source_in_full)
+            was_days=$days; cat "$T/old" >> "$T/old.was"; grep -v ' SKILL\.md$' "$T/old.was" > "$T/part"; mv "$T/part" "$T/old.was"   # by its SKILL.md the next run would take a copy for ours that is left alone now
+            [ "$until_now" != "$(host=$new_host repo=$new_repo; label)" ] || until_now=$(source_in_full)
             grep '^add ' "$T/dir" > "$T/add.was"; ours_so_far >> "$T/agreed"
         fi
         born=$created; new_skill "$skill"; created=$born S=$ROOT/$skill; cp "$T/add.was" "$T/dir"
@@ -1622,7 +1623,7 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
     hold
     save first
     schedule || {
-        if [ -n "$until_now" ] && [ -n "$replacing" ]; then cp "$T/state.was" "$S/state"; die "the scheduler refused the task. $skill stays as it was, from $until_now."; fi
+        if [ -n "$until_now" ] && [ -n "$replacing" ]; then cp "$T/state.was" "$S/state.was" && mv -f "$S/state.was" "$S/state"; die "the scheduler refused the task. $skill stays as it was, from $until_now."; fi
         rm -rf "${S:?}"; unschedule "$skill"; die "the scheduler refused the task. $skill is not kept up to date."
     }
     in_place
@@ -1658,6 +1659,7 @@ outcome() {   # what a person wants to know about a skill, in a line
     elif off "$skill"; then echo "its task in the scheduler is switched off or gone, so nothing is updated; to turn it on again: $(how add $skill)"
     elif [ -n "$error" ]; then echo "not finished, it will be tried again by itself: $error"
     elif [ -n "$waiting" ] && [ -n "$refused" ]; then echo "the latest version cannot be installed: $refused; waiting for the next one"
+    elif [ -n "$waiting" ] && [ "$seen" = 0 ]; then echo "not finished, it will be tried again by itself: it was broken off"
     elif [ -n "$waiting" ]; then echo "a new version waits until $(date_of "$(wait_ends)" '+%Y-%m-%d %H:%M')"
     elif grep -q -e '^new ' -e '^add ' "$T/dir"; then echo "not finished, it will be tried again by itself: it was broken off"
     elif [ -n "$missing" ]; then echo "it is in no folder now; after a month this turns itself off"
@@ -1694,38 +1696,51 @@ block() {   # block FILE: our lines. The empty one before them stands for an end
     note "$END"
 }
 cut_at() { dd if=/dev/null of="$1" bs=1 seek="$2" 2>/dev/null; }   # cut_at FILE BYTES: the file ends there. It stays the same file, with its mode, also behind a link
+marks() { tr -d '\r' < "$1" | awk -v m="$2" '$0 == m { print NR }'; }   # marks FILE MARK: the numbers of the lines that are the mark, whatever ends them
 make_known() {   # writes the lines. 1: it cannot be done, and nothing was changed
     file=$(shell_file) made=kept
     [ -n "$file" ] || return 1
     if [ -e "$file" ]; then
         [ -f "$file" ] && [ -r "$file" ] && [ -w "$file" ] || return 1
-        [ -z "$(awk -v m="$BEGIN" '$0 == m' "$file")" ] || return 0
+        [ -z "$(marks "$file" "$BEGIN")" ] || { note_profile; return 0; }
+        [ "$(tail -c 1 "$file")" != '\' ] || return 1   # our first line would go on from that one
     else
         [ ! -L "$file" ] || return 1
         case $file in *.fish) mkdir -p "${file%/*}" 2>/dev/null ;; esac
         made=made; { : >> "$file"; } 2>/dev/null || return 1
     fi
     block "$file" > "$T/block"; size=$(($(wc -c < "$file")))
-    { mkdir -p "$ITSELF" && echo "$made $file" > "$ITSELF/profile" && cat "$T/block" >> "$file"; } 2>/dev/null
+    { note_profile && cat "$T/block" >> "$file"; } 2>/dev/null
     ! tail -c +$((size + 1)) "$file" | cmp -s - "$T/block" || return 0
     # Half of the lines, on a full disk, would be an error in every new window.
-    cut_at "$file" "$size"; rm -f "${ITSELF:?}/profile"; [ $made = kept ] || rm -f "$file"
+    cut_at "$file" "$size"; [ $made = kept ] || rm -f "$file"
     return 1
 }
-make_unknown() {   # takes exactly our lines out. 1: they are still there; sets file
-    read -r made file 2>/dev/null < "$ITSELF/profile" && [ -f "$file" ] || return 0
-    first=$(awk -v m="$BEGIN" '$0 == m { print NR }' "$file") last=$(awk -v m="$END" '$0 == m { print NR }' "$file")
+note_profile() {   # writes down where our lines are: $made is made if the file is ours too, kept if it was there
+    mkdir -p "$ITSELF" 2>/dev/null; grep -qxF -e "made $file" -e "kept $file" "$ITSELF/profile" 2>/dev/null || { echo "$made $file" >> "$ITSELF/profile"; } 2>/dev/null
+}
+make_unknown() {   # takes our lines out of every file that has them; where they are still, into $T/left
+    : > "$T/left"; [ -f "$ITSELF/profile" ] || return 0
+    while read -r made file <&4; do take_out "$made" "$file" || echo "$file" >> "$T/left"; done 4< "$ITSELF/profile"
+}
+take_out() {   # take_out made|kept FILE: exactly our lines. 1: they are still there
+    [ -f "$2" ] || return 0
+    first=$(marks "$2" "$BEGIN") last=$(marks "$2" "$END")
     if [ -n "$first" ]; then
         case $first$last in *[!0-9]*) return 1 ;; esac   # more than one: somebody has edited it
-        [ -n "$last" ] && [ "$first" -lt "$last" ] && [ -w "$file" ] || return 1
-        start=0; [ "$first" = 1 ] || start=$(($(head -n $((first - 1)) "$file" | wc -c)))
-        tail -n +$((last + 1)) "$file" > "$T/rest" || return 1
+        [ -n "$last" ] && [ "$first" -lt "$last" ] && [ -w "$2" ] || return 1
+        # Whatever a person has written between the marks is theirs.
+        block "$2" | tail -n +2 > "$T/block"; head -n "$last" "$2" | tail -n +"$first" | cmp -s - "$T/block" || return 1
+        start=0; [ "$first" = 1 ] || start=$(($(head -n $((first - 1)) "$2" | wc -c)))
+        tail -n +$((last + 1)) "$2" > "$T/rest" || return 1
         # The end of line before ours came with them, unless the line there had none and something has been written below since.
-        if [ $start -gt 0 ] && { [ $start = 1 ] || [ ! -s "$T/rest" ] || [ -z "$(tail -c +$((start - 1)) "$file" | head -c 1)" ]; }; then start=$((start - 1)); fi
-        cut_at "$file" $start && cat "$T/rest" >> "$file" || return 1
+        if [ $start -gt 0 ] && { [ $start = 1 ] || [ ! -s "$T/rest" ] || [ -z "$(tail -c +$((start - 1)) "$2" | head -c 1)" ]; }; then start=$((start - 1)); fi
+        # What is below moves up first, and then the file is made shorter: so there is no moment at which any of it is missing, and no room is needed.
+        hold; { [ ! -s "$T/rest" ] || dd if="$T/rest" of="$2" bs=1 seek=$start conv=notrunc 2>/dev/null; } && cut_at "$2" $((start + $(wc -c < "$T/rest"))); result=$?; release
+        [ $result = 0 ] || return 1
     fi
-    [ $made = made ] && [ ! -s "$file" ] && [ ! -L "$file" ] || return 0
-    rm -f "$file"; case $file in *.fish) rmdir "${file%/*}" && rmdir "${file%/conf.d/*}" ;; esac 2>/dev/null
+    [ "$1" = made ] && [ ! -s "$2" ] && [ ! -L "$2" ] || return 0
+    rm -f "$2"; case $2 in *.fish) rmdir "${2%/*}" && rmdir "${2%/conf.d/*}" ;; esac 2>/dev/null
     return 0
 }
 leave() {   # at the end of every start
@@ -1892,7 +1907,11 @@ on_from() {   # the skill that is on from this very folder, into skill; empty if
     skill= renamed_ones=
     for n in $(turned_on); do
         [ "$(noted "$n" host)" = "$host" ] && { noted "$n" path; noted "$n" there; } | grep -qixF -e "$path" || continue
-        if alike_names "$(noted "$n" repo)" "$repo"; then skill=$n; return 0; fi
+        if alike_names "$(noted "$n" repo)" "$repo"; then
+            about known || return 1   # one made anew under the old name is another source
+            [ "$(noted "$n" id)" != "$id" ] || { skill=$n; return 0; }
+            continue
+        fi
         renamed_ones="$renamed_ones $n"
     done
     [ -n "$renamed_ones" ] || return 0
@@ -1909,7 +1928,10 @@ targets() {   # the folders of the programs of $T/meant into $T/into, "name<TAB>
         N=$meant awk -F'\t' '$2 == ENVIRON["N"]' "$T/programs" > "$T/of_it"
         grep '^own' "$T/of_it" | cut -f3 > "$T/own_ones"
         cut -f3 "$T/of_it" | while IFS= read -r place; do ! is_here "$place" || printf '%s\n' "$place"; done > "$T/here"
-        if [ ! -s "$T/own_ones" ]; then
+        : > "$T/part"; [ -s "$T/own_ones" ] || cut -f3 "$T/of_it" | while IFS= read -r place; do [ ! -f "$place/$skill/SKILL.md" ] || printf '%s\n' "$place"; done > "$T/part"
+        if [ -s "$T/part" ]; then   # it reads the shared folder, but has a copy of its own: that one is meant. With another one in the shared folder it would show twice, so what is there is brought to the same
+            [ ! -f "$HOME/$SHARED/$skill/SKILL.md" ] || printf '%s\n' "$HOME/$SHARED" >> "$T/part"
+        elif [ ! -s "$T/own_ones" ]; then
             printf '%s\n' "$HOME/$SHARED" > "$T/part"
             [ "$meant" = "$UNIVERSAL" ] || { grep -q "$TAB-$" "$T/of_it" || [ -s "$T/here" ] || note "$meant was not found on this computer."; note "$meant reads the universal folder, so the skill has no copy of its own there."; } >> "$T/notes"
             meant=$UNIVERSAL
@@ -1923,7 +1945,9 @@ targets() {   # the folders of the programs of $T/meant into $T/into, "name<TAB>
 survey() {   # what is in the folders of $T/into already? Free ones, and those with this very skill, into $T/free, another skill's into $T/strange; why the rest is left alone, into $T/taken, and into $T/odd what left_alone does not know. 1: no answer
     (   # what is known of the skill, if it is on from the same source; turn_on reads it anew
         was_at="$host $repo"; was_in=$path; S=$ROOT/$skill; now_host=$host now_repo=$repo now_id=$id
-        load "$S" && alike_names "$host $repo" "$was_at" || { for k in $LISTS now; do : > "$T/$k"; done; }
+        load "$S" && alike_names "$host $repo" "$was_at" && { [ -z "$now_id" ] || [ "$id" = "$now_id" ]; } || {
+            grep '^add ' "$T/dir" > "$T/add.was"; for k in $LISTS now; do : > "$T/$k"; done; [ -z "$replacing" ] || cp "$T/add.was" "$T/dir"   # one that a broken off start has begun is ours
+        }
         host=$now_host repo=$now_repo path=$was_in id=$now_id judging=1 adding=1; look; [ -z "$unasked" ]
     ) || return 1
     : > "$T/free"; : > "$T/strange"; : > "$T/taken"; : > "$T/odd"
@@ -2074,7 +2098,7 @@ remove_all() { turned_on > "$T/names"; while read -r n; do remove "$n"; say "$n 
 uninstall() {
     remove_all
     [ ! "$LINK" -ef "$SELF" ] || { rm -f "${LINK:?}"; rmdir "$(dirname "$LINK")" 2>/dev/null; }
-    make_unknown || say "The lines between \"$BEGIN\" and \"$END\" in $(short "$file") could not be taken out. They do no harm; delete them by hand if you like."
+    make_unknown; while IFS= read -r file; do say "The lines between \"$BEGIN\" and \"$END\" in $(short "$file") were left: they have been changed, or the file cannot be written to. They do no harm; delete them by hand if you like."; done < "$T/left"
     rm -rf "${ROOT:?}"
     say "The program is gone. The skills stay where they are."
 }

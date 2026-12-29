@@ -1641,7 +1641,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         [void][IO.Directory]::CreateDirectory($folder)
         if (-not (Wait-Lock $folder)) { throw "$($to.Skill) is being updated right now. Try again in a few minutes." }
         $locked = $true; $earlier = @(); $wasOn = $false; $days = $Wait; $until = ''; $adds = @(); $before = try { [IO.File]::ReadAllBytes("$folder\state") } catch { }
-        if ((Read-State $folder) -and "$($X.host) $($X.repo)" -eq "$($to.host) $($to.repo)") {
+        if ((Read-State $folder) -and "$($X.host) $($X.repo)" -eq "$($to.host) $($to.repo)" -and (-not $G.Replacing -or -not $to.id -or $X.id -eq $to.id)) {
             $days = $X.days
             $wasOn = $to.path -in $X.path, $X.there
             if (-not $wasOn) {   # is it the address of before it was moved?
@@ -1655,7 +1655,8 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
             if ($X.host) { $until = Get-Label }
             $earlier = @($X.file)
             if ($G.Replacing -and $X.host) {   # its folders go over to the new source, and its days stay
-                $days = $X.days; $earlier += $X.old; if ($until -eq (Get-Label $to)) { $until = Get-SourceInFull }
+                $days = $X.days; $earlier = @($earlier + $X.old | Where-Object { $_.File -cne 'SKILL.md' })   # by its SKILL.md the next run would take a copy for ours that is left alone now
+                if ($until -eq (Get-Label $to)) { $until = Get-SourceInFull }
                 $adds = @($X.dir | Where-Object { $_.Was -eq 'add' }); $G.Agreed = @(@($G.Agreed) + @(Get-OursSoFar $folder) | Select-Object -Unique)
             }
             [void](Read-State "$folder\none"); $X.Folder = $folder; $X.Skill = $to.Skill; $X.dir = $adds
@@ -1701,7 +1702,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         Suspend-Break; $held = $true
         Save-State -First
         try { Register-Task } catch {
-            if ($until -and $G.Replacing) { [IO.File]::WriteAllBytes("$folder\state", $before); throw "the scheduler refused the task. $($X.Skill) stays as it was, from $until." }
+            if ($until -and $G.Replacing) { [IO.File]::WriteAllBytes("$folder\state.was", $before); Move-Over "$folder\state.was" "$folder\state"; throw "the scheduler refused the task. $($X.Skill) stays as it was, from $until." }
             [IO.File]::Delete("$folder\state"); Unregister-Task $X.Skill; throw "the scheduler refused the task. $($X.Skill) is not kept up to date." }
         Set-InPlace
         if ($null -eq $got -or -not (Update-Copies) -or $X.Unasked) { $X.error = Get-WhyNot; Save-State }
@@ -1737,6 +1738,7 @@ function Get-Outcome {   # what a person wants to know about a skill, in a line
     elseif (Test-Off $X.Skill) { "its task in the scheduler is switched off or gone, so nothing is updated; to turn it on again: $(Get-How add $X.Skill)" }
     elseif ($X.error) { "not finished, it will be tried again by itself: $($X.error)" }
     elseif ($X.waiting -and $X.refused) { "the latest version cannot be installed: $($X.refused); waiting for the next one" }
+    elseif ($X.waiting -and "$($X.seen)" -eq '0') { 'not finished, it will be tried again by itself: it was broken off' }
     elseif ($X.waiting) { "a new version waits until $(Get-Text (Get-WaitEnd) 'yyyy-MM-dd HH:mm')" }
     elseif (@($X.dir | Where-Object { $_.Was -ne 'ok' })) { 'not finished, it will be tried again by itself: it was broken off' }
     elseif ($X.missing) { 'it is in no folder now; after a month this turns itself off' }
@@ -1745,31 +1747,34 @@ function Get-Outcome {   # what a person wants to know about a skill, in a line
 function Get-Standing { $o = Get-Outcome; "$(Get-Capital $(if ($o -eq 'up to date') { 'the latest version is installed' } else { $o }))." }   # the same as a sentence
 function Set-InPlace {   # the first skill is on: the program stays, and gets its name
     Remove-Folder "$Itself\fresh"
-    Write-Starters $Bin '..\'
+    [void](Write-Starters $Bin)
     # The PATH that new windows get. What only this process has may come from a profile of PowerShell, which cmd does not read.
     $old = Get-UserPath; $all = "$old;$((Get-ItemProperty $MachineKey -ErrorAction SilentlyContinue).Path)"
     if (Test-InPath $all $Bin) { return }
-    if ((Test-InPath $all $HomeBin) -and -not (Get-ForeignStarters)) { try { Write-Starters $HomeBin "..\..\.$Name\"; $G.NewName = $true; return } catch { } }
+    if ((Test-InPath $all $HomeBin) -and -not (Get-ForeignStarters)) { try { if (Write-Starters $HomeBin) { $G.NewName = $true }; return } catch { } }
     Set-UserPath $(if ($old) { $old.TrimEnd(';') + ";$PathEntry" } else { $PathEntry }); $G.NewName = $true
 }
 function Write-NewName {   # said once, when the first skill has been turned on and this window does not know the name yet
     if ($G.NewName -and (Get-How) -ne $Name) { Write-Out "In a new terminal window this program is called by its name: $Name" }
     $G.NewName = $false
 }
-function Write-Starters($Folder, $Up) {   # Up: the way from there to the folder of the program
-    [void][IO.Directory]::CreateDirectory($Folder); $cmd = "$Folder\$Name.cmd"; $bash = "$Folder\$Name"
-    # "(goto)" ends the file before the program starts, so it may be deleted meanwhile.
-    if (-not (Test-File $cmd)) { [IO.File]::WriteAllText($cmd, "@(goto) 2>nul & `"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0$Up.program\$Name.ps1`" %*`r`n") }
-    if (-not (Test-File $bash)) {
-        [IO.File]::WriteAllText($bash, (@('#!/bin/sh'
-            'command -v cygpath >/dev/null || { echo "NAME: this one is for Windows. In WSL install the one for Linux." >&2; exit 1; }'   # Windows's PATH is seen there too
-            'exec "$SYSTEMROOT/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$(dirname "$0")/UP.program/NAME.ps1")" "$@"'
-            '') -join "`n").Replace('UP', $Up.Replace('\', '/')).Replace('NAME', $Name))
-    }
+function Get-Starter($File) {   # the text of ours at this place. "(goto)" ends the file before the program starts, so it may be deleted meanwhile
+    $atHome = [IO.Path]::GetDirectoryName($File) -eq $HomeBin
+    if ($File -like '*.cmd') { return "@(goto) 2>nul & `"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0..\$(if ($atHome) { "..\.$Name\" }).program\$Name.ps1`" %*`r`n" }
+    (@('#!/bin/sh'
+        'command -v cygpath >/dev/null || { echo "NAME: this one is for Windows. In WSL install the one for Linux." >&2; exit 1; }'   # Windows's PATH is seen there too
+        'exec "$SYSTEMROOT/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "PLACE/.program/NAME.ps1")" "$@"'
+        # Git Bash follows a link before it goes up: from ~/.local/bin, which may be one, the way goes by the home folder.
+        '') -join "`n").Replace('PLACE', $(if ($atHome) { '$USERPROFILE/.NAME' } else { '$(dirname "$0")/..' })).Replace('NAME', $Name)
 }
-function Test-Starter($File) {   # is it one of ours?
-    try { ([IO.FileInfo]$File).Length -lt 2000 -and [IO.File]::ReadAllText($File).Replace('\', '/').Contains(".program/$Name.ps1") } catch { $false }
+function Write-Starters($Folder) {   # both or none; $true if there is a new one
+    [void][IO.Directory]::CreateDirectory($Folder); $made = @()
+    try {
+        foreach ($f in "$Folder\$Name.cmd", "$Folder\$Name") { if (-not (Test-File $f)) { $made += $f; [IO.File]::WriteAllText($f, (Get-Starter $f)) } }
+    } catch { foreach ($f in $made) { try { [IO.File]::Delete($f) } catch { } }; throw }
+    [bool]$made
 }
+function Test-Starter($File) { try { [IO.File]::ReadAllText($File) -ceq (Get-Starter $File) } catch { $false } }   # is it one of ours? One that a person has written or changed is theirs
 function Get-ForeignStarters { try { [IO.Directory]::GetFiles($HomeBin) | Where-Object { $n = [IO.Path]::GetFileName($_); ($n -eq $Name -or $n -like "$Name.*") -and -not (Test-Starter $_) } } catch { } }   # somebody else's of our name, which must not be touched, and may win over ours
 function Test-InPath($Paths, $Folder) {   # with variables, quotes, slashes of the other kind and one at the end
     foreach ($p in "$Paths" -split ';') { if ([Environment]::ExpandEnvironmentVariables($p).Trim(' "').Replace('/', '\').TrimEnd('\') -eq $Folder) { return $true } }
@@ -1954,9 +1959,8 @@ function Get-OnFrom {   # the skill that is on from this very folder; '' if ther
             if ((Read-State "$Root\$s") -and $X.host -eq $keep.host -and $keep.path -in $X.path, $X.there) { $same += @{ Skill = $s; Repo = $X.repo; Id = $X.id } }
         }
     } finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }
-    foreach ($s in $same) { if ($s.Repo -eq $X.repo) { return $s.Skill } }
     if (-not $same) { return '' }
-    # The same folder of a repository with another name: it may be the same one, renamed. Its number tells.
+    # The same folder: of a repository with another name it may be the same one, renamed; of one with this name, one made anew. The number tells.
     if (-not (Get-About -Known)) { return $null }
     foreach ($s in $same) { if ($s.Id -eq $X.id) { $X.repo = $s.Repo; return $s.Skill } }
     $X.repo = $keep.repo; ''
@@ -1966,12 +1970,16 @@ function Set-Targets {   # the folders of the programs of $G.Meant into $G.Into,
     foreach ($m in @($G.Meant | Select-Object -Unique)) {
         $its = @($all | Where-Object { $_.Name -eq $m }); $places = @($its | Where-Object { $_.Kind -eq 'own' } | ForEach-Object { $_.Folder })
         $here = @($its | Where-Object { $_.Folder -and (Test-Here $_.Folder) } | ForEach-Object { $_.Folder })
-        if (-not $places) {
+        $common = "$UserHome\$($Shared -replace '/', '\')"
+        $copies = @(if (-not $places) { $its | Where-Object { $_.Folder -and (Test-File "$($_.Folder)\$($X.Skill)\SKILL.md") } | ForEach-Object { $_.Folder } })
+        if ($copies) {   # it reads the shared folder, but has a copy of its own: that one is meant. With another one in the shared folder it would show twice, so what is there is brought to the same
+            $to = $copies + @(if (Test-File "$common\$($X.Skill)\SKILL.md") { $common })
+        } elseif (-not $places) {
             if ($m -ne $Universal) {
                 if (-not $here -and -not @($its | Where-Object { -not $_.Folder })) { $G.Notes += "$m was not found on this computer." }
                 $G.Notes += "$m reads the universal folder, so the skill has no copy of its own there."
             }
-            $m = $Universal; $to = @("$UserHome\$($Shared -replace '/', '\')")
+            $m = $Universal; $to = @($common)
         } else {
             $to = @($places | Where-Object { $_ -in $here })
             if (-not $to) { $to = @($places[0]); $G.Notes += "$m was not found on this computer. The skill is there for it all the same, in $(Get-Short $places[0])." }
@@ -1983,7 +1991,9 @@ function Test-Targets {   # what is in the folders of $G.Into already? Free ones
     $keep = $X.Clone(); $folder = "$Root\$($keep.Skill)"
     try {
         # What is known of the skill, if it is on from the same source; Enable-Skill reads it anew.
-        if (-not (Read-State $folder) -or "$($X.host) $($X.repo)" -ne "$($keep.host) $($keep.repo)") { [void](Read-State "$folder\none"); $X.Skill = $keep.Skill }
+        if (-not (Read-State $folder) -or "$($X.host) $($X.repo)" -ne "$($keep.host) $($keep.repo)" -or ($keep.id -and $X.id -ne $keep.id)) {
+            $begun = @(if ($G.Replacing) { $X.dir | Where-Object { $_.Was -eq 'add' } }); [void](Read-State "$folder\none"); $X.Skill = $keep.Skill; $X.dir = $begun   # one that a broken off start has begun is ours
+        }
         foreach ($k in 'host', 'repo', 'path', 'id') { $X[$k] = $keep[$k] }
         $X.Judging = $true; $X.Adding = $true; Update-Folders
         $dir = @($X.dir | ForEach-Object { $_.Path }); $other = @($X.other); $silent = $X.Unasked
@@ -2160,8 +2170,8 @@ function Uninstall-Program {
     foreach ($i in 1..10) { try { Remove-Folder $Itself; break } catch { Start-Sleep -Seconds 1 } }
     if (Test-Folder $Itself) { throw "$(Get-Unbroken $Itself) is in use and could not be deleted. Repeat the command in a few minutes." }
     Remove-Folder $Bin
-    foreach ($f in "$HomeBin\$Name.cmd", "$HomeBin\$Name") { if (Test-Starter $f) { [IO.File]::Delete($f) } }
-    try { [IO.Directory]::Delete($HomeBin) } catch { }   # if it is empty
+    $took = $false; foreach ($f in "$HomeBin\$Name.cmd", "$HomeBin\$Name") { if (Test-Starter $f) { [IO.File]::Delete($f); $took = $true } }
+    if ($took -and -not (Test-LinkAt $HomeBin)) { try { [IO.Directory]::Delete($HomeBin) } catch { } }   # if it is empty; of a link it would delete the link
     Remove-Rest "$Root\.none"
     Write-Out 'The program is gone. The skills stay where they are.'
 }
