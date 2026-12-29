@@ -136,6 +136,14 @@ The numbers are those of `../paths/findings.md`. Decided by the lead, 29 Decembe
 - **16:** if it takes a line or two, else leave it and say so.
 - **15:** stays as it is: a clone may stand on another branch of the author's on purpose. `review-2.md` 8: a commit that only a local tag has does not count as pushed when a folder is *replaced*, as you recommend. `review-2.md` 12, `review-3.md` 6 and 9: as you recommend.
 
+**Added after your report of fae21c7,** which is accepted but for these:
+- **A key is lost with an edited copy of an old version.** Seen by the lead on 351294e: versions 1 to 3, eight of twelve lines of SKILL.md differ from one to the next; in an ordinary folder lies version 1 with one line of the person's in SKILL.md and a `.env` beside it. `add ADDRESS` and `install ADDRESS universal`: "another skill of the
+  same name, or one changed by hand", the folder is replaced as a whole and `.env` is gone; without the added line it stays. The folder is held against the newest SKILL.md alone (`alike`). README: "A copy of this very skill, older or changed by hand, is updated: files that the skill does not have stay." So before a
+  folder gives way as another skill, hold it against the older versions too, as `likely_files` does by now: if it is more than half like one of them, it is an edited copy and goes on as at an update. If the host gives no answer there, nothing gives way ("no answer is not a no").
+- **`review-4.md` 3: yes, as you and the reviewer recommend.** The source's is what its main branch has or had, and what this program has brought. All else is left alone without an address and said; the words must fit the author's own `beta` branch too, not only "commits of yours". Where the main branch had another name when the clone was made
+  (`refs/remotes/R/HEAD`), that one counts as well. Make the four questions of `review-4.md` 13 one function while you are there.
+- `status` shows "the last update: …compare…" for a version that no folder has got yet: say there that it is the new one, or leave the line out.
+
 **Asked on 29 December, do not build before I write: 1, 6, 7, 10, an ordinary folder.** My advice to the developer is the same rule as under git, file by file, held against the version that the folder had before:
 - A shipped file that the person has edited stays until the author changes that very file; then the author's takes its place, so that updates never stop in an ordinary folder. A missing file is brought back.
 - A file that the version before did not have and that is here is the person's: it stays, the rest of the version comes, the state remembers that it is theirs, `status` names it.

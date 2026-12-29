@@ -19,6 +19,8 @@ while GitLab refused: `browser-use` finds its author by itself.
 
 **Every chain of events, tried,** by the developer's word («составить таблицу всех уникальных вариантов путей событий … не только данный кейс а все кейсы, если есть время»): the agent `aa74200665d69825e`, which has not written the program, brief `work/second-version/paths/brief.md`.
 - The first table, the edited shipped file, is done: `config.md`, 254 chains on 5b3762f, both systems alike, `findings.md`. I tried 1, 5, 6 and 7 myself: they hold. What follows from it is decided in part 6 of the brief of the third round and sent to the first agent.
+- The first agent has built part 6 but for the asked point (351294e, `report.md`, `review-4.md`; WSL whole green, Windows only the scenarios concerned, macOS not yet). I tried it: right, but `add ADDRESS` over an edited copy of an old version lost the key beside it. That and `review-4.md` 3 (only the source's main branch counts as the
+  author's) are with it now; the final whole suite on all systems and `menu/screens.md` come after the developer's answer.
 - It goes on with all the other cases (`table.md`) on 7f26d6c; at the end everything runs once more on the finished commit. 0.6.0 goes to the developer for their trial only when both are through.
 
 **Waiting for the developer's answer (29 December):** «Оставлять в обычной папке ваши правки и ваши файлы, а обновлять остальное?» Now an update of an ordinary folder overwrites an edited shipped file, a second `add` and a copied folder do so even without a new version, and a new file of the person's is lost
