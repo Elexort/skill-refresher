@@ -1018,7 +1018,7 @@ class Folders(Case):
         """What README and the decisions allow to come of a place, as judge writes it; None: they say nothing"""
         may = self.may_be(name, args, place, b, tb, now, was_on)
         was = was_on['demo'] or {}
-        if may and '://' not in ''.join(args[1:2]) and name not in ('remove', 'remove-all', 'uninstall') and (was.get('way') or any(x.startswith('add ') for x in was.get('dir', []))):   # what was agreed to before is done now
+        if may and '://' not in ''.join(args[1:2]) and name not in ('remove', 'remove-all', 'uninstall') and (was.get('way') or any(x.startswith(('add ', 'new ')) for x in was.get('dir', []))):   # what was agreed to before is done now
             target = 'theirs' if was.get('repo') == THEIRS else 'ours'
             may = [*may, 'left', *[f'{target} {i}{e}' for i in self.newest(target, name) for e in ('', ' under git', ' behind the link')], *(['nothing', 'folder'] if place == 'codex' else [])]
         if may and 'stranger' in self.versions and len(may) > ('left' in may):   # who has the name now is the source, once their address has been given

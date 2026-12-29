@@ -95,7 +95,7 @@ DOES = {**SAYS, 'disk full': 'no room on the disk', 'disk has room': 'there is r
         'puts unknown in claude': 'the person puts a skill of their own into Claude Code\'s folder', 'moves to claude': 'the person moves the folder to Claude Code', 'copies to claude': 'the person copies the folder to Claude Code'}
 ODD = [   # number, what tests/paths_folders.py has noted, the chain
     (21, r'given way, and the answer|shell complains|yet something has changed', r'clone.*(codex|in use)|codex.*clone|clone'),
-    (32, r'says "up to date", but in \w+ there is \(.folder|but by the promises: ours', 'made anew the same'), (35, r'LOST', 'puts mine there'), (35, r'says "up to date", but', 'puts mine there'), (36, r'is not kept up to date, and nobody says so', 'puts mine there'), (28, r'will give way later', ''), (30, r'on already", and it is half done', ''), (31, r'"in no folder", and it is half done', ''), (27, r'given way, and the answer', 'broken'), (24, r'says "up to date", but in \w+ there is \(.nothing', '')]
+    (37, r'holds neither this skill|left half done|is nowhere', 'broken .*by address'), (32, r'says "up to date", but in \w+ there is \(.folder|but by the promises: ours', 'made anew the same'), (35, r'LOST', 'puts mine there'), (35, r'says "up to date", but', 'puts mine there'), (36, r'is not kept up to date, and nobody says so', 'puts mine there'), (28, r'will give way later', ''), (30, r'on already", and it is half done', ''), (31, r'"in no folder", and it is half done', ''), (27, r'given way, and the answer', 'broken'), (24, r'says "up to date", but in \w+ there is \(.nothing', '')]
 KNOWN = [(23, r'renamed and taken, on by address'), (26, r'moves near another'), (29, r'with linked part: (?!other)')]
 
 
