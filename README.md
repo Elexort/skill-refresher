@@ -35,8 +35,8 @@ powershell -c "irm https://raw.githubusercontent.com/Elexort/skill-refresher/mai
 ```
 
 The program finds your skills and explains at every step what to do. Until you turn something on, nothing on the computer
-changes. From then on you can call it by its name, `skill-refresher`. If the terminal does not know the name, open a new one
-or type the full path: `~/.local/bin/skill-refresher`, on Windows
+changes. From then on you can call it by its name, `skill-refresher`; if that works only in a new terminal window, the program
+says so. The full path always works: `~/.local/bin/skill-refresher`, on Windows
 `& "$env:USERPROFILE\.skill-refresher\.bin\skill-refresher.cmd"`.
 
 ## Commands
@@ -45,7 +45,8 @@ or type the full path: `~/.local/bin/skill-refresher`, on Windows
   numbers, `?` explains every question, Esc or -1 leads back.
 - `skill-refresher install <address of the skill's page>`: install a new skill and keep it up to date. It asks into which programs.
   To do without the question, name them in the command, as they stand in the list and without quotes, for example
-  `Universal Antigravity LM Studio`, or write `--all`: every program found.
+  `Universal Antigravity LM Studio`, or write `--all`: every program found. What the programs you choose have under the skill's
+  name is replaced without a question.
 - `skill-refresher add <skill>`: turn on updates of a skill that you have already. Instead of its name you can give the address of its page.
 - `skill-refresher add-all`: turn on updates of all skills found. If one cannot be turned on, it says why. What you develop
   yourself, a clone with commits of yours, it leaves out.
@@ -90,7 +91,8 @@ A new skill is installed by the same command with `install` in place of `add`:
 install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search Universal Antigravity LM Studio
 ```
 
-It never asks when the programs are named. Without them, if there is no terminal, it changes nothing and answers with the programs
+It never asks when the programs are named, and a copy of the skill that is there already, from elsewhere or changed by hand, is
+replaced. Without them, if there is no terminal, it changes nothing and answers with the programs
 found on this computer, by the names that the command takes, and with a command ready to be copied: let the user choose. `--all`
 means all of them.
 
@@ -117,7 +119,7 @@ powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/E
 ```
 
 The latest version is installed at once, only the later ones wait. If a program can already read the universal folder, no needless
-copy is made in its own. Another skill of the same name is not replaced without a yes. Agents get on with the same command: see
+copy is made in its own. A copy that people have already, from elsewhere too, is replaced by yours. Agents get on with the same command: see
 "For an agent".
 
 If people get your skill in another way, it can still keep itself up to date. Put the program's file into it and offer the
@@ -149,7 +151,8 @@ the skill's folder.
 - Before installing checks that the skill is whole and does not pass off links to other people's files as its own.
 - A file that comes with the skill is replaced by the new one even if you have edited it. Files that the skill does not have
   stay.
-- Updates only copies from the source given. Another skill of the same name is not touched.
+- Updates only copies from the source given. Another skill of the same name is not touched, unless you put this one in its place
+  yourself, with `install` or by a yes to the question.
 - Except by `install`, does not add a skill where it is not. If you copy it into the folder of a new program, it is updated there too.
 - Updates skills in the home folder, not inside separate projects or plugins.
 - If a variable such as `CLAUDE_CONFIG_DIR` or `CODEX_HOME` puts a program's folder elsewhere, the new place is noted when
@@ -179,14 +182,20 @@ the skill's folder.
 
 - A program counts as found if its folder has anything besides skills in it. You may name one that was not found: the skill is
   put into its folder all the same, and you are told.
-- If there is nothing with the skill's name in a program's folder yet, or it is this very skill, the latest version is put there.
+- The latest version is put into the programs that you choose. Another skill of the same name there, or a copy changed by hand, is
+  replaced; files that the new one does not have stay. A folder that is a git repository itself, or a link to where somebody
+  develops the skill, is not touched, and you are told.
+- In programs that you have not chosen, another skill of the name is left alone, and you are told.
 - If the skill is kept up to date already, the new program gets the version that the others have, and a newer one goes on waiting.
-  From another source it is not taken: turn off the one there is first.
+- If it is kept up to date from another source, the address you give takes its place: the latest version from there goes into all
+  the programs that had the skill from the old one, and the wait stays as you have set it. If it cannot be downloaded, all stays as it was.
 
 **What stays on the computer**
 
 - The program's files are in `~/.skill-refresher/`. Outside it there are only the tasks in the system's scheduler and the
-  name of the command: a link in `~/.local/bin`, on Windows an entry in the PATH variable. `uninstall` removes all of it.
+  name of the command. If your terminal knows the folder `~/.local/bin`, the name is put there and works at once. If not, on
+  Windows the program's own folder is added to your PATH variable, and on macOS and Linux a few marked lines are added to the
+  end of your shell's file, such as `~/.zprofile` or `~/.bashrc`. `uninstall` removes all of it.
 - Every skill has a task of its own in the scheduler, under its name. You can switch it off there too.
 - If a skill has been deleted everywhere, its updates turn themselves off after a month.
 

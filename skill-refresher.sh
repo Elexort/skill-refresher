@@ -1566,7 +1566,7 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
     adding=1; S=$ROOT/$skill; mkdir -p "$S" || die "cannot write to $S"
     trap 'if [ "$(readlink "$S/lock")" != $$ ]; then rmdir "$S" 2>/dev/null; elif [ -f "$S/state" ]; then unlock; else rm -rf "${S:?}"; fi' EXIT   # another start may be at work there
     i=0; until mkdir -p "$S" && lock "$S"; do i=$((i + 1)); [ $i -lt 15 ] || die "$skill is being updated right now. Try again in a few minutes."; sleep 1; done
-    new_host=$host new_repo=$repo new_path=$path new_id=$id was_on= was_days=$WAIT
+    new_host=$host new_repo=$repo new_path=$path new_id=$id was_on= was_days=$WAIT; rm -f "$T/state.was"; [ ! -f "$S/state" ] || cp "$S/state" "$T/state.was"
     if load "$S" && alike_names "$host $repo" "$new_host $new_repo"; then was_days=$days
         if alike_names "$path" "$new_path" || alike_names "$there" "$new_path"; then was_on=1
         else moment "$new_path" "$T/then"; case $? in
@@ -1578,15 +1578,21 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
     had=$version until_now=
     if [ -z "$was_on" ]; then
         [ -z "$host" ] || until_now=$(label)
-        cp "$T/file" "$T/file.was"; born=$created; new_skill "$skill"; created=$born S=$ROOT/$skill
+        cut -d' ' -f2- "$T/file" > "$T/old.was"; : > "$T/add.was"
+        if [ -n "$replacing" ] && [ -n "$host" ]; then   # its folders go over to the new source, and its days stay
+            was_days=$days; cat "$T/old" >> "$T/old.was"; [ "$until_now" != "$(host=$new_host repo=$new_repo; label)" ] || until_now=$(source_in_full)
+            grep '^add ' "$T/dir" > "$T/add.was"; ours_so_far >> "$T/agreed"
+        fi
+        born=$created; new_skill "$skill"; created=$born S=$ROOT/$skill; cp "$T/add.was" "$T/dir"
         host=$new_host repo=$new_repo path=$new_path id=$new_id days=$was_days
     fi
     days=${want_days:-$days} head= touched=
     while IFS= read -r d; do echo "$(hashes "$d/SKILL.md" | head -n 1) $d" >> "$T/yes"; done < "$T/agreed"
-    # A copy that has the version's SKILL.md but was damaged elsewhere is put right.
-    h=$(awk 'substr($0, 49) == "SKILL.md" { print $2 }' "$T/file")
+    # A copy that has the version's SKILL.md but was damaged elsewhere is put right; one of a program that install was given, whatever was changed in it.
+    h=$(awk 'substr($0, 49) == "SKILL.md" { print $2 }' "$T/file"); : > "$T/given"
+    [ -z "$replacing" ] || [ -z "$version" ] || while IFS= read -r d; do real_path "$d/$skill"; done < "$T/into" > "$T/given"
     while read -r was d; do
-        [ "$was" = ok ] && [ -f "$d/SKILL.md" ] && same "$d/SKILL.md" "${h:--}" && was=new; echo "$was $d"
+        [ "$was" = ok ] && [ -f "$d/SKILL.md" ] && { same "$d/SKILL.md" "${h:--}" || { grep -qxF "$d" "$T/given" && [ ! -e "$d/.git" ]; }; } && was=new; echo "$was $d"
     done < "$T/dir" > "$T/dir.new"; mv "$T/dir.new" "$T/dir"
     [ -n "$id" ] && [ -n "$created" ] || about known || { [ "$code" = 404 ] && die "there is no public repository $repo on $host. Nothing was changed."; no_answer; }
     learn || no_answer
@@ -1599,9 +1605,10 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
         esac; done < "$T/other" >&2
         [ -z "$unasked" ] || no_answer
         [ -s "$T/other" ] || die "$skill is in no folder of a known program: install it first. Nothing was changed."
-        die "none of the copies of $skill is from $(label). Nothing was changed."
+        case $command:$target in add:*://*) grep -v '^link ' "$T/other" | cut -d' ' -f2- | while IFS= read -r d; do [ -e "$d/.git" ] || echo "$d"; done | programs_with | paste -sd' ' - > "$T/have" ;; *) : > "$T/have" ;; esac
+        die "none of the copies of $skill is from $(label). Nothing was changed.$([ ! -s "$T/have" ] || [ -z "$(cat "$T/have")" ] || echo " To put the one from there in its place: $(how install "$(as_given)" "$(cat "$T/have")")")"
     fi
-    [ -n "$was_on" ] || cut -d' ' -f2- "$T/file.was" >> "$T/old"   # of the source it had until now
+    [ -n "$was_on" ] || cat "$T/old.was" >> "$T/old"   # of the source it had until now
     fresh=; [ -n "$was_on" ] || [ ! -s "$T/into" ] || fresh=1   # to be installed at once. If the skill is on already, the new folder gets what the others have, and what waits goes on waiting
     if [ -n "$waiting" ] && { [ -n "$fresh" ] || [ "$waiting" = "$had" ] || { [ -z "$version" ] && old_enough; }; }; then seen=0; fi   # had: it was installed before, from another folder
     # All that the network is needed for comes before anything is written down: so far a Ctrl+C changes nothing.
@@ -1614,11 +1621,27 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
     [ -f "$SELF" ] || die "the program was deleted meanwhile. Nothing was changed."
     hold
     save first
-    schedule || { rm -rf "${S:?}"; unschedule "$skill"; die "the scheduler refused the task. $skill is not kept up to date."; }
+    schedule || {
+        if [ -n "$until_now" ] && [ -n "$replacing" ]; then cp "$T/state.was" "$S/state"; die "the scheduler refused the task. $skill stays as it was, from $until_now."; fi
+        rm -rf "${S:?}"; unschedule "$skill"; die "the scheduler refused the task. $skill is not kept up to date."
+    }
     in_place
     { [ "$late" != 1 ] && settle && [ -z "$unasked" ]; } || { error=$(why_not); save; }
     [ -n "$error" ] || { day=$(date +%Y-%m-%d); save; }
     release
+}
+ours_so_far() {   # the folders of the state at hand that still have the skill of its source, as we put it there or with a few changes
+    while read -r _ d; do
+        [ -f "$d/SKILL.md" ] && [ ! -e "$d/.git" ] || continue
+        h=$(hashes "$d/SKILL.md" | paste -sd'|' -)
+        if grep -qE "(^| )($h) SKILL\.md$" "$T/file" "$T/old" || alike "$S/SKILL.md" "$d/SKILL.md"; then echo "$d"; fi
+    done < "$T/dir"
+}
+programs_with() {   # the names of the programs whose copies of the skill lie in the folders that come in
+    cat > "$T/look"
+    { printf 'own\t%s\t%s\n' "$UNIVERSAL" "$HOME/$SHARED"; programs; } | while IFS='	' read -r _ name place; do
+        [ ! -e "$place/$skill" ] || ! grep -qxF "$(real_path "$place/$skill")" "$T/look" || echo "$name"
+    done | awk '!was[$0]++'
 }
 old_enough() {   # by the host's own log, were the files the same when the wait would have begun?
     [ "$days" -gt 0 ] || return 0
@@ -1811,12 +1834,12 @@ left_alone() {   # left_alone INDENT
         link) say "$1Left alone: $(short "$d"), a link to where somebody develops the skill." ;;
         *) say "$1Left alone: $(short "$d"), another skill of the same name or one changed by hand." ;;
     esac; done < "$T/other"
-    [ -z "$until_now" ] || ! grep -qv '^link ' "$T/other" || say "$1Until now $skill was kept up to date from $until_now. It can have one source only, so what is from there is not updated any more."
+    [ -z "$until_now" ] || [ -n "$replacing" ] || ! grep -qv '^link ' "$T/other" || say "$1Until now $skill was kept up to date from $until_now. It can have one source only, so what is from there is not updated any more."
 }
 
 # ---- Installing a new skill ----
 install() {   # install: the address is in target, the names of programs in programs_given
-    new_skill ''
+    new_skill ''; replacing=1   # the address is the truth: whatever is in the folders of the programs named gives way to it
     match "$programs_given"; [ -z "$to_all" ] || places | cut -f1 >> "$T/meant"
     ! grep -q '^? ' "$T/meant" || die "there is no program $(sed -n 's/^? //p' "$T/meant" | paste -sd, - | sed 's/,/, /g'). $(on_this_computer)
 Nothing was changed."
@@ -1825,8 +1848,8 @@ Nothing was changed."
     busy "Checking the address"; name_new
     example=$(how install "$(as_given)" "$(example)" ${want_days:+--safe-days $want_days})
     if [ -s "$T/meant" ]; then
-        targets; survey || die "$(why_not). Nothing was changed."
-        [ -s "$T/free" ] || { show < "$T/taken" >&2; die "$skill was not installed.$([ ! -s "$T/strange" ] || echo " To be asked whether to replace what is there, start the command in a terminal without naming programs.") Nothing was changed."; }
+        targets; survey || die "$(why_not). Nothing was changed."; cp "$T/strange" "$T/agreed"
+        [ -s "$T/free" ] || [ -s "$T/strange" ] || { show < "$T/taken" >&2; die "$skill was not installed. Nothing was changed."; }
     elif [ -z "$asking" ]; then
         die "where to install $skill? Name the programs in the command, or start it in a terminal. $(on_this_computer)
 For example: $example
@@ -1864,7 +1887,6 @@ name_new() {   # the skill at the address, which is not known yet: sets path, sk
     own_name=$(inner_name "$T/skill.md"); named "$own_name" || own_name=${path##*/}; own_name=${own_name:-${repo##*/}}
     named "$own_name" || die "the name $(shown "$own_name") has characters that are not allowed. Nothing was changed."
     { [ -z "$(copy_of "$own_name")" ] && under_another_name; } || skill=$own_name
-    ! is_on "$skill" || die "$skill is kept up to date already, from $(T=$T/was; mkdir -p "$T"; load "$ROOT/$skill"; source_in_full), and a skill can have only one source. To take it from $(source_in_full) instead, turn that off first: $(how remove "$skill"). Nothing was changed."
 }
 on_from() {   # the skill that is on from this very folder, into skill; empty if there is none. 1: no answer
     skill= renamed_ones=
@@ -1929,14 +1951,7 @@ ask_where() {   # the question of install. 1: the person has left
         reply || return 1
         for number in $chosen; do sed -n "${number}p" "$T/names"; [ "$number" -le "$(wc -l < "$T/names")" ] || cat "$T/names"; done > "$T/meant"
         targets; busy "Looking at what is there"; survey || die "$(why_not). Nothing was changed."
-        : > "$T/agreed"
-        if [ -s "$T/strange" ]; then
-            question "$(copies_in "$T/strange") $(label) has ever published." "$PERHAPS"
-            row "$REPLACE"; [ ! -s "$T/free" ] || row "Leave it as it is, install the skill only into the other programs"
-            help=help_strange; reply || continue
-            [ "$chosen" != 1 ] || { cat "$T/strange" > "$T/agreed"; cat "$T/strange" >> "$T/free"; }
-        fi
-        [ ! -s "$T/free" ] || return 0
+        cp "$T/strange" "$T/agreed"; [ ! -s "$T/free" ] && [ ! -s "$T/strange" ] || return 0
         tell "$(cat "$T/taken")"
     done
 }
@@ -1945,11 +1960,14 @@ report_places() {   # what is said when a new skill is installed. 1: it is in no
     while IFS='	' read -r name place; do
         ! grep -qxF "ok $(real_path "$place/$skill")" "$T/dir" || grep -qxF "$name" "$T/names" || echo "$name" >> "$T/names"
     done < "$T/named_for"
+    # With another source than before, all its folders have changed.
+    [ -z "$until_now" ] || { sed -n 's/^ok //p' "$T/dir" | programs_with | grep -vxF -f "$T/names" > "$T/part"; cat "$T/part" >> "$T/names"; }
     if [ ! -s "$T/names" ]; then
-        [ -n "$waiting" ] && [ -z "$refused$error" ] && grep -q '^add ' "$T/dir" || { say "$skill: $(outcome)."; return 1; }
+        [ -n "$waiting" ] && [ -z "$refused$error" ] && grep -q -e '^add ' -e '^new ' "$T/dir" || { say "$skill: $(outcome)."; return 1; }
         say "Done. $skill will be there as soon as its version has waited, as in the other folders: $(outcome)."; cat "$T/notes" "$T/odd" | show; left_alone ""; return 0
     fi
     say "Done. $skill is installed: $(listed_in "$T/names"). It will update itself from now on."
+    [ -z "$until_now" ] || say "Until now it was kept up to date from $until_now."
     [ -z "$error$waiting" ] || say "$(capital "$(outcome)")."
     cat "$T/notes" "$T/odd" | show; left_alone ""
 }

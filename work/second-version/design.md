@@ -6,8 +6,9 @@ compatible with it.
 ## What it is
 
 - One program in `~/.skill-refresher/`, called by name. Windows: `.bin` in it is in the user's PATH and holds a
-  `.cmd` starter, and one without an extension for Git Bash. macOS and Linux: a link in `~/.local/bin`, no shell profile
-  is edited. Where the name is not found, messages give the full path.
+  `.cmd` starter, and one without an extension for Git Bash. macOS and Linux: a link in `~/.local/bin`. Since the third round of
+  0.6.0: where the terminal knows `~/.local/bin`, the starters or the link there make the name work at once; elsewhere a marked
+  block in the shell's file (Windows: the user's PATH) makes it work in new windows. Where the name is not found, messages give the full path.
 - It comes from the web, or inside a skill whose author wants it to renew itself: the skill's setup runs the file
   it brought with `add <address of the skill>`. Started from anywhere, the program puts itself into the shared
   folder if there is none there or an older one (by `VERSION`, a number at the top), and passes the command on

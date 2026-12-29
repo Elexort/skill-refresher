@@ -2718,10 +2718,8 @@ def install():
     check('the latest version is put at once into those that are named', h.code == 0 and all(h.has(d, now) for d in (AGENTS, CLAUDE, '.lmstudio/skills', '.kode/skills')) and h.state()['days'] == '5' and not h.state()['waiting'], out)
     check('one that reads the shared folder gets no copy of its own', not h.path(CODEX).exists() and 'Codex reads the universal folder, so' in out, out)
     check('one that is not found is served and it is said', 'Kode was not found on this computer' in out and 'Claude Code was not' not in out, out)
-    check('another skill of the name is left alone, and it is said', h.has('.trae/skills', {**foreign, 'tool.sh': None}) and 'Left alone' in out, out)
+    check('another skill of the name gives way to it, files of one\'s own stay', h.has('.trae/skills', {**now, 'x': 'y'}) and 'Left alone' not in out and 'Trae' in out.split('Done. ')[1], out)
     check('nobody else gets it', not h.path('.gemini/config/skills').exists())
-    out = h.do('install', PAGE, 'trae')
-    check('if nothing could be installed, that is an error', h.code == 1 and 'was not installed' in out and h.has('.trae/skills', {**foreign, 'tool.sh': None}), out)
     r.push({'skills/demo/new.txt': 'n'})
     h.daily()
     check('from the next version on it waits', h.has(AGENTS, {'new.txt': None}) and h.state()['waiting'])
@@ -2741,13 +2739,6 @@ def install():
     h.put(CODEX, {'SKILL.md': md('other', 'x')}, 'mine')
     h.do('install', 'https://github.com/maker/one-skill', 'universal')
     check('or the one under which it is installed already; the only skill of a repository needs no folder', h.has(AGENTS, {'SKILL.md': md('other', 'x')}, 'mine') and len(h.state('mine')['dir']) == 2, h.out)
-    h, r = Home(), two_versions(5)
-    world.repo('new/home', under('demo', LATER | {'gone/a.txt': 'x', 'gone/b.txt': 'x'}))
-    h.put(AGENTS, V1)
-    h.do('add', PAGE)
-    h.do('install', 'https://github.com/new/home', 'claude-code')
-    check('one that is on from another source: it stays so, and what to do is said', h.code == 1 and h.state()['repo'] == 'maker/skills' and not h.path(CLAUDE).exists()
-          and 'already, from GitHub: maker/skills, folder skills/demo, and' in h.out and 'To take it from GitHub: new/home, folder demo instead' in h.out and re.search('remove demo"?\\. *\nNothing was changed|remove demo"?\\. Nothing was changed', h.out), h.out)
     h = Home()
     r = two_versions(5)
     world.left = 0
@@ -2780,7 +2771,9 @@ def install_of_one_that_is_on():
     check('the same under the new name of its repository', h.code == 0 and h.has('.trae/skills', LATER | {'new.txt': None}) and h.state()['waiting'] == waits and not [a for a in asked if r.head in a and '/SKILL.md' in a and 'raw' in a], (out, asked))
     world.repo('maker/other', under('skills/demo', V1))
     h.do('install', 'https://github.com/maker/other/tree/main/skills/demo', 'trae')
-    check('but not a stranger with the same folder', h.code == 1 and 'can have only one source' in h.out, h.out)
+    check('a stranger with the same folder is another source', h.code == 0 and h.state()['repo'] == 'maker/other' and h.has('.trae/skills', V1), h.out)
+    h.do('install', 'https://github.com/better/name/tree/main/skills/demo', 'trae')
+    check('and back: the latest version at once, for it is another source again', h.state()['repo'] == 'better/name' and h.has(AGENTS, {'new.txt': 'n'}), h.out)
     world.hook = None
     h.daily(2.1)
     check('and comes when it has waited', h.has(CLAUDE, {'new.txt': 'n'}) and h.has(AGENTS, {'new.txt': 'n'}), h.state())
@@ -2794,6 +2787,114 @@ def install_of_one_that_is_on():
     check('while the first version still waits, the other program waits too', h.code == 0 and h.has(AGENTS, V1) and not h.path(CLAUDE).exists() and 'as soon as its version has waited' in out, out)
     h.daily(2.1)
     check('and gets it with the others', h.has(CLAUDE, LATER) and h.has(AGENTS, LATER), h.state())
+
+
+@scenario
+def install_from_another_source():
+    NEW = {'SKILL.md': md('demo', 'from the new home'), 'new.txt': 'n'}
+    OTHER = 'https://github.com/new/home/tree/main/demo'
+
+    def home(*programs):
+        h, r = Home(), two_versions(5)
+        for d in programs or ('.claude', '.trae', '.lmstudio'):
+            h.path(d).mkdir()
+            h.path(d, 'settings').write_text('x')
+        h.put(AGENTS, V1)
+        h.put(CLAUDE, V1)
+        h.do('add', PAGE, '--safe-days', '5')
+        return h, r, world.repo('new/home', under('demo', NEW))
+    h, r, new = home()
+    foreign = {'SKILL.md': md('demo', 'foreign'), 'x': 'y'}
+    h.put('.lmstudio/skills', foreign)
+    h.path(CLAUDE, 'demo/mine.txt').write_text('mine')
+    out = SHOWN['install from another source'] = h.do('install', OTHER, 'trae')
+    s = h.state()
+    check('the source changes, and its latest version goes into every folder that is kept and into the one named', h.code == 0 and s['repo'] == 'new/home' and all(h.has(d, NEW) for d in (AGENTS, CLAUDE, '.trae/skills')), out)
+    check('what the old source had and the new one has not is deleted, what a person has put there stays', h.has(AGENTS, {'tool.sh': None}) and h.has(CLAUDE, {'tool.sh': None, 'mine.txt': 'mine'}), out)
+    check('the days stay', s['days'] == '5' and len(h.tasks()) == 1, s)
+    check('the closing line names all of them, and it is said where it came from until now', re.search(r'(?m)^Done\. demo is installed: (?=.*Trae)(?=.*Universal)(?=.*Claude Code).*\. It will', out) and '\nUntil now it was kept up to date from GitHub: maker/skills.\n' in out and 'one source only' not in out, out)
+    check('a folder that is not named and not kept is left alone, and it is said', h.has('.lmstudio/skills', {**foreign, 'new.txt': None}) and 'Left alone' in out, out)
+    new.push({'demo/new.txt': 'later'})
+    h.daily()
+    waits = h.has(AGENTS, {'new.txt': 'n'}) and h.state()['waiting']
+    h.daily(5.1)
+    check('from then on it is updated from there, after the wait', waits and h.has(AGENTS, {'new.txt': 'later'}) and h.has('.trae/skills', {'new.txt': 'later'}), h.state())
+    h.do('install', OTHER, 'trae', '--safe-days', '7')
+    check('the days change when they are given', h.state()['days'] == '7', h.out)
+
+    h, r, new = home()
+    text = LATER['SKILL.md'] if 'SKILL.md' in LATER else V1['SKILL.md']
+    h.path(CLAUDE, 'demo/SKILL.md').write_bytes((text + 'a line of my own\n').encode())
+    h.path(AGENTS, 'demo/SKILL.md').write_bytes((text + 'a line of my own\n').encode())
+    out = h.do('install', PAGE, 'claude-code')
+    check('on from the same source: a changed copy of the program that is named is brought to the installed version', h.code == 0 and h.has(CLAUDE, {'SKILL.md': text}), out)
+    check('one of a program that is not named keeps the change', h.path(AGENTS, 'demo/SKILL.md').read_text().endswith('a line of my own\n'), out)
+    h.path(CLAUDE, 'demo/SKILL.md').write_bytes((text + 'a line of my own\n').encode())
+    h.do('install', OTHER, 'claude-code')
+    check('with another source a kept copy with a change of one\'s own is replaced as well', h.code == 0 and h.has(AGENTS, NEW) and h.has(CLAUDE, NEW), h.out)
+
+    h, r, new = home()
+    before = h.state()
+    for what, answer in ('its files do not come', lambda a: (500, b'') if 'new.txt' in a else None), ('the host asks to wait', lambda a: (429, b'') if 'new/home' in a else None):
+        world.instead = answer
+        h.do('install', OTHER, 'trae')
+        world.instead = None
+        check(f'the new source cannot be downloaded, {what}: all stays as it was', h.code == 1 and h.state()['repo'] == before['repo'] and h.has(AGENTS, LATER) and h.has(CLAUDE, LATER) and not h.path('.trae/skills/demo').exists() and len(h.tasks()) == 1, h.out)
+    h.daily()
+    check('and the old source goes on', h.state()['repo'] == 'maker/skills' and not h.state()['error'], h.state())
+
+    h, r, new = home()
+    h.path('.trae/skills/demo').mkdir(parents=True)
+    for k, v in foreign.items():
+        h.path('.trae/skills/demo', k).write_bytes(v.encode())
+    subprocess.run(['git', 'init', '-q', str(h.path('.trae/skills/demo'))], check=True)
+    out = h.do('install', OTHER, 'trae')
+    check('a folder that is a git repository itself is not touched; if there is no other, that is an error, and the source stays', h.code == 1 and 'was not installed' in out and h.has('.trae/skills', {**foreign, 'new.txt': None}) and h.state()['repo'] == 'maker/skills', out)
+    out = h.do('install', OTHER, 'trae', 'claude-code')
+    check('with another one beside it, it is said', h.code == 0 and h.has('.trae/skills', {**foreign, 'new.txt': None}) and h.has(CLAUDE, NEW) and 'Left alone' in out, out)
+
+    # Something in one folder is in the way, so it is not finished: the state is the one that a broken off start leaves.
+    h, r, new = home()
+    h.put(CLAUDE, {'new.txt/mine': 'x'})
+    h.do('install', OTHER, 'trae')
+    check('(one folder is not finished)', h.has(AGENTS, NEW) and h.has(CLAUDE, LATER) and h.state()['repo'] == 'new/home', h.out)
+    new.push({'demo/new.txt': 'not yet'})
+    wipe(h.path(CLAUDE, 'demo/new.txt'))
+    h.daily()
+    check('what was cut short is finished from the new source, and not with what still waits', h.has(CLAUDE, {**NEW, 'tool.sh': None}) and h.has(AGENTS, NEW), (h.state(), h.out))
+
+    # While the scheduler's run is at work.
+    h, r, new = home()
+    r.push({'skills/demo/slow.txt': 's'})
+    h.daily()
+    begun, done = threading.Event(), threading.Event()
+
+    def slowly(what):
+        if 'slow.txt' in what:
+            begun.set()
+            done.wait(60)
+    world.later(5.1)
+    h.edit(day='2000-01-01')
+    world.hook = slowly
+    run = subprocess.Popen(h.cmd('run', 'demo'), env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    begun.wait(60)
+    out = h.do('install', OTHER, 'trae')
+    check('while a run is putting files in place install gives up, and changes nothing', h.code == 1 and 'is being updated right now' in out and h.state()['repo'] == 'maker/skills' and not h.path('.trae/skills/demo').exists(), out)
+    done.set()
+    run.wait()
+    world.hook = None
+    h.do('install', OTHER, 'trae')
+    check('and afterwards it does it all', h.code == 0 and h.has(AGENTS, {**NEW, 'slow.txt': None}) and h.has('.trae/skills', NEW), h.out)
+
+    h = Home()
+    two_versions(5)
+    h.path('.claude').mkdir()
+    h.path('.claude/settings').write_text('x')
+    h.put(CLAUDE, foreign)
+    h.do('add', PAGE)
+    check('the refusal of add ends with the command that puts it in place', h.code == 1 and re.search(rf'To put the one from there in its place: .*install {re.escape(PAGE)} Claude Code"?\n', h.out) and not h.root.exists(), h.out)
+    h.do('install', PAGE, 'Claude', 'Code')
+    check('and that command does', h.code == 0 and h.has(CLAUDE, {**LATER, 'x': 'y'}), h.out)
 
 
 @scenario
@@ -2896,13 +2997,11 @@ def install_in_a_terminal():
     check('into those that are chosen', h.has(AGENTS, now) and h.has(CLAUDE, now) and not h.path('.lmstudio/skills').exists() and h.state()['days'] == '4' and '\nDone. demo is installed: Universal, Claude Code. It will update itself from now on.\n' in out, out)
     check('then it leaves: neither the list nor the skill for agents', h.code == 0 and '1) Yes' not in out and 'Installed skills' not in out and out.count('> ') == 1, out)
     h.put('.lmstudio/skills', foreign)
-    out = SHOWN['install over another skill'] = h.talk('3', ESC, '2 3', '2', args=('install', PAGE))
-    check('another skill of the name: a question; Esc leads back, a no leaves it', out.count('The copy in ~') == 2 and out.count('Where to install') == 2 and h.has('.lmstudio/skills', {**foreign, 'tool.sh': None}) and 'demo is installed: Claude Code.' in out, out)
-    out = h.talk('4', '1', args=('install', PAGE))
-    check('a yes replaces it, files of one\'s own stay', h.has('.lmstudio/skills', {**now, 'x': 'y'}), out)
+    out = SHOWN['install over another skill'] = h.talk('3', args=('install', PAGE))
+    check('another skill of the name in a program that is chosen gives way without a question, files of one\'s own stay', h.code == 0 and out.count('> ') == 1 and h.has('.lmstudio/skills', {**now, 'x': 'y'}) and 'LM Studio' in out.split('Done. ')[1], out)
     h.put('.lmstudio/skills', foreign)
     out = h.talk(args=('install', PAGE, 'LM', 'Studio'))
-    check('with programs named it asks nothing, in a terminal neither, and nothing moves', h.code == 1 and h.has('.lmstudio/skills', {'SKILL.md': foreign['SKILL.md']}) and '> ' not in out and not out.moved and not out.green, out)
+    check('with programs named it asks nothing, in a terminal neither, and nothing moves', h.code == 0 and h.has('.lmstudio/skills', now) and '> ' not in out and not out.moved and not out.green, out)
     h = Home()
     world.repo(f'Elexort/{NAME}', {SCRIPT.name: program().read_bytes()}, id=OWN_ID)
     two_versions(5)

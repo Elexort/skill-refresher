@@ -151,7 +151,7 @@ $Wait = 2                                     # days before a new version is ins
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Latin = [Text.Encoding]::GetEncoding(28591)  # a letter for a byte
 $Me = $MyInvocation.MyCommand.ScriptBlock.File # empty when it came from the web
-$G = @{ Limit = $null; Code = 0; Lock = $null; Exit = 0; Asking = $false; Days = $null; Into = @(); Agreed = @(); Broken = $false; Found = @{}; Held = 0; Moving = $null; Waiting = $false; Asked = @{}; LooksAgain = $false; AllMeant = $false; Repos = @{}; BranchBorn = @{}; Trees = @{}; TreeAt = @{}; Past = @{}; Before = @{}
+$G = @{ Limit = $null; Code = 0; Lock = $null; Exit = 0; Asking = $false; Days = $null; Into = @(); Agreed = @(); Broken = $false; Found = @{}; Held = 0; Moving = $null; Waiting = $false; Asked = @{}; LooksAgain = $false; AllMeant = $false; Replacing = $false; Repos = @{}; BranchBorn = @{}; Trees = @{}; TreeAt = @{}; Past = @{}; Before = @{}
     Big = @{}; Main = @{}; Pushes = @{}; Now = 0L; Silent = $null }
 $X = @{}                                      # the skill in hand: see "State"
 
@@ -1640,7 +1640,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
     try {
         [void][IO.Directory]::CreateDirectory($folder)
         if (-not (Wait-Lock $folder)) { throw "$($to.Skill) is being updated right now. Try again in a few minutes." }
-        $locked = $true; $earlier = @(); $wasOn = $false; $days = $Wait; $until = ''
+        $locked = $true; $earlier = @(); $wasOn = $false; $days = $Wait; $until = ''; $adds = @(); $before = try { [IO.File]::ReadAllBytes("$folder\state") } catch { }
         if ((Read-State $folder) -and "$($X.host) $($X.repo)" -eq "$($to.host) $($to.repo)") {
             $days = $X.days
             $wasOn = $to.path -in $X.path, $X.there
@@ -1653,17 +1653,22 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         $had = $X.version
         if (-not $wasOn) {
             if ($X.host) { $until = Get-Label }
-            $earlier = $X.file
-            [void](Read-State "$folder\none"); $X.Folder = $folder; $X.Skill = $to.Skill
+            $earlier = @($X.file)
+            if ($G.Replacing -and $X.host) {   # its folders go over to the new source, and its days stay
+                $days = $X.days; $earlier += $X.old; if ($until -eq (Get-Label $to)) { $until = Get-SourceInFull }
+                $adds = @($X.dir | Where-Object { $_.Was -eq 'add' }); $G.Agreed = @(@($G.Agreed) + @(Get-OursSoFar $folder) | Select-Object -Unique)
+            }
+            [void](Read-State "$folder\none"); $X.Folder = $folder; $X.Skill = $to.Skill; $X.dir = $adds
             foreach ($k in 'host', 'repo', 'path', 'id') { $X[$k] = "$($to[$k])" }
             $X.days = $days
         }
         $X.Adding = $true; $X.WasOn = $wasOn; $X.UntilNow = $until; $X.Given = "$($to.path)"; $X.Created = $to.Created; $X.head = ''; $X.touched = ''
         if ("$($G.Days)") { $X.days = $G.Days }
         foreach ($d in $G.Agreed) { $X.yes += @{ Was = @(Get-Hashes "$d\SKILL.md")[0]; Path = $d } }
-        # A copy that has the version's SKILL.md but was damaged elsewhere is put right.
+        # A copy that has the version's SKILL.md but was damaged elsewhere is put right; one of a program that install was given, whatever was changed in it.
         $md = "$(@($X.file | Where-Object { $_.File -ceq 'SKILL.md' } | ForEach-Object { $_.Hash })[0])"
-        foreach ($d in $X.dir) { if ($d.Was -eq 'ok' -and (Test-Same "$($d.Path)\SKILL.md" $md)) { $d.Was = 'new' } }
+        $given = @(if ($G.Replacing -and $X.version) { foreach ($p in $G.Into) { Get-RealPath "$p\$($X.Skill)" } })
+        foreach ($d in $X.dir) { if ($d.Was -eq 'ok' -and ((Test-Same "$($d.Path)\SKILL.md" $md) -or ($d.Path -in $given -and -not (Test-Path -LiteralPath "$($d.Path)\.git")))) { $d.Was = 'new' } }
         if (-not ($X.id -and $X.Created) -and -not (Get-About -Known)) {
             if ($G.Code -eq 404) { throw "there is no public repository $($X.repo) on $($X.host). Nothing was changed." }
             Stop-NoAnswer
@@ -1679,7 +1684,8 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
             }
             if ($X.Unasked) { Stop-NoAnswer }
             if (-not $X.other) { throw "$($X.Skill) is in no folder of a known program: install it first. Nothing was changed." }
-            throw "none of the copies of $($X.Skill) is from $(Get-Label). Nothing was changed."
+            $have = @(if ($command -eq 'add' -and $target -match '://') { Get-ProgramsWith @($X.other | Where-Object { $_.Was -ne 'link' -and -not (Test-Path -LiteralPath "$($_.Path)\.git") } | ForEach-Object { $_.Path }) })
+            throw "none of the copies of $($X.Skill) is from $(Get-Label). Nothing was changed.$(if ($have) { " To put the one from there in its place: $(Get-How install (Get-AsGiven) @have)" })"
         }
         Add-Old $earlier   # of the source it had until now
         $fresh = $G.Into -and -not $wasOn   # to be installed at once. If the skill is on already, the new folder gets what the others have, and what waits goes on waiting
@@ -1694,11 +1700,23 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         if (-not (Test-File "$folder\SKILL.md")) { try { [IO.File]::Copy("$($X.dir[0].Path)\SKILL.md", "$folder\SKILL.md") } catch { } }
         Suspend-Break; $held = $true
         Save-State -First
-        try { Register-Task } catch { [IO.File]::Delete("$folder\state"); Unregister-Task $X.Skill; throw "the scheduler refused the task. $($X.Skill) is not kept up to date." }
+        try { Register-Task } catch {
+            if ($until -and $G.Replacing) { [IO.File]::WriteAllBytes("$folder\state", $before); throw "the scheduler refused the task. $($X.Skill) stays as it was, from $until." }
+            [IO.File]::Delete("$folder\state"); Unregister-Task $X.Skill; throw "the scheduler refused the task. $($X.Skill) is not kept up to date." }
         Set-InPlace
         if ($null -eq $got -or -not (Update-Copies) -or $X.Unasked) { $X.error = Get-WhyNot; Save-State }
         if (-not $X.error) { $X.day = Get-Today; Save-State }
     } finally { if ($held) { Resume-Break }; Unlock-Folder; if ($locked -and -not (Test-File "$folder\state")) { try { Remove-Folder $folder } catch { } } }
+}
+function Get-OursSoFar($Folder) {   # the folders of the state at hand that still have the skill of its source, as we put it there or with a few changes
+    foreach ($d in $X.dir) {
+        if (-not (Test-File "$($d.Path)\SKILL.md") -or (Test-Path -LiteralPath "$($d.Path)\.git")) { continue }
+        $h = try { @(Get-Hashes "$($d.Path)\SKILL.md") } catch { continue }
+        if (@(@($X.file) + $X.old | Where-Object { $_.File -ceq 'SKILL.md' -and $_.Hash -in $h }) -or (Test-Alike "$Folder\SKILL.md" "$($d.Path)\SKILL.md")) { $d.Path }
+    }
+}
+function Get-ProgramsWith($Folders) {   # the names of the programs whose copies of the skill lie in these folders
+    @(@{ Name = $Universal; Folder = "$UserHome\$($Shared -replace '/', '\')" }) + @(Get-Programs) | Where-Object { $_.Folder -and (Test-Folder "$($_.Folder)\$($X.Skill)") -and (Get-RealPath "$($_.Folder)\$($X.Skill)") -in $Folders } | ForEach-Object { $_.Name } | Select-Object -Unique
 }
 function Test-OldEnough {   # by the host's own log, were the files the same when the wait would have begun?
     if ([int]$X.days -eq 0) { return $true }
@@ -1876,12 +1894,12 @@ function Write-Result {   # what a command says when a skill is on
 }
 function Write-LeftAlone($Indent) {
     foreach ($o in $X.other) { Write-Out "${Indent}Left alone: $(Get-Short $o.Path), $(if ($o.Was -eq 'link') { 'a link to where somebody develops the skill' } else { 'another skill of the same name or one changed by hand' })." }
-    if ($X.UntilNow -and @($X.other | Where-Object { $_.Was -ne 'link' })) { Write-Out "${Indent}Until now $($X.Skill) was kept up to date from $($X.UntilNow). It can have one source only, so what is from there is not updated any more." }
+    if ($X.UntilNow -and -not $G.Replacing -and @($X.other | Where-Object { $_.Was -ne 'link' })) { Write-Out "${Indent}Until now $($X.Skill) was kept up to date from $($X.UntilNow). It can have one source only, so what is from there is not updated any more." }
 }
 
 # ---- Installing a new skill ----
 function Install-Skill {   # install: the address is $target, the names of programs $programs
-    New-Skill ''
+    New-Skill ''; $G.Replacing = $true   # the address is the truth: whatever is in the folders of the programs named gives way to it
     $G.Meant = @(Find-Programs $programs)
     $none = @($G.Meant | Where-Object { $_ -like '`? *' } | ForEach-Object { $_.Substring(2) })
     if ($none) { throw "there is no program $($none -join ', '). $(Get-OnThisComputer)`r`nNothing was changed." }
@@ -1892,7 +1910,7 @@ function Install-Skill {   # install: the address is $target, the names of progr
     $example = Get-How install (Get-AsGiven) @some @span
     if ($G.Meant) {
         Set-Targets; if (-not (Test-Targets)) { Stop-Unchanged (Get-WhyNot) }
-        if (-not $G.Free) { Write-Out -Bad $G.Taken; Stop-Unchanged "$($X.Skill) was not installed$(if ($G.Strange) { '. To be asked whether to replace what is there, start the command in a terminal without naming programs' })" }
+        $G.Agreed = $G.Strange; if (-not $G.Free -and -not $G.Strange) { Write-Out -Bad $G.Taken; Stop-Unchanged "$($X.Skill) was not installed" }
     } elseif (-not $G.Asking) {
         throw "where to install $($X.Skill)? Name the programs in the command, or start it in a terminal. $(Get-OnThisComputer)`r`nFor example: $example`r`nTo install it into all of them write --all in place of the names. Nothing was changed."
     } elseif (-not (Read-Where $example)) { return }
@@ -1928,10 +1946,6 @@ function Set-NewName {   # the skill at the address, which is not known yet: set
     if (-not (Test-Name $called)) { Stop-Unchanged "the name $(Get-Shown $called) has characters that are not allowed" }
     $path = $X.path
     if (Get-Copy $called) { $X.Skill = Get-WrittenName $called } elseif (-not (Find-OtherName $now)) { $X.path = $path; $X.Skill = $called }
-    if (Test-On $X.Skill) {
-        $s = $X.Skill; $new = Get-SourceInFull; [void](Read-State "$Root\$s")
-        Stop-Unchanged "$s is kept up to date already, from $(Get-SourceInFull), and a skill can have only one source. To take it from $new instead, turn that off first: $(Get-How remove $s)"
-    }
 }
 function Get-OnFrom {   # the skill that is on from this very folder; '' if there is none, $null: no answer
     $keep = $X.Clone(); $same = @()
@@ -2000,27 +2014,22 @@ function Read-Where($Example) {   # the question of install. $false: the person 
         if (-not (Read-Reply)) { return $false }
         $G.Meant = @(foreach ($n in $G.Chosen) { if ($n -le $names.Count) { $names[$n - 1] } else { $names } })
         Set-Targets; Show-Busy 'Looking at what is there'; if (-not (Test-Targets)) { Stop-Unchanged (Get-WhyNot) }
-        $G.Agreed = @()
-        if ($G.Strange) {
-            New-Question "$(Get-CopiesIn $G.Strange) $(Get-Label) has ever published.", $Perhaps
-            Add-Row $Replace; if ($G.Free) { Add-Row 'Leave it as it is, install the skill only into the other programs' }
-            $G.Ask.Help = 'Get-HelpStrange'; if (-not (Read-Reply)) { continue }
-            if ($G.Chosen[0] -eq 1) { $G.Agreed = $G.Strange; $G.Free += $G.Strange }
-        }
-        if ($G.Free) { return $true }
+        $G.Agreed = $G.Strange; if ($G.Free -or $G.Strange) { return $true }
         Write-Out $G.Taken
     }
 }
 function Write-Places {   # what is said when a new skill is installed. $false: it is in none of the folders
     $have = @($X.dir | Where-Object { $_.Was -eq 'ok' } | ForEach-Object { $_.Path })
     $in = @($G.NamedFor | Where-Object { (Get-RealPath "$($_.Folder)\$($X.Skill)") -in $have } | ForEach-Object { $_.Name } | Select-Object -Unique)
+    if ($X.UntilNow) { $in = @($in) + @(Get-ProgramsWith $have) | Select-Object -Unique }   # with another source than before, all its folders have changed
     $rest = @($G.Notes) + $G.Odd
     if (-not $in) {
-        if (-not $X.waiting -or $X.refused -or $X.error -or -not @($X.dir | Where-Object { $_.Was -eq 'add' })) { Write-Out "$($X.Skill): $(Get-Outcome)."; return $false }
+        if (-not $X.waiting -or $X.refused -or $X.error -or -not @($X.dir | Where-Object { $_.Was -ne 'ok' })) { Write-Out "$($X.Skill): $(Get-Outcome)."; return $false }
         Write-Out "Done. $($X.Skill) will be there as soon as its version has waited, as in the other folders: $(Get-Outcome)."
         if ($rest) { Write-Out $rest }; Write-LeftAlone; return $true
     }
     Write-Out "Done. $($X.Skill) is installed: $($in -join ', '). It will update itself from now on."
+    if ($X.UntilNow) { Write-Out "Until now it was kept up to date from $($X.UntilNow)." }
     if ($X.error -or $X.waiting) { Write-Out "$(Get-Capital (Get-Outcome))." }
     if ($rest) { Write-Out $rest }; Write-LeftAlone
     $true

@@ -15,7 +15,7 @@ only by the command `install`. A new version waits 2 days before it is put in pl
 | `skill-refresher status` | what is updated and from where, whether a new version waits and until when, for GitHub a link to the last changes, the last error, whether the task was switched off in the system's scheduler |
 | `skill-refresher add <skill>` | turns updates of an installed skill on, or changes the settings if they are on; the address of its page may stand in place of the name |
 | `skill-refresher add-all` | turns them on for every skill found, and says why for those it leaves out, such as clones that the user works on |
-| `skill-refresher install <address> <programs>` | installs a new skill from the address of its page into the programs named, and turns its updates on; `--all` in place of the names: into all found |
+| `skill-refresher install <address> <programs>` | installs a skill from the address of its page into the programs named, and turns its updates on. It replaces without asking what they have under that name, and if the skill was updated from elsewhere, this address takes over in every program that has it; `--all` in place of the names: into all found |
 | `skill-refresher remove <skill>` | turns them off for a skill; the skill stays |
 | `skill-refresher remove-all` | turns them off for all |
 | `skill-refresher uninstall` | turns all off and deletes the program; the skills stay |
@@ -53,5 +53,6 @@ powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/E
 - `add-all`, `remove-all` and `uninstall` only when the user has said that they want all of them.
 - Always give a command. Without one the program asks questions, which only a person can answer in a terminal.
 - After `add` tell the user what the program answered: from where the skill is updated, and what waits until when.
-- When `add` or `install` refuses, tell the user why. Do not look for a way around it. If it names several repositories that have
+- When `add` or `install` refuses, tell the user why. Do not look for a way around it. If `add` ends with an `install` command, that
+  one would replace the user's own copy: run it only when they have agreed to that. If it names several repositories that have
   published the skill, show them to the user and let them choose: neither stars nor installs tell who the author is.

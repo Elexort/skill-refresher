@@ -12,7 +12,7 @@ after the command runs only the scenarios with it in their names; a whole name r
 - `--together 6`: so many scenarios at once; the whole suite then takes some five minutes on Windows, three in WSL.
 - `--real`: also `tests/real.py`: the commands of README from the public address (what is on `main` answers them), a few cases
   on the real hosts, and the real scheduler with the real home folder, for one skill, `test-skill`; it cleans up after itself.
-  The user's real PATH is touched only where `CI` is set. Run it in WSL before the push of a change to the state's keys or to
+  The user's real PATH and the files of the user's shell are touched only where `CI` is set. Run it in WSL before the push of a change to the state's keys or to
   where files lie: nothing else shows that `real.py` still fits.
 - `--show`: prints the dialogues as a person sees them; only without `--together`.
 - `python tests/demo.py`: the dialogue by hand, with made-up skills, home folder and hosts, started by the command from README.
