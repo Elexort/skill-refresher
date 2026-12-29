@@ -109,6 +109,10 @@ The answer says only "another skill of the same name, or one changed by hand". B
 - Expected: what an `install` that succeeds says ("What was there before was another skill …: ~/.agents/skills/demo"), or what `add ADDRESS` says in the same place: "What lies there now stays until the new version can be put in its place: … Until then you can move away what you want to keep."
 - The same with a clone of another repository (its new files stay in the folder then). Seen in the .sh, 034b8b9; the stand-in cannot fill the disk under Windows, the .ps1 was not tried.
 
+**31. Whoever wants to go back after a break is refused, and the next day the other skill comes all the same** (the skill is on; `add` with the address of another source is killed while the folders change places).
+- The chain: at that moment the old folder has been put aside and the new one is not there yet, or has no SKILL.md yet. The person runs `add` with the address they had before: "demo is in no folder of a known program. Nothing was changed. To install it …: install …", exit code 1. The next day the skill of the *other* source is in the folder.
+- Expected: the last word of the person holds, and the old folder is still there whole, put aside. Or at least the answer says that a change was broken off and will be finished. Decision 17 (finish or put back first, then do what was asked) would do for `add` and `install` too. Seen in the .sh; the .ps1 was not tried.
+
 **27. After a break the answer no longer says what was replaced** (small). `install` or `add ADDRESS` is killed while it puts files in place; the same command once more finishes it and says "Done", but not that another skill was there, nor the command that takes it back: by then its folder is gone.
 
 **30. `add-all` says "is on already" of a skill that is half done, and does not finish it** (small). `add-all` is killed while it puts the files of the first skill in place; `add-all` once more: "demo: is on already, from GitHub: maker/skills", exit code 0. Its folder has files of both versions until the next start by the scheduler finishes it;

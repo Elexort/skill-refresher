@@ -1098,7 +1098,7 @@ class Folders(Case):
             if self.after_break:   # by now it may be a mixture
                 b = self.whole_before[place]
             other = self.told(place, b)[1]
-            if name in ('add', 'install') and '://' in args[1] and b[0] in ('folder', 'git') and a != b and other != ta[1] and 'SKILL.md' in b[-1] and not re.search('was there before|In its place|Until now', said):
+            if name in ('add', 'install') and '://' in args[1] and b[0] in ('folder', 'git') and a != b and other != ta[1] and ta[1] and 'SKILL.md' in b[-1] and not re.search('was there before|In its place|Until now', said):
                 self.note(f'{name}: what was in {place} has given way, and the answer does not say so')
         if name in ('add', 'install') and '://' in args[1]:
             target = 'theirs' if THEIRS in args[1] else 'ours'
@@ -1110,6 +1110,8 @@ class Folders(Case):
         for d in re.findall(r'\d{4}-\d\d-\d\d', self.h.out):
             if 'waits until ' + d in self.h.out and time.mktime(time.strptime(d, '%Y-%m-%d')) + 86400 < world.now():
                 self.note(f'{name}: "waits until" a day that has passed')
+        if self.after_break and 'is in no folder of a known program' in said:
+            self.note(f'{name}: "in no folder", and it is half done')
         if 'is on already' in said and 'it was broken off' in status:
             self.note(f'{name}: "is on already", and it is half done')
         if name in ('add', 'install') and '://' in args[1] and on and on['repo'] != (was or {}).get('repo'):
@@ -1209,7 +1211,7 @@ def together(whole, broken):
     """One row for a chain that was broken off before each of its changes: that of the whole one, with all that was odd in the others and what they came to"""
     odd, ends = {}, {}
     for r in broken:
-        n = int(re.search(r' broken at (\d+)', r['chain'])[1])
+        n = int(re.findall(r' broken at (\d+)', r['chain'])[-1])
         for o in r['odd']:
             odd.setdefault(re.sub(r'\d+', 'N', o), []).append((n, r['last'], o))
         if r['seen']:
@@ -1295,6 +1297,7 @@ def groups():
                  for c in (f'{no}, install, {yes}, day', f'{no}, on by address, {yes}, day', f'on, {no}, install, {yes}, day', f'on, {no}, new version, comes, {yes}, day', f'on, {no}, other by address, {yes}, day', f'on, {no}, off, {yes}', f'on, {no}, uninstall')])
     rows.extend([f'{k}: {c}' for k in ('old', 'old, claude other with own', 'other with own', 'other clone new file', 'its clone', 'link to other', 'old, claude link to other')
                  for no, yes in (('disk full', 'disk has room'), ('no scheduler', 'scheduler is back')) for c in (f'{no}, install, {yes}, day', f'on, {no}, install, {yes}, day', f'on, {no}, new version, comes, {yes}, day', f'on, {no}, other by address, {yes}, day')])
+    rows.extend([f'{k}: disk full, on by address, {c}' for k in ('other with own', 'other clone new file', 'link to other', 'codex other with own', 'far behind edited with own') for c in ('disk has room, day', 'off')])
     rows.extend([f'{k}: {no}, install codex, {yes}, day' for k in ('codex other with own', 'codex other clone new file') for no, yes in (('disk full', 'disk has room'), ('in use', 'set free'), ('no scheduler', 'scheduler is back'))])
     rows.extend([f'{k}: {c}' for k in ('old by gh', 'old with linked part', 'old, claude old by gh', 'old, claude old with linked part') for c in ('on', 'on by address', 'install', 'on, new version, comes', 'other by address', 'on, other by address, take that back')])
     rows.extend([f'{k}: {c}' for k in ('old', 'its clone') for c in ('on, unfit version, comes', 'on, unfit version, comes, new version, comes', 'unfit version, days pass, on', 'unfit version, days pass, install', 'on, unfit version, comes, again')])
@@ -1427,6 +1430,8 @@ CHAINS = {   # of all that groups() makes, the fewest that reach every line of t
         off all: old, second old | its clone, second unknown | old, second other | old, claude old, second notes
         uninstall: old, second old | its clone, second unknown | old, second other | old, claude old, second notes''',
     'hindered': '''
+        disk full, on by address, disk has room, day: other with own | other clone new file | link to other | codex other with own | far behind edited with own
+        disk full, on by address, off: other with own | other clone new file
         disk full, install, disk has room, day: old | old, claude other with own | other with own | other clone new file | its clone | link to other | old, claude link to other
         on, disk full, install, disk has room, day: old | old, claude other with own | other with own | other clone new file | its clone | old, claude link to other
         on, disk full, new version, comes, disk has room, day: old | old, claude other with own | link to other | old, claude link to other

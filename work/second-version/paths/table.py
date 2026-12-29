@@ -94,7 +94,7 @@ DOES = {**SAYS, 'disk full': 'no room on the disk', 'disk has room': 'there is r
         'puts unknown in claude': 'the person puts a skill of their own into Claude Code\'s folder', 'moves to claude': 'the person moves the folder to Claude Code', 'copies to claude': 'the person copies the folder to Claude Code'}
 ODD = [   # number, what tests/paths_folders.py has noted, the chain
     (17, r'half done, and nobody|(remove|uninstall|install|day): left behind', 'broken .*(off|uninstall)'), (18, r'but of tasks there are', ''), (20, r'LOST a commit on no branch|other clone tag only', ''), (21, r'given way, and the answer|shell complains|yet something has changed', r'clone.*(codex|in use)|codex.*clone|clone'),
-    (28, r'will give way later', ''), (30, r'on already", and it is half done', ''), (27, r'given way, and the answer', 'broken'), (22, r'now it is an ordinary folder|but by the promises: .*under git', ''), (24, r'says "up to date", but in \w+ there is \(.nothing', '')]
+    (28, r'will give way later', ''), (30, r'on already", and it is half done', ''), (31, r'"in no folder", and it is half done', ''), (27, r'given way, and the answer', 'broken'), (22, r'now it is an ordinary folder|but by the promises: .*under git', ''), (24, r'says "up to date", but in \w+ there is \(.nothing', '')]
 KNOWN = [(23, r'renamed and taken, on by address'), (25, r'clone.* with own.*(other by address|install other), take that back'), (26, r'moves near another'), (29, r'with linked part')]
 
 
