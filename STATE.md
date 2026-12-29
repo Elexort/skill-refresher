@@ -15,13 +15,15 @@ while GitLab refused: `browser-use` finds its author by itself.
   stay), otherwise it is like any other; nothing is put aside, no `.bak`; an ordinary folder with another skill is replaced whole; an address is the truth for `install`, for `add` and in the dialogue, and the answer says from where the skill was before and how to take it back;
   with an address a link is replaced by a copy.
 
-- Decided last (thirteenth answer): in a folder under git where the person has edited a shipped file an update brings the other files and leaves theirs; it is refused only where git refuses. Sent to the agent.
+- Decided last (thirteenth answer): in a folder under git where the person has edited a shipped file an update brings the other files and leaves theirs; it is refused only where git refuses. Built.
 
-**Every chain of events, tried,** by the developer's word («составить таблицу всех уникальных вариантов путей событий … не только данный кейс а все кейсы, если есть время»): a second agent, `aa74200665d69825e`, which has not written the program, brief `work/second-version/paths/brief.md`. It
-stops after the first table, `config.md`, the edited shipped file. Then: read it, show the developer the table in Russian with whatever is odd, send the findings to the first agent, and let the second go on with all the other cases on the
-finished commit. 0.6.0 goes to the developer for their trial only when both are through.
+**Every chain of events, tried,** by the developer's word («составить таблицу всех уникальных вариантов путей событий … не только данный кейс а все кейсы, если есть время»): the agent `aa74200665d69825e`, which has not written the program, brief `work/second-version/paths/brief.md`.
+- The first table, the edited shipped file, is done: `config.md`, 254 chains on 5b3762f, both systems alike, `findings.md`. I tried 1, 5, 6 and 7 myself: they hold. What follows from it is decided in part 6 of the brief of the third round and sent to the first agent.
+- It goes on with all the other cases (`table.md`) on 7f26d6c; at the end everything runs once more on the finished commit. 0.6.0 goes to the developer for their trial only when both are through.
 
-**Nothing waits for the developer's answer now.**
+**Waiting for the developer's answer (29 December):** «Оставлять в обычной папке ваши правки и ваши файлы, а обновлять остальное?» Now an update of an ordinary folder overwrites an edited shipped file, a second `add` and a copied folder do so even without a new version, and a new file of the person's is lost
+if the next version brings one of its name. I advise the rule of folders under git: an edit stays until the author changes that very file, then theirs comes; a file of one's own always stays. It turns their first decision («затирание … скорее всего починка»). People ask for it: vercel-labs/skills 455. The end of part 6 of the brief has it in
+detail; then write to the first agent.
 
 **When the agent reports:** look at the edit of the shell's profile and at the change of source first, then README and the skill for agents; go through the dialogue and `install` on the copy of the developer's
 skills; `ARCHITECTURE.md`, `docs/choice.md`, `ROADMAP.md` (the addition to `one-way-to-find` is built in part 2), `dialogue-ru.md` and the Russian README; tell the developer that "Choose all" now takes `read-page` too;

@@ -119,3 +119,24 @@ something is not pushed (`merge --ff-only`): it brings the rest, leaves the pers
 - Yours: README, the skill for agents, `CHANGELOG.md`, `docs/testing.md`, `design.md` where it says otherwise now. Mine: `ARCHITECTURE.md`, `docs/choice.md`, `ROADMAP.md`, `STATE.md`,
   `CLAUDE.md`, the Russian texts: give me lines for them in the report.
 - Commit by name, push `dialogue`, nothing into `main`.
+
+## 6. What follows from the chains of events
+
+The numbers are those of `../paths/findings.md`. Decided by the lead, 29 December, but for the last point, which the developer is asked about.
+
+- **9, and what is left of 4: commits of the person's that the source does not have.** An update is refused where git refuses, and `merge --ff-only` refuses here, wherever else the commit has been pushed. Whoever keeps a variant of their own in a fork would else find it gone from the folder, and again after
+  every checkout. So without an address (the daily run, `add NAME`, `add-all`, "Choose all") such a clone is left alone and said, never "up to date": there are commits of yours in it that GitHub: maker/demo does not have. With an address, and all of it pushed somewhere, git brings the folder to
+  the author's version: it stays a clone. A clone one of whose remotes is the source is the source's clone, whatever is committed on top: not "another skill of the same name", and `.git` does not go.
+- **11: after a rewritten history** only such a commit stops an update. An edit that the version does not touch, a stash, another branch do not: git carries them or does not touch them (tried with git 2.47: `reset --keep` and `checkout -B` alike). The sentence in README on this goes.
+- **12: say what helps.** "It will be tried again by itself" only where trying again can help: the network, a file in use. Where only the person can do something (an edited file that the version changes too, commits of their own, an unfinished merge, a lock, a file in the way) say what, in half a sentence.
+- **13, the rest:** where you do not know what was in git's way, give git's own words, do not guess.
+- **14:** no date that has passed in `status`; "last checked" also after an `add` that was refused; the same exit code from `add` and `install` for the same refusal.
+- **5: superfluous files.** What an older version had and the newest has not goes also if the version of the copy is not known, because SKILL.md was edited or the history rewritten: take the version whose SKILL.md is most like it (the texts come from `raw`, which is not counted), and its list. What still
+  cannot be told from a file of the person's own is named once, in the answer to `add` or `install`: not in this version, delete it if you have not put it there. If this takes more than some thirty lines in a script, tell me first.
+- **16:** if it takes a line or two, else leave it and say so.
+- **15:** stays as it is: a clone may stand on another branch of the author's on purpose. `review-2.md` 8: a commit that only a local tag has does not count as pushed when a folder is *replaced*, as you recommend. `review-2.md` 12, `review-3.md` 6 and 9: as you recommend.
+
+**Asked on 29 December, do not build before I write: 1, 6, 7, 10, an ordinary folder.** My advice to the developer is the same rule as under git, file by file, held against the version that the folder had before:
+- A shipped file that the person has edited stays until the author changes that very file; then the author's takes its place, so that updates never stop in an ordinary folder. A missing file is brought back.
+- A file that the version before did not have and that is here is the person's: it stays, the rest of the version comes, the state remembers that it is theirs, `status` names it.
+- `add` once more, off and on, a copied folder, the daily run: no edit is touched without a version that changes that file. `install ADDRESS` brings the skill's files in the places named to what the author has, which is also how to repair one, and names what it has replaced; files of the person's own stay.
