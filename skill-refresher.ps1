@@ -1648,7 +1648,7 @@ function Remove-Aside($Folder) {   # deletes what was put aside for it. The new 
 function Invoke-Git($Folder, $Arguments, [switch]$Breakable, [switch]$Bytes) {   # asks this very folder's repository, whatever the environment says or lies above it. Git's index is left to the person's own git, and whether a file may be started is no edit. Breakable: a Ctrl+C may end it, even where nothing else may be broken off
     $i = New-Object Diagnostics.ProcessStartInfo 'git.exe', "-C `"$Folder`" --work-tree=. -c core.fileMode=false -c core.quotePath=false -c diff.renames=false $Arguments"
     $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.RedirectStandardInput = $true; $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true
-    $i.StandardOutputEncoding = $Utf8; $i.StandardErrorEncoding = $Utf8; $i.EnvironmentVariables['LC_ALL'] = 'C'; $i.EnvironmentVariables['GIT_TERMINAL_PROMPT'] = '0'; $i.EnvironmentVariables['GIT_OPTIONAL_LOCKS'] = '0'
+    $i.StandardOutputEncoding = $Utf8; $i.StandardErrorEncoding = $Utf8; $i.EnvironmentVariables['LC_ALL'] = 'C'; $i.EnvironmentVariables['GIT_TERMINAL_PROMPT'] = '0'; $i.EnvironmentVariables['GIT_ASKPASS'] = 'false'; $i.EnvironmentVariables['GIT_SSH_COMMAND'] = "$(if ($env:GIT_SSH_COMMAND) { $env:GIT_SSH_COMMAND } else { 'ssh' }) -oBatchMode=yes -oConnectTimeout=20"; $i.EnvironmentVariables['GIT_OPTIONAL_LOCKS'] = '0'
     foreach ($v in 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY') { $i.EnvironmentVariables.Remove($v) }
     $i.EnvironmentVariables['GIT_CEILING_DIRECTORIES'] = [IO.Path]::GetDirectoryName($Folder)
     try { $p = [Diagnostics.Process]::Start($i) } catch { return @{ Code = -1; Out = ''; Said = '' } }
@@ -1755,8 +1755,24 @@ function Test-SameAs($Clone, $Commit, $File) {   # is this file there, and as in
 function Test-Alone($Clone, $Known) {   # is there a stash in its repository, or a commit that no remote branch has? One on no branch may be only in another folder that works with it. Known: commits known to be published. No answer counts as yes
     if ((Invoke-Git $Clone 'rev-parse -q --verify refs/stash').Code -eq 0) { return $true }
     $heads = @(Get-GitLines $Clone 'worktree list --porcelain' | Where-Object { $_ -cmatch '^HEAD ' -and $_ -notmatch '^HEAD 0+$' } | ForEach-Object { $_.Substring(5) })
-    Test-Unpublished $Clone anywhere "HEAD $heads --branches $("$Known" -split ' ' | Where-Object { $_ } | ForEach-Object { "^$_" })"
+    $but = "$("$Known" -split ' ' | Where-Object { $_ } | ForEach-Object { "^$_" })"
+    (Test-Unpublished $Clone anywhere "HEAD $heads --branches $but") -or (Test-TaggedHere $Clone $but)
 }
+function Test-TaggedHere($Clone, $But) {   # is there a commit that only a tag has, and none that its remotes have too? They are asked only then: the author may have deleted the branch of a release
+    if (-not (Test-Unpublished $Clone anywhere "--tags $But")) { return $false }
+    $loose = @{}; $theirs = @{}
+    $r = Invoke-Git $Clone "rev-list --ignore-missing --tags $But --not --remotes $(Get-WereThere $Clone) --"; if ($r.Code) { return $true }
+    foreach ($l in $r.Out -split '\n') { $loose[$l] = 1 }
+    $r = Invoke-Git $Clone 'remote'; if ($r.Code) { return $true }
+    foreach ($n in @($r.Out -split '\n' | Where-Object { $_ })) {
+        $a = Invoke-Git $Clone "$FromRemote ls-remote --tags `"$n`"" -Breakable; if ($a.Code) { return $true }
+        foreach ($l in $a.Out -split '\n') { $theirs[($l -split '\t')[0]] = 1 }
+    }
+    $r = Invoke-Git $Clone 'show-ref --tags -d'; if ($r.Code) { return $true }
+    foreach ($l in @($r.Out -split '\n' | Where-Object { $_ })) { $c = ($l -split ' ')[0]; if ($loose[$c] -and -not $theirs[$c]) { return $true } }
+    $false
+}
+$FromRemote = '-c credential.helper= -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60'   # for what needs the network: no window for a login, and an end to waiting
 function Get-Tied($Clone) {   # are there other folders that live from its repository? Without it they would be dead. One on a drive that is not there now is locked. Returns the reason to leave it alone
     if (Test-Folder "$Clone\.git") {
         $others = @(Get-GitLines $Clone 'worktree list --porcelain' | Where-Object { $_ -cmatch '^(worktree|locked)\b' } | Select-Object -Skip 1 | Where-Object { $_ -clike 'locked*' -or (Test-Folder $_.Substring(9)) })
@@ -1786,7 +1802,7 @@ function Update-Clone($Folder, [switch]$Gives) {   # a clone belongs to git: it 
     if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { return Get-Unpushed $Folder }
     $at = $X.version_at
     # A clone is whole at any moment of this, so this one may be broken off.
-    if ((Invoke-Git $Folder "-c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 fetch -q $Web$($X.host)/$($X.repo).git $at" -Breakable).Code) { return ' git could not fetch the new version' }
+    if ((Invoke-Git $Folder "$FromRemote fetch -q $Web$($X.host)/$($X.repo).git $at" -Breakable).Code) { return ' git could not fetch the new version' }
     $rows = @((Invoke-Git $Folder "ls-tree -r -z $at").Out -split "`0" | Where-Object { $_ -match '^(\d+) \w+ (\w+)\t([\s\S]*)$' } | ForEach-Object { @{ Mode = $Matches[1]; Hash = $Matches[2]; File = $Matches[3] } })
     [Array]::Sort([string[]]@($rows | ForEach-Object { $_.File }), $rows, [StringComparer]::Ordinal)
     if ((Get-Version $rows) -ne $X.version) { return ' git has fetched something else than the version expected' }

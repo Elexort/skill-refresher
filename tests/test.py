@@ -757,6 +757,25 @@ def clones_with_commits_of_the_person():
     git('tag', 'mine')
     h.do('install', PAGE, 'claude-code')
     check('a commit that only a tag has is not pushed: the folder is not replaced', h.code == 1 and (clone / '.git').exists() and UNPUSHED in h.out, h.out)
+    git('reset', '-q', '--hard', 'origin/main')
+    h.do('install', PAGE, 'claude-code')
+    check('also where the folder does not stand on it', h.code == 1 and (clone / '.git').exists() and UNPUSHED in h.out, h.out)
+    git('tag', '-d', 'mine')
+
+    # The author's tag may be all that is left of the branch of a release: its remote knows.
+    git('checkout', '-q', '-b', 'release')
+    git(*ME, 'commit', '-q', '--allow-empty', '-m', 'release')
+    git(*ME, 'tag', '-a', '-m', 'v1', 'v1')
+    fake = world.names[('github.com', 'fake/demo')].dir
+    hosts.git(fake, 'fetch', '-q', str(clone), 'refs/tags/v1:refs/tags/v1')
+    git('checkout', '-q', 'main')
+    git('branch', '-q', '-D', 'release')
+    world.instead = lambda a: (503, b'down') if 'fake/demo' in a else None
+    h.do('install', PAGE, 'claude-code')
+    world.instead = lambda a: None
+    check('a tag of nobody knows whom, and its remote gives no answer: the folder is not replaced', h.code == 1 and (clone / '.git').exists() and UNPUSHED in h.out, h.out)
+    h.do('install', PAGE, 'claude-code')
+    check('a tag that its remote has too: replaced', h.code == 0 and not (clone / '.git').exists() and h.has(CLAUDE, V2), h.out)
 
 
 @scenario

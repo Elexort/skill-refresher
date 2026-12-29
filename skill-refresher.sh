@@ -1565,7 +1565,20 @@ same_as() { [ -f "$1/$3" ] && [ ! -L "$1/$3" ] && ! linked "$1" "$3" && [ "$(clo
 alone() {   # alone CLONE COMMIT…: is there a stash in its repository, or a commit that no remote branch has? One on no branch may be only in another folder that works with it. The commits given are known to be published. No answer counts as yes
     kept_in=$1; shift
     ! clone_git "$kept_in" rev-parse -q --verify refs/stash >/dev/null || return 0
-    unpublished "$kept_in" anywhere HEAD $(clone_git "$kept_in" worktree list --porcelain | sed -n 's/^HEAD //p' | grep -v '^0*$') --branches $(for c in "$@"; do echo "^$c"; done)
+    unpublished "$kept_in" anywhere HEAD $(clone_git "$kept_in" worktree list --porcelain | sed -n 's/^HEAD //p' | grep -v '^0*$') --branches $(for c in "$@"; do echo "^$c"; done) || tagged_here "$kept_in" "$@"
+}
+tagged_here() {   # tagged_here CLONE COMMIT…: is there a commit that only a tag has, and none that its remotes have too? They are asked only then: the author may have deleted the branch of a release
+    kept_in=$1; shift
+    unpublished "$kept_in" anywhere --tags $(for c in "$@"; do echo "^$c"; done) || return 1
+    clone_git "$kept_in" rev-list --ignore-missing --tags --not --remotes $(were_there "$kept_in") "$@" -- > "$T/loose" || return 0
+    clone_git "$kept_in" remote > "$T/remotes" || return 0
+    while IFS= read -r r <&4; do from_remote "$kept_in" ls-remote --tags "$r" || return 0; done 4< "$T/remotes" > "$T/theirs"
+    clone_git "$kept_in" show-ref --tags -d > "$T/tags" || return 0
+    awk 'FILENAME == ARGV[1] { loose[$1]; next } FILENAME == ARGV[2] { theirs[$1]; next } $1 in loose && !($1 in theirs) { own = 1 } END { exit !own }' "$T/loose" "$T/theirs" "$T/tags"
+}
+from_remote() {   # from_remote CLONE COMMAND…: what needs the network, without a question or a window for a login
+    (trap - HUP INT TERM; export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -oBatchMode=yes -oConnectTimeout=20"
+    in=$1; shift; clone_git "$in" -c credential.helper= -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 "$@")
 }
 tied() {   # tied CLONE: are there other folders that live from its repository? Without it they would be dead. One on a drive that is not there now is locked. Says in why
     [ -d "$1/.git" ] || return 1
@@ -1590,7 +1603,7 @@ ahead() {   # ahead CLONE: is there more of the source in it than the version th
 pull() {   # pull CLONE [GIVES]: a clone belongs to git: it brings the version, and what the person has edited stays, or it is refused. GIVES: an address was given, so commits of the person's that are pushed somewhere are left for the version
     git_works || { unpushed "$1"; return 1; }
     # A clone is whole at any moment of this, so this one may be broken off, even where nothing else may.
-    (trap - HUP INT TERM; export GIT_TERMINAL_PROMPT=0; clone_git "$1" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 fetch -q "$WEB$host/$repo.git" "$version_at") >/dev/null 2>&1 ||
+    from_remote "$1" fetch -q "$WEB$host/$repo.git" "$version_at" >/dev/null 2>&1 ||
         { why="git could not fetch the new version" again=" "; return 1; }
     clone_git "$1" ls-tree -r -z "$version_at" | tr '\0' '\n' | sed 's/^\([0-9]*\) [a-z]* \([0-9a-f]*\)	/\1 \2 /' | sort -k3 > "$T/then"
     [ "$(version_of "$T/then")" = "$version" ] || { why="git has fetched something else than the version expected" again=" "; return 1; }
