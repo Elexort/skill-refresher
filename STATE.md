@@ -12,18 +12,17 @@ while GitLab refused: `browser-use` finds its author by itself.
 `work/second-version/third-round/brief.md`. Its parts: 1, the name works at once (accepted: «1 Принято»); 2, "Choose all" asks nothing about skills whose source is not known (shown to them twice, no objection); 3, the
 program does not guess who develops a skill (they doubted it, I agreed: git keeps a person's work by itself); 4, `install` replaces without a question (their proposal, I agreed).
 
-**Waiting for the developer's answer** (their eighth answer: they want the options weighed); the agent has been told not to build these three until I write. My advice, put to them on 29 December:
-The one rule for 1 and 2 that I propose: a folder with git in it is changed only by git and only from its own repository.
-1. *"Choose all" and git clones* (part 3 of the brief): take them all, and one line on the next screen names them: git updates it and keeps your own changes; to leave it out go back and choose by number. The other
-   options: leave out every folder with `.git` (exact, but as many instructions tell people to install by `git clone` as by `npx skills`, and those would have to pick each by its number); the guess as now.
-   Against taking them: a clone kept on purpose at an old version, or on a branch without commits, is moved to the newest (tried). Tried on a copy of `read-page` with the real host: it is taken, and there is
-   nothing to do in it, because whatever is pushed from the clone is in it already.
-2. *`install` over a folder that is a git repository itself* (part 4). A clone of the very repository in the address is no conflict: it is turned on and git updates it (tried). One of another repository: leave it alone and say
-   what is in the way: move or delete it and repeat the command. Today's refusal does not say that git is the reason: it needs a text of its own, with the repository's name. The others: replace the files and leave
-   `.git` (edits are lost, git takes all files for changed and refuses to update, tried); delete the folder (unpushed commits are lost); delete it only if git says that all is pushed (a working folder is gone
-   without a question, and more code for a rare case); put it aside into a folder of ours (they pile up; beside the skill it would show as a second skill).
+**Waiting for the developer's answer;** the agent has been told not to build these three until I write. The developer got confused by my words (I called one thing now a clone, now a repository), so on 29 December, after their ninth
+answer, I explained anew by an example and put this to them:
+1. *"Choose all"* (part 3 of the brief) has no special behaviour for git: it takes a folder with `.git` like any other skill, and git updates it from its own address, as `git pull` would. No line of its own about
+   git on the next screen (I had proposed one and took it back: the skill is named in the list of the chosen ones anyway). A clone and one's own repository cannot be told apart without the guess that goes.
+2. *`install`* (part 4): their own wording, b): only the folder that is itself under git with another address is skipped, and said; the other programs named get the skill (tried: so it is already). Nothing is searched
+   for on the disk. A link into a repository is skipped for the same reason. The text must name git as the reason, with the repository's address, and say: move or delete the folder and repeat the command.
+   A clone of the very repository in the address is turned on (tried).
 3. *`SKILL.md.bak`* (part 4): where `install` puts a skill in the place of quite another one of the same name, the file it replaces is kept beside, with a line that says so. An edited copy of the same skill is overwritten
    without that, as an update does it.
+
+**For the agent with the answer:** `add-all` does not name a folder that is left alone because another skill of the same name lies there; `add`, `install`, `status` and the dialogue do (tried with two skills called `demo`).
 
 **When the agent reports:** look at the edit of the shell's profile and at the change of source first, then README and the skill for agents; go through the dialogue and `install` on the copy of the developer's
 skills; `ARCHITECTURE.md`, `docs/choice.md`, `ROADMAP.md` (the addition to `one-way-to-find` is built in part 2), `dialogue-ru.md` and the Russian README; tell the developer that "Choose all" now takes `read-page` too;
