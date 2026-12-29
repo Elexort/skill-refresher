@@ -6,7 +6,7 @@
                                          under the name test-skill
     AWK=mawk python3 tests/test.py       with another awk
 """
-import collections, concurrent.futures, datetime, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, textwrap, threading, time, traceback
+import collections, concurrent.futures, datetime, json, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, textwrap, threading, time, traceback
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hosts, names, terminal
@@ -452,8 +452,9 @@ def folders_that_come_and_go():
     h, r = Home(), two_versions(5)
     h.put(AGENTS, V1)
     foreign = {'SKILL.md': md('demo', 'quite', 'another', 'skill'), 'same.txt': 'not yours'}
-    h.put(CLAUDE, foreign)
     h.do('add', PAGE)
+    h.put(CLAUDE, foreign)
+    h.do('add', 'demo')
     check('another skill of the same name is left alone, and it is said', h.has(CLAUDE, foreign) and 'Left alone' in h.out, h.out)
     r.push({'skills/demo/new.txt': '1'})
     h.daily()
@@ -678,7 +679,7 @@ def clones_and_files_of_the_person():
     lock.write_text('')
     r.push(V2)
     later(h)
-    check('while another git is at work there it waits, and says so', not (clone / 'tool.sh').exists() and 'something is at work in this folder' in h.do('status'), h.out)
+    check('while another git is at work there it waits, and says so', not (clone / 'tool.sh').exists() and 'git is at work in this folder, or was broken off there; if no git is running, delete ~' in h.do('status'), h.out)
     lock.unlink()
     h.daily()
     check('and comes the next day', fine(h, r, git), h.out)
@@ -700,6 +701,70 @@ def clones_and_files_of_the_person():
 
 
 @scenario
+def clones_that_git_cannot_bring_on():
+    # A file that cannot be replaced: git says that all went well all the same.
+    for gone in False, True:
+        h, r, clone, git = clone_on()
+        r.push({'same.txt': None if gone else 'theirs', 'more.txt': 'a'})
+        at, held = git('rev-parse', 'HEAD'), None
+        if WINDOWS:
+            held = subprocess.Popen([sys.executable, '-c', 'import sys; f = open(sys.argv[1]); input()', str(clone / 'same.txt')], stdin=subprocess.PIPE)
+            time.sleep(1)
+        else:
+            (clone / 'data').chmod(0o555)
+            r.push({ODD: None if gone else 'theirs'})
+        later(h)
+        said = h.do('status')
+        check(f'a file that cannot be {"deleted" if gone else "replaced"}: the folder stays whole at the former version, and it is said', git('rev-parse', 'HEAD') == at and git('status', '--porcelain') == '' and not (clone / 'more.txt').exists() and 'some of its files could not be replaced' in said, (said, git('status')))
+        if held:
+            held.communicate(b'\n')
+        else:
+            (clone / 'data').chmod(0o755)
+        h.daily()
+        check('and the next day it comes', fine(h, r, git) and (clone / 'more.txt').exists() and git('status', '--porcelain') == '', h.out)
+
+    # Broken off in the middle, with a file of the person's edited too.
+    h, r, clone, git = clone_on(files={**V1, 'config.json': '{}'})
+    r.push({'same.txt': 'theirs', 'more.txt': 'a', 'gone/a.txt': None})
+    h.daily()
+    (clone / 'config.json').write_text('mine')
+    (clone / 'same.txt').write_text('theirs')
+    (clone / 'more.txt').write_text('a')
+    (clone / 'gone/a.txt').unlink()
+    (clone / '.git/index.lock').write_text('')
+    h.daily(2.1)
+    check('killed in the middle: the lock that git has left is named', 'delete ~' in h.do('status') and 'index.lock' in h.do('status'), h.out)
+    (clone / '.git/index.lock').unlink()
+    h.daily()
+    check('without it the rest comes, and what the person has edited stays', git('rev-parse', 'HEAD') == r.head and git('status', '--porcelain') == 'M config.json' and (clone / 'config.json').read_text() == 'mine', (h.do('status'), git('status', '--porcelain')))
+
+    # After a rewritten history the commits of before are known by the journal.
+    for own_fetch in False, True:
+        h, r, clone, git = clone_on()
+        git('branch', 'try')
+        r.push({**r.files, 'more.txt': '1'}, new=True)
+        if own_fetch:
+            git('fetch', '-q', f'{world.web}github.com/maker/demo.git', '+main:refs/remotes/origin/main')
+        later(h)
+        check(f'a second branch and a rewritten history{", which the person has fetched" if own_fetch else ""}: it comes', fine(h, r, git), h.do('status'))
+        r.push({**r.files, 'more.txt': '2'}, new=True)
+        later(h)
+        check('and so does the next one', fine(h, r, git) and git('rev-parse', 'try'), h.do('status'))
+
+    # Another repository in the environment, as people with dotfiles have it.
+    h, r, clone, git = clone_on()
+    other = h.path('dotfiles')
+    subprocess.run(['git', 'init', '-q', str(other)], check=True)
+    r.push(V2)
+    h.daily()
+    world.later(2.1)
+    env = {'GIT_DIR': str(other / '.git'), 'GIT_WORK_TREE': str(other)}
+    h.edit(day='2000-01-01')
+    h.do('run', 'demo', env=env)
+    check('git is asked about this folder, whatever the environment says', fine(h, r, git) and not (other / '.git/FETCH_HEAD').exists(), h.out)
+
+
+@scenario
 def links_and_clones():
     h, r = Home(), two_versions(5)
     h.put('elsewhere', V1)
@@ -709,6 +774,12 @@ def links_and_clones():
     subprocess.run(['git', 'init', '-q', str(h.path('work/repo'))], check=True)
     link(h.path(CURSOR), h.path('work/repo'))
     h.do('add', PAGE)
+    check('an address is given: a link that leads elsewhere goes, a folder comes in its place, and it is said', h.has('elsewhere', {**V1, 'tool.sh': None}) and h.has(CLAUDE, LATER) and h.path(CLAUDE, 'demo').resolve() == h.path(CLAUDE).resolve() / 'demo' and len(h.state()['dir']) == 1 and 'only a link to ~' in h.out and 'What was there' not in h.out, h.out)
+    h.do('remove', 'demo')
+    wipe(h.path(CLAUDE, 'demo'))
+    link(h.path(CLAUDE, 'demo'), h.path('elsewhere/demo'))
+    world.catalogue = [('demo', 'maker/skills', 300)]
+    h.do('add', 'demo')
     check('behind links the real folder is updated, once', h.has('elsewhere', LATER) and len(h.state()['dir']) == 1, h.out)
     check('a link stays a link', h.path(CLAUDE, 'demo').resolve() == h.path('elsewhere/demo').resolve() and (h.path(CLAUDE, 'demo').is_symlink() or WINDOWS))
     check('a checkout behind a link is left alone', h.has('work/repo', V1) and 'develops' in h.out, h.out)
@@ -902,11 +973,15 @@ def adding_again():
     h.path(AGENTS, 'demo/same.txt').write_text('damaged')
     h.do('add', PAGE)
     check('add puts a damaged file right', h.has(AGENTS, LATER))
-    h.do('add', 'https://github.com/another/place/tree/main/demo')
-    check('an address that the copy is not from is refused, and all stays as it was', h.code == 1 and h.has(AGENTS, LATER) and h.state()['repo'] == 'maker/skills', h.out)
     h.put(CODEX, {'SKILL.md': md('demo', 'other'), 'o.txt': 'o'})
+    h.put(CLAUDE, {'SKILL.md': md('demo', 'foreign'), 'x': 'y'})
     h.do('add', 'https://github.com/another/place/tree/main/demo')
-    check('one that a copy is from is taken over', h.state()['repo'] == 'another/place' and h.has(AGENTS, LATER) and len(h.state()['dir']) == 1, h.out)
+    check('another address takes over in every place where something of the name lies, and the answer tells how to take it back', h.code == 0 and h.state()['repo'] == 'another/place' and len(h.state()['dir']) == 3 and h.has(AGENTS, {'SKILL.md': md('demo', 'other'), 'tool.sh': None}) and h.has(CLAUDE, {'SKILL.md': md('demo', 'other'), 'x': None}) and
+          'Until now it was kept up to date from GitHub: maker/skills. To take that back: ' in h.out and 'What was there before was another skill of the same name, or one changed by hand: ~' in h.out, h.out)
+    back = re.search(r'take that back: .* add (https://\S+)', h.out).group(1)
+    h.do('add', back)
+    check('and that command does', h.code == 0 and h.state()['repo'] == 'maker/skills' and all(h.has(d, LATER) for d in (AGENTS, CLAUDE, CODEX)) and 'from GitHub: another/place' in h.out, h.out)
+    h.do('add', 'https://github.com/another/place/tree/main/demo')
     before = h.state()
     for what, address, says in [
             ('of no such repository', 'https://github.com/no/such/tree/main/demo', 'was not found'),
@@ -1082,14 +1157,10 @@ def where_from():
     world.catalogue = [('demo', 'maker/skills', 300)]
     h.do('add', 'demo')
     check('a copy changed by hand is left alone without a terminal', h.code == 1 and h.has(AGENTS, {'tool.sh': None}) and 'not found' in h.out, h.out)
-    h.do('add', PAGE)
-    check('with the address too', h.code == 1 and 'changed it by hand' in h.out and not h.root.exists(), h.out)
-    h.talk('y', args=('add', PAGE))
-    check('in a terminal too: only the dialogue asks', h.code == 1 and 'changed it by hand' in h.out and '> ' not in h.out and not h.root.exists(), h.out)
     h.talk('1', PAGE, '')
-    check('the dialogue: Esc leaves it', h.has(AGENTS, {'tool.sh': None}) and not h.state(), h.out)
-    h.talk('1', PAGE, '1', '2', '2')
-    check('and a yes takes it', h.code == 0 and h.has(AGENTS, {**V2, 'gone/a.txt': 'leaves\n', 'gone/b.txt': 'leaves too\n'}), h.out)
+    check('the dialogue with the address: Esc at the days leaves it', h.has(AGENTS, {'tool.sh': None}) and not h.state() and 'will be replaced: GitHub: maker/skills' in h.out, h.out)
+    h.talk('y', args=('add', PAGE))
+    check('with the address add replaces it, without a question, and says so', h.code == 0 and '> ' not in h.out and 'one changed by hand: ~' in h.out and h.has(AGENTS, LATER), h.out)
 
 
 # ---- A skill that its author moves ----
@@ -1310,7 +1381,7 @@ def moved_with_another_beside_it():
     r.push(gone('skills/demo'), ago=50)
     h.put(AGENTS, V1)
     h.do('add', PAGE)
-    check('add with the old address does not take it either, least of all at once', h.code == 1 and h.has(AGENTS, V1) and not h.state() and 'removed it' in h.out, h.out)
+    check('add with the old address does not take it either, least of all at once', h.code == 1 and h.has(AGENTS, V1) and not h.state() and 'there is no folder skills/demo' in h.out or 'removed it' in h.out, h.out)
 
 
 @scenario
@@ -2653,14 +2724,14 @@ def dialogue_addresses():
     h, r = paste(more={'x/renamed/SKILL.md': md('own', 'x'), 'x/own/SKILL.md': md('own', 'another')})
     out = h.talk('1', 'https://github.com/maker/skills', '2', '2')
     check('by what is in it before the name of the folder', (h.state('own') or {}).get('path') == 'x/renamed', out)
-    h, r = paste(copy=md('own', 'my change'), more={'x/own/SKILL.md': md('own', 'x'), 'x/own/mine.txt': None})
+    h, r = paste(copy=md('own', 'x', 'my change'), more={'x/own/SKILL.md': md('own', 'x'), 'x/own/mine.txt': None})
     out = SHOWN['a copy that is not like it'] = h.talk('1', 'https://github.com/maker/skills', ESC, 'https://github.com/maker/skills')
-    check('the skill is there, but the copy is not like it: a question, and Esc leaves it', 'The copy in ~' in out and 'matches no version that GitHub: maker/skills has ever published' in out and out.count(source) == 3 and h.has(AGENTS, {'SKILL.md': md('own', 'my change')}, 'own') and not h.root.exists(), out)
-    out = h.talk('1', 'https://github.com/maker/skills', '1', '-1', 'https://github.com/maker/skills', '1', '3', '2')
-    check('a yes replaces it; files of one\'s own stay', h.has(AGENTS, {'SKILL.md': md('own', 'x'), 'mine.txt': 'mine'}, 'own') and h.state('own')['days'] == '3', out)
+    check('the skill is there, but the copy is not like it: it is said, not asked, and Esc leaves it', out.count('Your copy is not from there, it will be replaced: GitHub: maker/skills, folder x/own') == 2 and out.count(source) == 3 and h.has(AGENTS, {'SKILL.md': md('own', 'x', 'my change')}, 'own') and not h.root.exists(), out)
+    out = h.talk('1', 'https://github.com/maker/skills', '-1', 'https://github.com/maker/skills', '3', '2')
+    check('it is replaced, and the result says what was there; files of one\'s own stay in one that was only edited', 'one changed by hand: ~' in out and h.has(AGENTS, {'SKILL.md': md('own', 'x'), 'mine.txt': 'mine'}, 'own') and h.state('own')['days'] == '3', out)
     h, r = paste(more={'x/own/SKILL.md': md('own', 'a'), 'y/own/SKILL.md': md('own', 'b')})
     out = h.talk('1', 'https://github.com/maker/skills', 'https://github.com/maker/skills/tree/main/y/own')
-    check('in several folders, none of them ever like it: it asks for the folder', 'has own in several folders: x/own, y/own. Paste the address of one of them. If you do not know it, type ?' in out and 'matches no version' in out, out)
+    check('in several folders, none of them ever like it: it asks for the folder', 'has own in several folders: x/own, y/own. Paste the address of one of them. If you do not know it, type ?' in out and 'will be replaced' in out, out)
     h, r = paste(more={'x/own/SKILL.md': md('own', 'a')})
     r.push({'y/own/SKILL.md': md('own', 'x')}, ago=40)
     r.push({'y/own/SKILL.md': md('own', 'b')}, ago=30)
@@ -2668,7 +2739,7 @@ def dialogue_addresses():
     check('the one that had this text once', (h.state('own') or {}).get('path') == 'y/own' and h.has(AGENTS, {'SKILL.md': md('own', 'b')}, 'own'), out)
     h, r = paste(copy=md('own', 'my change'), more={'x/other/SKILL.md': md('own', 'a')})
     out = h.talk('1', 'https://github.com/maker/skills')
-    check('by the name inside the file, if the folder has another', 'matches no version that GitHub: maker/skills has ever' in out, out)
+    check('by the name inside the file, if the folder has another', 'it will be replaced: GitHub: maker/skills, folder x/other' in out, out)
     h = Home()
     world.repo('maker/own', {'SKILL.md': md('own', 'x')})
     h.put(AGENTS, {'SKILL.md': md('own', 'x')}, 'own')
@@ -3004,7 +3075,7 @@ def install_from_another_source():
     check('the source changes, and its latest version goes into every folder that is kept and into the one named', h.code == 0 and s['repo'] == 'new/home' and all(h.has(d, NEW) for d in (AGENTS, CLAUDE, '.trae/skills')), out)
     check('what the old source had and the new one has not is deleted, what a person has put there stays', h.has(AGENTS, {'tool.sh': None}) and h.has(CLAUDE, {'tool.sh': None, 'mine.txt': 'mine'}), out)
     check('the days stay', s['days'] == '5' and len(h.tasks()) == 1, s)
-    check('the closing line names all of them, and it is said where it came from until now', re.search(r'(?m)^Done\. demo is installed: (?=.*Trae)(?=.*Universal)(?=.*Claude Code).*\. It will', out) and '\nUntil now it was kept up to date from GitHub: maker/skills.\n' in out and 'one source only' not in out, out)
+    check('the closing line names all of them, and it is said where it came from until now', re.search(r'(?m)^Done\. demo is installed: (?=.*Trae)(?=.*Universal)(?=.*Claude Code).*\. It will', out) and '\nUntil now it was kept up to date from GitHub: maker/skills. To take that back: ' in out and 'one source only' not in out, out)
     check('a folder that is not named and not kept is left alone, and it is said', h.has('.lmstudio/skills', {**foreign, 'new.txt': None}) and 'Left alone' in out, out)
     new.push({'demo/new.txt': 'later'})
     h.daily()
@@ -3081,7 +3152,10 @@ def install_from_another_source():
     h.path('.codex').mkdir(); h.path('.codex/settings').write_text('x')
     h.put(CODEX, foreign)
     h.do('add', PAGE)
-    check('a program that reads the shared folder and has a copy of its own: add names it', re.search(rf'install {re.escape(PAGE)} Codex"?\n', h.out), h.out)
+    check('add with an address puts it where something of the name lies, and nowhere else', h.code == 0 and h.has(CODEX, {**LATER, 'x': None}) and not h.path(AGENTS).exists(), h.out)
+    h.do('remove', 'demo')
+    wipe(h.path(CODEX, 'demo'))
+    h.put(CODEX, foreign)
     h.do('install', PAGE, 'codex')
     check('and install puts the new one into the shared folder only: Codex shows neither the former one nor the new one twice', h.code == 0 and h.has(AGENTS, LATER) and not list(h.path(CODEX).iterdir()) and 'Done. demo is installed: Universal.' in h.out and 'Left alone' not in h.out, h.out)
     h = Home(); two_versions(5)
@@ -3111,7 +3185,7 @@ def install_from_another_source():
     h.do('add', OTHER)
     said = h.out
     h.daily()
-    check('the source changed by add: the copies of the old one are left alone the next day too', 'Left alone' in said and h.state()['repo'] == 'new/home' and h.has(AGENTS, LATER | {'new.txt': None}) and h.has(CLAUDE, LATER | {'new.txt': None}), (said, h.state()))
+    check('the source changed by add: all copies go over to it, as with install', 'Left alone' not in said and h.state()['repo'] == 'new/home' and h.has(AGENTS, NEW) and h.has(CLAUDE, NEW), (said, h.state()))
 
     # While the scheduler's run is at work.
     h, r, new = home()
@@ -3142,9 +3216,7 @@ def install_from_another_source():
     h.path('.claude/settings').write_text('x')
     h.put(CLAUDE, foreign)
     h.do('add', PAGE)
-    check('the refusal of add ends with the command that puts it in place', h.code == 1 and re.search(rf'To install the one from there: .*install {re.escape(PAGE)} Claude Code"?\n', h.out) and not h.root.exists(), h.out)
-    h.do('install', PAGE, 'Claude', 'Code')
-    check('and that command does', h.code == 0 and h.has(CLAUDE, {**LATER, 'x': None}), h.out)
+    check('add with an address replaces another skill of the name as a whole', h.code == 0 and h.has(CLAUDE, {**LATER, 'x': None}) and 'What was there before was another skill of the same name' in h.out, h.out)
 
 
 @scenario
@@ -3283,6 +3355,143 @@ def install_over_another_skill():
 
 
 @scenario
+def install_over_clones_with_more():
+    now = {k: v for k, v in LATER.items() if v is not None}
+    foreign = {'SKILL.md': md('demo', 'foreign'), 'scripts/x.sh': 'evil'}
+    allow = ['-c', 'protocol.file.allow=always']
+
+    def begin():
+        h = Home()
+        two_versions(5)
+        world.repo('fake/demo', foreign)
+        for d in '.claude', '.trae':
+            h.path(d).mkdir()
+            h.path(d, 'settings').write_text('x')
+        return h
+
+    def cloned(h, at=None):
+        clone = at or h.path(CLAUDE, 'demo')
+        subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/fake/demo.git', str(clone)], check=True)
+        return clone, lambda *a, at=clone: subprocess.run(['git', '-C', str(at), *ME, *allow, *a], capture_output=True, text=True, check=True).stdout.strip()
+    whole = lambda clone: (clone / '.git').exists() and 'foreign' in (clone / 'SKILL.md').read_text()
+
+    for what in 'a stash', 'a commit on another branch', 'nothing':
+        h = begin()
+        clone, git = cloned(h)
+        world.repo('fake/part', {'p.txt': 'p'})
+        git('submodule', '--quiet', 'add', f'{world.web}github.com/fake/part.git', 'part')
+        git('commit', '-q', '-m', 'part')
+        git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+        part = clone / 'part'
+        if what == 'a stash':
+            (part / 'p.txt').write_text('mine')
+            git('stash', '-q', at=part)
+        elif what == 'a commit on another branch':
+            git('checkout', '-q', '-b', 'mine', at=part)
+            git('commit', '-q', '--allow-empty', '-m', 'mine', at=part)
+            git('checkout', '-q', '-', at=part)
+        h.do('install', PAGE, 'claude-code')
+        if what == 'nothing':
+            check('a submodule with nothing of its own in it: replaced', h.code == 0 and h.has(CLAUDE, {**now, 'part/p.txt': None}), h.out)
+        else:
+            check(f'{what} in a submodule is not pushed either: left alone', h.code == 1 and whole(clone) and UNPUSHED in h.out, h.out)
+
+    h = begin()
+    clone, git = cloned(h)
+    git('worktree', 'add', '-q', '--detach', str(h.path('worktree')))
+    h.do('install', PAGE, 'claude-code')
+    check('another folder works with its repository: left alone, and said', h.code == 1 and whole(clone) and 'git worktree' in h.out, h.out)
+    wipe(h.path('worktree'))
+    h.do('install', PAGE, 'claude-code')
+    check('when that folder is gone, it is replaced', h.code == 0 and h.has(CLAUDE, now), h.out)
+
+    h = begin()
+    clone, git = cloned(h)
+    subprocess.run(['git', 'init', '-q', str(clone / 'data')], check=True)
+    (clone / 'data/mine').write_text('mine')
+    h.do('install', PAGE, 'claude-code')
+    check('a repository of the person\'s in a folder that the new skill has too: nothing is moved', whole(clone) and (clone / 'data/mine').read_text() == 'mine' and os.listdir(h.path(CLAUDE)) == ['demo'] and 'a new file of yours in the place of data/' in h.out, h.out)
+
+    h = begin()   # the skills' folder is kept in the person's own repository, the clone is a submodule of it
+    git = cloned(h, h.path('elsewhere'))[1]
+    dots = h.path('.claude')
+    git('init', '-q', at=dots)
+    git('submodule', '--quiet', 'add', f'{world.web}github.com/fake/demo.git', 'skills/demo', at=dots)
+    clone = h.path(CLAUDE, 'demo')
+    (clone / 'login').write_text('mine')
+    h.do('install', PAGE, 'claude-code')
+    check('a clone that is a submodule of another repository: new files stay, and nothing is left beside it', h.code == 0 and h.has(CLAUDE, {**now, 'login': 'mine', '.git': None}) and os.listdir(h.path(CLAUDE)) == ['demo'] and 'ot finished' not in h.out, (h.out, os.listdir(h.path(CLAUDE))))
+
+    # Ours can come nowhere for Codex: its other skill stays.
+    for what in 'a clone with something not pushed', 'a folder without SKILL.md':
+        h = begin()
+        h.put(CODEX, foreign)
+        if what[2] == 'c':
+            clone = cloned(h, h.path(AGENTS, 'demo'))[0]
+            (clone / 'SKILL.md').write_text(foreign['SKILL.md'] + 'mine')
+        else:
+            h.put(AGENTS, {'one/SKILL.md': md('one')})
+        h.do('install', PAGE, 'codex', 'trae')
+        check(f'the shared folder is {what}: the skill in Codex\'s own stays', h.code == 0 and h.has(CODEX, foreign) and h.has('.trae/skills', now) and 'Codex reads' not in h.out and 'Left alone: ~' in h.out, h.out)
+
+    # Links to folders that are not under git.
+    h = begin()
+    h.put('Documents', {**foreign, 'mine': 'mine'})
+    h.path(CLAUDE).mkdir()
+    link(h.path(CLAUDE, 'demo'), h.path('Documents/demo'))
+    h.do('install', PAGE, 'claude-code')
+    check('a link that leads out of the known folders: it goes, and what it led to stays', h.code == 0 and h.has(CLAUDE, now) and h.path(CLAUDE, 'demo').resolve() == h.path(CLAUDE).resolve() / 'demo' and h.has('Documents', {**foreign, 'mine': 'mine'}) and 'which stays as it is' in h.out, h.out)
+    for named in ['claude-code'], ['claude-code', 'universal']:
+        h = begin()
+        h.put(AGENTS, {**foreign, 'mine': 'mine'})
+        h.path(CLAUDE).mkdir()
+        link(h.path(CLAUDE, 'demo'), h.path(AGENTS, 'demo'))
+        h.do('install', PAGE, *named)
+        if len(named) == 1:
+            check('a link to the shared folder, which nobody has named: only the link goes', h.code == 0 and h.has(CLAUDE, now) and h.has(AGENTS, {**foreign, 'mine': 'mine'}) and 'Left alone: ~' in h.out, h.out)
+        else:
+            check('if that is named too, it gives way itself, once, and the link stays', h.code == 0 and h.has(AGENTS, {**now, 'mine': None}) and h.path(CLAUDE, 'demo').resolve() == h.path(AGENTS, 'demo').resolve() and len(h.state()['dir']) == 1, h.out)
+    for inside in False, True:   # with the address of the skill: a clone of the very repository stays behind its link, a bigger checkout cannot be kept up to date
+        h, r = Home(), world.repo('maker/demo', under('skills/demo', V1) if inside else V1)
+        clone = h.path('dev')
+        subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+        subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/maker/demo.git'], check=True)
+        h.path(CLAUDE).mkdir(parents=True)
+        at = clone / 'skills/demo' if inside else clone
+        link(h.path(CLAUDE, 'demo'), at)
+        h.do('add', 'https://github.com/maker/demo' + ('/tree/main/skills/demo' if inside else ''))
+        if inside:
+            check('add with an address, a link into a bigger checkout: a folder comes in its place', h.code == 0 and h.has(CLAUDE, V1) and h.path(CLAUDE, 'demo').resolve() != at.resolve() and at.exists() and 'which stays as it is' in h.out, h.out)
+        else:
+            check('a link to a clone of the very repository stays, and git updates that', h.code == 0 and h.path(CLAUDE, 'demo').resolve() == clone.resolve() and len(h.state()['dir']) == 1 and 'only a link' not in h.out, h.out)
+
+    # What has given way once is done: the same skill put there again later is the person's own doing.
+    h = begin()
+    h.put(CLAUDE, foreign)
+    clone = cloned(h, h.path('.trae/skills/demo'))[0]
+    (clone / 'tool.sh').write_text('mine')
+    h.do('install', PAGE, 'claude-code', 'trae')
+    wipe(h.path(CLAUDE, 'demo'))
+    h.put(CLAUDE, {**foreign, 'mine': 'mine'})
+    h.daily()
+    check('the former skill is put back by hand while another folder is not finished: it stays', h.has(CLAUDE, {**foreign, 'mine': 'mine'}), h.state())
+
+    # What was there before, as far as it is written down.
+    h = begin()
+    clone, git = cloned(h)
+    git('remote', 'set-url', 'origin', 'https://github.com/fake/demo.git')
+    h.do('add', PAGE)
+    check('a clone of another repository: the answer names it, with the command that takes it back', h.code == 0 and h.has(CLAUDE, now) and re.search(r'In its place was the skill from GitHub: fake/demo\. To take that back: .* add https://github\.com/fake/demo"?\n', h.out), h.out)
+    h.do('add', 'https://github.com/fake/demo')
+    check('and that command does', h.code == 0 and h.has(CLAUDE, foreign) and h.state()['repo'] == 'fake/demo', h.out)
+    h = begin()
+    h.put(AGENTS, foreign)
+    h.path('.agents/.skill-lock.json').write_text(json.dumps({'version': 3, 'skills': {'demo': {'source': 'fake/demo', 'sourceType': 'github', 'sourceUrl': 'https://github.com/fake/demo.git', 'skillPath': 'SKILL.md'}}}))
+    h.do('add', PAGE)
+    check('one that npx skills has put there too', h.code == 0 and h.has(AGENTS, now) and 'was the skill from GitHub: fake/demo.' in h.out, h.out)
+
+
+@scenario
 def install_where_it_cannot_be():
     h, r = Home(), two_versions(5)
     for d in '.claude', '.trae', '.kode':
@@ -3351,7 +3560,7 @@ def a_yes_is_kept():
     h, r = Home(), two_versions(0)
     h.put(AGENTS, V1)
     h.put(CLAUDE, {'SKILL.md': md('demo', 'foreign')})
-    h.talk('1', PAGE, '1', '2')
+    h.talk('1', PAGE, '2')
     h.put(CLAUDE, {'SKILL.md': md('demo', 'something else')})
     h.daily(2.1)
     check('a yes is for the text that was there, and for no other', h.has(AGENTS, LATER) and h.has(CLAUDE, {'SKILL.md': md('demo', 'something else'), 'tool.sh': None}) and len(h.state()['other']) == 1, h.state())
@@ -3360,11 +3569,11 @@ def a_yes_is_kept():
         foreign = {'SKILL.md': md('demo', 'foreign'), 'x': 'y'}
         h.put(first, V1)
         h.put(CLAUDE if first == AGENTS else AGENTS, foreign)
-        out = h.talk('1', PAGE, '1', '2')
-        check(f'an unlike copy is to be replaced when the version has waited; the like one in {first}', 'Your other copies are from there' in out and '\nDone. Automatic updates are on: demo. A new version waits until ' in out and len(h.state()['yes']) == 1 and h.has(first, V1), out)
+        out = h.talk('1', PAGE, '2')
+        check(f'an unlike copy is to be replaced when the version has waited; the like one in {first}', '\nIt fits: ' in out and '\nDone. Automatic updates are on: demo. A new version waits until ' in out and len(h.state()['way']) == 1 and h.has(first, V1) and h.has(CLAUDE if first == AGENTS else AGENTS, foreign), out)
         h.put('.lmstudio/skills', foreign)
         h.daily(2.1)
-        check('then it is, and only that one', h.has(AGENTS, LATER) and h.has(CLAUDE, LATER) and h.has(CLAUDE if first == AGENTS else AGENTS, {'x': 'y'}) and h.has('.lmstudio/skills', {'SKILL.md': foreign['SKILL.md']}) and not h.state()['yes'], h.state())
+        check('then it is, and only that one', h.has(AGENTS, LATER) and h.has(CLAUDE, LATER) and h.has(CLAUDE if first == AGENTS else AGENTS, {'x': None}) and h.has('.lmstudio/skills', {'SKILL.md': foreign['SKILL.md']}) and not h.state()['way'], h.state())
 
 
 @scenario

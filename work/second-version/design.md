@@ -84,8 +84,9 @@ gets the skill when the command is repeated.
    - GitHub's 60 requests an hour: ask for the list of a repository's files once for all its skills; take the
      history from the Atom feed, which is not counted, and from the API only beyond its 20 changes. When they run
      out, stop and say when to go on: `add-all` repeated takes up what is left.
-4. A copy whose SKILL.md is not in the source's history is another skill of the same name or was changed by hand:
-   the dialogue asks, a command leaves it and says so. The state keeps the folders that were taken, and of those left
+4. A copy whose SKILL.md is not in the source's history is another skill of the same name or was changed by hand. If the source was
+   given by its address, that copy gives way without a question, and the answer says what was there and how to take it back. If the
+   program has found the source itself, the dialogue asks, and a command leaves the copy alone and says so. The state keeps the folders that were taken, and of those left
    alone the hash of SKILL.md, so as not to go through the history for them every day.
 5. The first update. If by the host's own log the skill's files were the same N days ago, it comes at once,
    otherwise the wait starts. On GitLab the log is its list of pushes: the last one to the main branch before that
@@ -94,7 +95,8 @@ gets the skill when the command is repeated.
 `add-all` prints each skill with its source, so that a wrong one can be removed, and those not found with the
 command to complete. A repository that had the very file but has no such skill now is named so. For skills that are
 on already it changes only the number of days, if one is given. It takes git clones too, for many skills are installed that way, and
-leaves out only those that are nothing but a link into a checkout.
+leaves out only those that are nothing but a link into a checkout. `add <address>` puts a folder in the place of such a link; one to
+a clone of the very repository stays.
 
 Addresses to understand: the page of a folder or of its SKILL.md on the three hosts, a bare repository. Only the
 main branch is followed.

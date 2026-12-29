@@ -13,7 +13,7 @@ only by the command `install`. A new version waits 2 days before it is put in pl
 | Command | What it does |
 |---|---|
 | `skill-refresher status` | what is updated and from where, whether a new version waits and until when, for GitHub a link to the last changes, the last error, whether the task was switched off in the system's scheduler |
-| `skill-refresher add <skill>` | turns updates of an installed skill on, or changes the settings if they are on; the address of its page may stand in place of the name |
+| `skill-refresher add <skill>` | turns updates of an installed skill on, or changes the settings if they are on. With the address of its page in place of the name that address counts: whatever is installed under the skill's name and is not from there is replaced by the skill from there, without a question |
 | `skill-refresher add-all` | turns them on for every skill found, and says why for those it leaves out |
 | `skill-refresher install <address> <programs>` | installs a skill from the address of its page into the programs named, and turns its updates on. Another skill that they have under that name is deleted without a question, with everything in its folder, and if the skill was updated from elsewhere, this address takes over in every program that has it; `--all` in place of the names: into all found |
 | `skill-refresher remove <skill>` | turns them off for a skill; the skill stays |
@@ -45,17 +45,18 @@ powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/E
 - Turn updates on or off only when the user asks for it, and only for the skill they name.
 - The address is the page of the skill's folder on GitHub, GitLab or Codeberg, for example
   `https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search`. If you do not know it, do not guess, many skills have
-  the same name: give the skill's name, and the program finds out where the installed copy is from.
+  the same name, and `add` with a wrong address puts a stranger's skill in place of the user's: give the skill's name, and the program finds out where the installed copy is from.
 - With `install` always name the programs, or give `--all`. If the user has not said which, run it with the address alone: it
   changes nothing and answers with the programs of this computer. Show them to the user, let them choose, then run it with the
   names as they stand there, without quotes: `Universal Antigravity LM Studio`. In a real terminal it asks instead of ending: the
   list is there too, and `-1` leaves. `Universal` is the folder that most programs read; Claude Code does not.
 - `add-all`, `remove-all` and `uninstall` only when the user has said that they want all of them.
 - Always give a command. Without one the program asks questions, which only a person can answer in a terminal.
-- After `add` tell the user what the program answered: from where the skill is updated, and what waits until when.
-- `install` keeps no copy of another skill that it replaces. If a program has one of this name that may be the user's own work, tell
-  them before you run it.
+- After `add` and `install` tell the user what the program answered: from where the skill is updated, what waits until when, and what was
+  there before. If that was from another source, the answer has the command that takes it back: run it if the address was a mistake.
+- No copy is kept of another skill that an address replaces. If one of this name may be the user's own work, tell them before you
+  run `install`, or `add` with an address.
 - When `add` or `install` refuses, tell the user why. Do not look for a way around it. "Changes that are not pushed" are the user's
-  own work in a git folder: do not push, commit or throw them away unasked. If `add` ends with an `install` command, that
-  one would replace the user's own copy: run it only when they have agreed to that. If it names several repositories that have
+  own work in a git folder: do not push, commit or throw them away unasked. If `add` says that the skill is not installed and shows
+  an `install` command, ask into which programs it is to go. If it names several repositories that have
   published the skill, show them to the user and let them choose: neither stars nor installs tell who the author is.

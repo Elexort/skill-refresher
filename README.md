@@ -47,7 +47,9 @@ says so. The full path always works: `~/.local/bin/skill-refresher`, on Windows
   To do without the question, name them in the command, as they stand in the list and without quotes, for example
   `Universal Antigravity LM Studio`, or write `--all`: every program found. What the programs you choose have under the skill's
   name is replaced without a question.
-- `skill-refresher add <skill>`: turn on updates of a skill that you have already. Instead of its name you can give the address of its page.
+- `skill-refresher add <skill>`: turn on updates of a skill that you have already. Instead of its name you can give the address of
+  its page: what you have under the skill's name is then replaced by the skill from there, unless it is from there already. The program
+  says what was there before and, if it knows, how to take it back.
 - `skill-refresher add-all`: turn on updates of all skills found. If one cannot be turned on, it says why. One that is
   only a link to a folder where somebody develops it, it leaves out.
 - `skill-refresher status`: what is updated and from where, whether a new version is waiting and until what day, whether all
@@ -82,8 +84,9 @@ powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/E
 
 `exa-search` stands for the name of an installed skill. The program finds out by itself where it is from and turns its
 updates on. If the author is not certain, it turns nothing on and shows a ready command for each one it has found: let the
-user choose. If the address of the skill's page is known for certain, it can be given instead of the name. It is safe to
-repeat the command.
+user choose. If the address of the skill's page is known for certain, it can be given instead of the name: the address counts, and
+a copy from elsewhere is replaced without a question. The answer says what was there before and, if that is known, gives the command that
+takes it back. It is safe to repeat the command.
 
 A new skill is installed by the same command with `install` in place of `add`:
 
@@ -152,7 +155,7 @@ the skill's folder.
 - A file that comes with the skill is replaced by the new one even if you have edited it. Files that the skill does not have
   stay.
 - Updates only copies from the source given. Another skill of the same name is not touched, unless you put this one in its place
-  yourself, with `install` or by a yes to the question.
+  yourself: with the address of its page, in a command or pasted, or by a yes to the question.
 - Except by `install`, does not add a skill where it is not. If you copy it into the folder of a new program, it is updated there too.
 - Updates skills in the home folder, not inside separate projects or plugins.
 - If a variable such as `CLAUDE_CONFIG_DIR` or `CODEX_HOME` puts a program's folder elsewhere, the new place is noted when
@@ -160,7 +163,8 @@ the skill's folder.
 - A skill installed by `git clone` is updated by git. A file that you have edited, a settings file for example, stays as it is, and the
   others are updated. If the new version changes the very same file, or if there are commits of yours that are not pushed, the
   folder is left as it is, and `status` says so. New files of yours stay.
-- A skill behind a link that lies inside another repository is not updated: somebody probably develops it there.
+- A skill behind a link that lies inside another repository is not updated: somebody probably develops it there. If you give the
+  address of the skill's page, the link is replaced by a folder that can be updated; what it leads to is not touched.
 
 **Where it takes updates from**
 
@@ -180,18 +184,25 @@ the skill's folder.
 - If the author has moved the skill to another folder of the repository, it is usually found there. If it is not certain
   where it is now, or the author has removed it, your copy stays, and `status` tells you.
 
-**Where it installs a new skill**
+**Where it installs a new skill, and what an address replaces**
+
+`install` puts the skill into the programs that you choose. `add` with an address goes by the same rules, but only where
+something of the skill's name lies already.
 
 - A program counts as found if its folder has anything besides skills in it. You may name one that was not found: the skill is
   put into its folder all the same, and you are told.
 - The latest version is put into the programs that you choose. A copy of this very skill, older or changed by hand, is updated:
   files that the skill does not have stay.
 - Another skill of the same name there is **replaced as a whole**, with all that lies in its folder; no copy is kept. If it was
-  installed by `git clone`, new files of yours stay. If there is only a link to where somebody develops it, the link goes, and
-  what it leads to is not touched. Some programs read the universal folder and one of their own too, as Codex does: another skill of the
+  installed by `git clone`, new files of yours stay. If there is only a link to a folder elsewhere, the link goes, and
+  what it leads to is not touched; a link to a clone of the very repository of the skill stays, and git updates that clone. Some programs read the universal folder and one of their own too, as Codex does: another skill of the
   name goes from there too, and the new one is in the universal folder only.
 - Not touched, and you are told: a folder under git with changes that are not pushed, and a folder without a `SKILL.md` of its own,
-  because other skills may lie in it.
+  because other skills may lie in it. This is about a skill's folder that is a repository itself. If the whole folder of skills or your
+  home folder lies in a repository of yours, the skills in it are ordinary folders, and changes in them that you have not
+  committed are not noticed.
+- The answer says what was there before: from where it was, if that is written down on this computer, with the command that takes
+  it back; else that it was another skill of the name, or one changed by hand.
 - In programs that you have not chosen, another skill of the name is left alone, and you are told.
 - If the skill is kept up to date already, the new program gets the version that the others have, and a newer one goes on waiting.
 - If it is kept up to date from another source, the address you give takes its place: the latest version from there goes into all

@@ -14,12 +14,16 @@ What changes for those who use it. Nothing has been released yet: the versions b
   macOS and Linux too. `uninstall` takes out again what was added for that.
 - "Choose all" asks nothing about skills whose source was not found: it names them. A skill is also found if it lies in a repository
   that was read for another one.
-- An address that you paste is checked at once: only this very skill is looked for there, and you are told if your copy is
-  not like it.
+- The address of a skill's page counts everywhere, in `add` and pasted in the dialogue too: a copy that is not from there is replaced without
+  a question. The answer says what was there before and, if that is known, how to take it back. `add` with the name alone
+  replaces nothing, as before.
+- An address that you paste is checked at once: only this very skill is looked for there.
 - Ctrl+C at any moment leaves the terminal as it was and nothing half done.
 - `add-all` and "choose all" take skills installed with `git clone` too. In a folder under git a file that you have edited stays,
   and the others are updated; it is left as it is if the new version changes the same file, or if commits of yours are not pushed. It
   is updated also when the author has rewritten the history.
+- If a program has only a link to a folder where somebody develops the skill, `add` or `install` with the address puts a folder that can be
+  updated in its place.
 - `add-all` names the folders that it leaves alone, as `add` does.
 - Windows: if you take the program's folder out of your PATH variable, it does not come back.
 - `--help` explains the commands. `add` with the name of a skill that you do not have says how to install it.

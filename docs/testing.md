@@ -52,6 +52,8 @@ command than the dialogue. The window is 300 columns wide, so that a paragraph i
 - Whatever a scenario prints is also searched for complaints of the shell itself ("Illegal number", "No such file"): then the
   script has tripped over its own text, even if it did the right thing. A new scenario gets this by calling `do` and `talk`.
 - A clone of a stand-in's repository needs the address of the real host as its remote afterwards (`clone_on`), or its source is not known.
+- Some of git's answers differ by system, so a scenario about clones must run on both: a file that is open in another program cannot be replaced on
+  Windows, elsewhere one in a folder that may not be written to; git reports success in both cases.
 - `r.push(files, new=True)` rewrites the history: give it all files, `{**r.files, …}`.
 - `real.py` starts the commands of README as they are, and what is on `main` answers: a command there must be one that changes nothing in
   an empty home folder, so `install` stands there without programs in the commands for the web.
