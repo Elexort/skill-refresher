@@ -4,7 +4,8 @@ The developer has seen the finished 0.6.0 and answered: the fifth to the seventh
 the version only when this is in. You built the first two rounds; the branch is `dialogue`, `VERSION` stays 0.6.0 (it is not in `main` yet).
 Keep your state in `state.md` and your report in `report.md` in this folder; `menu/screens.md` stays the place of the screens.
 
-Parts 1 to 4 are decided and can be built now, in this order. One thing in part 4 is open; I send the answer while you work.
+**As it stands since the developer's eleventh answer (29 December).** Parts 1 and 2 are built and accepted; of part 4 what concerns ordinary folders. Parts 3 and 4 below are written anew and say what holds now:
+part 3 is to be built, part 4 to be brought in line. Nothing is open any more but the point named at the end of part 4.
 
 ## 1. The program is called by its name at once, wherever that can be had
 
@@ -49,30 +50,49 @@ For "Choose all" and for "turn on for all" of the long list:
 - Before one is called not found, it is looked for once more in the repositories that were read after it: today it depends on the order (`tests/demo.py --first`,
   "Choose all": `frontend-design` lies in the repository of `pdf`). It costs no request. In `add-all` too, and for typed numbers before the question.
 
-## 3. The program does not guess any more who develops a skill
+## 3. One rule for a folder under git, whatever command it is
 
-`own_work` / `Test-OwnWork` goes, with its texts ("You work on it yourself", "left out, you work on it yourself"), in the dialogue, `add-all`, README, the skill for agents. A clone is taken like any other skill. git keeps what
-is the person's: I tried an unpushed commit, an edit, a branch of their own (each time git refuses and `status` says so) and a new file (it stays, the update goes in);
-put these four into the suite. A link into a checkout is left alone as now: there we would write into somebody's repository past git.
+The developer: «Установка или обновление работают одинаково: где откажет одна команда там откажет и другая и наоборот. … если есть собственные коммиты но незапушенных изменений нет то можно обновлять. Это единственное
+ограничение». So for the daily run, `add`, "Choose all" and `install` alike:
 
-## 4. `install`: the address is the truth, it replaces without a question or a refusal
+- **A folder with `.git` in it is not touched while something in it is not pushed. Otherwise it is updated, or replaced, like any other.** The guess by the e-mail address (`own_work`, `Test-OwnWork`) goes with all its
+  texts; "Choose all" and `add-all` take every clone. The question is asked anew at each update: what is not pushed today may be tomorrow.
+- **Not pushed** is: an edit of a file that git knows; a commit that HEAD or a local branch has, but no remote branch and no tag; a stash. If git cannot be asked (it is not installed, or refuses the folder), it counts as not pushed.
+  **New files do not count:** skills keep settings, logins and `.venv` there (`docs/research.md`), and updates would stop for just these. They stay where they are, and the version must not be written over one: then it is refused, as git does it today.
+- `status`, `add` and `install` give the reason in plain words: there are changes in this folder that are not pushed, so it is left as it is.
+- If nothing is unpushed, the update has to succeed, also when the author has rewritten the history. Tried: today such a clone stays behind for ever, and `status` says "there are changes of your own in it", which is not true.
+- I asked git about 110 fresh clones of real repositories with skills on Windows, with `core.autocrlf=true`: none was called changed or not pushed. So the sign can be trusted, but for this:
+  - **After an update by this program the clone counts as "1 commit not pushed"** (tried): `pull` fetches by address and commit, and the clone's own `origin/main` stays behind; the person's `git status` says "ahead 1" too. Bring the
+    remote branch along, as `git pull` would. The commit in the state (`version_at`) counts as pushed in any case: an earlier version may have updated the clone.
+  - A person may have pulled a newer version than the one that has waited. The clone never goes back, not after a rewritten history either.
+  - `git status` writes into the index: `--no-optional-locks`, or it gets in the way of the person's own git.
 
-The developer's words: «Предлагаю заменять без каких либо вопросов. Указана конкретная ссылка значит это источник истины». In a terminal or not, with programs named or chosen from the list:
+## 4. `install`: the address is the truth, it replaces without a question
 
-- **The skill is on from another source:** the source changes. The new one's latest version goes into every folder that is kept for this skill and into the programs named; what the old version's list has
-  unchanged and the new one does not have is deleted, as at an update. The days set before stay unless others are given. The closing line names the programs, and a line says from where
-  it was updated until now. If the new source cannot be read or downloaded, or on a Ctrl+C before that, everything stays as it was, the old source on.
-- **Another skill of the name, or a copy changed by hand,** in the folder of a program named: replaced. Folders that are not named and not kept by us are left alone and said, as now.
-- **On from the same source:** as now, and a changed copy in a program named is brought to the installed version.
-- **Not touched, and said:** a folder that is a git repository itself, and a link into a checkout. If it could be put nowhere, the exit code is 1.
-- The question "where to install" stays, for whoever names no program at a terminal. The one after it, "Replace it with the published one?", goes, and so do the texts "a skill can have only one source …
-  turn that off first" and "To be asked whether to replace what is there …".
-- **`add ADDRESS`** stays as it is: it turns on what is there, and refuses if that was never published there. Its refusal ends with the command that puts the other one in its place: `install ADDRESS` with the
-  programs that have the copy.
-- **The dialogue** stays as it is: an address pasted for a skill that is there, and the copy is not from it: it asks.
+«Предлагаю заменять без каких либо вопросов. Указана конкретная ссылка значит это источник истины»; «свои скиллы без гита не определить, их заменит, деваться некуда»; nothing is kept aside, no `.bak`: «это любой старый мусор
+бы копило». In a terminal or not, with programs named or chosen from the list:
 
-**Open, the answer comes:** whether a file that is replaced here and can be got nowhere else is kept beside as `SKILL.md.bak`, with a line that says so. "Nowhere else": it is not of the version that this program
-installed, nor is it any version of the new source. Build the rest so that this can be added in one place.
+- **The skill is on from another source:** as built.
+- **Another skill of the name in the folder of a program named:**
+  - an ordinary folder is **replaced whole**: nothing of the former skill stays, nor what lay beside it. Tried: today a script of a fake stays in the folder, and an agent that looks through it may read or start it;
+  - a clone in which all is pushed: what git knows goes, and `.git`; new files stay, they are nowhere else;
+  - a link into a repository elsewhere: only the link goes and a folder comes in its place; what it led to is not touched. The link is no second restriction: who has linked a fake must get rid of it too.
+- **A copy of this very skill,** older or edited, also one from the same source: as at an update, files that the skill does not know stay.
+- **Left alone, and said:** a folder under git with something not pushed; one without a SKILL.md at its top (it may hold ten other skills: [so somebody lost them with `npx skills`](https://github.com/vercel-labs/skills/issues/1723)).
+  The other programs named get the skill; only if it could be put nowhere, the exit code is 1.
+- The former folder must not be half gone when the new one cannot come: rename it first, which on Windows fails at once if a program stands in it (tried; then nothing is changed there, and it is said), then place, then delete.
+- **A program that reads the shared folder and has another skill of the name in a folder of its own** (`~/.codex/skills`), named or meant by `--all` and "Choose all": that copy gives way too, and the new skill comes into the shared folder
+  only. No program chosen shows the former one, or the new one twice.
+- The dialogue stays as it is: where an address is pasted for a skill that is there and the copy is not from it, it asks. There the program itself often proposes the source.
+
+**Open:** `add ADDRESS`, when none of the copies is from there. Until the developer answers it stays as built: it refuses and gives the `install` command. My advice to them is to keep it: there an address that does not fit is
+most often a wrong one, found by an agent.
+
+## 5. Small things from your report
+
+- Windows: an entry of ours in PATH that the person has taken out does not come back with the next `add`, as on macOS and Linux.
+- `add-all` names a folder that is left alone because another skill of the name lies there, as `add`, `install`, `status` and the dialogue do (tried with two skills called `demo`).
+- `many_on` / `Enable-Many`, and `turn_on` / `Enable-Skill` if you pass through it: split them where it is cheap, in a commit of its own.
 
 ## Tricky places
 
@@ -84,7 +104,7 @@ installed, nor is it any version of the new source. Build the rest so that this 
 ## Checks and documents
 
 - While you work, only the scenarios concerned. The whole suite here, in WSL and on GitHub once, when all is in; a macOS 15 job without a machine: `gh run rerun <run> --failed`.
-- A reviewer of its own (Opus) for parts 1 and 4, as in the earlier rounds.
+- A reviewer of its own (Opus) for parts 1, 3 and 4, as in the earlier rounds. For 3 and 4: is there a way in which something that is not pushed gets lost, or a way in which a folder with nothing unpushed is refused?
 - Yours: README, the skill for agents, `CHANGELOG.md`, `docs/testing.md`, `design.md` where it says otherwise now. Mine: `ARCHITECTURE.md`, `docs/choice.md`, `ROADMAP.md`, `STATE.md`,
   `CLAUDE.md`, the Russian texts: give me lines for them in the report.
 - Commit by name, push `dialogue`, nothing into `main`.

@@ -8,33 +8,15 @@ scripts and tests are those of `37afb45`. The whole suite without failures: Wind
 I went through the dialogue on a copy of the developer's skills with the real hosts, also
 while GitLab refused: `browser-use` finds its author by itself.
 
-**The third round** (brief, `report.md`, `review.md` in `work/second-version/third-round/`; the developer's fifth to tenth answers at the end of `work/second-version/menu/developer.md`). The developer tries 0.6.0 only when all of it is in.
-- Built, reviewed twice and pushed (`6b8694f`): the name works at once (accepted: «1 Принято»); "Choose all" asks nothing about skills whose source is not known (shown to them twice, no objection); `install` replaces without a question
-  (their proposal) in ordinary folders. I have read the places that write into the user's own files, they are in order. GitHub's run of it, the first on macOS: 52485565841, started 29 December; a background command waits for it.
-- Not built, waits for the answer below: the guess who develops a skill goes (part 3), folders under git, what becomes of the former folder. The agent `ad201ed9a1552ecdf` has stopped and goes on by a message.
+**The third round** (`work/second-version/third-round/`: `brief.md`, `report.md`, `review.md`; the developer's fifth to eleventh answers at the end of `work/second-version/menu/developer.md`). The developer tries 0.6.0 only when all of it is in.
+- Built, reviewed twice and pushed (`6b8694f`), read by me where it writes into the user's own files: the name works at once; "Choose all" asks nothing about skills whose source is not known; `install` replaces without a question in
+  ordinary folders. GitHub's run of it, the first on macOS: 52485565841; Ubuntu is green, a background command waits for the rest. What fails there goes to the agent.
+- With the agent `ad201ed9a1552ecdf` since the eleventh answer: parts 3 to 5 of the brief. The developer's rule: a folder under git is neither updated nor replaced while something in it is not pushed, otherwise it is like any other; nothing is
+  put aside, no `.bak`; other skills of the name are replaced. What I made of it and told them: new files that git does not know do not count and stay; an ordinary folder is replaced whole; of a link only the link goes.
 
-**Waiting for the developer's answer;** the agent has been told not to build these until I write. Their tenth answer showed that skipping a folder under git is wrong: who has cloned a fake could not replace it, and it
-would go on working. I took that proposal back and put this in its place:
-- **`install` always replaces, and the former folder is not deleted but moved whole into the program's own folder** (`~/.skill-refresher/.replaced/`, no agent reads it there), with a line that says where it is and that it may
-  be deleted. One rule for all folders, under git or not. It takes the place of both the exception for git and `SKILL.md.bak`. `uninstall` leaves what was moved there and says so.
-  - Moved: another skill of the name, whoever it is from. Not moved but written over as by an update: a copy of the same source, an edited one too, and what this program put there from the source before.
-  - A clone of the very repository in the address stays a clone and is turned on. A link: only the link goes, what it leads to is not touched, and it is said where it led.
-  - A folder without a SKILL.md at its top is no skill (it may hold ten others, as Hermes has them): left alone and said, as now.
-- "Choose all" has no special behaviour for git: it takes such a folder like any other skill, and git updates it from its own address.
-
-What it rests on (29 December):
-- In the issues of `npx skills`, which replaces without keeping anything, the losses were in ordinary folders, none under git: [604](https://github.com/vercel-labs/skills/issues/604) skills written by the person themself (`remove --all`),
-  [1906](https://github.com/vercel-labs/skills/issues/1906) somebody's own version replaced by the published one, [455](https://github.com/vercel-labs/skills/issues/455) own files beside a skill lost at an update,
-  [1723](https://github.com/vercel-labs/skills/issues/1723) ten skills in a folder `research` lost when a skill of that name was installed. So git is the wrong sign both ways.
-- Claude Code itself keeps what it takes away in `~/.claude/skills/.trash`.
-- Tried: a clone with an unpushed commit, an edit, a second branch and an ignored `.env` is whole after the move. On Windows a folder in which some program stands cannot be moved: nothing is changed then, and it must be said.
-- Tried: today `install` over an ordinary copy of a fake leaves the fake's own script in the folder. With the move the new skill comes in clean.
-
-**For the agent with the answer:**
-- Its question on Windows's PATH: yes, an entry of ours that the person has taken out does not come back with the next `add`, as on macOS and Linux.
-- Its question on `install --all` and "Choose all": if the former folder is moved away, then a copy of another skill in the own folder of a program that reads the shared one (`~/.codex/skills`) goes too, for a program that is named and for "all":
-  a fake must not go on working there. The new skill then comes only into the shared folder, so nothing shows twice.
-- `add-all` does not name a folder that is left alone because another skill of the same name lies there; `add`, `install`, `status` and the dialogue do (tried with two skills called `demo`).
+**Waiting for the developer's answer:** «Оставляем `add` проверку, что ссылка подходит к скиллу, который уже стоит?» `add` with an address refuses if none of the copies is from there, and gives the `install` command. I advise to keep it: with
+`add` nobody has asked for another skill, and an address that does not fit is most often a wrong one, found by an agent. The other way (their words «где откажет одна команда там откажет и другая» can be read so): `add` replaces as `install` does. Then
+tell the agent.
 
 **When the agent reports:** look at the edit of the shell's profile and at the change of source first, then README and the skill for agents; go through the dialogue and `install` on the copy of the developer's
 skills; `ARCHITECTURE.md`, `docs/choice.md`, `ROADMAP.md` (the addition to `one-way-to-find` is built in part 2), `dialogue-ru.md` and the Russian README; tell the developer that "Choose all" now takes `read-page` too;
