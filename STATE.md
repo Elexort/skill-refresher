@@ -8,7 +8,7 @@ scripts and tests are those of `37afb45`. The whole suite without failures: Wind
 I went through the dialogue on a copy of the developer's skills with the real hosts, also
 while GitLab refused: `browser-use` finds its author by itself.
 
-**The third round** (`work/second-version/third-round/`: `brief.md`, `report.md`, `review.md`; the developer's fifth to eleventh answers at the end of `work/second-version/menu/developer.md`). The developer tries 0.6.0 only when all of it is in.
+**The third round** (`work/second-version/third-round/`: `brief.md`, `report.md`, `review.md`; the developer's fifth to thirteenth answers at the end of `work/second-version/menu/developer.md`). The developer tries 0.6.0 only when all of it is in.
 - Built, reviewed twice and pushed (`6b8694f`), read by me where it writes into the user's own files: the name works at once; "Choose all" asks nothing about skills whose source is not known; `install` replaces without a question in
   ordinary folders. GitHub's run of it (52485565841): no failures on Windows, macOS 15 and Ubuntu, the real hosts and schedulers included, and a new window of zsh on macOS knows the name; macos-latest got no machine and was not tried.
 - With the agent `ad201ed9a1552ecdf`: parts 3 to 5 of the brief, by the developer's eleventh and twelfth answer. A folder under git is neither updated nor replaced while something in it is not pushed (new files and those in `.gitignore` do not count and
@@ -17,7 +17,7 @@ while GitLab refused: `browser-use` finds its author by itself.
 
 - Decided last (thirteenth answer): in a folder under git where the person has edited a shipped file an update brings the other files and leaves theirs; it is refused only where git refuses. Sent to the agent.
 
-**Every chain of events, tried,** by the developer's word («составить таблицу всех уникальных вариантов путей событий … не только данный кейс а все кейсы, если есть время»): a second agent, which has not written the program, brief `work/second-version/paths/brief.md`. It
+**Every chain of events, tried,** by the developer's word («составить таблицу всех уникальных вариантов путей событий … не только данный кейс а все кейсы, если есть время»): a second agent, `aa74200665d69825e`, which has not written the program, brief `work/second-version/paths/brief.md`. It
 stops after the first table, `config.md`, the edited shipped file. Then: read it, show the developer the table in Russian with whatever is odd, send the findings to the first agent, and let the second go on with all the other cases on the
 finished commit. 0.6.0 goes to the developer for their trial only when both are through.
 
