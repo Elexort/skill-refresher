@@ -103,6 +103,13 @@ The answer says only "another skill of the same name, or one changed by hand". B
 - The same after a break at the right moment: `install` of another skill killed before anything was moved, then back to the clone's own source.
 - Everything in it was pushed and the new files stay, so nothing is lost but the clone. Small.
 
+**35. LOSS: a skill that the person puts into the folder after a break is written over the next day** (6983f46, both twins).
+- The chain: `install` with the address (or `add` with that of another source) is to replace what lies in `~/.agents/skills/demo`, and is killed after the old folder has been put aside and before all of the new one is there. The person finds the folder missing or without SKILL.md, deletes what is there and puts in a skill of the name that they have written themselves
+  (SKILL.md, `my.sh`, `key.txt`). The next day's run goes on where it was broken off: their SKILL.md is replaced by that of the version, and so would be every other file of theirs with the name of one in the version; the rest stays beside it. "Up to date"; nobody says a word. `install` once more does the same, "Done".
+- When it happens: at every break between putting the old folder aside and the end of the installation: places 25 to 45 of 72 in Linux (`other with own: install broken anywhere, puts mine there, day`), the same in Windows.
+- What holds: a clone put there with a commit of the person's is left alone at every place; so is their skill after a break in the middle of an ordinary update ("Left alone: …"), and a file that they only add to the half-done folder.
+- Expected: nobody has agreed that this skill may go; the agreement was for what lay there before, and it is written down by the hash of that. Before going on in a folder that was put aside, look whether SKILL.md there is missing or one of the version: if it is neither, somebody has put something there since, and it is another skill, left alone and named.
+
 **32. An unedited copy of an old version stays a mixture for good if the author has rewritten the history** (an ordinary folder that something else installed; a6d346c, both twins; new with the rule for edited files: until c04a037 everything was written over).
 - The chain: version 1 lies there, nobody has edited it; the author replaces the history, version 2 is the only one now, with another SKILL.md, script and table and one file more; two days pass; `add demo`.
 - What happens: only the new file comes. SKILL.md, `tool.sh` and `lib/table.txt` stay those of version 1 until the author changes each of them: a new part beside an old SKILL.md. The answer says "The latest version is installed", and "What was there before was another skill of the same name, or one changed by hand", as if it had been replaced;
@@ -130,6 +137,8 @@ The answer says only "another skill of the same name, or one changed by hand". B
 
 **30. `add-all` says "is on already" of a skill that is half done, and does not finish it** (small). `add-all` is killed while it puts the files of the first skill in place; `add-all` once more: "demo: is on already, from GitHub: maker/skills", exit code 0. Its folder has files of both versions until the next start by the scheduler finishes it;
 only `status` says so ("not finished … it was broken off"). `add NAME` and `install` in the same place finish it at once. Expected: the same of `add-all`, or its answer says what `status` says. Seen in the .sh; the .ps1 was not tried.
+
+**36. A folder left alone after a break is not named** (small). `add` with the address of another source is killed before the first folder is touched; the person puts a skill of their own there. The next days leave it alone, rightly, but `status` says only "none of its copies can be updated now", without the line "Left alone: …" that it has in every other such case.
 
 **29. "lib/part2.txt is behind a link" does not say what to do** (small). One of the skill's folders, `lib`, is a link of the person's to a folder outside. The version is refused as a whole and the folder stays as it was, which is right, every day anew. By point 12 of part 6 the reason should say what helps: put a folder in the place of the link.
 
