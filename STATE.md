@@ -10,7 +10,7 @@ while GitLab refused: `browser-use` finds its author by itself.
 
 **The third round** (`work/second-version/third-round/`: `brief.md`, `report.md`, `review.md`; the developer's fifth to eleventh answers at the end of `work/second-version/menu/developer.md`). The developer tries 0.6.0 only when all of it is in.
 - Built, reviewed twice and pushed (`6b8694f`), read by me where it writes into the user's own files: the name works at once; "Choose all" asks nothing about skills whose source is not known; `install` replaces without a question in
-  ordinary folders. GitHub's run of it, the first on macOS: 52485565841; Ubuntu is green, a background command waits for the rest. What fails there goes to the agent.
+  ordinary folders. GitHub's run of it (52485565841): no failures on Windows, macOS 15 and Ubuntu, the real hosts and schedulers included, and a new window of zsh on macOS knows the name; macos-latest got no machine and was not tried.
 - With the agent `ad201ed9a1552ecdf` since the eleventh answer: parts 3 to 5 of the brief. The developer's rule: a folder under git is neither updated nor replaced while something in it is not pushed, otherwise it is like any other; nothing is
   put aside, no `.bak`; other skills of the name are replaced. What I made of it and told them: new files that git does not know do not count and stay; an ordinary folder is replaced whole; of a link only the link goes.
 
