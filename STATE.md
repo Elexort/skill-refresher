@@ -16,7 +16,9 @@ developer's word («Для прогонов можем сделать репоз
 **Decided by the developer on 30 December** («Берём, после пробы»; their idea and my four points in full at the end of `work/second-version/menu/developer.md` and in `ROADMAP.md`, `less-code`): what has to go and is not certainly the author's is moved to the folder for temporary files, and a loud note in the skill's folder says where to.
 Order: their trial of 0.6.0 as it is; then one rework of this, the critic's steps and their remarks; the chains once more, with a host that fails at every question; only then `main`. The brief of the rework is being written: `work/less-code/rework/brief.md`.
 
-**Nothing waits for the developer's answer now.**
+**The developer tries 0.6.0 now** (`7d1ce09`; the command was sent on 30 December, about 13:25, with: do not choose `browser-use` before its program is updated, "Choose all" takes `read-page` too, `unity-cli` is not found, `pdf` as a skill to install, `uninstall` at the end). Told as not finished: the chains with a break on Windows. Their remarks go into the last section of the rework's brief.
+
+**The agent `ad59e1c0c63ee9fc2`** (the critic) writes the plan of the rework, `work/less-code/rework/plan.md`; it changes no code before I have accepted the plan. Its reviewer is to be `a4e513f8093e1aab2`; `tests/paths*.py` are brought in line with the new README by `aa74200665d69825e`. A look at macOS's `/var/tmp` is under way at GitHub (branch `probe-tmp`, run 52719661068): read its log, write what holds into `docs/research.md` and the brief, delete the branch.
 
 **Decided before:** their answer of 30 December, «Берём правило», a version counts as found if at least half of the files fit, those of less than 20 bytes not counted; at the end of the brief. It is built (`6fe3301`); only the chains that it concerns are run once more, by the second agent, on the commit
 I name to it (its contents have to be longer than 20 bytes for that), and the whole suite at GitHub.
