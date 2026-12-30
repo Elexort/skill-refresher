@@ -161,8 +161,9 @@ the skill's folder.
 - When you turn on a skill that something else has installed, the program finds out which version it is and what you have edited in it, by
   the history of each file that does not fit. A file that may be your own as well as an edited one counts as your own. If the site does not
   answer, nothing is replaced that day. If something does not fit any version and a newer one still waits, that folder is updated when the
-  wait is over. If it cannot be found which version it is, all the files of the skill are replaced, and
-  so is a file of your own that has the name of one of them.
+  wait is over. If it cannot be found which version it is, because `SKILL.md`
+  and most of the other files have been changed, all the files of the skill are replaced, and so is a file of your own that has the name of
+  one of them.
 - A file that the author keeps by Git LFS cannot be downloaded: yours stays while the author does not change it. A version that changes it is not
   installed, and `status` says so.
 - `status` names the files that are not as the author has them, whether edited, damaged or missing. `install` with the address of the skill's page
@@ -223,11 +224,11 @@ something of the skill's name lies already.
 - The answer says what was there before: from where it was, if that is written down on this computer, with the command that takes
   it back; else that it was another skill of the name, or one changed by hand.
 - In programs that you have not chosen, another skill of the name is left alone, and you are told.
-- A copy counts as this skill if more than half of the `SKILL.md` of any version is in yours. If the author has rewritten the history of
-  the repository since, the versions of before are gone from it. If then fewer than half of the other files in your copy are as in some
-  version, the author's take their place and are named; else those that are not count as edited. Files of less than 20 bytes, and those
-  that are your own, are not counted. The same holds if its `SKILL.md` is empty or damaged. If its `SKILL.md` has too little in common with
-  those of today, it counts as another skill.
+- A copy counts as this skill if more than half of the `SKILL.md` of any version is in yours. If yours is as in none of them,
+  because you have edited it, it is empty or damaged, or the author has rewritten the history of the repository since, the other files have to
+  tell which version it is: at least half of them have to be as in some version. Files of less than 20 bytes, and those that are your own,
+  are not counted. If it is fewer, the author's files take the place of all of them, edited ones too, and are named. A copy whose `SKILL.md` has
+  too little in common with every version that is there today counts as another skill.
 - If the skill is kept up to date already, the new program gets the version that the others have, and a newer one goes on waiting. What
   lies there under the skill's name and is no known version stays until that one has waited, because it may be a changed copy of it.
 - If it is kept up to date from another source, the address you give takes its place: the latest version from there goes into all
