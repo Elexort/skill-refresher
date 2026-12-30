@@ -23,6 +23,9 @@ The lead's orders of 30 December, late evening:
 - The builder changes a few lines of `tests/hosts.py` (the log takes an exact moment too) and commits them.
 - When the builder's second batch is in, the lead names the commit: what concerns clones, the wait and the moving runs once more on it, with 100 random orders of new seeds.
 - Runs and results so far: `v-*`, `w-*` on `99791ea`; `br-newer`, `tight`, `gap`, `r-201` (150 orders, odd 0), `former` on `484f5a2` (in `%TEMP%/sr-silent`, line-up in `queue.txt`).
+- Running from 23:00: in WSL `queue.sh` on `queue.txt` (one at once; from `r-202` on with `b746a77`), on Windows `win2.py` (`win-a` to `win-d`, `win-r` = 30 random orders, seed 301), also `b746a77`. Group `far` (16 chains) odd 0; a copy of the script without the comparison is found by it.
+- Former findings, seen on `484f5a2`: 15 stays; 26 stays, by design; 27 stays only where the former folder has gone completely by the time of the break; 21, 36, 38, 45, 46, 47, 48 are gone.
+- For the findings, not written yet: `install` moves an edited old copy beside an unedited one as a whole, against README's new sentence (`far behind, claude old edited with own: install`; `add` does it rightly); SKILL.md of a waiting version is fetched if its commit bears an older date (`plain: new version, days pass, withdrawn, one day, published again, half a day, on`).
 
 Findings into `findings.md` under the commit's name, worst first, the shortest chain for each. One report when all is through (it covers the orders on `64a584d` too); at once only if something of the person's is lost. At most 2 runs at once, one while less than 1 GB is free: the reviewer tests in WSL too. Time until the morning.
 

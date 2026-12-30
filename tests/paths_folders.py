@@ -1181,7 +1181,7 @@ class Folders(Case):
 
     def judge(self, name, args, before, after, said, code, status, was_on):
         self.row_before = before
-        self.now_seen = after
+        self.last_seen, self.now_seen = getattr(self, 'now_seen', {}), after
         self.last_told, self.now_told = getattr(self, 'now_told', {}), {}   # what lay there after the last start, told then: a clone cannot be asked once it is gone
         now = {k: self.h.state(k) for k in ('demo', 'second')}
         row = dict(step=name, muted=self.muted, at=getattr(self, 'at_step', 0), said=said, code=code, status=status, places={}, copies=[])
@@ -1218,7 +1218,7 @@ class Folders(Case):
             changed = a != b
             if changed and ta[1] is None and a[0] not in ('nothing',) and not all(v in self.precious for v in a[-1].values()) and not (self.after_break and a == self.whole_before[place]) and not self.unfinished(status, said):
                 self.note(f'{name}: {place} holds neither this skill nor what was there: {sorted(a[-1])[:8]}')
-            if kept and not self.muted and 'up to date' in self.line(status, skill) and kept[0] == 'ok' and not (a[0] == 'nothing' and 'are missing or empty' in status):
+            if kept and not self.muted and 'up to date' in self.line(status, skill) and kept[0] == 'ok' and not (a[0] == 'nothing' and 'are missing or empty' in status) and not (a == b != self.last_seen.get(place) and re.search(r'edited or damaged: [^|]*SKILL\.md', status)):   # the person has put something else there since the last check: until the next one all of it is named as missing or edited
                 if ta[1] is None or b'a line of mine' in a[-1].get('SKILL.md', b'') and (place in self.addressed(name, args) or not was_on[skill]) or ta[3] and a[0] == 'folder' and [x for x in ta[3] if a[-1][x] not in self.precious and x not in self.known_besides(place, b)]:
                     self.note(f'{name}: says "up to date", but in {place} there is {ta[:3]} and besides {ta[3]}')
             may = None if self.after_break else self.may(name, args, place, b, tb, now, was_on)   # what is begun is finished or put back, whatever is asked for next
@@ -1380,6 +1380,8 @@ class Folders(Case):
 
     def may_be(self, name, args, place, b, tb, now, was_on):
         what, who, n, more = tb
+        if who is None and what == 'git' and self.last_seen.get(place) == b and self.last_told.get(place):
+            who, n = self.last_told[place][1:3]   # it has been moved away, and cannot be asked for its commits any more
         if place == 'second':
             if name in ('add', 'install') and args[1:2] != ('second',):
                 return ['left']
@@ -1441,7 +1443,7 @@ class Folders(Case):
                     return None
                 return [*new, *(['left'] if kept and who == target and n in self.newest(target, name) else [])]
             if lies == 'git':
-                if self.unpushed(place) or 'with worktree' in kind or 'other worktree' in kind:
+                if self.unpushed(place) or 'with worktree' in kind or 'other worktree' in kind or 'its worktree' in kind and target != 'ours':
                     return ['left'] if not re.search('tag only|lock|hidden', kind) else ['left', *new]   # git's own lock, a commit that only a tag has, an edit that git was told to pass over: what git does not tell by itself is not asked about, and goes along
                 if kind.startswith('fork') and target == 'ours':
                     return new   # commits of another branch or of the person's own, pushed: moved away as a whole
@@ -1471,6 +1473,8 @@ class Folders(Case):
 
     def unpushed(self, place):
         kind = self.lies.get(place, '')
+        if (self.slots[place] / '.git').is_dir() and self.git('diff', '--quiet', 'HEAD', where=self.slots[place], ok=False)[0] == 1:
+            return True   # edited later on
         return bool(re.search(r'edited|staged|hidden|commit$|branch|stash|tag only|tag here|merging|rebasing|lock|own repository$', kind)) and self.slots[place].exists()
 
     def lost(self, name, after, row):

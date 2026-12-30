@@ -1,5 +1,14 @@
 # What the chains found for the rework
 
+## On the finished rework: `99791ea`, `484f5a2`, `b746a77` (part 3)
+
+For the builder, worst first:
+
+1. **`install` moves an edited old copy away as a whole although the same old version lies unedited in another program.** README: "A copy counts as this skill if … more than half of it is as in the version that is being installed, was installed last, or lies unedited in another of your programs". `far behind, claude old edited with own: install`: `login.txt` and `notes/` go with it. `add` with the address does as README says. Nothing is lost, all is in the folder for temporary files and named.
+2. **`SKILL.md` of a version that still waits is downloaded if its commit bears an older date** (the rule: it must not be downloaded, not even to compare it). `plain: new version, days pass, withdrawn, one day, published again, half a day, on`: the history of a copy is read by the commits' own dates, which an author sets as they like. It is hashed and thrown away, not installed.
+
+What stays, by the lead's word, and the checks allow: a version that the author has withdrawn by force stays in a clone (`clone: on, new version, comes, withdrawn, comes`); one that was away between two looks goes in by the day on which it was first seen (`plain: on, new version, day, withdrawn, half a day, published again, look, day`: back for a day only); an edited `SKILL.md` and an address bring the latest version at once; after a break nothing tells of the former source.
+
 ## On `64a584d`: single files and whole folders are moved (clones and the wait by the log are not reworked yet)
 
 Run in Linux: 420 random orders (seeds 101 and 102, 150 each, 103 and 104, 60 each; breaks, one silent question and another disk among the steps), the group `moved` (57 chains), and the groups `cut-off` and `cut-off-git`: 61 chains, the network gone from each of 957 questions on until the program pauses or ends. **Nothing of the person's was lost, no folder stayed half done, and no skill was mixed with another. The network that goes changed nothing in any chain:** each folder was as before or as with all answers, and in the end all was the same.
