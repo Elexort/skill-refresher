@@ -48,16 +48,14 @@ And: a skill that its author has moved is followed while it is on, but not found
 
 ## less-code
 
-Debt; after the developer's trial of 0.6.0 and before `release`. With 0.6.0 both scripts have doubled, to 3,400 and 3,600 lines. A critic who had not seen the work read both on 30 December: `work/less-code/critique/critique.md`, with the
-lines that each capability and rare case costs, and seven steps in order. In short: the structure is right, and the twins have not drifted apart. What makes the program hard is that whatever gives way is deleted without a copy, so it has to be certain
-first; and that a folder which gives way is filled in its place, file by file.
+The next work after the developer's trial of 0.6.0, before 0.6.0 goes into `main`. Both scripts have doubled with it, to 3,400 and 3,600 lines. A critic who had not seen the work read both on 30 December (`work/less-code/critique/critique.md`: the lines that each capability costs, seven steps in order): the structure is right and the twins have not
+drifted apart; what makes the program hard is that whatever gives way is deleted without a copy, so it has to be certain first.
 
-For the developer to decide: is the last one that gave way kept, one for each folder, for a month (then some 130 to 150 lines in each script are needless, and a wrong guess costs a command instead of a key)? They have once refused to put things aside, because old copies
-would pile up; one of 12 KB that goes by itself does not. And are a checkout broken off by a kill, and the finest rule on a change of source, worth some 50 lines each? The form of the state changes with it (one record for each folder): easy before
-`release`, dear after it.
+**Decided by the developer:** what has to go and is not certainly the author's is not deleted but moved to the folder for temporary files, and a loud note in the skill's folder says where to; the system clears it away some day. So an ordinary update keeps the edit that it replaces, too. Windows `%TEMP%`, macOS and Linux `/var/tmp` (`/tmp` goes at a restart). Only what is in the way moves. The program
+deletes the note once the files are gone. A folder under git with changes that are not pushed is still not replaced, but asked in a simple way. An old copy with an edited SKILL.md, given an address, moves as a whole, with a login beside it: the price for not holding it against all old versions.
 
-Then, without their word: in sh one form of "no answer" and one helper for rows about a folder; shorter lines; a test that compares the texts of both scripts; the variable `judging`, set and never read; `one-way-to-find`; a folder that gives way is built beside its place and renamed; sources in
-parts, joined by one step, last.
+With it, in one go: the critic's steps 2 to 6 (one form of "no answer" and of rows about a folder in sh; shorter lines; a test that compares the texts of both scripts; `one-way-to-find`; a folder that gives way is built beside its place and renamed; the state with one record for each folder, for after `release` its form is dear to change), and what the developer remarks at the trial. Sources in
+parts: afterwards, if still wanted. The brief: `work/less-code/rework/brief.md`.
 
 ## seldom-on
 
