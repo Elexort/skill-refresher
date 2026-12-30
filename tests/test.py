@@ -402,6 +402,17 @@ def the_wait_by_the_log():
             check(f'{host}: as long as another', h.has(AGENTS, V1), h.state())
             h.daily(0.1)
             check(f'{host}: and no longer', h.has(AGENTS, LATER), h.state())
+        # Another branch becomes the main one, and has had the version for long.
+        h, r = is_on(host)
+        world.later(1.1)
+        r.push(under('skills/demo', V2))
+        r.log[:] = [(world.now() - 60 * 86400, r.log[0][1]), (world.now() - 50 * 86400, r.head)]
+        h.daily(0)
+        check(f'{host}: what was not there at the last look, a day ago, has not been there since, whatever the log says', h.has(AGENTS, V1) and h.state()['waiting'], h.state())
+        h.daily(0.8)
+        check(f'{host}: it waits the day that is left', h.has(AGENTS, V1), h.state())
+        h.daily(0.1)
+        check(f'{host}: and no longer', h.has(AGENTS, LATER), h.state())
     # The day of the first question that gets no answer ends the count.
     h, r = is_on()
     h.do('add', 'demo', '--safe-days', '7')
@@ -415,10 +426,11 @@ def the_wait_by_the_log():
     check('and not more', h.has(AGENTS, LATER), h.state())
     # What a merge brings in may bear any date: the files themselves decide.
     h, r = is_on()
+    world.later(2)
     r.push(under('skills/demo', V2))
     feed = lambda asked: re.search(r'/commits/[^/]+/skills/demo\.atom', asked)
     world.instead = lambda asked: (200, b'<entry><id>tag:github.com,2008:Grit::Commit/' + b'a' * 40 + b'</id></entry>') if feed(asked) else None
-    h.daily(1)
+    h.daily(0.5)
     check('the feed names one and the same commit for every day, but the files were others: it waits', h.state()['waiting'] and h.has(AGENTS, V1), h.state())
     world.instead = None
     h.daily(1.8)
@@ -5425,6 +5437,7 @@ def main():
     try:
         names = [f.__name__ for f in scenarios]   # a whole name means that one alone, a part of it all that have it
         chosen = [f for f in scenarios if not words or any(w == f.__name__ if w in names else w in f.__name__ for w in words)]
+        chosen = [] if '--only-real' in args else chosen
         if n:
             together(n, chosen)
         for f in [] if n else chosen:
@@ -5438,7 +5451,7 @@ def main():
         if '--show' in args:
             for k, v in SHOWN.items():
                 print(f'\n==== {k}\n{v}')
-        if '--real' in args:
+        if '--real' in args or '--only-real' in args:
             import real
             real.main(check)
     finally:

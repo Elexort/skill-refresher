@@ -258,7 +258,7 @@ function Join-File($Folder, $File) { "$($Folder.TrimEnd('\'))\$($File -replace '
 # skill had before. By it an edit of the person's is told from a change of the author's. Kept while a folder is not ok.
 # other: a folder left alone, with the hash of its SKILL.md, or "link".
 $Lists = 'dir', 'other', 'file', 'had'
-$Keys = 'host repo id path there touched days task day head version version_at waiting waiting_at seen refused gone missing error changed checked' -split ' '
+$Keys = 'host repo id path there touched days task day looked head version version_at waiting waiting_at seen refused gone missing error changed checked' -split ' '
 function Read-State($Folder, $From = 'state') {   # into $X
     $X.Clear(); $X.Folder = $Folder; $X.Skill = [IO.Path]::GetFileName($Folder); $X.Now = @()
     foreach ($k in $Keys) { $X[$k] = '' }
@@ -1443,7 +1443,7 @@ function Update-Knowledge {   # asks what is new. $false: no answer
             }
         }
     }
-    $X.checked = Get-Today
+    $X.checked = Get-Today; $X.looked = $X.HostNow
     Update-Folders
     if ($X.gone) { $X.Unasked = $false }   # nobody can answer
     if ($X.dir) { $X.missing = '' } elseif (-not $X.missing) { $X.missing = $X.HostNow }
@@ -1453,7 +1453,10 @@ function Update-Knowledge {   # asks what is new. $false: no answer
 # For how many whole days, up to the wait, has what waits been there without a break? The host's own log is asked for each day, for a hacked version may come, be
 # taken back and come again; what it does not tell counts as a break. At GitHub the last commit that touched the folder tells it, which is not counted.
 function Get-Lain {
-    $n = [int]$X.days; if ($X.refused -or $G.Fresh -or -not $n) { return 0 }
+    $n = [int]$X.days
+    # What was not there when we last looked has not been there since, whatever the log says: another branch may be the main one now, with a log of its own.
+    if ($X.looked) { $n = [int][Math]::Min($n, [Math]::Floor(($X.HostNow - [long]$X.looked) / $Day)) }
+    if ($X.refused -or $G.Fresh -or $n -le 0) { return 0 }
     $places = @("$($X.there)", "$($X.path)" | Select-Object -Unique); $nth = 0; $lain = 0; $feeds = $X.host -eq 'github.com'
     if ($feeds) {   # for each place that of now and of each day
         $ask = foreach ($p in $places) { foreach ($i in 0..$n) { "github.com/$($X.repo)/commits/$(if ($i) { "HEAD%40%7B$i.days.ago%7D" } else { $X.Commit })$(if ($p) { "/$(ConvertTo-Address $p)" }).atom" } }
@@ -2136,6 +2139,7 @@ function Update-Self($Today, $File) {   # the program itself, by the same steps.
                 $X.waiting_at = $X.Commit
             }
         }
+        $X.looked = $X.HostNow
         if (Test-Due) {
             $r = Send-One (Get-Raw $X.waiting_at "$Name.ps1")
             if (-not $r -or (Get-Blob $r.Bytes) -ne $X.waiting) { return }

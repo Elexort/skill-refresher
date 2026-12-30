@@ -67,16 +67,21 @@ def the_hosts(check):
               and f'name: {name}' in h.path(t.AGENTS, name, 'SKILL.md').read_text(encoding='utf-8'), h.out)
         if not s:
             continue
-        h.edit(name, day='2000-01-01', version='0' * 40, head='', touched='')   # as if it were another one
-        h.do('run', name)
-        if 'too many requests' in h.state(name)['error']:
-            print(f'skip  {page}: {h.state(name)["error"]}')
-            continue
-        check(f'{host}: a version that is new waits', h.code == 0 and h.state(name)['waiting'] == s['version'] and abs(int(h.state(name)['seen']) - time.time()) < 600, h.state(name))
+        for looked in s['looked'], '':   # as if it were another version: one that was not there a minute ago, then one that we have not looked for before
+            h.edit(name, day='2000-01-01', version='0' * 40, head='', touched='', looked=looked, waiting='', waiting_at='', seen='')
+            h.do('run', name)
+            now = h.state(name)
+            if 'too many requests' in now['error'] or 'did not answer' in now['error']:
+                print(f'skip  {page}: {now["error"]}')
+            elif looked:
+                check(f'{host}: a version that is new waits', h.code == 0 and now['waiting'] == s['version'] and abs(int(now['seen']) - time.time()) < 600, now)
+            else:
+                check(f'{host}: one that has been there for long by its own log does not (unless the author changed the skill in the last two days)', h.code == 0 and now['version'] == s['version'] and not now['waiting'], now)
         h = t.Home()
         h.put(t.AGENTS, {'SKILL.md': 'x', 'own.txt': 'x'}, name)
         if asked(h, 'add', page, script=script):
-            check(f'{host}: the address replaces another skill of the same name', h.code == 0 and h.has(t.AGENTS, {'own.txt': None}, name) and h.path(t.AGENTS, name, 'SKILL.md').read_bytes() != b'x' and 'What was there before was another skill' in h.out, h.out)
+            check(f'{host}: the address replaces another skill of the same name', h.code == 0 and h.has(t.AGENTS, {'own.txt': None}, name) and h.path(t.AGENTS, name, 'SKILL.md').read_bytes() != b'x'
+                  and 'all that was there, another skill of the same name' in h.out and len(list(h.away.rglob('own.txt'))) == 1, h.out)
     # The search, with a copy that is as published: of a skill that few have, and of one with dozens of copies.
     for page, name in (PLACES[0][1], 'exa-search'), ('https://github.com/remotion-dev/skills/tree/main/skills/remotion-render', 'remotion-render'):
         h = t.Home()

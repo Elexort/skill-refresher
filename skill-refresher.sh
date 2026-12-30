@@ -256,6 +256,7 @@ json() {
 # what is there now has no SKILL.md: the one of the two that is asked first is where the skill was last seen in its place.
 # seen: since when the version that waits has been there without a break, in whole days before we first saw it, by the host's clock and log: this machine's clock
 # may be wrong, and the date in a commit is set by its author. 0: it is to be installed at once. day: when we last asked, by this machine's clock; it only decides when to ask.
+# looked: when we last saw what is there, by the host's clock.
 # file: the version's files. changed: the commits before and after the last update, for people.
 # path: the folder of the version that is installed; there: that of the latest one. They differ only while a skill
 # that its author has moved and changed waits: until then unfinished copies are completed from the old folder.
@@ -272,7 +273,7 @@ json() {
 # skill had before. By it an edit of the person's is told from a change of the author's. Kept while a folder is not ok.
 # other: a folder left alone, with the hash of its SKILL.md, or "link".
 LISTS="dir other file had"
-KEYS="host repo id path there touched days task day head version version_at waiting waiting_at seen refused gone missing error changed checked"
+KEYS="host repo id path there touched days task day looked head version version_at waiting waiting_at seen refused gone missing error changed checked"
 load() {   # load FOLDER [FILE]
     S=$1
     for k in $KEYS; do eval "$k="; done
@@ -1332,7 +1333,7 @@ learn() {   # asks what is new. 2: no answer
             fi
         fi
     fi
-    checked=$(date +%Y-%m-%d)
+    checked=$(date +%Y-%m-%d) looked=$host_now
     look; [ -z "$gone" ] || unasked=   # nobody can answer
     if [ -s "$T/dir" ]; then missing=; else missing=${missing:-$host_now}; fi
 }
@@ -1340,12 +1341,15 @@ learn() {   # asks what is new. 2: no answer
 # For how many whole days, up to the wait, has what waits been there without a break? The host's own log is asked for each day, for a hacked version may come, be
 # taken back and come again; what it does not tell counts as a break. Sets lain. At GitHub the last commit that touched the folder tells it, which is not counted.
 lain() {
-    lain=0 lain_in=$there lain_of=now; [ -z "$refused$fresh" ] && [ "$days" -gt 0 ] || return 0
+    lain=0 lain_in=$there lain_of=now lain_most=$days
+    # What was not there when we last looked has not been there since, whatever the log says: another branch may be the main one now, with a log of its own.
+    [ -z "$looked" ] || [ $((host_now - looked)) -ge $((days * 86400)) ] || lain_most=$(((host_now - looked) / 86400))
+    [ -z "$refused$fresh" ] && [ "$lain_most" -gt 0 ] || return 0
     if [ "$host" = github.com ]; then
         { touched_by now "$there"; [ "$path" = "$there" ] || touched_by before "$path"; } > "$T/get"
         many 10; lain_by=$(first_commit "$T/lain.now.0")
     fi
-    while [ $lain -lt "$days" ]; do
+    while [ $lain -lt "$lain_most" ]; do
         if still_there $((lain + 1)); then :
         elif [ $lain_of = now ] && [ "$path" != "$there" ] && was_there $((lain + 1)) "$path"; then   # it has been moved since
             lain_of=before lain_in=$path lain_by=$(first_commit "$T/lain.before.$((lain + 1))")
@@ -1360,7 +1364,7 @@ lain() {
     done
 }
 touched_by() {   # touched_by NAME FOLDER: the questions for lain, for now and for each day
-    day_no=0; while [ $day_no -le "$days" ]; do
+    day_no=0; while [ $day_no -le "$lain_most" ]; do
         if [ $day_no = 0 ]; then at=$commit; else at=HEAD%40%7B$day_no.days.ago%7D; fi
         echo "lain.$1.$day_no github.com/$repo/commits/$at${2:+/$(encode "$2")}.atom"; day_no=$((day_no + 1))
     done
@@ -1975,6 +1979,7 @@ renew() {   # the program itself, by the same steps
         if [ -z "$v" ] || [ "$v" = "$(blob "$SELF")" ]; then waiting=
         else [ "$v" = "$waiting" ] || { waiting=$v refused= fresh= path=$NAME.sh there=$NAME.sh; lain; seen=$((host_now - lain * 86400)) path= there=; }; waiting_at=$commit; fi
     fi
+    looked=$host_now
     if due; then
         web "$T/program" "$(raw "$waiting_at" "$NAME.sh")" && [ "$(blob "$T/program")" = "$waiting" ] || return
         [ -f "$ROOT/$skill/state" ] || return   # turned off, and the program perhaps deleted

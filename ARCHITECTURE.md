@@ -109,10 +109,12 @@ The scheduler starts `run <skill>` at login and at noon.
   unfinished copies are completed from the old folder. What has only been moved has the same version and does not wait.
 - **Since when has a version been there?** (`lain`, `before`): by the host's own log only, day by day backwards, for a new
   version, for turning on and for the program itself alike; the state's `seen` is set back by so many days. One question for the
-  whole wait would not do: a version that was withdrawn in between would pass. At GitHub the feed of the folder tells the days,
-  uncounted; a merge brings in commits of any date, so for the earliest day the files themselves are looked at. A branch younger
-  than the time asked for answers with its oldest state, so its age is asked too; Codeberg does not tell it, so there a branch
-  that has had one state only waits. GitLab's log is its list of pushes (`pushed`).
+  whole wait would not do: a version that was withdrawn in between would pass. Nor does the log count for days on which we have
+  looked ourselves (`looked`): what was not there then has not been there since, though another branch, with a log of its own, may
+  have become the main one. At GitHub the feed of the folder tells the days, uncounted; a merge brings in commits of any date, so
+  for the earliest day the files themselves are looked at. A branch younger than the time asked for answers with its oldest state,
+  so its age is asked too; Codeberg does not tell it, so there a branch that has had one state only waits. GitLab's log is its
+  list of pushes (`pushed`).
 - **How long to wait** (`WAIT`, `wait_ends`): the default is one constant. The wait ends three hours short of whole days: with one
   check a day, a few minutes earlier than the day before, it would end a day late.
 
