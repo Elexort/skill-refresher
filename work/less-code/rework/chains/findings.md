@@ -2,7 +2,7 @@
 
 ## A host that is silent at one question (part 2), on the scripts of 7d1ce09
 
-Nothing was found: no folder was replaced, moved or changed because of a silence, no skill passed for gone, no file of the author's for an edit, and in the end each folder and `status` were those of the same chain with all answers. What was run, in Linux: the groups `silent` and `silent-git` (61 chains, no connection at each of 1,048 questions) and `refused` and `refused-git` (61 chains, a 429 at each of 1,040). Windows: a sample, still running.
+Nothing was found: no folder was replaced, moved or changed because of a silence, no skill passed for gone, no file of the author's for an edit, and in the end each folder and `status` were those of the same chain with all answers. What was run, in Linux: the groups `silent` and `silent-git` (61 chains, no connection at each of 1,040 questions) and `refused` and `refused-git` (61 chains, a 429 at each of 1,040). Windows: 6 of these chains, 113 questions, with the same result.
 
 The step does find such faults. Two were put into copies of the sh script:
 

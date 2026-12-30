@@ -4,7 +4,7 @@ person's is lost, that the folder holds what it should, that nothing is left beh
     python tests/paths.py [WORD ...]     only the chains with one of the words in them, for instance "rewrites"; a whole
                                          chain, "clone: on, edit", is run even if it is not in the list
         --together 4                     so many at once
-        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, broken-day, broken-own, broken-person, broken-twice, broken-again, broken-off, silent, refused, of these also NAME-git (in paths_folders.py)
+        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, moved, broken-day, broken-own, broken-person, broken-twice, broken-again, broken-off, broken-moved, silent, refused, of these also NAME-git (in paths_folders.py)
         --these FILE                     the chains of this list, in JSON
         --list                           only name them
         --out FILE                       write down everything seen, as JSON
@@ -19,7 +19,7 @@ For measuring anew which chains there are (sh only, needs bash):
 A chain is written as "KIND: step, step, ...". The steps are the functions of Case, with a blank for the underscore. What should be in the folder
 is worked out here from what README promises (Case.should), not from the script.
 """
-import collections, concurrent.futures, json, os, re, shutil, signal, subprocess, sys, time, traceback
+import collections, concurrent.futures, json, os, pathlib, re, shutil, signal, subprocess, sys, time, traceback
 import test
 from test import AGENTS, CLAUDE, ME, WINDOWS, WORK, Home, link, md, world
 from hosts import git as at_host, wipe
@@ -61,6 +61,23 @@ def is_link(p):
     return os.path.islink(p) or os.path.isjunction(p)   # test.link makes a junction on Windows
 
 
+NOTE = 'WHERE_ARE_MY_OLD_FILES.txt'
+
+
+def movable(patched=test.patched):
+    """The one constant that says where the computer's folder for temporary files is, to which the person's files are moved, is taken from SR_AWAY: each home folder has its own"""
+    def with_away(*a, **k):
+        t = patched(*a, **k)
+        if 'SR_AWAY' not in t:
+            t = re.sub(r"(?m)^(\s*\$\w+ = )[^#\n]*LocalApplicationData[^#\n]*Temp[^#\n]*$" if WINDOWS else r'(?m)^(\w+=)"?/var/tmp"?(?=\s|$)', lambda m: m[1] + ('$env:SR_AWAY' if WINDOWS else '$SR_AWAY'), t)
+        assert NOTE not in t or 'SR_AWAY' in t, 'the constant for the folder for temporary files was not found: test.patched has to put SR_AWAY in its place'
+        return t
+    return with_away
+
+
+test.patched = movable()
+
+
 class Place(Home):
     """A home folder with temporary folders of its own, so that whatever is left there is seen."""
     lines = None
@@ -70,10 +87,29 @@ class Place(Home):
         self.temp = self.path('tmp')
         self.temp.mkdir()
         self.no_git = False
+        self.near = self.away = WORK / f'away{Home.count}'   # where what is the person's is moved to
+        self.near.mkdir()
+        self.far = None
+
+    def to_another_disk(self):
+        """In Linux /dev/shm is one; in Windows a path that begins with \\\\?\\ counts as another for [IO.Directory]::Move"""
+        if WINDOWS:
+            self.far = pathlib.Path('\\\\?\\' + str(self.near))
+        elif os.path.isdir('/dev/shm') and os.stat('/dev/shm').st_dev != os.stat(WORK).st_dev:
+            self.far = pathlib.Path(f'/dev/shm/{WORK.name}-away{Home.count}')
+            self.far.mkdir()
+        else:
+            raise RuntimeError('there is no second disk here')
+        self.away = self.far
+
+    def gone(self):
+        for d in {self.dir, self.near, self.far} - {None}:
+            if os.path.lexists(d):
+                wipe(d)
 
     def env(self):
         e = super().env()
-        e.update(TMPDIR=str(self.temp), TEMP=str(self.temp), TMP=str(self.temp), GIT_CONFIG_GLOBAL=str(self.path('.gitconfig')), GIT_CONFIG_NOSYSTEM='1')
+        e.update(TMPDIR=str(self.temp), TEMP=str(self.temp), TMP=str(self.temp), GIT_CONFIG_GLOBAL=str(self.path('.gitconfig')), GIT_CONFIG_NOSYSTEM='1', SR_AWAY=str(self.away), SR_FAR='1' if self.away == self.far else '')
         if self.lines:
             e.update(SR_LINES=str(self.lines))
         if self.no_git and WINDOWS:
@@ -107,6 +143,7 @@ def measured():
 
 
 class Case:
+    cleared, replaced = False, set()   # cleared: the system has cleared the folder for temporary files, and no daily run has come since
     KINDS = {'plain': 'an ordinary folder', 'clone': 'a clone', 'windows clone': 'a clone with Windows line ends', 'short clone': 'a clone of the last commit alone', 'linked clone': 'a clone elsewhere behind a link',
              'loose clone': 'a clone on no branch', 'two plain': 'ordinary folders in two programs, one edited', 'plain and clone': 'an ordinary folder and a clone, both edited',
              'two versions': 'ordinary folders in two programs, one a version behind the other, which has another config; the older is edited', 'middle plain': 'an ordinary folder with a version that has the SKILL.md of the one before'}
@@ -132,12 +169,13 @@ class Case:
         self.hand = []                         # everything the person has ever written there
         self.blocked = self.by_address = self.hidden = self.removed = False
         self.repairs, self.knew = [], set()   # the folders that `install` names; those whose version is written down
-        self.own_names = collections.defaultdict(set)   # files of the person's own of which the author has one of that name too
+        self.mending = False   # an update of a clone has been broken off, and is not finished yet
         self.forgotten = []
         self.agreed = set()   # the commits of the person's that were there when an address was given
         self.noted = {}                        # commit: from when its days are counted
         self.half = {}                         # what an update that was broken off has put there
         self.warned = set()
+        self.seen_away, self.unnoted = set(), set()   # files in the folder for temporary files: seen there already; whose note has gone with the folder
         self.place()
         self.bystanders()
 
@@ -448,6 +486,7 @@ class Case:
 
     def lose_folder(self):
         wipe(self.main)
+        self.person_took_the_note()
         self.mine, self.hand = None, []
 
     def days_pass(self):
@@ -463,6 +502,7 @@ class Case:
         if daily is not None and not self.h.state():
             world.later(daily)
             return   # it is not on: nothing is started
+        unsent = {c for c in self.copies if away[c][1] or self.unsent(c)}
         self.agreed |= {k for c in self.copies for k in away[c][0]} if daily is None and '://' in ''.join(args) else set()
         world.asked.clear()
         dirs = {os.path.normcase(os.path.realpath(x.split(' ', 1)[1])) for x in (self.h.state() or {}).get('dir', [])}
@@ -474,16 +514,25 @@ class Case:
             self.h.daily(daily)
         else:
             self.h.do(*args)
-        said, code, asked = self.clean(self.h.out), self.h.code, world.downloads()
+        said, code, asked, raw = self.clean(self.h.out), self.h.code, world.downloads(), self.h.out
+        self.replaced = set()   # clones that have been moved away whole, an ordinary folder is in their place
         for c, kind in self.copies.items():
             if kind == 'clone' and c.exists() and not (c / '.git').exists():
                 self.copies[c] = 'plain'
-                self.note(f'{name or args[0]}: a clone of the very repository has become an ordinary folder')
+                self.replaced.add(c)
+                if not (self.by_address and away[c][0]):
+                    self.note(f'{name or args[0]}: a clone of the very repository has become an ordinary folder')
+                elif c in unsent:
+                    self.note(f'{name or args[0]}: a clone has been moved away although there is work in it that is not pushed')
+            elif kind == 'clone' and self.by_address and away[c][0] and c not in unsent and self.base(c) != at[c]:
+                self.note(f'{name or args[0]}: a clone with commits of the person\'s own has stayed one, though the address was given')
         after = {c: self.tree(c) for c in self.copies}
         if ask:
             self.h.do('status')
         status = self.clean(self.h.out) if ask else 'a new version waits'
         self.judge(name or args[0], before, at, old, away, asked, after, said, code, status)
+        self.moved(name or args[0], {c: self.at_home(c, before[c], after[c]) for c in self.copies}, raw, self.h.out if ask else None, daily is None)
+        self.mending = self.mending and 'not finished' in status
 
     def _on(self, *args):
         self.turned = args
@@ -558,6 +607,7 @@ class Case:
             wipe(stop.parent)
             for k in ('lib/table.txt', part):
                 (self.main / k).write_bytes(data(new[k]))
+        self.mending = self.copies[self.main] == 'clone'
         if 'dir new' not in (self.h.root / 'demo/state').read_text(encoding='utf-8'):
             self.note('(the update was not under way)')
         self.half = {k: v for k, v in self.tree(self.main).items() if v != old.get(k) and k in new and v == data(new[k])}
@@ -617,7 +667,8 @@ class Case:
                 dirs.remove('.git')
             for f in files:
                 p = os.path.join(top, f)
-                found[os.path.relpath(p, c).replace(os.sep, '/')] = open(p, 'rb').read()
+                if f != NOTE or top != str(c):   # the note is looked at by itself
+                    found[os.path.relpath(p, c).replace(os.sep, '/')] = open(p, 'rb').read()
             if not dirs and not files and top != str(c):
                 found[os.path.relpath(top, c).replace(os.sep, '/') + '/'] = b''
         return found
@@ -656,6 +707,8 @@ class Case:
         home = str(self.h.dir)
         for a in (home, home.replace('\\', '/'), home.replace("'", "'\\''").replace('\\', '/') if WINDOWS else home.replace("'", "'\\''")):
             t = t.replace(a, '~')
+        for a in {self.h.away, self.h.near}:   # what comes after the skill's name there is another each time
+            t = re.sub(re.escape(str(a)) + r'([\\/][\w.-]*?)?-\d{4}-\d\d-\d\d[^\s\\/]*', r'AWAY\1', t).replace(str(a), 'AWAY')
         for c in self.all:
             t = t.replace(c, f'<{self.number(c)}>')
         t = re.sub(r'\d{4}-\d\d-\d\d( \d\d:\d\d)?', 'DATE', t)
@@ -678,8 +731,10 @@ class Case:
         if self.blocked and (WINDOWS or self.copies[c] == 'clone') or (c / '.git/index.lock').exists():
             return None, 'something else keeps it from being written'
         if self.copies[c] == 'plain':
+            if c in self.replaced:
+                return new, None
             if before.get('SKILL.md') in self.hand and b'all my own' in before['SKILL.md']:
-                # Hardly a line is left, so it counts as another skill: only an address takes its place, and then whole.
+                # Hardly a line is left, so it counts as another skill: only an address takes its place, and then the whole folder is moved away.
                 return (new, None) if self.by_address else (None, 'it counts as another skill')
             if to is None:
                 return dict(before), None
@@ -688,25 +743,25 @@ class Case:
             first = c not in self.knew   # the version that lies there is only known by its text: what the author ever had is the author's
             gone = [x for x in self.forgotten if first]
             ever = lambda k, v: any(data(x[k]) == v for x in self.all.values() if k in x)
+            unknown = first and not any(data(x['SKILL.md']) == before.get('SKILL.md') for x in self.all.values() if x not in gone)   # its SKILL.md is that of no version, so the author's files come and the person's are moved away
             want = {}
             for k, v in new.items():
                 b = before.get(k)
-                if b is None or blank(b) and not blank(v) or b == self.half.get(k):
+                if b is None or blank(b) and not blank(v) or b == self.half.get(k) or unknown or whole or first and ever(k, b):
                     want[k] = v
-                elif k not in old or k in self.own_names[c]:
-                    want[k] = v if first and ever(k, b) else b      # a file of the person's own of that name
-                elif b == old[k] or first and ever(k, b):
-                    want[k] = v
+                elif k not in old:
+                    want[k] = b      # a file of the person's own under a name that the author brings for the first time: from now on an edited one
                 else:
-                    want[k] = b if v == old[k] and not whole else v
+                    want[k] = b if b != old[k] and v == old[k] else v
             stay = {k: v for k, v in before.items() if k not in new and k not in self.half and (k not in old or v.replace(b'\r\n', b'\n') != old[k] and not (first and ever(k, v)) or gone and not any(k in x for x in self.all.values() if x not in gone))}   # nothing is lost with other line ends
-            if any(n.startswith(k + '/') for n in new for k in stay):
-                return None, 'a file of the person\'s lies where a folder comes'
-            return {**want, **stay}, None
+            in_the_way = lambda k: any(n.startswith(k + '/') or k.startswith(n + '/') for n in new)   # a file where a folder comes, or a folder where a file comes
+            return {**want, **{k: v for k, v in stay.items() if not in_the_way(k)}}, None
         ends = (lambda v: v and v.replace(b'\r\n', b'\n')) if self.kind == 'windows clone' else (lambda v: v)
         edits = {k: v for k, v in edits.items() if v is not None or self.removed or ends(new.get(k)) == ends(old.get(k))}   # git brings a deleted file back if the author has changed it, but not one taken out with `git add`
-        for k, v in edits.items():
-            if ends(new.get(k)) != ends(old.get(k)) and (ends(v) != ends(new.get(k)) or v is not None and any(n.startswith(k + '/') for n in new)):
+        for k, v in list(edits.items()):
+            if self.mending and v is not None and ends(new.get(k)) != ends(old.get(k)):   # nobody can tell git's half of the work from an edit: moved away
+                del edits[k]
+            elif ends(new.get(k)) != ends(old.get(k)) and (ends(v) != ends(new.get(k)) or v is not None and any(n.startswith(k + '/') for n in new)):
                 return None, 'the author has changed the same file'
         if self.hidden and new.get(CONFIG) != old.get(CONFIG):
             return None, 'git would not tell of an edit'
@@ -728,6 +783,112 @@ class Case:
         known = [k for k in self.all if self.has_commit(c, k)]
         own = self.git('rev-list', 'HEAD', '--not', *known, where=c).split()
         return own, bool(own) and bool(self.git('rev-list', '-n', '1', 'HEAD', '--not', '--remotes', '--tags', *known, where=c))
+
+    def unsent(self, c):
+        """Is there in the clone what no remote branch has: a change, a stash, a branch"""
+        if self.copies[c] != 'clone' or not (c / '.git').exists():
+            return False
+        ask = lambda *a: self.git(*a, where=c, ok=False)[1].strip()
+        return any(not x.startswith('??') for x in ask('status', '--porcelain').splitlines()) or bool(ask('stash', 'list')) or bool(ask('rev-list', '-n', '1', 'HEAD', '--branches', '--not', '--remotes', *[k for k in self.all if self.has_commit(c, k)]))
+
+    # ---- what was moved away ----
+    @staticmethod
+    def note_in(folder):
+        """[(names, where they are now)] of the note that lies in this folder"""
+        f, found, names = pathlib.Path(folder) / NOTE, [], ''
+        for line in f.read_text(encoding='utf-8-sig').splitlines() if f.is_file() else ():
+            at = re.match(r'is now in (.+)', line)
+            if at:
+                found.append((names, pathlib.Path(at[1].strip().removeprefix('\\\\?\\'))))
+            else:
+                names = re.sub(r'^\d{4}-\d\d-\d\d \d\d:\d\d: ?', '', line)
+        return found
+
+    def noted_away(self, folders):
+        """The same of all these folders, and of those that they lead to: a folder that was moved away has taken its own note along"""
+        found, look, seen = [], list(folders), set()
+        while look:
+            d = look.pop()
+            if d not in seen:
+                seen.add(d)
+                rows = self.note_in(d)
+                found += [(d, *r) for r in rows]
+                look += [r[1] for r in rows]
+        return found
+
+    @staticmethod
+    def files_in(where):
+        """{name from there: what is in it}, git's own left out, the notes too"""
+        return {p.relative_to(where).as_posix(): p.read_bytes() for p in sorted(pathlib.Path(where).rglob('*')) if p.is_file() and p.name != NOTE and '.git' not in p.relative_to(where).parts} if os.path.isdir(where) else {}
+
+    def in_away(self):
+        """{file: what is in it} of all that lies in the folder for temporary files"""
+        return {self.h.near / k: v for k, v in self.files_in(self.h.near).items()} | ({self.h.far / k: v for k, v in self.files_in(self.h.far).items()} if self.h.far and not WINDOWS else {})
+
+    def is_named(self, file, notes):
+        """Does a note say where this file is? It names the file or a folder that it was in; if none of its names lies there, it speaks of the whole folder"""
+        for _, names, where in notes:
+            if file.is_relative_to(where):
+                k, names = file.relative_to(where).as_posix(), [x.strip().rstrip('/\\').replace('\\', '/') for x in names.split(', ')]
+                if any(k == x or k.startswith(x + '/') for x in names) or not any((where / x).exists() for x in names if x):
+                    return True
+        return False
+
+    def at_home(self, c, b, a):
+        """What was in the folder, is not the author's, and is not there any more: {name: what was in it}"""
+        same = lambda v: v.replace(b'\r\n', b'\n')
+        theirs = lambda k, v: any(same(data(x[k])) == same(v) for x in self.all.values() if k in x)
+        return {k: v for k, v in b.items() if a.get(k) != v and v not in a.values() and v.strip(b'\0') and self.half.get(k) != v and not theirs(k, v) and not self.kept(c, v)}
+
+    def moved(self, name, gone, raw, status, asked_for, broken=False, told=True):
+        """Nothing of the person's is lost: what is not in its folder any more ({folder: {name: what was in it}}) lies whole in the folder for temporary files, a note in the skill's folder says where, and so do the answer and `status`.
+        broken: the start was killed, so the note may not be there yet. told: is the skill on, so that `status` can tell?"""
+        there = self.in_away()
+        notes = self.noted_away([p for p in gone])
+        for c, files in gone.items():
+            for k, v in files.items():
+                at = [p for p, x in there.items() if x == v]
+                if not at:
+                    self.note(f'{name}: LOST what the person had in {k} of {self.clean(str(c))}')
+                elif not broken and c.exists() and not any(self.is_named(p, notes) for p in at):
+                    self.note(f'{name}: {k} was moved away, and the note does not say so')
+        if broken:
+            return
+        nowhere = {p for p in there if not self.is_named(p, notes)} - self.unnoted
+        for p in list(nowhere):   # a folder that has gone for good can have no note: then the answer says it
+            if not any(p.is_relative_to(where) for _, _, where in notes) and any(str(d) in raw for d in p.parents if d not in (self.h.near, self.h.far) and d.is_relative_to(self.h.near)):
+                nowhere.discard(p)
+                self.unnoted.add(p)
+        if nowhere:
+            self.note(f'{name}: lies in the folder for temporary files, and nobody says so: {sorted(self.clean(str(p)) for p in nowhere)[:4]}')
+            self.unnoted |= nowhere
+        new = set(there) - self.seen_away
+        for d in gone:
+            for names, where in self.note_in(d):
+                if not where.exists() and not (asked_for and self.cleared):   # the daily run takes such an entry out
+                    self.note(f'{name}: the note names what is not there: {names}')
+                elif where.exists() and any((where / x).exists() for x in names.split(', ') if x) and (bad := [x for x in names.split(', ') if not (where / x.strip()).exists()]):
+                    self.note(f'{name}: the note names what is not there: {bad}')
+                if asked_for and any(p.is_relative_to(where) for p in new) and str(where) not in raw.replace('\\\\?\\', ''):
+                    self.note(f'{name}: the answer does not say where to what was there has been moved')
+                if told and status is not None and where.exists() and self.h.state() and str(where) not in status.replace('\\\\?\\', ''):
+                    self.note(f'{name}: `status` does not say where the files are that were moved')
+            if (d / NOTE).is_file() and not self.note_in(d):
+                self.note(f'{name}: there is a note, and it names nothing')
+        self.seen_away, self.cleared = set(there), self.cleared and asked_for
+        for root in {self.h.near, self.h.far} - {None}:
+            for d in root.iterdir():
+                if not any(x.is_file() for x in d.rglob('*')):
+                    self.note(f'{name}: an empty folder is left in the folder for temporary files')
+                    wipe(d)
+
+    def person_took_the_note(self):
+        """The person has deleted or replaced a folder: whatever its note spoke of, nobody has to tell any more"""
+        notes = self.noted_away(self.folders())
+        self.unnoted |= {p for p in self.in_away() if not self.is_named(p, notes)}
+
+    def folders(self):
+        return list(self.copies)
 
     def ripe(self, name):
         """The versions whose time has come: counted from when the program first saw each, but if it is being turned on, from the push"""
@@ -777,6 +938,8 @@ class Case:
                     self.note(f'{name}: updated although {why}')
                 elif not self.same_tree(want, a):
                     self.note(f'{name}: version {self.number(is_at)} was put there, but these differ from what was to be: {sorted(k for k in {**want, **a} if want.get(k) != a.get(k))}')
+            elif self.copies[c] == 'plain' and is_at and fine and c not in self.knew and name in ('add', 'add-all', 'install') and (want := self.should(c, b, old[c], is_at, away[c])[0]) and not self.same_tree(want, a):
+                self.note(f'{name}: says "up to date", but these differ from what was to be: {sorted(k for k in {**want, **a} if want.get(k) != a.get(k))}')
             elif self.half and not edits.keys() - {CONFIG} and not [x for x in extra if x in self.half]:
                 pass   # what had been put there half has been taken back
             elif not self.same_tree(a, b):
@@ -790,14 +953,9 @@ class Case:
                 differs = [k for k in has if k in a and a[k] != has[k] and k not in self.half]
                 if fine and [k for k in differs if k not in status]:
                     self.note(f'{name}: `status` does not name what differs from the version: {[k for k in differs if k not in status]}')
-                self.own_names[c] = {k for k in has if k in a and a[k] != has[k] and (k not in old[c] or k in self.own_names[c])}
-            elif name in ('remove', 'uninstall'):
-                self.own_names[c] = set()
-            # Nothing of the person's gets lost.
-            for k, v in b.items():
-                if v in self.hand and v not in a.values() and b'\r\n' not in v and not (self.copies[c] == 'plain' and is_at and k in self.all[is_at] and k in old[c] and k not in self.own_names[c]) and not self.kept(c, v):
-                    self.note(f'{name}: LOST what the person had in {k}')
-                    row['copies'][-1]['lost'] = k
+            lost = [k for k, v in self.at_home(c, b, a).items() if v not in self.in_away().values()]   # moved says so
+            if lost:
+                row['copies'][-1]['lost'] = lost[0]
             newest = self.versions[-1] if self.versions[-1] in ripe else None   # another one that comes out meanwhile starts the wait anew
             if fine and now and is_at and newest and now.get('version') and is_at != newest[0] and list(self.all).index(is_at) < list(self.all).index(newest[0]) and self.all[is_at] != newest[1]:
                 self.note(f'{name}: says "up to date", but the version is {self.number(is_at)} and {self.number(newest[0])} has waited long enough')
@@ -930,7 +1088,7 @@ class Case:
             self.note(f'the shell complains: {test.fails}')
             test.fails.clear()
         self.heed_the_host()
-        wipe(self.h.dir)
+        self.h.gone()
         return dict(chain=self.text, rested=self.steps, ended=getattr(self, 'ended', 0), seen=self.seen, odd=self.odd, leftover=getattr(self, 'leftover', None), rest=self.read_lines())
 
 
