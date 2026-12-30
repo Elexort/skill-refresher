@@ -102,19 +102,21 @@ The scheduler starts `run <skill>` at login and at noon.
   file in a folder of its name, the same file, a folder of its name, any other). Of several that fit equally well the search takes
   the shorter path (`likeliest`), the dialogue asks, and `moved` takes none (`equals`).
 - **A skill that has moved** (`moved`, the state's `there`): looked for in its repository, once for each new commit, by that
-  ranking. "The only skill there" is never enough, and one with another text that was already there beside ours is another skill
-  (`newcomers`; this is why every check moves `version_at` or `waiting_at` on). Rather "removed" than somebody else's skill over
-  the user's copy. For one that is not on yet the list before the commit that took it away is asked for: so the address of an old
-  folder works too. `path` is the folder of the installed version, `there` that of the latest one: until the latest is installed,
-  unfinished copies are completed from the old folder. What has only been moved has the same version and does not wait.
+  ranking. "The only skill there" is never enough, and one with another text that was already there beside ours is another
+  skill (`newcomers`; this is why every check moves `version_at` or `waiting_at` on). Rather "removed" than somebody else's
+  skill over the user's copy. For one that is not on yet the list before the commit that took it away is asked for: so the
+  address of an old folder works too. `path` is the folder of the installed version, `there` that of the latest one, empty for
+  the root and never for "not known": until the latest is installed, unfinished copies are completed from the old folder. What
+  has only been moved has the same version and does not wait.
 - **Since when has a version been there?** (`lain`, `before`): by the host's own log only, day by day backwards, for a new
-  version, for turning on and for the program itself alike; the state's `seen` is set back by so many days. One question for the
-  whole wait would not do: a version that was withdrawn in between would pass. Nor does the log count for days on which we have
-  looked ourselves (`looked`): what was not there then has not been there since, though another branch, with a log of its own, may
-  have become the main one. At GitHub the feed of the folder tells the days, uncounted; a merge brings in commits of any date, so
-  for the earliest day the files themselves are looked at. A branch younger than the time asked for answers with its oldest state,
-  so its age is asked too; Codeberg does not tell it, so there a branch that has had one state only waits. GitLab's log is its
-  list of pushes (`pushed`).
+  version, for turning on and for the program itself alike; the state's `seen` is set back by so many days. One question for
+  the whole wait would not do: a version that was withdrawn in between would pass. Nor does the log count for days on which we
+  have looked ourselves (`looked`): what was not there then has not been there since. And it counts only if for the moment of
+  that look it names the commit that we saw then (`head_was`): else another branch, with a log of its own, has become the main
+  one. At GitHub the feed of the folder tells the days, uncounted; a merge brings in commits of any date, so for the earliest
+  day the files themselves are looked at. A branch younger than the time asked for answers with its oldest state, so its age
+  is asked too; Codeberg does not tell it, so there a branch that has had one state only waits. GitLab's log is its list of
+  pushes (`pushed`).
 - **How long to wait** (`WAIT`, `wait_ends`): the default is one constant. The wait ends three hours short of whole days: with one
   check a day, a few minutes earlier than the day before, it would end a day late.
 

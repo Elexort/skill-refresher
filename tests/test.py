@@ -329,7 +329,7 @@ def a_version_waits():
 @scenario
 def the_wait_by_the_log():
     """For how many days a version has been there without a break the log of the host tells, not the program's first look."""
-    log = lambda asked: re.search(r'HEAD@\{\d+\.days', urllib.parse.unquote(asked)) or '/events' in asked
+    log = lambda asked: re.search(r'HEAD@\{\d+(\.days|\})', urllib.parse.unquote(asked)) or '/events' in asked
 
     def published(host):
         r = world.repo('maker/skills', {**under('skills/demo', V1), 'README.md': 'w'}, host=host)
@@ -343,6 +343,7 @@ def the_wait_by_the_log():
         check('(it is on)', h.state() and h.state()['version'], h.out)
         r.push({'README.md': 'y'})
         h.daily()
+        world.later(0.01)   # what is pushed in the very second of the look passes for another log
         return h, r
     for host in TREE:
         h, r = is_on(host)
@@ -353,6 +354,7 @@ def the_wait_by_the_log():
         h.daily(4)
         check(f'{host}: one that came and lay there while the computer was off is put in at the first check', h.has(AGENTS, LATER) and not h.state()['waiting'], h.state())
         check(f'{host}: that costs one counted question more than another version', host != 'github.com' or len(counted()) == 2, world.asked)
+        world.later(0.01)
         r.push({'skills/demo/new.txt': '1'})
         h.daily(1.2)
         check(f'{host}: one of yesterday waits the day that is left', h.state()['waiting'] and h.has(AGENTS, {'new.txt': None}), h.state())
@@ -362,6 +364,7 @@ def the_wait_by_the_log():
         h.daily(0.1)
         check(f'{host}: then it comes', h.has(AGENTS, {'new.txt': '1'}), h.state())
         for n in '234':
+            world.later(0.01)
             r.push({'skills/demo/new.txt': n})
             h.daily(7)
             check(f'{host}: a version every week and a start every week: each comes', h.has(AGENTS, {'new.txt': n}), h.state())
@@ -405,14 +408,34 @@ def the_wait_by_the_log():
             h.daily(0.1)
             check(f'{host}: and no longer', h.has(AGENTS, LATER), h.state())
         # Another branch becomes the main one, and has had the version for long.
+        for gap, known in (0.9, True), (1.1, True), (3, True), (3, False):   # known: the state says when we last looked
+            h, r = is_on(host)
+            world.later(gap)
+            r.push(under('skills/demo', V2))
+            r.log[:] = [(world.now() - 60 * 86400, r.log[0][1]), (world.now() - 50 * 86400, r.head)]
+            if not known:
+                h.edit(looked='')
+            world.asked.clear()
+            h.daily(0)
+            after = f'{host}: another branch is the main one, {gap} days after the last look{"" if known else ", which the state does not know of"}'
+            check(f'{after}: its log does not count, the version waits', h.has(AGENTS, V1) and h.state()['waiting'], h.state())
+            check(f'{after}: the log is asked only if a day has gone by, and one question tells', len([a for a in world.asked if log(a)]) == (gap > 1 and known), world.asked)
+            h.daily(1.8)
+            check(f'{after}: for all its days', h.has(AGENTS, V1), h.state())
+            h.daily(0.1)
+            check(f'{after}: and no longer', h.has(AGENTS, LATER), h.state())
+        # The main branch only has another name.
         h, r = is_on(host)
-        world.later(1.1)
+        world.later(0.5)
         r.push(under('skills/demo', V2))
-        r.log[:] = [(world.now() - 60 * 86400, r.log[0][1]), (world.now() - 50 * 86400, r.head)]
+        world.later(2.5)
+        r.rename('trunk')
+        r.push({'README.md': 'trunk'})
         h.daily(0)
-        check(f'{host}: what was not there at the last look, a day ago, has not been there since, whatever the log says', h.has(AGENTS, V1) and h.state()['waiting'], h.state())
-        h.daily(0.8)
-        check(f'{host}: it waits the day that is left', h.has(AGENTS, V1), h.state())
+        came = h.has(AGENTS, LATER)
+        check(f'{host}: a main branch that has another name now: its log goes on, but for GitLab, where the version waits', came == (host != 'gitlab.com') and (came or h.state()['waiting']), h.state())
+        h.daily(1.8)
+        check(f'{host}: for all its days', h.has(AGENTS, LATER) == came, h.state())
         h.daily(0.1)
         check(f'{host}: and no longer', h.has(AGENTS, LATER), h.state())
     # The day of the first question that gets no answer ends the count.
@@ -441,11 +464,22 @@ def the_wait_by_the_log():
     h, r = is_on()
     r.new_branch(under('skills/demo', V2))
     h.daily(1.5)
-    check('a branch made anew yesterday: it has been there for a day, not for two', h.has(AGENTS, V1) and h.state()['waiting'], h.state())
+    check('a branch made anew yesterday: its log is not the one that we have been looking at, the version waits', h.has(AGENTS, V1) and h.state()['waiting'], h.state())
+    h.daily(1.8)
+    check('for all its days', h.has(AGENTS, V1), h.state())
+    h.daily(0.1)
+    check('and no longer', h.has(AGENTS, V2), h.state())
+    h, r = Home(), published('github.com')
+    r.push(under('skills/demo', V2))
+    r.log[:] = r.log[-1:]
+    h.put(AGENTS, V1)
+    world.later(1.5)
+    h.do('add', PAGE)
+    check('turned on when the branch is a day old: the version has been there for that day, not for two', h.has(AGENTS, V1) and h.state()['waiting'], (h.out, h.state()))
     h.daily(0.8)
     check('one is left', h.has(AGENTS, V1), h.state())
     h.daily(0.1)
-    check('and no more', h.has(AGENTS, V2), h.state())
+    check('and no more', h.has(AGENTS, LATER), h.state())
     # Changed first, moved later: it is the same version.
     h, r = is_on()
     r.push(under('skills/demo', V2))
@@ -1282,7 +1316,7 @@ def a_whole_folder_is_moved():
         f = h.root / 'demo/state'
         t = re.sub('(?m)^dir ok - ', f'dir {word} ', f.read_text(encoding='utf-8'))
         old = f'\nold {blob_of("old")} gone.txt' if word == 'new' else ''
-        f.write_text('1' + re.sub('(?m)^(had|checked) .*\n', '', t)[1:].replace('\nend\n', f'{old}\nend\n'), encoding='utf-8', newline='\n')
+        f.write_text('1' + re.sub('(?m)^there .*$', 'there ', re.sub('(?m)^(had|checked) .*\n', '', t))[1:].replace('\nend\n', f'{old}\nend\n'), encoding='utf-8', newline='\n')
         wipe(h.path(AGENTS, 'demo'))
         if word != 'add':
             h.put(AGENTS, {**LATER, 'own.txt': 'mine'} if word == 'ok' else {**V1, 'gone.txt': 'old', 'own.txt': 'mine'})
@@ -1320,6 +1354,7 @@ def files_that_an_older_version_had():
 
 
 # A skill much of which is rewritten each time: eight of twelve lines are others from one version to the next, so that the newest does not know the first.
+LABEL = {'github.com': 'GitHub', 'gitlab.com': 'GitLab', 'codeberg.org': 'Codeberg'}
 TREE = {'github.com': '/tree/main/', 'gitlab.com': '/-/tree/main/', 'codeberg.org': '/src/branch/main/'}
 lines_of = lambda n: [f'line {i}' for i in range(4)] + [f'line {i} of version {n}' for i in range(8)]
 version_of = lambda n: {'SKILL.md': md('demo', *lines_of(n)), f'only{n}.txt': f'{n}', 'same.txt': 'same'}
@@ -2261,6 +2296,23 @@ def clones_that_git_cannot_bring_on():
         h.daily(2.1)
         check(f'killed in the middle, with a program and a file of another name{", and another version since" if further else ""}: it comes', git('rev-parse', 'HEAD') == r.head and git('-c', 'core.fileMode=false', 'status', '--porcelain') == 'M config.json' and not (clone / 'long.txt').exists() and not git('for-each-ref', 'refs/skill-refresher'), (h.do('status'), git('status', '--porcelain')))
 
+    # Turned off while the lock is there: nobody will mend it, so it is said how it stands.
+    for off in ['remove', 'demo'], ['uninstall']:
+        h, r, clone, git = clone_on()
+        r.push({'same.txt': 'theirs', 'more.txt': 'a'})
+        git('fetch', '-q', f'{world.web}github.com/maker/demo.git', r.head)
+        git('update-ref', f'refs/skill-refresher/{r.head}', r.head)
+        (clone / 'same.txt').write_text('theirs')
+        (clone / '.git/index.lock').write_text('')
+        out = h.do(*off)
+        check(f'{off[0]} with the lock of git there: it is said that the files may be of two versions', 'index.lock' in out and 'may be of the new version already. To have all of one version, turn the updates on once more' in out and not h.state(), out)
+        (clone / '.git/index.lock').unlink()
+        h.do('add', 'https://github.com/maker/demo')
+        later(h)
+        check('turned on once more it is whole', fine(h, r, git) and (clone / 'more.txt').exists() and not git('for-each-ref', 'refs/skill-refresher'), (h.out, git('status', '--porcelain')))
+    h, r, clone, git = clone_on()
+    check('without a break nothing of that is said', 'of the new version' not in h.do('remove', 'demo'), h.out)
+
     # A settings file that the person and the author have both taken out of git, and the person has kept.
     for broken in False, True:
         h, r, clone, git = clone_on(files={**V1, 'config.json': '{}'})
@@ -2395,6 +2447,74 @@ def clones_that_git_cannot_bring_on():
     h.edit(day='2000-01-01')
     h.do('run', 'demo', env=env)
     check('git is asked about this folder, whatever the environment says', fine(h, r, git) and not (other / '.git/FETCH_HEAD').exists(), h.out)
+
+
+@scenario
+def clones_and_what_stands_in_the_way():
+    """A folder of the person's in the place of a file, their file or link in the place of a folder: git deletes some of that without a word when it is told to put one file back."""
+    old = {**V1, 'x': 'x 1', 'y': 'y 1', 'z': 'z 1', 'whole': 'whole 1', 'dir/a': 'a 1', 'left/a': 'a 1', 'link': 'link 1', '.gitignore': '*.key\n'}
+    new = {'x': 'x 2', 'y': None, 'z': None, 'z/a': 'z 2', 'whole': None, 'whole/a': 'whole 2', 'dir/a': 'a 2', 'left/a': None, 'link': None, 'link/a': 'link 2', 'n': 'n 2', 'new/a': 'new 2', 'last/a': 'last 2'}
+    in_the_way = ['x/mine', 'x/my.key', 'y/deep/mine', 'z/mine', 'dir', 'left']   # a folder where a file was, is or will be; a file where a folder was
+    beside = ['n/mine', 'n/my.key', 'new']   # these are in the way of the new version only, and that is git's own affair
+    def put(clone, *names):
+        for name in names:
+            f = clone / name
+            for p in [f, *f.parents]:
+                if p.is_file() or p == f and p.is_dir():
+                    p.unlink() if p.is_file() else wipe(p)
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(f'mine: {name}')
+    for act in ['run', 'demo'], ['remove', 'demo'], ['add', 'https://github.com/maker/demo'], ['uninstall']:
+        h, r, clone, git = clone_on(files=old)
+        at = git('rev-parse', 'HEAD')
+        r.push({**new, 'same.txt': 'theirs'})
+        h.daily()
+        # Broken off when git had put all of it there, and not yet its index.
+        git('fetch', '-q', f'{world.web}github.com/maker/demo.git', r.head)
+        git('update-ref', f'refs/skill-refresher/{r.head}', r.head)
+        for f, v in {**new, 'same.txt': 'theirs'}.items():
+            (clone / f).unlink(missing_ok=True)
+        for f, v in {**new, 'same.txt': 'theirs'}.items():
+            if v:
+                (clone / f).parent.mkdir(exist_ok=True)
+                (clone / f).write_text(v)
+        put(clone, *in_the_way, *beside)
+        if not WINDOWS:
+            wipe(clone / 'link')
+            link(clone / 'link', h.put('elsewhere', {'a': 'not of the skill'}))
+            wipe(clone / 'last')
+            link(clone / 'last', h.path('elsewhere', 'demo'))
+        world.later(2.1)
+        if act[0] == 'run':
+            h.daily(0)
+        else:
+            h.do(*act)
+        after = f'broken off, then {act[0]}'
+        moved = h.moved(AGENTS)
+        check(f'{after}: what is in the way of the former version is moved away, and the note says so', {k: moved.get(k) for k in in_the_way} == {k: f'mine: {k}' for k in in_the_way} and h.noted(AGENTS, *moved), (moved, h.note(AGENTS)))
+        check(f'{after}: with a folder goes what is in it, and nothing else', set(moved) - {*in_the_way, 'z/a', 'link'} == set(), moved)
+        check(f'{after}: what is in the way of the new one only stays', all((clone / f).read_text() == f'mine: {f}' for f in beside), list(clone.iterdir()))
+        check(f'{after}: the clone is whole', git('rev-parse', 'HEAD') == at and all((clone / f).is_file() for f in old) and not git('diff', '--name-only', 'HEAD') and not git('for-each-ref', 'refs/skill-refresher'), git('status'))
+        if not WINDOWS:
+            check(f'{after}: a link goes as a link, or stays, and what it leads to is not touched', [p.is_symlink() for p in h.away.rglob('link')] == [True] and (clone / 'last').is_symlink() and h.path('elsewhere', 'demo/a').read_text() == 'not of the skill', list(h.away.rglob('*')))
+        if act[0] in ('run', 'add'):
+            check(f'{after}: git says what is in its way', 'git cannot put the new version there' in h.do('status'), h.out)
+            put(clone, 'n')
+            for f in 'n', 'new', *([] if WINDOWS else ['last']):
+                (clone / f).unlink()
+            h.daily()
+            check(f'{after}: without that the new version comes, and the note stays', git('rev-parse', 'HEAD') == r.head and git('status', '--porcelain') == f'?? {NOTE}' and h.noted(AGENTS, *moved), (h.do('status'), git('status')))
+
+    # Without a break: git refuses, and nothing has gone.
+    for what, at, files in ('is changed', 'x', ['x/mine']), ('goes', 'y', ['y/mine', 'y/my.key']), ('becomes a folder', 'z', ['z/my.key']), ('comes', 'n', ['n/my.key']), ('is in a folder', 'dir/a', ['dir']), ('is to be in a folder', 'new/a', ['new']):
+        h, r, clone, git = clone_on(files=old)
+        was = git('rev-parse', 'HEAD')
+        put(clone, *files)
+        before = all_in(clone)
+        r.push({**{k: v for k, v in new.items() if k.split('/')[0] == at.split('/')[0]}, 'same.txt': 'theirs'})
+        later(h)
+        now = all_in(clone)
+        check(f'a file {what} where the person has {files[0]}: it is refused, nothing has gone or changed', git('rev-parse', 'HEAD') == was and {k: v for k, v in now.items() if not k.startswith('.git/')} == {k: v for k, v in before.items() if not k.startswith('.git/')} and not h.moved() and 'not finished' in h.do('status'), (h.out, now.keys() ^ before.keys()))
 
 
 @scenario
@@ -2885,6 +3005,20 @@ def moved_to_another_folder():
     check('from the repository\'s root into a folder', h.state()['there'] == 'skills/demo' and h.state()['waiting'] and not h.state()['refused'], h.state())
     h.daily(2)
     check('and it comes, without what lay around it', h.has(AGENTS, {**V1, 'README.md': None}) and h.state()['path'] == 'skills/demo', h.state())
+    for host in TREE:
+        h, r = Home(), world.repo('maker/demo', {**under('skills/demo', V1), 'README.md': 'x'}, host=host)   # by the name of the repository the root is the skill's folder
+        r.push({'README.md': 'y'}, ago=50)
+        h.put(AGENTS, V1)
+        h.do('add', f'https://{host}/maker/demo{TREE[host]}skills/demo')
+        r.push({**gone('skills/demo'), **LATER})
+        for n in range(3):
+            h.daily(0.5)
+            check(f'{host}: into the root, and changed: it waits, check {n + 1}', h.has(AGENTS, V1) and h.state()['waiting'] and not h.state()['gone'] and (h.state()['path'], h.state()['there']) == ('skills/demo', ''), h.state())
+        h.daily(1)
+        check(f'{host}: and it comes', h.has(AGENTS, LATER) and not h.state()['waiting'] and h.state()['path'] == h.state()['there'] == '', h.state())
+        r.push({'tool.sh': 'newer'})
+        h.daily(1); h.daily(2)
+        check(f'{host}: so does the next version', h.has(AGENTS, {'tool.sh': 'newer'}) and 'up to date' in h.do('status'), h.state())
 
     h, r = on()
     r.push({**gone('skills/demo', [f for f in V1 if f != 'same.txt']), **under('skills/demo/inner/demo', V1)})
@@ -2903,7 +3037,9 @@ def moved_or_another_skill():
     check('and it is not looked for again without a new commit', not counted(), counted())
     r.push({'b/demo/SKILL.md': None})
     h.daily()
-    check('one of them goes: the other is it, and has been there for its days', h.state()['path'] == 'a/demo' and h.has(AGENTS, V2) and not h.state()['gone'], h.state())
+    check('one of them goes: the other is it, and waits for the rest of its days: from before the last look, when it was none, nothing counts', h.state()['there'] == 'a/demo' and h.state()['waiting'] and h.has(AGENTS, V1) and not h.state()['gone'], h.state())
+    h.daily()
+    check('the next day it is in', h.state()['path'] == 'a/demo' and h.has(AGENTS, V2), h.state())
 
     h, r = on()
     r.push({**gone('skills/demo'), **under('a/one', V1), **under('b/two', V1)})
@@ -3090,7 +3226,7 @@ def moved_and_added():
             h.put(AGENTS, had)
             h.do(*how)
             check(f'{host}, {how[0]}: found where it is now, for that folder is new; one of its name that was beside it all along is not it', h.code == 0 and h.has(AGENTS, LATER) and h.state()['path'] == 'new/demo' and
-                  ('now in folder new/demo' if had else 'Its author has moved it: ') in h.out, h.out)
+                  ('now in folder new/demo' if had else f'There is no folder skills/demo at {LABEL[host]}: maker/skills now. The skill demo is in folder new/demo.') in h.out, h.out)
     h = Home()
     r = world.repo('maker/skills', {**under('skills/demo', V1), **under('b/demo', other)})
     for folder in 'never/demo', 'never/there':
@@ -4561,6 +4697,7 @@ def dialogue_answers():
     check('an address where none is asked for, and two numbers where one is wanted', 'An address is not asked for here. Type a number from the list.' in out and '> 1 2\nOnly one number is needed here.' in out and not h.state(), out)
     out = SHOWN['help'] = h.talk('?', ESC, '3', '?', ESC, ESC)
     check('? helps with every question, the common ending after it', 'These are the skills' in out and 'Remember where you took' in out and out.count('install this program for it as a skill and say') == 2 and out.count('Back to the question') == 2, out)
+    check('and its example is a skill that the person has: the first of the list, or the one in hand', re.findall('updates of (.*?) with', out.replace('\n', ' ')) == ['a1', 'demo'], out)
     if not WINDOWS:
         return
     out = h.talk('3\b\b2', UP)

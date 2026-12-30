@@ -258,7 +258,7 @@ json() {
 # may be wrong, and the date in a commit is set by its author. 0: it is to be installed at once. day: when we last asked, by this machine's clock; it only decides when to ask.
 # looked: when we last saw what is there, by the host's clock.
 # file: the version's files. changed: the commits before and after the last update, for people.
-# path: the folder of the version that is installed; there: that of the latest one. They differ only while a skill
+# path: the folder of the version that is installed; there: that of the latest one. Empty: the root of the repository. They differ only while a skill
 # that its author has moved and changed waits: until then unfinished copies are completed from the old folder.
 # touched: the last commit that touched the folder there, by GitHub's feed; empty if it is not known.
 # dir: a folder that is ours, "word with folder", one line for each. The words:
@@ -285,7 +285,7 @@ load() {   # load FOLDER [FILE]
         case " $KEYS " in *" $k "*) eval "$k=\$v" ;; esac
     done < "$kept_state"
     for k in $LISTS; do sed -n "s/^$k //p" "$kept_state" > "$T/$k"; done
-    [ "$form" = 2 ] || {   # as 0.5.0 wrote it
+    [ "$form" = 2 ] || { there=${there:-$path}   # as 0.5.0 wrote it
         sed -n -e 's/^dir ok /ok - /p' -e 's/^dir new /new ? /p' -e 's/^dir add /add - /p' "$kept_state" > "$T/dir"; sed -n 's/^old /- /p' "$kept_state" > "$T/had"
     }
 }
@@ -495,13 +495,13 @@ before() {   # before [free [DAYS]]: sets old, the latest commit that is as old 
     [ -z "$1" ] || { old=; return 0; }
     branch_old_enough; case $? in 1) old= ;; 2) old=; return 2 ;; esac
 }
-logged() {   # logged DAYS: sets logged, the commit of so many days ago; empty if the host does not tell. 2: no answer
+logged() {   # logged DAYS: sets logged, the commit of so many days ago, or of that moment if it is one, in seconds since 1970; empty if the host does not tell. 2: no answer
     log_kept=$T/log.$(printf %s "$host/$repo@$1" | tr / _); [ ! -f "$log_kept" ] || { read -r logged < "$log_kept"; return 0; }
-    logged= at=HEAD%40%7B$1.days.ago%7D
+    logged= at=$1; [ ${#1} -gt 8 ] || at=$1.days.ago   # git takes a longer number for a moment
     case $host in
-        github.com) web "$T/feed" "github.com/$repo/commits/$at.atom" && logged=$(first_commit "$T/feed") ;;
-        gitlab.com) [ -n "$host_now" ] || refs || return 2; pushed $((host_now - $1 * 86400)); return $? ;;
-        *) web "$T/page" "$(api)/commits?sha=$at&limit=1&stat=false&files=false&verification=false" && logged=$(json 'html_url sha' < "$T/page" | cut -f2 | head -n 1) ;;
+        github.com) web "$T/feed" "github.com/$repo/commits/HEAD%40%7B$at%7D.atom" && logged=$(first_commit "$T/feed") ;;
+        gitlab.com) [ -n "$host_now" ] || refs || return 2; [ "$at" = "$1" ] || at=$((host_now - $1 * 86400)); pushed "$at"; return $? ;;
+        *) web "$T/page" "$(api)/commits?sha=HEAD%40%7B$at%7D&limit=1&stat=false&files=false&verification=false" && logged=$(json 'html_url sha' < "$T/page" | cut -f2 | head -n 1) ;;
     esac
     case $code in 200|404|422) ;; *) return 2 ;; esac
     echo "$logged" > "$log_kept"
@@ -1308,7 +1308,7 @@ moved() {   # to where has its author moved the skill? Sets there and $T/now. 1:
     list HEAD "$there" "$T/now"
 }
 learn() {   # asks what is new. 2: no answer
-    error= there=${there:-$path}
+    error= head_was=$head; [ -z "$adding" ] || head= touched=   # then all is asked anew
     refs; case $? in 1) commit= ;; 2) return 2 ;; esac
     entry=$touched at_first=$commit; [ "$commit" = "$head" ] || touch_of
     if [ -n "$entry" ] && [ "$entry" = "$touched" ] && ! due; then   # whatever was pushed, it was not this skill
@@ -1328,6 +1328,7 @@ learn() {   # asks what is new. 2: no answer
             v=$(version_of "$T/now")
             if [ "$v" = "$version" ]; then waiting= waiting_at= refused= version_at=$commit path=$there
             else
+                # Not asked again when its time has come: where the log does not answer the wait would begin anew, and a computer that is on once a week would never have a version.
                 [ "$v" = "$waiting" ] || { waiting=$v refused=$(unfit "$T/now"); lain; seen=$((host_now - lain * 86400)); }
                 ! is_skill "$T/now" || waiting_at=$commit
             fi
@@ -1340,11 +1341,16 @@ learn() {   # asks what is new. 2: no answer
 # Three hours short: with one check a day, a few minutes earlier than the day before, it would end a day late.
 # For how many whole days, up to the wait, has what waits been there without a break? The host's own log is asked for each day, for a hacked version may come, be
 # taken back and come again; what it does not tell counts as a break. Sets lain. At GitHub the last commit that touched the folder tells it, which is not counted.
-lain() {
+lain() {   # head_was: the commit that we saw when we last looked
     lain=0 lain_in=$there lain_of=now lain_most=$days
-    # What was not there when we last looked has not been there since, whatever the log says: another branch may be the main one now, with a log of its own.
-    [ -z "$looked" ] || [ $((host_now - looked)) -ge $((days * 86400)) ] || lain_most=$(((host_now - looked) / 86400))
+    if [ -n "$version$looked$head_was" ]; then
+        # What was not there when we last looked has not been there since, whatever the log says.
+        looked_ago=$((host_now - ${looked:-$host_now})); [ $looked_ago -ge $((days * 86400)) ] || lain_most=$((looked_ago / 86400))
+        [ -n "$head_was" ] && [ "$lain_most" -gt 0 ] || return 0
+    fi
     [ -z "$refused$fresh" ] && [ "$lain_most" -gt 0 ] || return 0
+    # And is it the log of what we have been looking at? Another branch may be the main one now, and may have had the version for long.
+    [ -z "$head_was" ] || { logged "$looked" && [ "$logged" = "$head_was" ]; } || return 0
     if [ "$host" = github.com ]; then
         { touched_by now "$there"; [ "$path" = "$there" ] || touched_by before "$path"; } > "$T/get"
         many 10; lain_by=$(first_commit "$T/lain.now.0")
@@ -1685,13 +1691,13 @@ finish() {   # finish FOLDER: does what the list in its working folder says, as 
 what_goes() {   # what_goes FOLDER: what stands in the place of the files in its working folder and is not the author's now; and what the plan sends away
     k=0; while read -r what hash file; do k=$((k + 1)); [ -f "$stage/$k" ] || [ $what = away ] || continue
         theirs "$1" "$file"
-    done < "$stage/plan" | awk '!was[$0]++'
+    done < "$stage/plan" | awk '$0 != "" && !was[$0]++'   # an empty line would be the whole folder
 }
-theirs() {   # theirs FOLDER FILE: what stands in the place of the file and is not the author's now, if anything. See known_files
-    p=$2; until there "$1/$p" || [ "$p" = "${p%/*}" ]; do p=${p%/*}; done
-    there "$1/$p" && { [ "$p" = "$2" ] || [ ! -d "$1/$p" ]; } || return 0
-    authors "$1" "$p" || note "$p"
+in_way() {   # in_way FOLDER FILE: sets stands, what is in the place of the file or of a folder on the way to it. 1: nothing
+    stands=$2; until there "$1/$stands" || [ "$stands" = "${stands%/*}" ]; do stands=${stands%/*}; done
+    there "$1/$stands" && { [ "$stands" = "$2" ] || [ ! -d "$1/$stands" ]; }
 }
+theirs() { ! in_way "$1" "$2" || authors "$1" "$stands" || note "$stands"; }   # theirs FOLDER FILE: what stands there and is not the author's now, if anything. See known_files
 
 # ---- What stands in the way is moved to the computer's folder for temporary files, and a note in the skill's folder says so ----
 # These words are read again, from the notes that lie on people's disks (still_away). With others the program would no longer know what those tell of, and delete them: new words only beside these.
@@ -1884,16 +1890,17 @@ mend() {   # mend CLONE: an update of it that was broken off is taken back, so t
         names_by "$1" diff -z --name-only HEAD "$at_last" > "$T/between"
         names_by "$1" diff -z --name-only --diff-filter=A HEAD "$at_last" > "$T/came"; names_by "$1" diff -z --name-only --diff-filter=D HEAD "$at_last" > "$T/leaves"
         : > "$T/back"; while IFS= read -r f; do
-            if { [ -s "$1/$f" ] || [ -L "$1/$f" ] || linked "$1" "$f"; } && ! same_as "$1" HEAD "$f" && ! same_as "$1" "$at_last" "$f"; then
+            # Git would delete what stands there without a word: a file that is somebody's, a folder with something in it, a file where the folder has to be.
+            if linked "$1" "$f" || { in_way "$1" "$f" && ! of_either "$1" "$stands" "$at_last"; }; then
                 [ ! -f "$1/$f" ] || ! grep -qxF -e "$f" "$T/leaves" || continue   # the version does not have it: what the person has made of it is in nobody's way
-                [ -d "$1/$f" ] && [ ! -L "$1/$f" ] || echo "away - $f"
+                { grep -qxF -e "$f" "$T/came" && ! alone "$1" "$f"; } || echo "away - $f"   # nor is this in the way of the former version
             fi
             printf '%s\n' "$f" >> "$T/back"
         done < "$T/between" > "$T/theirs"
         [ ! -s "$T/theirs" ] || place "$1" "$T/theirs" || return 1
         why=$CANNOT again=" "
         while IFS= read -r f; do
-            clone_git "$1" --literal-pathspecs reset -q HEAD -- "$f"; [ -d "$1/$f" ] || rm -f "${1:?}/${f:?}" 2>/dev/null || return 1
+            clone_git "$1" --literal-pathspecs reset -q HEAD -- "$f"; ! alone "$1" "$f" || rm -f "${1:?}/${f:?}" 2>/dev/null || return 1
             while [ "$f" != "${f%/*}" ]; do f=${f%/*}; rmdir "${1:?}/${f:?}" 2>/dev/null || break; done
         done < "$T/came"
         comm -23 "$T/back" "$T/came" > "$T/raw"; mv "$T/raw" "$T/back"
@@ -1903,6 +1910,12 @@ mend() {   # mend CLONE: an update of it that was broken off is taken back, so t
     done
 }
 same_as() { [ -f "$1/$3" ] && [ ! -L "$1/$3" ] && ! linked "$1" "$3" && [ "$(clone_git "$1" hash-object -- "$3")" = "$(clone_git "$1" rev-parse "$2:$3")" ]; }   # same_as CLONE COMMIT FILE
+alone() { ! linked "$1" "$2" && there "$1/$2" && { [ -L "$1/$2" ] || [ ! -d "$1/$2" ]; }; }   # alone FOLDER FILE: does something stand just there, which is no folder?
+of_either() {   # of_either CLONE THING COMMIT: is it as in that commit or in HEAD, or empty? A folder, if all that is in it is
+    if [ -d "$1/$2" ] && [ ! -L "$1/$2" ]; then find "$1/$2" ! -type d > "$T/inside" 2>/dev/null || return 1   # what cannot be read is somebody's
+        while IFS= read -r q; do of_either "$1" "${q#"$1/"}" "$3" || return 1; done < "$T/inside"
+    else { [ ! -L "$1/$2" ] && [ ! -s "$1/$2" ]; } || same_as "$1" "$3" "$2" || same_as "$1" HEAD "$2"; fi
+}
 from_remote() {   # from_remote CLONE COMMAND…: what needs the network, without a question or a window for a login
     (trap - HUP INT TERM; export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -oBatchMode=yes -oConnectTimeout=20"
     in=$1; shift; clone_git "$in" -c credential.helper= -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 "$@")
@@ -1994,7 +2007,7 @@ own_commits() {   # own_commits CLONE: has it a commit that the source never had
 }
 
 renew() {   # the program itself, by the same steps
-    load "$ITSELF"; host=github.com repo=$OWNER/$NAME id=$NUMBER path= days=$WAIT
+    load "$ITSELF"; host=github.com repo=$OWNER/$NAME id=$NUMBER path= days=$WAIT head_was=$head
     [ "$day" != "$today" ] && lock "$S" || return
     trap unlock EXIT
     refs; case $? in 1) commit= ;; 2) return ;; esac
@@ -2131,7 +2144,7 @@ no_answer() { echo "$host:$limit" > "$T/refusal"; die "$(why_not). Nothing was c
 change_source() {   # the state at hand is of another source, or there is none: begins one of the new source. Sets until_now; what the old one leaves to it is in $T/dir and $T/had
     : > "$T/over"; : > "$T/over.had"
     if [ -n "$host" ]; then
-        until_now=$(label); until_page=$([ -z "$head" ] || path=$there; way_back "$S/SKILL.md")   # where it is now, though that version may still wait
+        until_now=$(label); until_page=$(path=$there; way_back "$S/SKILL.md")   # where it is now, though that version may still wait
     fi
     if [ -n "$replacing" ] && [ -n "$host" ]; then   # its folders go over to the new source, and its days stay
         was_days=$days
@@ -2141,7 +2154,7 @@ change_source() {   # the state at hand is of another source, or there is none: 
         { sed 's/^[^ ]*/~-/' "$T/file"; sed 's/^~*/~/' "$T/had"; } >> "$T/over.had"
     fi
     born=$created; new_skill "$skill"; created=$born S=$ROOT/$skill; mv "$T/over" "$T/dir"; mv "$T/over.had" "$T/had"
-    host=$new_host repo=$new_repo path=$new_path id=$new_id days=$was_days
+    host=$new_host repo=$new_repo path=$new_path there=$new_path id=$new_id days=$was_days
     [ "$until_page" != "$(address)" ] || until_page=   # the repository has another name now, and this one is somebody else's
 }
 none_from_there() {   # none of the copies is from the source: says whose they are, and ends
@@ -2170,7 +2183,7 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
     fi
     installed=$version until_now=
     [ -n "$was_on" ] || change_source
-    days=${want_days:-$days} head= touched=
+    days=${want_days:-$days}
     # What is missing in a copy or was damaged is put right.
     h=$(awk 'substr($0, 49) == "SKILL.md" { print $2 }' "$T/file")
     while read -r was with d; do
@@ -2500,7 +2513,7 @@ name_new() {   # the skill at the address, by one way for add and install: sets 
     list HEAD "$path" "$T/now"; case $? in 2) [ -n "$cut_short" ] || die "$(why_not). Nothing was changed."; too_many; die "$wrong. Nothing was changed." ;;
         1) ! goes_by_folder || return 0   # the address of before it was moved
             skill=${path##*/} there=$path; named "$skill" && moved; case $? in 0) ;; 2) die "$(why_not). Nothing was changed." ;; *) die "there is no folder $(shown "$path") at $(label). Nothing was changed." ;; esac
-            path=$there there= skill=; tell "Its author has moved it: $(source_in_full)." ;; esac
+            tell "There is no folder $(shown "$path") at $(label) now. The skill $skill is in ${there:+folder }$(shown "${there:-the root of the repository}")."; path=$there there= skill= ;; esac
     if ! is_skill "$T/now"; then   # the page of a whole collection, perhaps of one skill
         ! goes_by_folder || return 0
         within=$path; cut -c49- "$T/now" | sed -n 's,/SKILL\.md$,,p' > "$T/names"
@@ -2822,7 +2835,9 @@ remove() {   # remove SKILL. Whatever moment it is killed at, "leaving" is still
     skill=$1 S=$ROOT/$1; [ ! -f "$S/state" ] || mv -f "$S/state" "$S/leaving"   # a run that is going on stops when it sees this
     i=0 quiet=; until { lock "$S" && quiet=1; } || [ ! -d "$S" ] || [ $i -ge 15 ]; do sleep 1; i=$((i + 1)); done
     load "$S" leaving; was_known=$?
-    [ -z "$quiet" ] || { go_on_all; while IFS= read -r line; do say "$1: $line"; done < "$T/stuck"; }   # else somebody may be putting files there
+    [ -z "$quiet" ] || { go_on_all; while IFS= read -r line; do say "$1: $line"; done < "$T/stuck"   # else somebody may be putting files there
+        folders_of "$T/dir" | while IFS= read -r d; do [ ! -e "$d/.git" ] || [ -z "$(begun_at "$d")" ] ||
+            say "$1: some of the files in $(short "$d") may be of the new version already. To have all of one version, turn the updates on once more when nothing is in the way any longer, or see what git status says there."; done; }
     [ -z "$quiet" ] || folders_of "$T/dir" | while IFS= read -r d; do [ -e "$d/.git" ] || { rm -rf "${d:?}/.${NAME:?}" 2>/dev/null; rmdir "$d" 2>/dev/null; }; done
     grep -v -e '^in ' -e '^out ' "$T/dir" > "$T/part"
     nowhere="It is in none of its folders any more."; [ ! -s "$T/dir" ] || grep -qv '^add ' "$T/part" || nowhere="It had not been installed yet."; [ $was_known = 0 ] || nowhere=
@@ -2955,7 +2970,7 @@ help_out() {   # what helps with this question, then what helps with all of them
     say "" "$($help)"; [ ! -f "$ROOT/$NAME/state" ] || { say "$AGENT_TOO"; return 0; }
     for q in lead rows under; do cp "$T/$q" "$T/$q.kept"; done
     kept_back=$back kept_wants=$wants kept_address=$address kept_help=$help
-    question "It is easier to leave this to an agent: install this program for it as a skill and say \"turn on automatic updates of ${skill:-browser-use} with $NAME\". It will do everything for you."
+    question "It is easier to leave this to an agent: install this program for it as a skill and say \"turn on automatic updates of ${skill:-$(head -n 1 "$T/mine")} with $NAME\". It will do everything for you."
     row "Install the program as a skill for agents"; back="Back to the question"
     ! reply || give_skill
     for q in lead rows under; do cp "$T/$q.kept" "$T/$q"; done

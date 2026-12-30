@@ -12,9 +12,10 @@ spelled `powershell -NoProfile -Command`, git hidden from the tests on macOS too
 
 ## Next
 
-1. The run of the mends at GitHub on the three systems: above all `to_another_disk` on macOS, whose small image could not be tried here. Then the report to the coordinator.
-2. Later, in one batch: part 2 of the review (clones, the wait, the search) and the last chains.
-3. Only then (8), the long lines, as the very last commit, with a check in the tests.
+1. The second batch, `brief-2.md` here (it decides on `review-2.md`): built and shown here on the three shells. Left: its run at GitHub on the three systems, then the report on both batches.
+2. The run of the first batch at GitHub (`b746a77`, run 52816809250): look above all at `to_another_disk` on macOS, whose small image could not be tried here. Ubuntu has failed only in the check of `moved_or_another_skill` that the second batch corrects.
+3. What the last chains of the tester find.
+4. Only then (8), the long lines, as the very last commit, with a check in the tests.
 
 ## Decided
 
@@ -32,4 +33,7 @@ spelled `powershell -NoProfile -Command`, git hidden from the tests on macOS too
 - The mends: another disk is told by a hard link tried between two folders of ours; where that fails, it is copied, the copy is held against the original, then the original is deleted. After a failed `mv` nothing is deleted.
 - No function for the patterns of BASE: each use is one short comparison, so it would be neither shorter nor clearer.
 - 200 random chains (seed 4711): 5 odd, the same five with the scripts before the mends, nothing lost in any of them.
+- Second batch. A link in the place of a folder that the former version needs: the clone stays between two versions, and the answer says to put a folder there, as everywhere. In the place of what only the new version brings a thing of the person's stays, and git names it.
+- Second batch, left open: a side branch made from the main one before our last look, given a hacked version after it and then made the main one, still answers the question about that look rightly. The branch's name in the state would close it.
+- Second batch: a version pushed in the very second of our look counts as of another log, and waits in full: the safe side.
 - For the tester: the made-up `mv` for another disk in `tests/paths_folders.py` (`SR_FAR`) is not reached any more, sh copies with `cp -RPp` and deletes with `rm`; `ln`, `cp` and `rm` shift the numbers of "broken at N".

@@ -147,8 +147,9 @@ nothing of its own but a note, if something of yours had to be moved out of ther
   `SKILL.md` has been edited, is the latest version, at once; only those after it wait.
 - The days are counted by the site's own log, which an author cannot forge: a version that has been there unchanged for so
   long is put in at the first check, also after the computer has been off for a while. If the site has no such log or does not
-  answer, they are counted from the check that first saw the version, by the clock of the site: this is more common on GitLab
-  and Codeberg. If another version comes out meanwhile, the count starts anew.
+  answer, or if another branch has become the main one since the last check, they are counted from the check that first saw
+  the version, by the clock of the site: this is more common on GitLab and Codeberg. If another version comes out meanwhile,
+  the count starts anew.
 
 **What it updates**
 

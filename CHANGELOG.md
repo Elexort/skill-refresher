@@ -23,7 +23,8 @@ What changes for those who use it. Nothing has been released yet: the versions b
 - If a site does not answer, the question is asked a second time before the program gives up.
 - The days of the wait are counted by the site's own log: a version that has been there unchanged for so long comes at the
   first check, also after the computer has been off for a while. One that was taken back meanwhile and has come again waits
-  anew.
+  anew, and so does one that comes because another branch is the main one now.
+- A skill that its author moves into the root of the repository, and changes, is no longer given up.
 - Ctrl+C at any moment leaves the terminal as it was and nothing half done.
 - `add-all` and "choose all" take skills installed with `git clone` too. In a folder under git a file that you have edited
   stays, and the others are updated; it is left as it is if the new version changes the same file, or if there are commits
@@ -44,6 +45,8 @@ What changes for those who use it. Nothing has been released yet: the versions b
 - If a skill goes over to another source, and back, your own files in its folder stay.
 - `remove`, `remove-all` and `uninstall` first finish an update that was broken off, without the network; if they are broken
   off themselves, the next command finishes them. `add`, `add-all` and `install` finish first what was broken off.
+- If an update of a `git clone` was broken off, what you have put in the place of its files since is moved away like anything else,
+  not deleted. If you turn the updates off then, you are told that its files may be of two versions.
 - A `git clone` with edits, commits or stashes that are nowhere else, or one that shares its repository with other folders, is
   never replaced.
 - Windows: the commands from the web are spelled otherwise, for Windows Defender took the old ones for a trojan.
