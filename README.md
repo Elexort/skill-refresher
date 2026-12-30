@@ -143,10 +143,11 @@ nothing of its own but a note, if something of yours had to be moved out of ther
 
 - Checks once a day: at 12:00 or after login. Days that were missed are made up by one start.
 - When you turn a skill on, it is updated at once if its latest version is older than the wait. Otherwise that version waits
-  its time. If the site does not tell how old a version is, the first update waits too: this is more common on GitLab and
-  Codeberg.
-- The days are counted from the check that first saw the version, by the clock of the site the skill is on. If another version comes
-  out meanwhile, the count starts anew.
+  the days that are left.
+- The days are counted by the site's own log, which an author cannot forge: a version that has been there unchanged for so long is put
+  in at the first check, also after the computer has been off for a while. If the site has no such log or does not answer, they are counted
+  from the check that first saw the version, by the clock of the site: this is more common on GitLab and Codeberg. If another version
+  comes out meanwhile, the count starts anew.
 
 **What it updates**
 

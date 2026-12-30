@@ -254,8 +254,8 @@ json() {
 # version, waiting: the version is the hash of the list of the skill's files; _at is a commit to take it from, the
 # latest one known to have it. waiting_at is empty if the latest version is the installed one, and is left as it was if
 # what is there now has no SKILL.md: the one of the two that is asked first is where the skill was last seen in its place.
-# seen: when we first saw the version that waits, by the host's clock: this machine's may be wrong, and the date in
-# a commit is set by its author. day: when we last asked, by this machine's clock; it only decides when to ask.
+# seen: since when the version that waits has been there without a break, in whole days before we first saw it, by the host's clock and log: this machine's clock
+# may be wrong, and the date in a commit is set by its author. 0: it is to be installed at once. day: when we last asked, by this machine's clock; it only decides when to ask.
 # file: the version's files. changed: the commits before and after the last update, for people.
 # path: the folder of the version that is installed; there: that of the latest one. They differ only while a skill
 # that its author has moved and changed waits: until then unfinished copies are completed from the old folder.
@@ -288,7 +288,7 @@ load() {   # load FOLDER [FILE]
         sed -n -e 's/^dir ok /ok - /p' -e 's/^dir new /new ? /p' -e 's/^dir add /add - /p' "$kept_state" > "$T/dir"; sed -n 's/^old /- /p' "$kept_state" > "$T/had"
     }
 }
-new_skill() { load /nowhere; skill=$1 created= gone_from= elsewhere= ref= branch= proof= away_to=; rm -f "$T/not_as"; }
+new_skill() { load /nowhere; skill=$1 created= gone_from= elsewhere= ref= branch= proof= away_to= fresh=; rm -f "$T/not_as"; }
 record_of() { D=$2 awk '{ p = $0; sub(/^[^ ]* [^ ]* /, "", p) } p == ENVIRON["D"] { print $1, $2; exit }' "$1"; }   # record_of FILE FOLDER: "word with", nothing if it has none
 put_down() {   # put_down FILE WORD WITH FOLDER: a folder has one record
     D=$4 awk '{ p = $0; sub(/^[^ ]* [^ ]* /, "", p) } p != ENVIRON["D"]' "$1" > "$T/part"; echo "$2 $3 $4" >> "$T/part"; mv "$T/part" "$1"
@@ -485,25 +485,25 @@ SECS='function secs(s,  p, y, m, z) {   # of 2026-12-27T10:00:00Z, or with +01:0
 feed() {   # the same from the Atom feed
     grep -o -e 'Commit/[0-9a-f]\{40\}' -e '<updated>[^<]*' "$1" | awk "$SECS"' /^Commit/ { c = substr($0, 8); next } c != "" { print c, secs(substr($0, 10)); c = "" }'
 }
-before() {   # before [free]: sets old, the latest commit that is as old as the wait, by the host's own log; empty if it does not tell, or if with "free" it would cost a counted request. 2: no answer
-    n=${days:-${want_days:-$WAIT}}; k=$T/before.$(printf %s "$host/$repo@$n" | tr / _); old=
-    if [ ! -f "$k" ]; then
-        logged "$n" || return 2
-        old=$logged
-        # A branch younger than that answers with its oldest state, like one that nobody has touched since. GitLab's log is a real list.
-        [ -z "$old" ] || [ "$host" = gitlab.com ] || { logged 9999 || return 2; [ "$logged" != "$old" ] || { [ -n "$1" ] && old= && return 0; } || branch_old_enough || { [ $? = 1 ] || return 2; old=; }; }
-        echo "$old" > "$k"
-    fi
-    read -r old < "$k"
+before() {   # before [free [DAYS]]: sets old, the latest commit that is as old as the wait, or as DAYS, by the host's own log; empty if it does not tell, or if with "free" it would cost a counted request. 2: no answer
+    n=${2:-${days:-${want_days:-$WAIT}}}; old=; logged "$n" || return 2
+    # A branch younger than that answers with its oldest state, like one that nobody has touched since. GitLab's log is a real list.
+    old=$logged; [ -n "$old" ] && [ "$host" != gitlab.com ] || return 0
+    logged 9999 || { old=; return 2; }
+    [ "$logged" = "$old" ] || return 0
+    [ -z "$1" ] || { old=; return 0; }
+    branch_old_enough; case $? in 1) old= ;; 2) old=; return 2 ;; esac
 }
 logged() {   # logged DAYS: sets logged, the commit of so many days ago; empty if the host does not tell. 2: no answer
+    log_kept=$T/log.$(printf %s "$host/$repo@$1" | tr / _); [ ! -f "$log_kept" ] || { read -r logged < "$log_kept"; return 0; }
     logged= at=HEAD%40%7B$1.days.ago%7D
     case $host in
-        github.com) web "$T/feed" "github.com/$repo/commits/$at.atom" && logged=$(grep -o 'Commit/[0-9a-f]\{40\}' "$T/feed" | head -n 1 | cut -d/ -f2) ;;
+        github.com) web "$T/feed" "github.com/$repo/commits/$at.atom" && logged=$(first_commit "$T/feed") ;;
         gitlab.com) [ -n "$host_now" ] || refs || return 2; pushed $((host_now - $1 * 86400)); return $? ;;
         *) web "$T/page" "$(api)/commits?sha=$at&limit=1&stat=false&files=false&verification=false" && logged=$(json 'html_url sha' < "$T/page" | cut -f2 | head -n 1) ;;
     esac
     case $code in 200|404|422) ;; *) return 2 ;; esac
+    echo "$logged" > "$log_kept"
 }
 pushed() {   # pushed SECONDS: sets logged, what GitLab's main branch had at that time, by its list of pushes; empty if they do not tell; gave_up: the list goes on. 2: no answer
     logged= gave_up= part_of=1 main=$T/main.$(printf %s "$repo" | tr / _)
@@ -533,7 +533,6 @@ branch_old_enough() {   # was the main branch made before the last n days? 1: no
     branch_born || return 2
     [ -n "$branch_since" ] && [ "$branch_since" -lt $((host_now - n * 86400)) ]
 }
-older() { [ "$(echo "$1" | awk "$SECS"'{ print secs($0) }')" -lt $((host_now - $2 * 86400)) ] && [ -n "$1" ]; }   # older 2026-12-27T10:00:00Z DAYS
 blobs() {   # "name hash" for each file $T/v1…: git's hash of all of them at once
     (cd "$T" && rm -f b1* && wc -c v1* 2>/dev/null | while read -r size v; do case $v in v1*) { printf 'blob %s\0' "$size"; cat "$v"; } > "b${v#v}" ;; esac; done
         $SHA1 b1* 2>/dev/null | awk '{ sub(/^\*/, "", $2); print "v" substr($2, 2), $1 }')
@@ -1268,10 +1267,11 @@ unfit() {   # unfit LIST: why this version cannot be installed; nothing if it ca
         blind != "" && seen[l]++ { print "two of its files differ only in case, " p; exit }
         END { if (!ok) print "it has no SKILL.md" }' "$1" | head -n 1 | tr -cs ' -~\n' '?'
 }
+first_commit() { grep -o 'Commit/[0-9a-f]\{40\}' "$1" 2>/dev/null | head -n 1 | cut -d/ -f2; }   # of a feed: the latest
 touch_of() {   # sets entry, the last commit that touched the folder there: GitHub's feed is not counted. Empty: it does not tell
     entry=; [ "$host" = github.com ] && [ -n "$commit" ] && [ -n "$there" ] || return 0   # of a whole repository the head tells it
     # Led on to another address: the repository has a new name, which has to be learnt.
-    ! web "$T/feed" "github.com/$repo/commits/$commit/$(encode "$there").atom" || grep -qi '^location:' "$T/headers" || entry=$(grep -o 'Commit/[0-9a-f]\{40\}' "$T/feed" | head -n 1 | cut -d/ -f2)
+    ! web "$T/feed" "github.com/$repo/commits/$commit/$(encode "$there").atom" || grep -qi '^location:' "$T/headers" || entry=$(first_commit "$T/feed")
 }
 is_skill() { grep -q '^[0-9]* [0-9a-f]* SKILL\.md$' "$1"; }   # is_skill LIST
 newcomers() {   # leaves in $T/both what was not there yet when the skill was last seen in its place: another skill of the name may have been beside it all along. 2: no answer
@@ -1326,7 +1326,7 @@ learn() {   # asks what is new. 2: no answer
             v=$(version_of "$T/now")
             if [ "$v" = "$version" ]; then waiting= waiting_at= refused= version_at=$commit path=$there
             else
-                [ "$v" = "$waiting" ] || { waiting=$v seen=$host_now refused=$(unfit "$T/now"); }
+                [ "$v" = "$waiting" ] || { waiting=$v refused=$(unfit "$T/now"); lain; seen=$((host_now - lain * 86400)); }
                 ! is_skill "$T/now" || waiting_at=$commit
             fi
         fi
@@ -1336,6 +1336,46 @@ learn() {   # asks what is new. 2: no answer
     if [ -s "$T/dir" ]; then missing=; else missing=${missing:-$host_now}; fi
 }
 # Three hours short: with one check a day, a few minutes earlier than the day before, it would end a day late.
+# For how many whole days, up to the wait, has what waits been there without a break? The host's own log is asked for each day, for a hacked version may come, be
+# taken back and come again; what it does not tell counts as a break. Sets lain. At GitHub the last commit that touched the folder tells it, which is not counted.
+lain() {
+    lain=0 lain_in=$there lain_of=now; [ -z "$refused$fresh" ] && [ "$days" -gt 0 ] || return 0
+    if [ "$host" = github.com ]; then
+        { touched_by now "$there"; [ "$path" = "$there" ] || touched_by before "$path"; } > "$T/get"
+        many 10; lain_by=$(first_commit "$T/lain.now.0")
+    fi
+    while [ $lain -lt "$days" ]; do
+        if still_there $((lain + 1)); then :
+        elif [ $lain_of = now ] && [ "$path" != "$there" ] && was_there $((lain + 1)) "$path"; then   # it has been moved since
+            lain_of=before lain_in=$path lain_by=$(first_commit "$T/lain.before.$((lain + 1))")
+        else break; fi
+        lain=$((lain + 1))
+    done
+    [ "$host" = github.com ] || return 0
+    # A merge brings in commits of any date, and a branch made anew answers with its oldest state: so for the earliest day the files themselves are looked at.
+    until [ $lain -le 0 ] || was_there $lain "$lain_in"; do
+        less=0; [ -n "$old" ] || ! branch_born || [ -z "$branch_since" ] || less=$(((host_now - branch_since - 1) / 86400))
+        if [ $less -lt $lain ]; then lain=$less; else lain=0; fi
+    done
+}
+touched_by() {   # touched_by NAME FOLDER: the questions for lain, for now and for each day
+    day_no=0; while [ $day_no -le "$days" ]; do
+        if [ $day_no = 0 ]; then at=$commit; else at=HEAD%40%7B$day_no.days.ago%7D; fi
+        echo "lain.$1.$day_no github.com/$repo/commits/$at${2:+/$(encode "$2")}.atom"; day_no=$((day_no + 1))
+    done
+}
+still_there() {   # still_there DAYS: the same for one day, going back
+    [ "$host" = github.com ] || { was_there "$1" "$lain_in"; return; }
+    lain_then=$(first_commit "$T/lain.$lain_of.$1"); [ -n "$lain_then" ] && [ "$lain_then" = "$lain_by" ]
+}
+was_there() {   # was_there DAYS FOLDER: did the main branch have what waits in this folder so many days ago? 1: no, or nobody tells
+    before '' "$1" && [ -n "$old" ] || return 1
+    [ "$old" != "$commit" ] || [ "$2" != "$there" ] || return 0
+    # When the whole repository was asked for, for the search, one request more serves all its skills.
+    [ ! -s "$T/tree.$(printf %s "$host/$repo@HEAD" | tr / _)" ] || list "$old" '' "$T/then"
+    if [ "$S" = "$ITSELF" ]; then list "$old" '' "$T/then"; else list "$old" "$2" "$T/then"; fi && [ "$(what_it_is "$T/then")" = "$waiting" ]
+}
+what_it_is() { if [ "$S" = "$ITSELF" ]; then awk -v n="$NAME.sh" 'substr($0, 49) == n { print $2 }' "$1"; else version_of "$1"; fi; }   # what_it_is LIST: the version; of the program itself it is the hash of its one file
 wait_ends() { echo $((seen + days * 86400 - (days > 0) * 10800)); }
 due() { [ -n "$waiting" ] && [ -z "$refused" ] && [ "$host_now" -ge "$(wait_ends)" ]; }
 
@@ -1929,10 +1969,10 @@ renew() {   # the program itself, by the same steps
     refs; case $? in 1) commit= ;; 2) return ;; esac
     if [ "$commit" != "$head" ] || due; then
         current '' "$T/now" || return
-        v=$(awk -v n="$NAME.sh" 'substr($0, 49) == n { print $2 }' "$T/now")
+        v=$(what_it_is "$T/now")
         head=$commit
         if [ -z "$v" ] || [ "$v" = "$(blob "$SELF")" ]; then waiting=
-        else [ "$v" = "$waiting" ] || waiting=$v seen=$host_now refused=; waiting_at=$commit; fi
+        else [ "$v" = "$waiting" ] || { waiting=$v refused= fresh= path=$NAME.sh there=$NAME.sh; lain; seen=$((host_now - lain * 86400)) path= there=; }; waiting_at=$commit; fi
     fi
     if due; then
         web "$T/program" "$(raw "$waiting_at" "$NAME.sh")" && [ "$(blob "$T/program")" = "$waiting" ] || return
@@ -2111,6 +2151,7 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
         [ -z "$id" ] || { (id=; about); case $? in
             0) die "the repository that $skill is from has the name $repo no longer: another one on $host has it now. Nothing was changed." ;; 2) no_answer ;; esac; }
         die "there is no public repository $repo on $host. Nothing was changed."; }
+    fresh=; [ -n "$was_on" ] || [ -z "$placing" ] || { [ "$command" != install ] && [ -n "$from_there" ]; } || fresh=1   # to be installed at once. If the skill is on already, the new folder gets what the others have, and what waits goes on waiting
     learn || no_answer
     [ -z "$gone" ] || die "there is no such skill at $(label)${path:+, folder $(shown "$path")}: $gone. Nothing was changed."
     [ -z "$refused" ] || is_skill "$T/now" || die "the folder $(shown "${path:-of the repository}") at $(label) has no SKILL.md, so it is no skill. Nothing was changed."
@@ -2118,8 +2159,7 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
         [ -z "$was_on" ] || [ -n "$unasked" ] || { days=$was_days; save; }   # so that status does not call it up to date
         none_from_there
     fi
-    fresh=; [ -n "$was_on" ] || [ -z "$placing" ] || { [ "$command" != install ] && [ -n "$from_there" ]; } || fresh=1   # to be installed at once. If the skill is on already, the new folder gets what the others have, and what waits goes on waiting
-    if [ -n "$waiting" ] && { [ -n "$fresh" ] || [ "$waiting" = "$installed" ] || { [ -z "$version" ] && old_enough; }; }; then seen=0; fi   # installed: it was installed before, from another folder
+    if [ -n "$waiting" ] && { [ -n "$fresh" ] || [ "$waiting" = "$installed" ] || due; }; then seen=0; fi   # installed: it was installed before, from another folder
     # All that the network is needed for comes before anything is written down: so far a Ctrl+C changes nothing.
     busy "$skill: downloading the latest version"
     sed -n -e 's/^yes [^ ]* //p' -e 's/^[a-z]* ~[^ ]* //p' "$T/dir" > "$T/not_sure"   # what is left there of another skill is to be named
@@ -2197,16 +2237,6 @@ programs_with() {   # the names of the programs whose copies of the skill lie in
     { printf 'own\t%s\t%s\n' "$UNIVERSAL" "$HOME/$SHARED"; programs; } | while IFS='	' read -r _ name place; do
         [ ! -e "$place/$skill" ] || ! grep -qxF "$(real_path "$place/$skill")" "$T/look" || echo "$name"
     done | awk '!was[$0]++'
-}
-old_enough() {   # by the host's own log, were the files the same when the wait would have begun?
-    [ "$days" -gt 0 ] || return 0
-    older "$created" "$days" || return 1
-    before && [ -n "$old" ] || return 1
-    [ "$old" != "$commit" ] || return 0
-    # When the whole repository was asked for, for the search, one request more serves all its skills.
-    [ ! -s "$T/tree.$(printf %s "$host/$repo@HEAD" | tr / _)" ] || list "$old" '' "$T/then"
-    list "$old" "$there" "$T/then" && [ "$(version_of "$T/then")" = "$waiting" ] && return 0
-    [ "$there" != "$path" ] && list "$old" "$path" "$T/then" && [ "$(version_of "$T/then")" = "$waiting" ]   # moved since
 }
 outcome() {   # what a person wants to know about a skill, in a line
     if [ -n "$gone" ]; then echo "$gone; your copies stay as they are"

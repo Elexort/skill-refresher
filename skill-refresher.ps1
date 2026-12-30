@@ -525,31 +525,27 @@ function Get-History($Commit, $File, [switch]$More) {   # the commits that chang
     }
     , $all
 }
-function Get-Before([switch]$Free) {   # the latest commit that is as old as the wait, by the host's own log; '' if it does not tell, or if with -Free it would cost a counted request; $null: no answer
-    $n = if ("$($X.days)") { $X.days } elseif ("$($G.Days)") { $G.Days } else { $Wait }
-    $key = "$($X.host)/$($X.repo)@$n"
-    if (-not $G.Before.ContainsKey($key)) {
-        $old = Get-Logged $n
-        # A branch younger than that answers with its oldest state, like one that nobody has touched since. GitLab's log is a real list.
-        if ($old -and $X.host -ne 'gitlab.com') {
-            $first = Get-Logged 9999
-            if ($null -eq $first) { return $null }
-            if ($first -eq $old) { if ($Free) { return '' }; $is = Test-BranchOld $n; if ($null -eq $is) { return $null }; if (-not $is) { $old = '' } }
-        }
-        if ($null -eq $old) { return $null }
-        $G.Before[$key] = $old
-    }
-    $G.Before[$key]
+function Get-Before([switch]$Free, $Days) {   # the latest commit that is as old as the wait, or as Days, by the host's own log; '' if it does not tell, or if with -Free it would cost a counted request; $null: no answer
+    $n = if ($Days) { $Days } elseif ("$($X.days)") { $X.days } elseif ("$($G.Days)") { $G.Days } else { $Wait }
+    $old = Get-Logged $n
+    # A branch younger than that answers with its oldest state, like one that nobody has touched since. GitLab's log is a real list.
+    if (-not $old -or $X.host -eq 'gitlab.com') { return $old }
+    $first = Get-Logged 9999
+    if ($null -eq $first) { return $null } elseif ($first -ne $old) { return $old } elseif ($Free) { return '' }
+    $is = Test-BranchOld $n
+    if ($null -eq $is) { $null } elseif ($is) { $old } else { '' }
 }
-function Get-Logged($Days) {   # the commit of so many days ago
+function Get-Logged($Days) {   # the commit of so many days ago; '' if the host does not tell, $null: no answer
+    $key = "$($X.host)/$($X.repo)@$Days"; if ($G.Before.ContainsKey($key)) { return $G.Before[$key] }
     $at = "HEAD%40%7B$Days.days.ago%7D"
     if ($X.host -eq 'gitlab.com') {
         if (-not $X.HostNow -and -not (Get-Refs)) { return $null }
         return Get-Pushed ($X.HostNow - [int]$Days * $Day)
     }
     $r = Send-One $(if ($X.host -eq 'github.com') { "github.com/$($X.repo)/commits/$at.atom" } else { "$(Get-Api)/commits?sha=$at&limit=1&stat=false&files=false&verification=false" })
-    if (-not $r) { if ($G.Code -in 404, 422) { return '' } else { return $null } }
-    if ($X.host -eq 'github.com') { [regex]::Match($Latin.GetString($r.Bytes), 'Commit/([0-9a-f]{40})').Groups[1].Value } else { "$(@(Get-Json $r)[0]['sha'])" }
+    if (-not $r -and $G.Code -notin 404, 422) { return $null }
+    $G.Before[$key] = if (-not $r) { '' } elseif ($X.host -eq 'github.com') { Get-FirstCommit $r } else { "$(@(Get-Json $r)[0]['sha'])" }
+    $G.Before[$key]
 }
 function Get-Pushed($At) {   # what GitLab's main branch had at that time, in seconds, by its list of pushes; '' if they do not tell, $null: no answer; $G.GaveUp: the list goes on
     $G.GaveUp = $false
@@ -580,7 +576,6 @@ function Test-BranchOld($Days) {   # was the main branch made before the last da
     if ($null -eq $since) { return $null }
     $since -and $since -lt $X.HostNow - [int]$Days * $Day
 }
-function Test-Older($Date, $Days) { $born = Get-Seconds $Date; $born -and $born -lt $X.HostNow - [int]$Days * $Day }
 function Get-BySize($Changes, $Asked, $Folder, $Of, $Like) {   # the same for a file that lies in the folder, Like: only a version of its size can be it, as it lies there or without its CRs. GitHub tells the size without the file; of a large one the list of that commit has the hash
     $sizes = @(Get-Sizes $Like); $rows = @(); $need = @(); $i = 0
     foreach ($a in @(if ($Asked) { Send-Many $Asked -Method HEAD })) {
@@ -1373,11 +1368,12 @@ function Get-Reason($List) {
     }
     if (-not $ok) { 'it has no SKILL.md' }
 }
+function Get-FirstCommit($Answer) { [regex]::Match($Latin.GetString($Answer.Bytes), 'Commit/([0-9a-f]{40})').Groups[1].Value }   # of a feed: the latest
 function Get-Touch {   # the last commit that touched the folder there: GitHub's feed is not counted. '': it does not tell
     if ($X.host -ne 'github.com' -or -not $X.Commit -or -not $X.there) { return '' }   # of a whole repository the head tells it
     $r = Send-One "github.com/$($X.repo)/commits/$($X.Commit)/$(ConvertTo-Address $X.there).atom"
     # Led on to another address: the repository has a new name, which has to be learnt.
-    if ($r -and $r.Path -match "/$([regex]::Escape($X.repo))/commits/") { [regex]::Match($Latin.GetString($r.Bytes), 'Commit/([0-9a-f]{40})').Groups[1].Value } else { '' }
+    if ($r -and $r.Path -match "/$([regex]::Escape($X.repo))/commits/") { Get-FirstCommit $r } else { '' }
 }
 function Test-Skill($List) { [bool]@($List | Where-Object { $_.File -ceq 'SKILL.md' }) }
 function Select-Newcomer($Folders) {   # those that were not there yet when the skill was last seen in its place: another skill of the name may have been beside it all along. $null: no answer
@@ -1441,7 +1437,7 @@ function Update-Knowledge {   # asks what is new. $false: no answer
             $X.Now = $list; $v = Get-Version $list
             if ($v -eq $X.version) { $X.waiting = ''; $X.waiting_at = ''; $X.refused = ''; $X.version_at = $X.Commit; $X.path = $X.there }
             else {
-                if ($v -ne $X.waiting) { $X.waiting = $v; $X.seen = $X.HostNow; $X.refused = "$(Get-Unfit $list)" }
+                if ($v -ne $X.waiting) { $X.waiting = $v; $X.refused = "$(Get-Unfit $list)"; $X.seen = $X.HostNow - $Day * (Get-Lain) }
                 if (Test-Skill $list) { $X.waiting_at = $X.Commit }
             }
         }
@@ -1453,6 +1449,40 @@ function Update-Knowledge {   # asks what is new. $false: no answer
     $true
 }
 # Three hours short: with one check a day, a few minutes earlier than the day before, it would end a day late.
+# For how many whole days, up to the wait, has what waits been there without a break? The host's own log is asked for each day, for a hacked version may come, be
+# taken back and come again; what it does not tell counts as a break. At GitHub the last commit that touched the folder tells it, which is not counted.
+function Get-Lain {
+    $n = [int]$X.days; if ($X.refused -or $G.Fresh -or -not $n) { return 0 }
+    $places = @("$($X.there)", "$($X.path)" | Select-Object -Unique); $nth = 0; $lain = 0; $feeds = $X.host -eq 'github.com'
+    if ($feeds) {   # for each place that of now and of each day
+        $ask = foreach ($p in $places) { foreach ($i in 0..$n) { "github.com/$($X.repo)/commits/$(if ($i) { "HEAD%40%7B$i.days.ago%7D" } else { $X.Commit })$(if ($p) { "/$(ConvertTo-Address $p)" }).atom" } }
+        $touched = @(Send-Many $ask -AtOnce 10 | ForEach-Object { if ($_.Code -eq 200) { Get-FirstCommit $_ } else { '' } }); $by = $touched[0]
+    }
+    while ($lain -lt $n) {
+        $i = $nth * ($n + 1) + $lain + 1
+        if (-not $(if ($feeds) { $touched[$i] -and $touched[$i] -eq $by } else { Test-WasThere ($lain + 1) $places[$nth] })) {
+            if ($nth -or $places.Count -eq 1 -or -not (Test-WasThere ($lain + 1) $places[1])) { break }
+            $nth = 1; if ($feeds) { $by = $touched[$i + $n + 1] }   # it has been moved since
+        }
+        $lain++
+    }
+    if (-not $feeds) { return $lain }
+    # A merge brings in commits of any date, and a branch made anew answers with its oldest state: so for the earliest day the files themselves are looked at.
+    while ($lain -gt 0 -and -not (Test-WasThere $lain $places[$nth])) {
+        $since = if (-not (Get-Before -Days $lain)) { Get-BranchBorn }; $less = if ($since) { [int][Math]::Floor(($X.HostNow - $since - 1) / $Day) } else { 0 }
+        $lain = if ($less -lt $lain) { $less } else { 0 }
+    }
+    [Math]::Max($lain, 0)
+}
+function Test-WasThere($Days, $Folder) {   # did the main branch have what waits in this folder so many days ago? $false: no, or nobody tells
+    $old = Get-Before -Days $Days
+    if (-not $old) { return $false } elseif ($old -eq $X.Commit -and $Folder -ceq "$($X.there)") { return $true }
+    # When the whole repository was asked for, for the search, one request more serves all its skills.
+    if ($G.Trees.ContainsKey("$($X.host)/$($X.repo)@HEAD")) { [void](Get-List $old '') }
+    $then = Get-List $old $(if ($X.Folder -ne $Itself) { $Folder })
+    [bool]$then -and (Get-WhatItIs $then) -eq $X.waiting
+}
+function Get-WhatItIs($List) { if ($X.Folder -eq $Itself) { "$(@($List | Where-Object { $_.File -ceq "$Name.ps1" } | ForEach-Object { $_.Hash })[0])" } else { Get-Version $List } }   # the version; of the program itself it is the hash of its one file
 function Get-WaitEnd { [long]"0$($X.seen)" + [int]$X.days * $Day - $(if ([int]$X.days) { 10800 } else { 0 }) }
 function Test-Due { $X.waiting -and -not $X.refused -and $X.HostNow -ge (Get-WaitEnd) }
 
@@ -2096,10 +2126,13 @@ function Update-Self($Today, $File) {   # the program itself, by the same steps.
             if (-not (Get-About -Known)) { return }
             $list = Get-Moment ''
             if ($null -eq $list) { return }
-            $v = "$(@($list | Where-Object { $_.File -ceq "$Name.ps1" } | ForEach-Object { $_.Hash })[0])"
+            $v = Get-WhatItIs $list
             $X.head = $X.Commit
             if (-not $v -or $v -eq (Get-FileBlob $Self)) { $X.waiting = '' }
-            else { if ($v -ne $X.waiting) { $X.waiting = $v; $X.seen = $X.HostNow; $X.refused = '' }; $X.waiting_at = $X.Commit }
+            else {
+                if ($v -ne $X.waiting) { $X.waiting = $v; $X.refused = ''; $G.Fresh = $false; $X.path = $X.there = "$Name.ps1"; $X.seen = $X.HostNow - $Day * (Get-Lain); $X.path = $X.there = '' }
+                $X.waiting_at = $X.Commit
+            }
         }
         if (Test-Due) {
             $r = Send-One (Get-Raw $X.waiting_at "$Name.ps1")
@@ -2284,6 +2317,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
             }
             Stop-NoAnswer
         }
+        $G.Fresh = $G.Placing -and -not $wasOn -and ($command -eq 'install' -or -not $G.FromThere)   # to be installed at once. If the skill is on already, the new folder gets what the others have, and what waits goes on waiting
         if (-not (Update-Knowledge)) { Stop-NoAnswer }
         $in = if ($X.path) { ", folder $(Get-Shown $X.path)" }
         if ($X.gone) { throw "there is no such skill at $(Get-Label)$($in): $($X.gone). Nothing was changed." }
@@ -2292,14 +2326,13 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
             if ($wasOn -and -not $X.Unasked) { $X.days = $days; Save-State }   # so that status does not call it up to date
             Stop-NoneThere
         }
-        $fresh = $G.Placing -and -not $wasOn -and ($command -eq 'install' -or -not $G.FromThere)   # to be installed at once. If the skill is on already, the new folder gets what the others have, and what waits goes on waiting
-        if ($X.waiting -and ($fresh -or $X.waiting -eq $had -or (-not $X.version -and (Test-OldEnough)))) { $X.seen = 0 }   # had: it was installed before, from another folder
+        if ($X.waiting -and ($G.Fresh -or $X.waiting -eq $had -or (Test-Due))) { $X.seen = 0 }   # had: it was installed before, from another folder
         # All that the network is needed for comes before anything is written down: so far a Ctrl+C changes nothing.
         Show-Busy "$($X.Skill): downloading the latest version"
         $G.NotSure = @($X.dir | Where-Object { $_.Was -eq 'yes' -or $_.With.StartsWith('~') } | ForEach-Object { $_.Path })   # what is left there of another skill is to be named
         if (-not (Find-Bases) -and ($G.Placing -or -not @($X.dir | Where-Object { $_.With -ne '?' }))) { Stop-NoAnswer }
         $unfit = "$($X.refused)"; $late = ''; $got = @{}; if ($X.dir -and $X.Now -and (Test-Due)) { $got = Get-Ready $X.Now $X.waiting_at $X.there; $late = $unfit = "$($X.refused)" } elseif ($X.version) { $X.refused = ''; $got = Get-Ready $X.file $X.version_at $X.path -New; $late = "$($X.refused)" }
-        if ($G.Placing) { if ($null -eq $got) { Stop-NoAnswer }; $why = if ($late) { $late } elseif ($fresh) { $unfit }; if ($why) { throw "the latest version cannot be installed: $why. Nothing was changed." } }
+        if ($G.Placing) { if ($null -eq $got) { Stop-NoAnswer }; $why = if ($late) { $late } elseif ($G.Fresh) { $unfit }; if ($why) { throw "the latest version cannot be installed: $why. Nothing was changed." } }
         $X.refused = $unfit   # of the version that waits
         Show-Busy "$($X.Skill): turning updates on"
         $X.task = $Task
@@ -2336,20 +2369,6 @@ function Get-Unlike($Folder) {   # names the files there that are not as in the 
 function Get-FirstTen($Names) { "$(@($Names | Select-Object -First 10 | ForEach-Object { Get-Shown $_ }) -join ', ')$(if (@($Names).Count -gt 10) { " and $(@($Names).Count - 10) more" })" }
 function Get-ProgramsWith($Folders) {   # the names of the programs whose copies of the skill lie in these folders
     @(@{ Name = $Universal; Folder = $Common }) + @(Get-Programs) | Where-Object { $_.Folder -and (Test-Folder "$($_.Folder)\$($X.Skill)") -and (Get-RealPath "$($_.Folder)\$($X.Skill)") -in $Folders } | ForEach-Object { $_.Name } | Select-Object -Unique
-}
-function Test-OldEnough {   # by the host's own log, were the files the same when the wait would have begun?
-    if ([int]$X.days -eq 0) { return $true }
-    if (-not (Test-Older $X.Created $X.days)) { return $false }
-    $old = Get-Before
-    if (-not $old) { return $false }
-    if ($old -eq $X.Commit) { return $true }
-    # When the whole repository was asked for, for the search, one request more serves all its skills.
-    if ($G.Trees.ContainsKey("$($X.host)/$($X.repo)@HEAD")) { [void](Get-List $old '') }
-    foreach ($p in @($X.there, $X.path | Select-Object -Unique)) {   # it may have been moved since
-        $then = Get-List $old $p
-        if ($then -and (Get-Version $then) -eq $X.waiting) { return $true }
-    }
-    $false
 }
 function Get-Outcome {   # what a person wants to know about a skill, in a line
     if ($X.gone) { "$($X.gone); your copies stay as they are" }
@@ -2471,7 +2490,7 @@ function Find-Given {   # the skill in hand at an address that a person has past
     if ($both.Count -gt 1) { return Set-Wrongness folder "$(Get-Label) has $($X.Skill) in several folders: $(@($both | ForEach-Object { Get-Shown $_ }) -join ', '). Paste the address of one of them" }
     $X.path = $both[0]; $true
 }
-function New-Skill($Skill) { [void](Read-State (Join-Path $Root '.none')); $X.Skill = $Skill }
+function New-Skill($Skill) { [void](Read-State (Join-Path $Root '.none')); $X.Skill = $Skill; $G.Fresh = $false }
 function Clear-Address { $G.Replacing = $false; $G.Repair = $false; $G.FromThere = $false; $G.Everywhere = $false; $G.Placing = $false; $G.Latest = $null; foreach ($k in 'Into', 'Gives', 'WasThere', 'Notes', 'Odd') { $G[$k] = @() } }   # the skill in hand is taken without one: nothing gives way
 function Start-Skill($Skill) { New-Skill $Skill; Clear-Address }
 function Test-On($Skill) { Test-File "$Root\$Skill\state" }

@@ -6,7 +6,7 @@
                                          under the name test-skill
     AWK=mawk python3 tests/test.py       with another awk
 """
-import collections, concurrent.futures, datetime, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, textwrap, threading, time, traceback
+import collections, concurrent.futures, datetime, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, textwrap, threading, time, traceback, urllib.parse
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hosts, names, terminal
@@ -306,10 +306,10 @@ def a_version_waits():
     h.daily()
     check('a day without news costs one request', [a for a in world.asked if NAME not in a] == ['github.com/maker/skills.git/git-upload-pack'], world.asked)
     r.push({'skills/demo/new.txt': '3'})
-    h.daily()
+    h.daily(0.1)
     h.daily(1.5)
     r.push({'skills/demo/new.txt': '4'})
-    h.daily(1)
+    h.daily(0.4)
     check('another version starts the wait anew', h.has(AGENTS, {'new.txt': None}))
     h.daily(1.5)
     check('and it is still waiting a day and a half later', h.has(AGENTS, {'new.txt': None}))
@@ -321,6 +321,130 @@ def a_version_waits():
     h.daily()
     h.daily(2.1)
     check('an edited file that the author has not changed stays, one of zero bytes is put right with the next version', h.has(CODEX, {'same.txt': 'mine', 'new.txt': '5'}) and h.has(AGENTS, {'same.txt': 'same\n'}))
+
+
+@scenario
+def the_wait_by_the_log():
+    """For how many days a version has been there without a break the log of the host tells, not the program's first look."""
+    log = lambda asked: re.search(r'HEAD@\{\d+\.days', urllib.parse.unquote(asked)) or '/events' in asked
+
+    def published(host):
+        r = world.repo('maker/skills', {**under('skills/demo', V1), 'README.md': 'w'}, host=host)
+        r.push({'README.md': 'x'}, ago=50)   # else the log of Codeberg does not tell whether the branch is new
+        return r
+
+    def is_on(host='github.com'):
+        h, r = Home(), published(host)
+        h.put(AGENTS, V1)
+        h.do('add', f'https://{host}/maker/skills{TREE[host]}skills/demo')
+        check('(it is on)', h.state() and h.state()['version'], h.out)
+        r.push({'README.md': 'y'})
+        h.daily()
+        return h, r
+    for host in TREE:
+        h, r = is_on(host)
+        r.push(under('skills/demo', V2))
+        world.later(1)
+        r.push({'README.md': 'z'})
+        world.asked.clear()
+        h.daily(4)
+        check(f'{host}: one that came and lay there while the computer was off is put in at the first check', h.has(AGENTS, LATER) and not h.state()['waiting'], h.state())
+        check(f'{host}: that costs one counted question more than another version', host != 'github.com' or len(counted()) == 2, world.asked)
+        r.push({'skills/demo/new.txt': '1'})
+        h.daily(1.2)
+        check(f'{host}: one of yesterday waits the day that is left', h.state()['waiting'] and h.has(AGENTS, {'new.txt': None}), h.state())
+        world.asked.clear()
+        h.daily(0.8)
+        check(f'{host}: and the log is not asked again', h.has(AGENTS, {'new.txt': None}) and not [a for a in world.asked if log(a)], world.asked)
+        h.daily(0.1)
+        check(f'{host}: then it comes', h.has(AGENTS, {'new.txt': '1'}), h.state())
+        for n in '234':
+            r.push({'skills/demo/new.txt': n})
+            h.daily(7)
+            check(f'{host}: a version every week and a start every week: each comes', h.has(AGENTS, {'new.txt': n}), h.state())
+        # Hacked, taken back, and hacked again.
+        for how in 'a commit', 'force':
+            for new in False, True:
+                h, r = (Home(), published(host)) if new else is_on(host)
+                good = r.head
+                r.push({'skills/demo/new.txt': 'evil'})
+                world.later(1)
+                if how == 'force':
+                    r.log.append((world.now(), good))
+                    hosts.git(r.dir, 'update-ref', 'refs/heads/main', good)
+                    r.files['skills/demo/new.txt'] = None
+                else:
+                    r.push({'skills/demo/new.txt': None})
+                world.later(1)
+                r.push({'skills/demo/new.txt': 'evil'})
+                world.later(0.5)
+                if new:
+                    h.put(AGENTS, V1)
+                    h.do('add', f'https://{host}/maker/skills{TREE[host]}skills/demo')
+                else:
+                    h.daily(0)
+                waits = lambda: h.has(AGENTS, {'new.txt': None}) and (h.state() or {}).get('waiting')
+                check(f'{host}: taken back by {how} yesterday and there again: it waits' + (' when it is turned on, too' if new else ''), waits(), f'{h.out} {h.state()}')
+                h.daily(1.5)
+                check(f'{host}: for all its days', waits(), h.state())
+                h.daily(0.4)
+                check(f'{host}: and no longer', h.has(AGENTS, {'new.txt': 'evil'}), h.state())
+        # The log says nothing.
+        for what in (503, b'down'), (429, b'slow down'), (404, b''):
+            h, r = is_on(host)
+            world.instead = lambda asked: what if log(asked) else None
+            r.push(under('skills/demo', V2))
+            h.daily(5)
+            check(f'{host}: the log answers {what[0]}: it waits from now on', h.code == 0 and h.state()['waiting'] and h.has(AGENTS, V1) and not h.state()['error'], h.state())
+            world.instead = None
+            h.daily(1.8)
+            check(f'{host}: as long as another', h.has(AGENTS, V1), h.state())
+            h.daily(0.1)
+            check(f'{host}: and no longer', h.has(AGENTS, LATER), h.state())
+    # The day of the first question that gets no answer ends the count.
+    h, r = is_on()
+    h.do('add', 'demo', '--safe-days', '7')
+    r.push(under('skills/demo', V2))
+    world.instead = lambda asked: (503, b'down') if 'HEAD@{4.days' in asked else None
+    h.daily(9)
+    world.instead = None
+    h.daily(3.8)
+    check('of nine days three are known: four are left', h.has(AGENTS, V1), h.state())
+    h.daily(0.1)
+    check('and not more', h.has(AGENTS, LATER), h.state())
+    # What a merge brings in may bear any date: the files themselves decide.
+    h, r = is_on()
+    r.push(under('skills/demo', V2))
+    feed = lambda asked: re.search(r'/commits/[^/]+/skills/demo\.atom', asked)
+    world.instead = lambda asked: (200, b'<entry><id>tag:github.com,2008:Grit::Commit/' + b'a' * 40 + b'</id></entry>') if feed(asked) else None
+    h.daily(1)
+    check('the feed names one and the same commit for every day, but the files were others: it waits', h.state()['waiting'] and h.has(AGENTS, V1), h.state())
+    world.instead = None
+    h.daily(1.8)
+    check('for all its days', h.has(AGENTS, V1), h.state())
+    # A main branch made anew answers with its oldest state.
+    h, r = is_on()
+    r.new_branch(under('skills/demo', V2))
+    h.daily(1.5)
+    check('a branch made anew yesterday: it has been there for a day, not for two', h.has(AGENTS, V1) and h.state()['waiting'], h.state())
+    h.daily(0.8)
+    check('one is left', h.has(AGENTS, V1), h.state())
+    h.daily(0.1)
+    check('and no more', h.has(AGENTS, V2), h.state())
+    # Changed first, moved later: it is the same version.
+    h, r = is_on()
+    r.push(under('skills/demo', V2))
+    world.later(3)
+    r.push({**under('skills/demo', {k: None for k in {**V1, **V2}}), **under('new/demo', LATER)})
+    h.daily(1.5)
+    check('one that has been moved since is as old as it is', h.has(AGENTS, LATER) and h.state()['path'] == 'new/demo', h.state())
+    # A skill that is the whole repository.
+    h, r = Home(), world.repo('maker/demo', V1)
+    h.put(AGENTS, V1)
+    h.do('add', 'https://github.com/maker/demo')
+    r.push(V2)
+    h.daily(5)
+    check('a repository that is one skill', h.has(AGENTS, LATER), h.state())
 
 
 @scenario
@@ -484,7 +608,7 @@ def folders_that_come_and_go():
     h.do('add', 'demo')
     check('another skill of the same name is left alone, and it is said', h.has(CLAUDE, foreign) and 'Left alone' in h.out, h.out)
     r.push({'skills/demo/new.txt': '1'})
-    h.daily()
+    h.daily(0.1)
     h.put(CODEX, V1)
     world.asked.clear()
     h.daily()
@@ -2470,7 +2594,7 @@ def moved_to_another_folder():
 
     h, r = on()
     r.push({**gone('skills/demo'), **under('new/demo', LATER)})
-    h.daily()
+    h.daily(0.1)
     r.push({**gone('new/demo', LATER), **under('newer/demo', LATER)})
     h.daily(1)
     check('moved once more while it waits: the wait goes on', h.state()['there'] == 'newer/demo' and h.has(AGENTS, V1), h.state())
@@ -2483,7 +2607,7 @@ def moved_to_another_folder():
     check('another name and another text: not looked into while it is younger than the wait', 'removed it' in h.state()['gone'] and not world.downloads(), h.state())
     r.push({'README.md': 'something'}, ago=-2.5)
     h.daily(2.5)
-    check('later it is known by the name inside', h.state()['there'] == 'src' and h.state()['waiting'] and not h.state()['gone'], h.state())
+    check('later it is known by the name inside, and as it has been there for so long it comes at once', h.state()['path'] == 'src' and h.has(AGENTS, {'SKILL.md': md('demo', 'all', 'new')}) and not h.state()['gone'], h.state())
 
     h, r = on(folder='')
     r.push({**gone('', [f for f in V1 if f != 'same.txt']), **under('skills/demo', V1)})
@@ -2509,7 +2633,7 @@ def moved_or_another_skill():
     check('and it is not looked for again without a new commit', not counted(), counted())
     r.push({'b/demo/SKILL.md': None})
     h.daily()
-    check('one of them goes: the other is it', h.state()['there'] == 'a/demo' and h.state()['waiting'] and not h.state()['gone'], h.state())
+    check('one of them goes: the other is it, and has been there for its days', h.state()['path'] == 'a/demo' and h.has(AGENTS, V2) and not h.state()['gone'], h.state())
 
     h, r = on()
     r.push({**gone('skills/demo'), **under('a/one', V1), **under('b/two', V1)})
@@ -2589,7 +2713,7 @@ def moved_with_another_beside_it():
     h.daily()
     check('nor one that came later, but before ours went', 'removed it' in h.state()['gone'], h.state())
     r.push(under('c/demo', V2))
-    h.daily()
+    h.daily(0.1)
     check('a new folder goes before it', h.state()['there'] == 'c/demo' and h.state()['waiting'] and not h.state()['gone'], h.state())
     r.push({'README.md': 'z'})
     h.daily(1)
@@ -2613,7 +2737,7 @@ def moved_with_another_beside_it():
     h.daily()
     check('two of its name, and a file left behind', 'no SKILL.md' in h.state()['refused'], h.state())
     r.push(gone('b/demo', other))
-    h.daily()
+    h.daily(0.5)
     check('one of them goes: the other is it', h.state()['there'] == 'a/demo' and h.state()['waiting'] and not h.state()['refused'], h.state())
     h, r = on(more=under('b/demo', V1))
     r.push(gone('skills/demo'))
@@ -2716,7 +2840,7 @@ def a_commit_elsewhere():
         h.daily()
         check('a commit elsewhere in the repository costs no counted request', not counted() and h.state()['head'] == r.head and h.state()['day'] != '2000-01-01', world.asked)
     r.push(under('skills/demo', V2))
-    h.daily()
+    h.daily(0.1)
     check('a change of the skill is seen the same day', h.state()['waiting'], h.state())
     r.push({'README.md': 'z'})
     world.asked.clear()
@@ -3991,11 +4115,18 @@ def the_program_itself():
     h.daily(2.1)
     check('and after two days it renews itself', h.installed().read_bytes() == new.read_bytes())
     check('the state of the skills is untouched', h.has(AGENTS, LATER) and h.code == 0 and h.state()['version'])
+    newer = program('0.12.0')
+    own.push({SCRIPT.name: newer.read_bytes()})
+    world.later(1)
+    own.push({'README.md': 'another'})
+    h.daily(4)
+    check('one that has been there for days already comes at the first check', h.installed().read_bytes() == newer.read_bytes(), h.state('.program'))
+    new = newer
     own.push({SCRIPT.name: old.read_bytes()})
     h.daily()
     h.daily(2.1)
     check('it does not go back to an older one', h.installed().read_bytes() == new.read_bytes())
-    own.push({SCRIPT.name: new.read_text(encoding='utf-8').replace('9', '11', 1)[:-200]})
+    own.push({SCRIPT.name: program('0.13.0').read_text(encoding='utf-8')[:-200]})
     h.daily()
     h.daily(2.1)
     check('nor to half a file', h.installed().read_bytes() == new.read_bytes())

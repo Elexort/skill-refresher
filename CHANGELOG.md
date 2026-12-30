@@ -19,6 +19,8 @@ What changes for those who use it. Nothing has been released yet: the versions b
 - An address that you paste is checked at once: only this very skill is looked for there.
 - The address of a skill's old folder works too after its author has moved it, in `install` and in the dialogue, even if it has been changed since.
 - If a site does not answer, the question is asked a second time before the program gives up.
+- The days of the wait are counted by the site's own log: a version that has been there unchanged for so long comes at the first check, also after
+  the computer has been off for a while. One that was taken back meanwhile and has come again waits anew.
 - Ctrl+C at any moment leaves the terminal as it was and nothing half done.
 - `add-all` and "choose all" take skills installed with `git clone` too. In a folder under git a file that you have edited stays,
   and the others are updated; it is left as it is if the new version changes the same file, or if there are commits that the main
