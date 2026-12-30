@@ -48,11 +48,16 @@ And: a skill that its author has moved is followed while it is on, but not found
 
 ## less-code
 
-Debt; after the developer's trial of 0.6.0, at the latest before `release`. With 0.6.0 both scripts have doubled, to 3,400 and 3,600 lines, mostly for what stays and what gives way in a skill's folder
-and for breaks at any place; each change is made twice, by hand, in two languages. An architecture critic that has not seen the work looks at both and says what can be merged or dropped without breaking a
-promise of README, and which rare case costs more than it is worth (that is for the developer to decide). Known: `old`, the base and `own` say in three ways what a folder may have; the history is read twice at
-a first `add` with an address; the three rankings of `one-way-to-find`. Also to be answered: should the sources lie in parts that one step puts together into the two files?
-`tests/test.py` and `tests/paths.py` hold the behaviour.
+Debt; after the developer's trial of 0.6.0 and before `release`. With 0.6.0 both scripts have doubled, to 3,400 and 3,600 lines. A critic who had not seen the work read both on 30 December: `work/less-code/critique/critique.md`, with the
+lines that each capability and rare case costs, and seven steps in order. In short: the structure is right, and the twins have not drifted apart. What makes the program hard is that whatever gives way is deleted without a copy, so it has to be certain
+first; and that a folder which gives way is filled in its place, file by file.
+
+For the developer to decide: is the last one that gave way kept, one for each folder, for a month (then some 130 to 150 lines in each script are needless, and a wrong guess costs a command instead of a key)? They have once refused to put things aside, because old copies
+would pile up; one of 12 KB that goes by itself does not. And are a checkout broken off by a kill, and the finest rule on a change of source, worth some 50 lines each? The form of the state changes with it (one record for each folder): easy before
+`release`, dear after it.
+
+Then, without their word: in sh one form of "no answer" and one helper for rows about a folder; shorter lines; a test that compares the texts of both scripts; the variable `judging`, set and never read; `one-way-to-find`; a folder that gives way is built beside its place and renamed; sources in
+parts, joined by one step, last.
 
 ## seldom-on
 

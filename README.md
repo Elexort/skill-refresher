@@ -150,6 +150,8 @@ the skill's folder.
 **What it updates**
 
 - A version is what is in the skill's folder. Changes in the rest of the repository do not count.
+- Updates skills, not the programs that they teach to use. If a new version speaks of commands that such a program on your computer does not
+  have, update that program too.
 - Compares files by their checksums and downloads only those that have changed.
 - Before installing checks that the skill is whole and does not pass off links to other people's files as its own.
 - A file of the skill that you have edited stays as long as the author does not change it. When they do, theirs takes its place: so
@@ -159,7 +161,8 @@ the skill's folder.
 - When you turn on a skill that something else has installed, the program finds out which version it is and what you have edited in it, by
   the history of each file that does not fit. A file that may be your own as well as an edited one counts as your own. If the site does not
   answer, nothing is replaced that day. If something does not fit any version and a newer one still waits, that folder is updated when the
-  wait is over. If it cannot be found which version it is, all the files of the skill are replaced.
+  wait is over. If it cannot be found which version it is, all the files of the skill are replaced, and
+  so is a file of your own that has the name of one of them.
 - A file that the author keeps by Git LFS cannot be downloaded: yours stays while the author does not change it. A version that changes it is not
   installed, and `status` says so.
 - `status` names the files that are not as the author has them, whether edited, damaged or missing. `install` with the address of the skill's page

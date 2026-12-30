@@ -1,6 +1,6 @@
 # Architecture
 
-One program, written twice: two scripts that do the same, one for each family of systems.
+One program, written twice: two scripts that do the same, one for each family of systems. A critic read both on 30 December 2026, at `feb0b1b`; what follows from it is in `ROADMAP.md`, `less-code`.
 
 - `skill-refresher.sh`: macOS and Linux; POSIX sh, curl and the usual small tools.
 - `skill-refresher.ps1`: Windows; PowerShell 5.1.
@@ -136,6 +136,8 @@ The scheduler starts `run <skill>` at login and at noon.
   gives a result back only under a longer one (`tests/names.py` looks for it), and work on another skill begins with `new_skill`.
   In PowerShell a parameter or a variable of a function hides a constant of the same name from everything that is called (`-Own` hid the
   list `$Own`), whatever the case of its letters (`tests/names.py` looks for this too); and a list that holds only the number 0 is false: ask `.Count`.
+- In the sh script "no answer" is 1 in some functions and 2 in others: read the comment of a function before you call it, for no answer must never pass for a no.
+- Some texts are read by the program itself: `no SKILL.md`, `NOT_AS`, what `set_source` looks for in `$wrong`. Whoever improves a sentence searches both scripts for it first.
 - The whole script is one block, so that half a download does nothing. In `irm | iex` it runs inside the user's own
   session: no `exit`, no `$script:` variables, no preferences changed outside the block.
 - On Windows only the starters may lie in the PATH folder. Not the script: PowerShell takes a `.ps1` of the same name first,
