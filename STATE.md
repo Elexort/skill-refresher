@@ -13,7 +13,13 @@ developer's word («Для прогонов можем сделать репоз
 - `table.md` was held against README by a reader who had not seen the program: `second-look.md`, 16 groups; what is left of them is in `ROADMAP.md`.
 - I ran the chains of 35 and 37 on 37f2bc6 in WSL at every place of the break: all in order. Windows is still to come.
 
-**Nothing waits for the developer's answer now.** Their last one (30 December): «Берём правило», a version counts as found if at least half of the files fit, those of less than 20 bytes not counted; at the end of the brief. It is built (`6fe3301`); only the chains that it concerns are run once more, by the second agent, on the commit
+**Waits for the developer's answer** (asked on 30 December, 12:35): «Берём с этими уточнениями и в таком порядке?» It is about their own idea (the end of `work/second-version/menu/developer.md`): what has to go and is not certainly the author's is moved to the folder for temporary files, and a loud note in the skill's folder
+says where to. My four points on it: (1) on macOS and Linux `/var/tmp`, not the usual one (Linux: `/tmp` lives in memory on new systems and goes at a restart, at the latest after 10 days, `/var/tmp` 30 days; macOS: `$TMPDIR` 3 days without being opened, `/var/tmp` is to outlive a restart, to be checked on a real one; Windows: `%TEMP%` is hardly ever cleaned);
+(2) always, when a file goes that is not exactly one of the author's, also an edited one that an ordinary update replaces; only what is in the way is moved, the rest of the person's stays; (3) the program deletes the note once the files are gone; (4) a folder under git with changes that are not pushed is still not replaced, but asked in a simple way.
+What goes with it: putting an old folder back after a kill, holding an edited copy against all old versions (the price: an old copy with an edited SKILL.md, given an address, moves as a whole, with the login beside it), the rare cases of git. Estimate: some 200 of 3,400 lines in each script, some 350 with the critic's other steps.
+Order I proposed: the trial of 0.6.0 as it is, for the questions and commands do not change; then one rework of all this with their remarks; the chains once more; only then `main`.
+
+**Decided before:** their answer of 30 December, «Берём правило», a version counts as found if at least half of the files fit, those of less than 20 bytes not counted; at the end of the brief. It is built (`6fe3301`); only the chains that it concerns are run once more, by the second agent, on the commit
 I name to it (its contents have to be longer than 20 bytes for that), and the whole suite at GitHub.
 
 README says now, as promised on 30 December, that the program updates skills and not the programs they teach to use (`browser-use` is the case), and that a file of the person's own goes too where the version of a copy is not found (finding 48; left as it is, the developer was told).
