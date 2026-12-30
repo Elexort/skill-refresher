@@ -27,6 +27,7 @@ They were tried on `7d1ce09`, which does not know of moving yet, and on `1c07032
 **Seen on `7d1ce09`, to be looked at again once clones are done:**
 
 2. `other clone new file: install`: "What lies there now stays until the new version can be put in its place" is said although ours has been put there in the same start.
+3. In a folder that cannot be written to the shell's own complaint ("mv: cannot move …", "rm: cannot remove …: Permission denied") stands in the answer, besides the program's sentence; seen on both commits: `its clone with own, claude link to other clone: in use, install other`.
 
 **The wait by the site's own log** (`BY_LOG` in `tests/paths.py`; None: a version may come by either count, True: by the log alone). With True today's version is odd in 10 of the 22 chains, as it should be: a version that has lain there for days waits once more, and one that was up two days ago, withdrawn, and published again an hour ago passes for old when the skill is turned on: `plain: new version, days pass, withdrawn, one day, published again, half a day, on, comes`.
 
@@ -36,4 +37,5 @@ They were tried on `7d1ce09`, which does not know of moving yet, and on `1c07032
 - `install` with the address, and a file of the person's own under a name that the version has too: moved, by "every file of the skill that is not as the author has it".
 - A clone with git's own lock left in it, or with a commit that only a tag has: may stay or be moved away as a whole.
 - An old copy that is exactly the author's and goes from a second folder (Codex): may be deleted instead of moved.
+- An edit in a clone after a kill in the middle of git's update: git may refuse because of it, as ever, or it is moved away.
 - After a kill the answer of the next command need not say where the former skill lies, if the note does.
