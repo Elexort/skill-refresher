@@ -49,9 +49,7 @@ parts: afterwards, if still wanted. The brief: `work/less-code/rework/brief.md`.
 
 ## seldom-on
 
-After `second-version`; to be discussed with the developer first, for it changes a rule of `CLAUDE.md` (the wait is counted from when we first saw a version). On a computer that is on once a week a version that has been public for
-weeks waits two days more from the check that first sees it, and if the author publishes something every week it never comes. When a skill is turned on, the host's own log already tells whether the version was there N days ago
-(`old_enough`); the daily run could ask the same of a version that it sees for the first time. It would also help where an author pushes every day: there a folder that is new to the program waits for good. The log cannot be forged by the author, and the age of the repository and of its branch is checked. Two or three requests for each new version, mostly uncounted.
+In this version, by the developer's word (30 December); the last step of `less-code`, its brief says how. On a computer that is on once a week a version that has been public for weeks waits two days more from the check that first sees it, and if the author publishes something every week it never comes. The host's own log tells whether it has lain there for that long already.
 
 ## release
 

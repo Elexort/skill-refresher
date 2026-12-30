@@ -82,6 +82,19 @@ Where a step would cost more than it wins, say so in the plan and leave it out.
 And the item `one-way-to-find` of `ROADMAP.md`, with step (7). Its last paragraph is a small new thing: a skill that its author has moved is to be found also when it is turned on for the first time, by name or by the address of its old folder. See first which of these cases work already (`moved_and_added` and the scenarios before it); if the one way
 does not bring the others nearly for nothing, say what they would cost instead of building them.
 
+## The wait, by the site's own log
+
+The item `seldom-on` of `ROADMAP.md`; the developer has agreed on 30 December, and the rule in `CLAUDE.md` says it already. A commit of its own, when (7) is through.
+
+- When a check sees a version for the first time, it asks the host's log, as turning on does (`old_enough`): has it lain there for as long as the wait? Then it is due at once. If not, and wherever the log gives no answer or a host has none, it waits as today from when it was first seen (`seen`). That count stays, by the developer's word: sites may come that have no log. The log is asked once for each
+  version, not every day: the day on which the version is due comes out the same.
+- **It must not be weaker than the count of today.** `old_enough` compares two moments only. A hacked version that was up two days ago, was withdrawn yesterday and is up again now would pass for old, just while somebody fights over the repository; when a skill is turned on this is so already. So it has to have been there **all the time**: the last commit that touched the folder is the same now and then. At
+  GitHub one uncounted question tells the latter, `commits/HEAD%40%7B2.days.ago%7D/{folder}.atom` (tried on three repositories on 30 December), and `touch_of` asks the former anyway. A history that was pushed by force shows nothing of that: look once more in the middle of the wait. The lists of files still have to be the same, for a merge brings in commits with any date.
+- No answer is not a yes: then it waits.
+- Scenarios: a computer that was off while a version came and lay there for more than the wait: in at the first check; one that came yesterday: waits; a version every week and a start every week: comes; withdrawn by a commit and by force, and published again: waits; the log silent, or refusing: waits from now; the same when a skill is turned on, and for the program's own renewal.
+- README, "When it updates", in place of "The days are counted from the check that first saw the version …": "The days are counted by the site's own log, which an author cannot forge: a version that has been there unchanged for so long is put in at the first check, also after the computer has been off for a while. If the site has no such log or does not answer, they are counted from the check that
+  first saw the version, by the clock of the site. If another version comes out meanwhile, the count starts anew."
+
 ## Constraints
 
 - The computer is the developer's, and they work at it, with Unity open: on 30 December 2 of 32 GB were free. One suite at a time, `--together 4`, 2 while less than 1 GB is free; WSL is faster than Windows. No windows, not even hidden ones. Nothing of the program is started in the real home folder.

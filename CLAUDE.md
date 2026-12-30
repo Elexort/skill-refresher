@@ -14,7 +14,8 @@ there two days later. A tag publishes nothing.
 - `skill-refresher.ps1` stays ASCII: PowerShell 5.1 reads a file without a BOM in the local code page.
 - A version that is still waiting must not be downloaded, not even to compare it: the wait is there
   against hacked versions.
-- The wait is counted from when we first saw a version, by the git host's clock. A commit's date is set by
+- The wait is counted by the git host's own log: a version that has lain there unchanged for so long is put in at once. Where a host has no such
+  log or does not answer, it is counted from when we first saw the version, by the host's clock; this count stays, for hosts may come that have no log. A commit's date is set by
   its author and can be forged, the machine's clock can be moved, releases do not exist everywhere.
 - No lists and no special cases for particular skills. A narrow sign by which the program itself decides something about a skill or a
   computer is agreed with the developer first: such a thing guesses wrong in silence.

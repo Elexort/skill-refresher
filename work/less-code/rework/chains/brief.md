@@ -8,6 +8,7 @@ For the agent that has made `tests/paths.py` and `tests/paths_folders.py`. What 
 - An edited file that an update replaces, a file in the way of an unknown version, a skill or a clone that gives way: moved. A file of the person's own under a name that the author brings for the first time stays, and is from then on an edited file.
 - After a kill nothing goes back: a folder holds the former skill whole, or ours whole, or it is empty and the next start puts ours there.
 - The tests' folder for temporary files is their own, on the same disk and, in some chains, on another one (in WSL `/tmp` and `/mnt/c` are two disks; on Windows a path with `\\?\` before the drive counts as another disk for `[IO.Directory]::Move`).
+- The wait (decided on 30 December; in `../brief.md`, "The wait, by the site's own log"; it comes in late, after step 7): a version that has lain at the host unchanged for as long as the wait is put in by the first check that sees it. So "new version, days pass, a run" brings it at once. One that was withdrawn meanwhile and published again waits.
 - Your two false alarms from the random orders.
 
 ## 2. A new step: a host that is silent at one question
