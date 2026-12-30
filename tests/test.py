@@ -122,8 +122,9 @@ if not WINDOWS:
     for n, t in STUBS.items():
         (WORK / 'bin' / n).write_text(t)
         (WORK / 'bin' / n).chmod(0o755)
-    if os.environ.get('AWK'):
-        (WORK / 'bin/awk').symlink_to(shutil.which(os.environ['AWK']))
+    for n in 'awk', 'sh':   # another one than the system's
+        if os.environ.get(n.upper()):
+            (WORK / 'bin' / n).symlink_to(shutil.which(os.environ[n.upper()]))
 
 
 MOVED = {'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'AUTOHAND_HOME', 'GROK_HOME', 'HERMES_HOME', 'OPENCLAW_STATE_DIR', 'QWEN_HOME', 'REASONIX_HOME', 'VIBE_HOME'}
@@ -5371,6 +5372,8 @@ def both_scripts():
     check('in the sh script no function reads a variable that another has overwritten', not list(names.overwritten(sh)), list(names.overwritten(sh)))
     check('and none reads one that only its own last call can have set', not list(names.kept(sh)), list(names.kept(sh)))
     check('which that check finds', [w.split(': ')[1] for w in names.kept(sh.replace('lists=0 all_read=', 'lists=0'))] == ['$all_read is what the last call has left'])
+    check('in $( ) every pattern of case has its opening bracket: the sh of macOS needs it', not list(names.unopened(sh)), list(names.unopened(sh)))
+    check('and that check finds one', list(names.unopened(sh.replace('(2) label=$elsewhere', '2) label=$elsewhere')))[0].endswith(': 2)'), list(names.unopened(sh.replace('(2) label=$elsewhere', '2) label=$elsewhere'))))
     check('in the .ps1 no function has a variable of its own with the name of a constant', not list(names.hidden(ps)), list(names.hidden(ps)))
     check('and that check finds one', list(names.hidden(ps.replace('\nfunction Get-Unbroken($Text)', '\nfunction Get-Unbroken($own)'))) == ['Get-Unbroken hides $own'])
     here, there = names.said(sh), names.said(ps)

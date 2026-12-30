@@ -2618,10 +2618,10 @@ what_was_there() {   # for the answer: whose are the copies that give way, as fa
         case $was/$with in */link) printf 'link\t%s\t%s\n' "$d" "$(real_path "$d")"; continue ;; in/*|out/*) ;; *) continue ;; esac
         # What was on until now is said by itself.
         [ -z "$(record_of "$T/was_on" "$d")" ] || on_from_here || continue
-        known=$(now="$host $repo"; recorded "$d"; case $? in
-            0) if ! alike_names "$now" "$host $repo"; then label=$(source_in_full); elif [ -e "$d/.git" ]; then echo "a git clone of this very skill"; exit; else exit; fi ;;
-            2) label=$elsewhere ;;
-            *) exit ;; esac
+        known=$(now="$host $repo"; recorded "$d"; case $? in   # without the opening brackets the sh of macOS takes the first pattern for the end of $( )
+            (0) if ! alike_names "$now" "$host $repo"; then label=$(source_in_full); elif [ -e "$d/.git" ]; then echo "a git clone of this very skill"; exit; else exit; fi ;;
+            (2) label=$elsewhere ;;
+            (*) exit ;; esac
          # An installer's record is one of the past: nobody has looked since whether the skill is still from there.
          if [ -e "$d/.git" ]; then echo "the skill from $label"; elif [ -n "$from_gh" ] || [ "$d" = "$(real_path "$HOME/$SHARED/$skill")" ]; then echo "a skill once installed from $label"; fi)
         if [ -z "$known" ]; then known="another skill of the same name or one changed by hand"; ! spoilt "$d/SKILL.md" - || known="with an empty or damaged SKILL.md"; fi
