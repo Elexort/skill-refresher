@@ -15,7 +15,7 @@ only by the command `install`. A new version waits 2 days before it is put in pl
 | `skill-refresher status` | what is updated and from where, whether a new version waits and until when, which files are not as the author has them, for GitHub a link to the last changes, the last error, whether the task was switched off in the system's scheduler |
 | `skill-refresher add <skill>` | turns updates of an installed skill on, or changes the settings if they are on. With the address of its page in place of the name that address counts: whatever is installed under the skill's name and is not from there is replaced by the skill from there, without a question |
 | `skill-refresher add-all` | turns them on for every skill found, and says why for those it leaves out |
-| `skill-refresher install <address> <programs>` | installs a skill from the address of its page into the programs named, and turns its updates on. Another skill that they have under that name is deleted without a question, with everything in its folder, and if the skill was updated from elsewhere, this address takes over in every program that has it; `--all` in place of the names: into all found |
+| `skill-refresher install <address> <programs>` | installs a skill from the address of its page into the programs named, and turns its updates on. Another skill that they have under that name is moved away without a question, with everything in its folder, and if the skill was updated from elsewhere, this address takes over in every program that has it; `--all` in place of the names: into all found |
 | `skill-refresher remove <skill>` | turns them off for a skill; the skill stays |
 | `skill-refresher remove-all` | turns them off for all |
 | `skill-refresher uninstall` | turns all off and deletes the program; the skills stay |
@@ -52,15 +52,15 @@ powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/E
   list is there too, and `-1` leaves. `Universal` is the folder that most programs read; Claude Code does not.
 - `add-all`, `remove-all` and `uninstall` only when the user has said that they want all of them.
 - Always give a command. Without one the program asks questions, which only a person can answer in a terminal.
-- After `add` and `install` tell the user what the program answered: from where the skill is updated, what waits until when, and what was
-  there before. If that was from another source, the answer has the command that takes it back: run it if the address was a mistake.
+- After `add` and `install` tell the user what the program answered: from where the skill is updated, what waits until when, what was
+  there before and where it lies now. If the address was a mistake, turn the skill off with `remove` and put the former folder back in its place.
 - In a folder kept up to date a file that the user has edited stays until the author changes that file; then the author's takes its
   place, and the user's is moved to the folder for temporary files, which the system clears some day. `WHERE_ARE_MY_OLD_FILES.txt` in the
   skill's folder, `status` and the answers say where it is. If the user wants to keep an edit for good, it belongs in a file of another name. To repair a skill, or to undo edits, run
   `install` with its address and the program: the author's files come back, edited ones are moved away, files that the skill does not have stay. Run it only
   if the user wants their edits out of there.
-- No copy is kept of another skill that an address replaces. If one of this name may be the user's own work, tell them before you
-  run `install`, or `add` with an address.
+- Another skill that an address replaces is moved to that folder too, as a whole. If one of this name may be the user's own work, tell them
+  before you run `install`, or `add` with an address: the system may clear that folder.
 - When `add` or `install` refuses, tell the user why. Do not look for a way around it. "Changes that are not pushed" are the user's
   own work in a git folder, and so may be "commits that are not in main": do not push, commit, merge or throw them away unasked, and do not give an
   address to get past them. If the answer names files that are "not in this version", leave them: settings and logins may be among them. If `add` says that the skill is not installed and shows

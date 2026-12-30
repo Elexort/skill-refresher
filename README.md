@@ -47,10 +47,10 @@ says so. The full path always works: `~/.local/bin/skill-refresher`, on Windows
 - `skill-refresher install <address of the skill's page>`: install a new skill and keep it up to date. It asks into which programs.
   To do without the question, name them in the command, as they stand in the list and without quotes, for example
   `Universal Antigravity LM Studio`, or write `--all`: every program found. What the programs you choose have under the skill's
-  name is replaced without a question.
+  name is replaced without a question; nothing of it is deleted, it is moved away.
 - `skill-refresher add <skill>`: turn on updates of a skill that you have already. Instead of its name you can give the address of
   its page: what you have under the skill's name is then replaced by the skill from there, unless it is from there already. The program
-  says what was there before and, if it knows, how to take it back.
+  says what was there before and where it has been moved.
 - `skill-refresher add-all`: turn on updates of all skills found. If one cannot be turned on, it says why. One that is
   only a link to a folder where somebody develops it, it leaves out.
 - `skill-refresher status`: what is updated and from where, whether a new version is waiting and until what day, whether all
@@ -86,8 +86,8 @@ powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/E
 `exa-search` stands for the name of an installed skill. The program finds out by itself where it is from and turns its
 updates on. If the author is not certain, it turns nothing on and shows a ready command for each one it has found: let the
 user choose. If the address of the skill's page is known for certain, it can be given instead of the name: the address counts, and
-a copy from elsewhere is replaced without a question. The answer says what was there before and, if that is known, gives the command that
-takes it back. It is safe to repeat the command.
+a copy from elsewhere is replaced without a question. The answer says what was there before and where it has been moved. It is safe to
+repeat the command.
 
 A new skill is installed by the same command with `install` in place of `add`:
 
@@ -96,7 +96,7 @@ install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search Uni
 ```
 
 It never asks when the programs are named. A copy of the skill that is there already is brought to the latest version, and another
-skill of the same name is replaced as a whole. Without them, if there is no terminal, it changes nothing and answers with the programs
+skill of the same name is moved away as a whole; the answer says where to. Without them, if there is no terminal, it changes nothing and answers with the programs
 found on this computer, by the names that the command takes, and with a command ready to be copied: let the user choose. `--all`
 means all of them.
 
@@ -166,9 +166,8 @@ nothing of its own but a note, if something of yours had to be moved out of ther
   then on counts as one that you have edited. Only a folder in the place of a file, or a file in that of a folder, is moved away at once.
 - When you turn on a skill that something else has installed, the program finds out which version it is and what you have edited in it, by
   the history of each file that does not fit. If the site does not
-  answer, nothing is replaced that day. If something does not fit any version and a newer one still waits, that folder is updated when the
-  wait is over. If it cannot be found which version it is, because `SKILL.md`
-  and most of the other files have been changed, the author's files are put in, and those of yours that have the same names are moved away.
+  answer, nothing is replaced that day. If it cannot be found which version it is, because `SKILL.md` has been edited or is damaged, the
+  author's files are put in, and those of yours that have the same names are moved away.
 - A file that the author keeps by Git LFS cannot be downloaded: yours stays while the author does not change it. A version that changes it is not
   installed, and `status` says so.
 - `status` names the files that are not as the author has them, whether edited, damaged or missing. `install` with the address of the skill's page
@@ -184,8 +183,8 @@ nothing of its own but a note, if something of yours had to be moved out of ther
 - A skill installed by `git clone` is updated by git. A file that you have edited, a settings file for example, stays as it is, and the
   others are updated, also if the author has rewritten the history. If the new version changes the very same file, if you have not
   finished a merge, or if there are commits that the main branch of the skill's repository never had, yours or of another branch, the folder is
-  left as it is, and `status` says so and what helps. New files of yours stay. With the address of the skill's page the folder leaves such commits
-  for the author's version, if they are pushed somewhere, to a fork for example; then they are only there.
+  left as it is, and `status` says so and what helps. New files of yours stay. With the address of the skill's page a folder with such commits is moved
+  away as a whole, if they are pushed somewhere, to a fork for example, and an ordinary one comes in its place.
 - A skill behind a link that lies inside another repository is not updated: somebody probably develops it there. If you give the
   address of the skill's page, the link is replaced by a folder that can be updated; what it leads to is not touched.
 
@@ -218,27 +217,25 @@ something of the skill's name lies already.
   `install` replaces every file of the skill that is not as the author has it, moves yours away and names them, `add` leaves edited ones. What an older
   version had and this one has not is deleted if you have not changed it; anything else that the version does not have stays. Where it is
   not certain whether it is your own or left over from an older version, the answer names it once.
-- Another skill of the same name there is **replaced as a whole**, with all that lies in its folder; no copy is kept. If it was
-  installed by `git clone`, new files of yours stay. If there is only a link to a folder elsewhere, the link goes, and
+- Another skill of the same name there is **replaced as a whole**: its folder is moved away with all that lies in it, also if it was
+  installed by `git clone`. If there is only a link to a folder elsewhere, the link goes, and
   what it leads to is not touched; a link to a clone of the very repository of the skill stays, and git updates that clone. Some programs read the universal folder and one of their own too, as Codex does: another skill of the
   name goes from there too, and the new one is in the universal folder only.
 - Not touched, and you are told: a folder under git with changes that are not pushed, and a folder without a `SKILL.md` of its own,
   because other skills may lie in it. This is about a skill's folder that is a repository itself. If the whole folder of skills or your
   home folder lies in a repository of yours, the skills in it are ordinary folders, and changes in them that you have not
   committed are not noticed.
-- The answer says what was there before: from where it was, if that is written down on this computer, with the command that takes
-  it back; else that it was another skill of the name, or one changed by hand.
+- The answer says where to what was there has been moved, and from where it was, if that is written down on this computer; else that it
+  was another skill of the name, or one changed by hand. If it still has to wait for the new version, the answer says so. If the skill was
+  kept up to date from another source, it says from which, with the command that goes back to it.
 - In programs that you have not chosen, another skill of the name is left alone, and you are told.
-- A copy counts as this skill if more than half of the `SKILL.md` of any version is in yours. If yours is as in none of them,
-  because you have edited it, it is empty or damaged, or the author has rewritten the history of the repository since, the other files have to
-  tell which version it is: at least half of them have to be as in some version. Files of less than 20 bytes, and those that are your own,
-  are not counted. If it is fewer, the author's files are put in, and yours of the same names are moved away. A copy whose `SKILL.md` has
-  too little in common with every version that is there today counts as another skill.
-- If the skill is kept up to date already, the new program gets the version that the others have, and a newer one goes on waiting. What
-  lies there under the skill's name and is no known version stays until that one has waited, because it may be a changed copy of it.
+- A copy counts as this skill if its `SKILL.md` is that of any version, or if more than half of it is as in the version that is being
+  installed or was installed last. Any other counts as another skill: an old version that somebody has edited, or one whose `SKILL.md` is
+  empty, too.
+- If the skill is kept up to date already, the new program gets the version that the others have, and a newer one goes on waiting.
 - If it is kept up to date from another source, the address you give takes its place: the latest version from there goes into all
-  the programs that had the skill from the old one, and the wait stays as you have set it. Only the files of the old skill go; what you or
-  the skill have saved beside them stays and is named. If it cannot be downloaded, all stays as it was.
+  the programs that had the skill from the old one, and the wait stays as you have set it. Only the files of the old skill go, those that you had edited are moved
+  away; what you or the skill have saved beside them stays and is named. If it cannot be downloaded, all stays as it was.
 
 **What stays on the computer**
 

@@ -15,17 +15,16 @@ What changes for those who use it. Nothing has been released yet: the versions b
 - "Choose all" asks nothing about skills whose source was not found: it names them. A skill is also found if it lies in a repository
   that was read for another one.
 - The address of a skill's page counts everywhere, in `add` and pasted in the dialogue too: a copy that is not from there is replaced without
-  a question. The answer says what was there before and, if that is known, how to take it back. `add` with the name alone
-  replaces nothing, as before.
+  a question. The answer says what was there before and where it lies now. `add` with the name alone replaces nothing, as before.
 - An address that you paste is checked at once: only this very skill is looked for there.
 - If a site does not answer, the question is asked a second time before the program gives up.
 - Ctrl+C at any moment leaves the terminal as it was and nothing half done.
 - `add-all` and "choose all" take skills installed with `git clone` too. In a folder under git a file that you have edited stays,
   and the others are updated; it is left as it is if the new version changes the same file, or if there are commits that the main
-  branch of the skill's repository never had. With the address of the skill it goes over to the author's version, if these are pushed somewhere. It
-  is updated also when the author has rewritten the history.
-- Nothing of yours is deleted in a skill's folder any more: a file that has to give way to one of the author's is moved to the computer's folder for
-  temporary files, and a note in the skill's folder, `WHERE_ARE_MY_OLD_FILES.txt`, says where to. So do the answer and `status`.
+  branch of the skill's repository never had. With the address of the skill such a folder is moved away as a whole, if they are pushed
+  somewhere, and an ordinary one comes in its place. It is updated also when the author has rewritten the history.
+- Nothing of yours is deleted in a skill's folder any more: a file that has to give way to one of the author's, or a whole folder that has to
+  give way to another skill, is moved to the computer's folder for temporary files, and a note in the skill's folder, `WHERE_ARE_MY_OLD_FILES.txt`, says where to. So do the answer and `status`.
 - In an ordinary folder too a file of the skill that you have edited now stays until its author changes that very file; then theirs takes its
   place. This holds for edits made before the skill was turned on as well. A file of your own stays even if a later version brings one of the
   same name, until the author changes theirs. What is missing, empty or full of zeros is brought again. `status` names the files that are not as the author has them, and `install` with the
@@ -33,13 +32,12 @@ What changes for those who use it. Nothing has been released yet: the versions b
 - `install --all` and "choose all" bring a copy that a program has beside the shared folder up to date as well, or remove it if it is another skill.
 - If another repository has the name of the former one now, the answers say so.
 - If a skill goes over to another source, and back, your own files in its folder stay.
-- An edited copy of an old version is known as this skill, and keeps your files, whichever version it is of.
 - `remove`, `remove-all` and `uninstall` first finish an update that was broken off, without the network; if they are broken off themselves,
-  the next command finishes them. `add` and `install` with an address finish or put back first what was broken off, and `add-all` finishes it too.
+  the next command finishes them. `add`, `add-all` and `install` finish first what was broken off.
 - A `git clone` with commits, stashes or tags that are nowhere else is never replaced.
 - Windows: large files are compared fast and in little memory.
-- Files of an older version are deleted also from a copy whose `SKILL.md` you had edited before it was turned on. Anything else that
-  the version does not have stays, and is named once in the answer.
+- Files of an older version are deleted also from a copy that something else has installed, if you have not changed them. Anything else that
+  the version does not have stays; where it may be left over from an older one, it is named once in the answer.
 - `status` says what you can do if a folder cannot be updated, and promises another attempt only where that can help. "Last checked" is
   the day of the last check, even if nothing could be put in place.
 - If a program has only a link to a folder where somebody develops the skill, `add` or `install` with the address puts a folder that can be

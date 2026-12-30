@@ -194,7 +194,7 @@ class Home:
         f = self.root / name / 'state'
         if not f.exists():
             return None
-        s = {k: [] for k in ('dir', 'other', 'yes', 'way', 'file', 'old', 'base', 'base_files')}
+        s = {k: [] for k in ('dir', 'other', 'file', 'had')}
         for line in f.read_text(encoding='utf-8').splitlines()[1:]:
             k, _, v = line.partition(' ')
             if k in s and isinstance(s[k], list):
@@ -226,7 +226,7 @@ class Home:
     def moved(self, folder=None, name='demo'):
         """What has been moved to the folder for temporary files, out of this folder or of all: {file: text}"""
         place = '*' if folder is None else re.sub(r'/\.*', '-', f'{folder}/{name}'.lstrip('.')) + '*'
-        return {f.relative_to(d).as_posix(): f.read_bytes().decode('utf-8', 'replace') for d in self.away.glob(f'*/{place}') for f in d.rglob('*') if not f.is_dir()}
+        return {f.relative_to(d).as_posix(): f.read_bytes().decode('utf-8', 'replace').replace('\r\n', '\n') for d in self.away.glob(f'*/{place}') for f in d.rglob('*') if not f.is_dir()}
 
     def note(self, folder, name='demo'):
         f = self.path(folder, name, NOTE)
@@ -240,7 +240,8 @@ class Home:
 
     def tells(self, folder, *files, name='demo'):
         """Does the last answer say that these have been moved out of the folder, and to where?"""
-        return f'Moved out of ~{os.sep}{pathlib.Path(folder, name)}: {", ".join(files)}. Now in ' in self.out
+        said = re.findall(re.escape(f'Moved out of ~{os.sep}{pathlib.Path(folder, name)}: ') + '(.*?)[.] Now in ', self.out)
+        return sorted(files) in [sorted(names.split(', ')) for names in said]   # each system sorts them in its own way
 
     def tasks(self):
         d = self.path('.tasks')
@@ -391,8 +392,8 @@ def cut_short():
     text = re.sub('(?m)^(waiting|waiting_at) .*$', r'\1 ', text)
     text = re.sub('(?m)^version .*$', f'version {done["version"]}', text)
     text = re.sub('(?m)^version_at .*$', f'version_at {third}', text)
-    text = re.sub('(?m)^dir ok', 'dir new', text)
-    text = re.sub('(?m)^file \\d+ ', 'old ', text) + ''.join(f'file {f}\n' for f in done['file'])
+    text = re.sub('(?m)^dir ok -', 'dir new ?', text)
+    text = re.sub('(?m)^file \\d+ ', 'had - ', text) + ''.join(f'file {f}\n' for f in done['file'])
     s.write_bytes(text.encode())
     r.push({'skills/demo/a.txt': 'newer still'})
     h.daily()
@@ -696,9 +697,11 @@ def clones_with_commits_of_the_person():
             h.daily()
             check('merged by hand, it is up to date', (clone / 'same.txt').read_text() == 'theirs' and (clone / 'config.json').read_text() == 'mine' and 'up to date' in h.do('status'), h.out)
         else:
-            check('with the address it goes over to the version, stays a clone, and it is said where the commits are', h.code == 0 and fine(h, r, git) and (clone / 'config.json').read_text() == '{}' and git('branch', '-r', '--contains', at) and git('symbolic-ref', '--short', 'HEAD') == 'main', h.out)
+            gone = h.moved(AGENTS)
+            check('with the address it moves away as a whole, .git too, and an ordinary folder comes', h.code == 0 and h.has(AGENTS, {**r.files, 'config.json': '{}', '.git/HEAD': None}) and gone['config.json'] == 'mine' and '.git/HEAD' in gone
+                  and f': all that was there, {"the skill from GitHub: me/demo" if "fork" in where else "a git clone of this very skill"}. Now in ' in h.out and 'up to date' in h.do('status'), h.out)
             h.do('add', 'https://github.com/maker/demo')
-            check('and that is told once', 'pushed to' not in h.out, h.out)
+            check('and that is told once', 'Moved out of' not in h.out and h.moved(AGENTS) == gone, h.out)
 
     # On top of the latest version, and the skill is only turned on now, with a version that waits.
     h, r = Home(), world.repo('maker/demo', V1)
@@ -710,9 +713,9 @@ def clones_with_commits_of_the_person():
     git(*ME, 'commit', '-q', '-a', '-m', 'mine')
     git('update-ref', 'refs/remotes/own/main', 'HEAD')
     said = h.do('add', 'https://github.com/maker/demo')
-    check('a clone of the source with another text committed on top is the source\'s all the same', fine(h, r, git) and 'They are only where they are pushed to now' in said and 'another skill' not in said, said)
-    # An address given while a version waits: what is committed after that is not agreed to.
-    for more in False, True, 'twice':
+    check('a clone of the source with another text committed on top is the source\'s all the same', h.has(AGENTS, {**V1, '.git/HEAD': None}) and 'a git clone of this very skill. Now in' in said and 'another skill' not in said, said)
+    # An address given while a version waits: what is agreed to is the clone with this SKILL.md, and what is not pushed never goes.
+    for more in False, 'pushed', 'not pushed', 'another text':
         h, r = Home(), world.repo('maker/demo', V1)
         clone = h.path(AGENTS, 'demo')
         subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
@@ -723,20 +726,25 @@ def clones_with_commits_of_the_person():
         r.push({'same.txt': 'theirs'})
         at = git('rev-parse', 'HEAD')
         h.do('add', 'https://github.com/maker/demo')
-        check('an address given while a version waits: it is said what will become of the commits', git('rev-parse', 'HEAD') == at and 'waits until' in h.out and 'that are not in main of GitHub: maker/demo stay there until' in h.out, h.out)
+        check('an address given while a version waits: it is said what will become of the clone', git('rev-parse', 'HEAD') == at and 'waits until' in h.out and re.search(r'and is moved away then: ~.*skills.demo \(a git clone of this very skill\)\.\n', h.out), h.out)
         if more:
-            git(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine too')
-            git('update-ref', 'refs/remotes/own/main', 'HEAD')
+            if more == 'another text':
+                (clone / 'SKILL.md').write_text(md('demo', 'mine'))
+            git(*ME, 'commit', '-q', '-a', '--allow-empty', '-m', 'mine too')
+            if more != 'not pushed':
+                git('update-ref', 'refs/remotes/own/main', 'HEAD')
             at = git('rev-parse', 'HEAD')
-        if more == 'twice':
-            h.do('add', 'https://github.com/maker/demo')
         h.daily(2.1)
-        if more is True:
-            check('a commit made after the address was given stops the version', git('rev-parse', 'HEAD') == at and OWN in h.do('status'), h.out)
-            h.do('add', 'https://github.com/maker/demo')
-            check('the address given again counts for it too', fine(h, r, git), h.out)
+        came = lambda: h.has(AGENTS, {**r.files, '.git/HEAD': None}) and '.git/HEAD' in h.moved(AGENTS) and 'up to date' in h.do('status')
+        if more == 'not pushed':
+            check('a commit made since that is not pushed stops it', git('rev-parse', 'HEAD') == at and UNPUSHED in h.do('status'), h.out)
+            git('update-ref', 'refs/remotes/own/main', 'HEAD')
+            h.daily()
+            check('and when it is pushed, the version comes', came(), h.out)
+        elif more == 'another text':
+            check('with another SKILL.md nobody has agreed to that', git('rev-parse', 'HEAD') == at and OWN in h.do('status'), h.out)
         else:
-            check('and it comes when it has waited', fine(h, r, git), h.out)
+            check(f'and it goes when the version has waited{", with a commit made and pushed since" if more else ""}', came(), h.out)
 
     # The person has pulled what still waits, and has a commit on top.
     h, r, clone, git = clone_on()
@@ -747,9 +755,9 @@ def clones_with_commits_of_the_person():
     git(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')
     git('update-ref', 'refs/remotes/own/main', 'HEAD')
     h.do('add', 'https://github.com/maker/demo')
-    check('a pulled version that waits, and a commit on top: with the address it does not go back', (clone / 'same.txt').read_text() == 'theirs' and 'that still waits' in h.out, h.out)
+    check('a pulled version that waits, and a commit on top: with the address the installed version comes, as in every other folder, and the clone lies elsewhere', h.code == 0 and h.has(AGENTS, {**V1, '.git/HEAD': None}) and h.moved(AGENTS)['same.txt'] == 'theirs', h.out)
     h.daily(2.1)
-    check('and goes over to it when it has waited', fine(h, r, git) and (clone / 'same.txt').read_text() == 'theirs', h.out)
+    check('and the later one when it has waited', h.has(AGENTS, r.files) and 'up to date' in h.do('status'), h.out)
 
     # A clone of one commit at a tag has no remote branch, and still nothing of the person's.
     h = Home()
@@ -774,7 +782,7 @@ def clones_with_commits_of_the_person():
     h.do('add', 'demo')
     check('a clone of one commit at a tag, and a rewritten history: nobody can tell whether that was ever in main, and that is what is said', h.code == 1 and OWN in h.out, h.out)
     h.do('add', 'https://github.com/maker/demo')
-    check('with the address the version comes', h.code == 0 and git('rev-parse', 'HEAD') == r.head and (clone / 'more.txt').exists(), h.out)
+    check('with the address the version comes', h.code == 0 and h.has(AGENTS, {**r.files, '.git/HEAD': None}) and '.git/HEAD' in h.moved(AGENTS), h.out)
 
     # A tag that only this repository has is no place where a commit is kept.
     h = Home()
@@ -879,6 +887,61 @@ def what_is_moved_away():
 
 
 @scenario
+def a_whole_folder_is_moved():
+    OTHER = PAGE.replace('maker', 'other')
+    ours = {'SKILL.md': md('demo', 'one', 'two', 'three'), 'x.sh': 'x', 'cfg': 'ours'}
+    theirs = {'SKILL.md': md('demo', 'quite', 'another', 'skill'), 'y.sh': 'y', 'cfg': 'theirs'}
+
+    def two():
+        h = Home()
+        world.repo('maker/skills', under('skills/demo', ours), age=50)
+        world.repo('other/skills', under('skills/demo', theirs), age=50)
+        return h
+
+    # It cannot be moved: the former one comes back to its place, and nothing of ours is left.
+    h = two()
+    d = h.put(AGENTS, {**theirs, 'login.txt': 'key'})
+    away, h.away = h.away, h.path('no', 'folder')
+    h.path('no').write_text('a file')
+    h.do('install', PAGE, 'universal')
+    check('nothing can be moved: the other skill stays in its place, and it is said', h.code == 1 and h.has(AGENTS, {**theirs, 'login.txt': 'key', 'x.sh': None, NOTE: None}) and [p.name for p in d.parent.iterdir()] == ['demo'] and re.search('cannot be moved to|nothing can be written to', h.out), (h.out, list(d.parent.rglob('*'))))
+    h.away = away
+    h.daily()
+    check('and it goes when it can', h.has(AGENTS, {**ours, 'y.sh': None}) and h.moved(AGENTS) == {**theirs, 'login.txt': 'key'} and 'up to date' in h.do('status'), h.out)
+
+    # Of the former source an edited file moves, and what the person has beside it stays. The note stays with the folder that is moved next, and with the one that comes.
+    h = two()
+    h.put(AGENTS, ours)
+    h.do('add', PAGE)
+    h.put(AGENTS, {'x.sh': 'mine', 'cfg': 'mine', 'login.txt': 'key'})
+    h.do('add', OTHER)
+    check('another source: edited files of the former one are moved away, those of the same name too', h.code == 0 and h.has(AGENTS, {**theirs, 'x.sh': None, 'login.txt': 'key'}) and h.moved(AGENTS) == {'x.sh': 'mine', 'cfg': 'mine'} and h.noted(AGENTS, 'x.sh', 'cfg'), (h.out, h.moved()))
+    h.put(AGENTS, {'SKILL.md': md('demo', 'something', 'else', 'again')})
+    h.do('install', PAGE, 'universal')
+    note = h.note(AGENTS)
+    check('what the note of a folder says goes on in that of the next one', h.has(AGENTS, {**ours, 'login.txt': None}) and note.count('is now in ') == 2 and 'all that was there' in note and 'cfg' in note and h.moved(AGENTS)['login.txt'] == 'key', (h.out, note))
+
+    # The state as 0.5.0 wrote it.
+    for word, version in ('ok', 'the version'), ('new', 'an older one'), ('add', 'nothing'):
+        h = Home()
+        r = world.repo('maker/skills', under('skills/demo', {**V1, 'gone.txt': 'old'}), age=60)
+        r.push(under('skills/demo', {**LATER, 'gone.txt': None}), ago=50)
+        h.put(AGENTS, LATER)
+        h.do('add', PAGE)
+        f = h.root / 'demo/state'
+        t = re.sub('(?m)^dir ok - ', f'dir {word} ', f.read_text(encoding='utf-8'))
+        old = f'\nold {blob_of("old")} gone.txt' if word == 'new' else ''
+        f.write_text('1' + re.sub('(?m)^(had|checked) .*\n', '', t)[1:].replace('\nend\n', f'{old}\nend\n'), encoding='utf-8', newline='\n')
+        wipe(h.path(AGENTS, 'demo'))
+        if word != 'add':
+            h.put(AGENTS, {**LATER, 'own.txt': 'mine'} if word == 'ok' else {**V1, 'gone.txt': 'old', 'own.txt': 'mine'})
+        r.push(under('skills/demo', {'more.txt': 'more'}))
+        h.daily()
+        h.daily(2.1)
+        check(f'the state of 0.5.0 goes on, the folder has {version}', h.has(AGENTS, {**LATER, 'more.txt': 'more', 'gone.txt': None, 'own.txt': None if word == 'add' else 'mine'}) and f.read_text(encoding='utf-8')[0] == '2' and h.state()['dir'][0].startswith('ok - ') and not h.moved(), (h.do('status'), h.state()))
+
+
+@scenario
 def files_that_an_older_version_had():
     text = [f'line {i}' for i in range(9)]
     old, new = {'SKILL.md': md('demo', *text), 'old.txt': 'old', 'was/a.txt': 'a', 'was/b.txt': 'b', 'same.txt': 'same'}, {'SKILL.md': md('demo', *text, 'more'), 'old.txt': None, 'was/a.txt': None, 'was/b.txt': None}
@@ -888,8 +951,8 @@ def files_that_an_older_version_had():
         r.push(under('skills/demo', new), ago=9)
         h.put(AGENTS, {**old, 'SKILL.md': md('demo', *text[:7], 'mine', 'mine too'), 'was/b.txt': 'edited', 'mine/x': 'x', 'mine/y': 'y', 'notes.txt': 'n'})
         h.do(*how)
-        check(f'{how[0]}, a copy whose SKILL.md was edited: what the version most like it had and the newest has not goes, unless it was changed', h.code == 0 and h.has(AGENTS, {'SKILL.md': new['SKILL.md'], 'old.txt': None, 'was/a.txt': None, 'was/b.txt': 'edited', 'mine/x': 'x', 'notes.txt': 'n'}), h.out)
-        check('what cannot be told from a file of the person\'s is named', 'but not in this version: mine/, notes.txt, was/. Perhaps left over' in h.out and 'delete only what you know' in h.out, h.out)
+        check(f'{how[0]}, a copy whose SKILL.md was edited: nobody can tell which version it is, so the author\'s comes and the edited one is moved away; what else is there stays', h.code == 0 and h.has(AGENTS, {'SKILL.md': new['SKILL.md'], 'old.txt': 'old', 'was/a.txt': 'a', 'was/b.txt': 'edited', 'mine/x': 'x', 'notes.txt': 'n'}) and h.noted(AGENTS, 'SKILL.md') and h.tells(AGENTS, 'SKILL.md'), h.out)
+        check('and what cannot be told from a file of the person\'s is named', 'but not in this version: mine/, notes.txt, old.txt, was/. Perhaps left over' in h.out and 'delete only what you know' in h.out, h.out)
         h.daily()
         check('and only once', 'not in this version' not in h.do('status') + h.do('add', 'demo'), h.out)
     # What waits is not downloaded, not even to compare it.
@@ -925,23 +988,17 @@ def published(host='github.com', third=9):
 
 @scenario
 def an_edited_copy_of_an_old_version():
+    # It is not known for this skill any more: nothing is lost, for it is moved away as a whole.
     for host in TREE:
         for how in ['add'], ['install', 'universal']:
             h, (r, url) = Home(), published(host)
             h.put(AGENTS, EDITED_1)
             h.do(how[0], url, *how[1:])
-            check(f'{host}, {how[0]}: an edited copy of an old version is updated, and the login beside it stays', h.code == 0 and h.has(AGENTS, {**VERSION_3, '.env': 'key'}), h.out)
+            check(f'{host}, {how[0]}: an edited copy of an old version is moved away as a whole, with the login beside it', h.code == 0 and h.has(AGENTS, {**VERSION_3, '.env': None}) and h.moved(AGENTS) == EDITED_1 and h.noted(AGENTS, *EDITED_1)
+                  and f'Moved out of ~{os.sep}{pathlib.Path(AGENTS, "demo")}: all that was there, another skill of the same name or one changed by hand. Now in {h.away}' in h.out, h.out)
         h.put(CLAUDE, FOREIGN)
         h.do('install', url, 'claude-code')
-        check(f'{host}: another skill still gives way as a whole', h.code == 0 and h.has(CLAUDE, {**VERSION_3, '.env': None}), h.out)
-
-    # More versions than are asked for at once.
-    h, r = Home(), world.repo('maker/skills', under('skills/demo', version_of(1)), age=90)
-    for n in range(2, 50):
-        r.push(under('skills/demo', {**version_of(n), f'only{n - 1}.txt': None}), ago=90 - n)
-    h.put(AGENTS, EDITED_1)
-    h.do('add', PAGE)
-    check('the oldest of many versions is known too', h.code == 0 and h.has(AGENTS, {**version_of(49), 'only1.txt': None, '.env': 'key'}), h.out)
+        check(f'{host}: so is another skill', h.code == 0 and h.has(CLAUDE, {**VERSION_3, '.env': None}) and h.moved(CLAUDE) == FOREIGN, h.out)
 
     # The host does not say what there was.
     h, (r, url) = Home(), published()
@@ -952,66 +1009,28 @@ def an_edited_copy_of_an_old_version():
     world.instead = None
     check('no answer about the older versions: nothing gives way', h.code == 1 and h.has(AGENTS, EDITED_1) and h.has(CLAUDE, FOREIGN) and 'did not answer' in h.out, h.out)
 
-    # On already, and a version waits: that one is not looked at, so what may be a copy of it stays until then.
+    # On already, and a version waits: that one is not looked at, and what gives way does so for the installed one.
     h, (r, url) = Home(), published(third=None)
     h.put(AGENTS, {**version_of(2)})
     h.do('add', url)
     r.push(under('skills/demo', {**version_of(3), 'only2.txt': None}))
     h.daily()
-    h.put(CODEX, EDITED_1)
-    h.put(CLAUDE, {**version_of(3), 'SKILL.md': md('demo', *lines_of(3), 'mine'), '.env': 'key'})
+    of_3 = {**version_of(3), 'SKILL.md': md('demo', *lines_of(3), 'mine'), '.env': 'key'}
+    h.put(CODEX, edited_of(2))
+    h.put(CLAUDE, of_3)
     h.put('.trae/skills', FOREIGN)
     world.asked.clear()
     h.do('install', url, 'codex', 'claude-code', 'trae')
-    check('while a version waits: an edited copy of an old one goes on, the rest is left until then, and the waiting one is not downloaded',
-          h.code == 0 and h.has(CODEX, {**version_of(2), 'only1.txt': None, '.env': 'key'}) and h.has(CLAUDE, {'.env': 'key', 'SKILL.md': md('demo', *lines_of(3), 'mine')}) and h.has('.trae/skills', FOREIGN) and 'What lies there now stays until' in h.out and not any(r.head in a for a in world.downloads()), (h.out, world.downloads()))
+    check('while a version waits: an edited copy of the installed one keeps its login, every other one is moved away as a whole, the waiting one is not downloaded',
+          h.code == 0 and h.has(CODEX, {**version_of(2), '.env': 'key'}) and h.has(CLAUDE, {**version_of(2), '.env': None}) and h.moved(CLAUDE) == of_3 and h.has('.trae/skills', {**version_of(2), '.env': None})
+          and h.moved('.trae/skills') == FOREIGN and 'What lies there now stays' not in h.out and not any(r.head in a for a in world.downloads()), (h.out, world.downloads()))
     h.daily(2.1)
-    check('and then: the edited copy of it keeps its login, the other skill gives way', h.has(CODEX, {**VERSION_3, '.env': 'key'}) and h.has(CLAUDE, {**VERSION_3, '.env': 'key', 'SKILL.md': md('demo', *lines_of(3), 'mine')}) and h.has('.trae/skills', {**VERSION_3, '.env': None}) and 'up to date' in h.do('status'), (h.out, h.state()))
+    check('and then that one comes everywhere', all(h.has(d, {**VERSION_3, '.env': key}) for d, key in ((CODEX, 'key'), (CLAUDE, None), ('.trae/skills', None))) and 'up to date' in h.do('status'), (h.out, h.state()))
 
 
 @scenario
-def what_was_put_off():
-    # It is held against every version before the one that comes, not against that one alone.
-    h, (r, url) = Home(), published(third=None)
-    h.put(AGENTS, version_of(2))
-    h.do('add', url)
-    r.push(under('skills/demo', {**version_of(3), 'only2.txt': None}))
-    h.daily()
-    h.put(CODEX, edited_of(3))
-    h.do('install', url, 'codex')
-    h.daily(1)
-    r.push(under('skills/demo', {**version_of(4), 'only3.txt': None}))
-    h.daily()
-    h.daily(2.1)
-    check('a newer one has come out meanwhile: the login stays, and the folder is kept up to date', h.has(CODEX, {**version_of(4), 'only3.txt': None, '.env': 'key'}) and len(h.state()['dir']) == 2 and 'another skill' not in h.do('status'), (h.out, h.state()))
-
+def what_the_host_does_not_tell():
     no_pushes = lambda a: (200, b'[]') if '/events' in a else None
-    h, (r, url) = Home(), published('gitlab.com')
-    h.put(AGENTS, version_of(1))
-    h.put(CLAUDE, edited_of(2))
-    world.instead = no_pushes
-    h.do('add', url)
-    h.daily(2.1)
-    h.daily(0.5)
-    check('GitLab does not tell how old they are: the same', h.has(CLAUDE, {**VERSION_3, '.env': 'key'}), (h.out, h.state()))
-
-    h, r = Home(), world.repo('maker/skills', under('old/demo', version_of(1)), age=60)
-    r.push(under('old/demo', {**version_of(3), 'only1.txt': None}), ago=30)
-    r.push({**under('old/demo', dict.fromkeys(version_of(3))), **under('skills/demo', version_of(3))}, ago=1)
-    h.put(AGENTS, version_of(3))
-    h.put(CLAUDE, edited_of(1))
-    h.do('add', PAGE)
-    h.daily(2.1)
-    h.daily(0.5)
-    check('the skill was moved yesterday: the same', h.has(CLAUDE, {**VERSION_3, '.env': 'key'}), (h.out, h.state()))
-
-    h, r = Home(), world.repo('maker/skills', {'README.md': 'x', **under('old/demo', version_of(1))}, age=60)
-    r.push({**under('old/demo', dict.fromkeys(version_of(1))), **under('skills/demo', version_of(3))}, ago=30)
-    r.shown = 1
-    h.put(AGENTS, edited_of(1))
-    h.do('install', PAGE, 'universal')
-    check('too many files to see where it was before: not certain, so it stays, and why is said', h.has(AGENTS, edited_of(1)) and 'too many files to see where' in h.out, h.out)
-
     h, r = Home(), world.repo('maker/skills', under('skills/demo', version_of(1)), age=0.5, host='gitlab.com')
     h.put(AGENTS, version_of(1))
     world.instead = no_pushes
@@ -1028,8 +1047,9 @@ def what_was_put_off():
         h, (r, url) = Home(), published()
         (h.put(AGENTS, EDITED_1) / 'SKILL.md').chmod(0)
         h.do('install', url, 'universal')
-        (h.path(AGENTS) / 'demo/SKILL.md').chmod(0o644)
-        check('a SKILL.md that may not be read: nothing gives way', h.has(AGENTS, EDITED_1) and 'ermission' not in h.out, h.out)
+        for f in h.away.glob('*/*/SKILL.md'):
+            f.chmod(0o644)
+        check('a SKILL.md that may not be read: moved away with the rest', h.has(AGENTS, VERSION_3) and h.moved(AGENTS) == EDITED_1 and 'ermission' not in h.out, h.out)
 
     # Two that have it, and nobody knows which was first; then an address on a host that does not answer.
     h = Home()
@@ -1172,20 +1192,14 @@ def edits_in_an_ordinary_folder():
     check('a SKILL.md of zero bytes is put right', h.has(AGENTS, {'SKILL.md': had[4]['SKILL.md']}), (h.out, h.state()))
     first = {'SKILL.md': md('demo', 'one', 'two'), 'run.sh': long('run'), 'old.sh': long('old'), 'conf': long('conf')}
     for empty in (b'', bytes(100)):
-        for what, mine, changed, found in (('one file of three is edited', ['conf'], ['old.sh'], True), ('all the others have been changed by the author since', ['conf'], ['old.sh', 'run.sh', 'conf'], True), ('two of three are edited', ['conf', 'old.sh'], ['new.txt'], False)):
-            h = Home()
-            r = world.repo('maker/skills', under('skills/demo', first), age=60)
-            now = {**first, **{f: long(f + ' 2') for f in changed}, 'SKILL.md': md('demo', 'one', 'two', 'three')}
-            r.push(under('skills/demo', now), ago=30)
-            h.put(AGENTS, {**first, 'SKILL.md': empty, **{f: long('mine') for f in mine}, '.env': 'key'})
-            h.do('add', PAGE)
-            stays = {f: long('mine') for f in mine if found and f not in changed}   # nobody can tell an edit from a file of one's own without the text of SKILL.md
-            check(f'a copy whose SKILL.md is empty, not known so far, {what}: with the address it is put right, and what is lost is named', h.code == 0 and h.has(AGENTS, {**now, **stays, '.env': 'key'}) and set(h.moved()) == set(mine) - set(stays), (h.out, h.state()))
-    h = Home()
-    world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'one', 'two'), 'flag': '', 'v': '1'}), age=60)
-    h.put(AGENTS, {'SKILL.md': b'', 'flag': '', 'v': '0'})
-    h.do('add', PAGE)
-    check('and with nothing but very small files beside it nobody can tell: the author\'s come', h.code == 0 and h.has(AGENTS, {'SKILL.md': md('demo', 'one', 'two'), 'v': '1'}) and h.moved() == {'v': '0'}, h.out)
+        h = Home()
+        r = world.repo('maker/skills', under('skills/demo', first), age=60)
+        now = {**first, 'SKILL.md': md('demo', 'one', 'two', 'three')}
+        r.push(under('skills/demo', now), ago=30)
+        there = {**first, 'SKILL.md': empty.decode(), 'conf': long('mine'), '.env': 'key'}
+        h.put(AGENTS, there)
+        h.do('add', PAGE)
+        check('a copy whose SKILL.md is empty, not known so far: with the address it is moved away as a whole, and why is said', h.code == 0 and h.has(AGENTS, {**now, '.env': None}) and h.moved(AGENTS) == there and 'all that was there, with an empty or damaged SKILL.md. Now in' in h.out, (h.out, h.state()))
 
 
 @scenario
@@ -1202,7 +1216,7 @@ def what_a_folder_had_before():
     h.daily()
     h.daily(2.1)
     s = h.state()
-    check('(a link is in the way, so nothing is done there)', h.has(AGENTS, {**had[4], 'conf': 'mine', 'own.txt': 'mine'}) and s['dir'][0].startswith('new ') and s['dir'][1].startswith('ok ') and len(s['base']) == 1 and s['base_files'], s)
+    check('(a link is in the way, so nothing is done there)', h.has(AGENTS, {**had[4], 'conf': 'mine', 'own.txt': 'mine'}) and s['dir'][0].startswith('new ') and s['dir'][1].startswith('ok ') and any(line.startswith(s['dir'][0].split()[1]) for line in s['had']), s)
     h.put(AGENTS, {'late': 'late 3', 'b.txt': 'b 2'})   # as if it had been broken off after these two
     r.push({'skills/demo/late': 'late 2', 'skills/demo/b.txt': 'b 3', 'skills/demo/own.txt': 'author 2'})
     h.daily()
@@ -1212,7 +1226,7 @@ def what_a_folder_had_before():
     check('broken off, and a newer version has come out: what the program had put there is no edit, and the person\'s is not taken for the author\'s',
           h.has(AGENTS, {**had[4], 'conf': 'conf 2', 'a.txt': 'a', 'own.txt': 'mine', 'late': 'late 2', 'b.txt': 'b 3', 'dir/z': 'z'}) and h.noted(AGENTS, 'conf'), h.state())
     check('the other folder, which had the version between, is held against that one', h.has(CODEX, {**had[4], 'conf': 'mine too', 'own.txt': 'author 2', 'b.txt': 'b 3'}), h.state())
-    check('then nothing of that is kept', not h.state()['base'] and not h.state()['base_files'], h.state())
+    check('then nothing of that is kept', not h.state()['had'], h.state())
 
     # Moved, with the same SKILL.md, after a script had been changed.
     h = Home()
@@ -1291,34 +1305,13 @@ def a_version_that_is_not_found():
     world.repo('maker/skills', under('skills/demo', now), age=50)
     h.put(AGENTS, {**was, 'conf': long('today')})
     h.do('add', PAGE)
-    check('if half of the files fit it is an edited copy: the edits stay, and the answer does not call it the latest version', h.code == 0 and h.has(AGENTS, {**was, 'conf': long('today'), 'new.txt': 'new'}) and "but not all its files are the author's" in h.out and 'another skill' not in h.out, h.out)
+    check('so it is if half of the files fit', h.code == 0 and h.has(AGENTS, now) and h.noted(AGENTS, 'SKILL.md', 'run.sh') and 'another skill' not in h.out, h.out)
     h = Home()
     world.repo('maker/skills', under('skills/demo', {'SKILL.md': now['SKILL.md']}), age=50)
     h.put(AGENTS, {'SKILL.md': was['SKILL.md']})
     h.do('add', PAGE)
-    check('so it is if there is nothing but SKILL.md', h.has(AGENTS, {'SKILL.md': was['SKILL.md']}), h.out)
-    # What is the same in every version tells little, and very small files tell nothing.
-    now = {**now, 'LICENSE': long('do what you like'), 'empty': '', 'flag': '1'}
-    a, b, licence = long('mine a'), long('mine b'), now['LICENSE']
-    for eol in '\n', '\r\n':
-        for what, copy, stays in (
-                ('a licence and an empty file fit, two scripts do not', {'run.sh': a, 'conf': b, 'LICENSE': licence, 'empty': ''}, False),
-                ('a licence and one script fit, the other does not', {'run.sh': now['run.sh'], 'conf': b, 'LICENSE': licence}, True),
-                ('a licence fits, one script does not', {'conf': b, 'LICENSE': licence}, True),
-                ('nothing but very small files', {'run.sh': 'mine', 'empty': '', 'flag': '2'}, True),
-                ('one script does not fit, and a damaged file and a small one', {'conf': b, 'run.sh': bytes(100), 'flag': '1'}, False)):
-            h = Home()
-            world.repo('maker/skills', under('skills/demo', {k: v + '\n' if len(v) >= 20 else v for k, v in now.items()}), age=50)
-            text = lambda v: v if isinstance(v, bytes) else (v + '\n' if len(v) >= 20 else v).replace('\n', eol)
-            copy = {'SKILL.md': text(was['SKILL.md']), **{k: text(v) for k, v in copy.items()}}
-            h.put(AGENTS, copy)
-            h.do('add', PAGE)
-            edits = [k for k in ('SKILL.md', 'run.sh', 'conf', 'flag') if k in copy and copy[k] != bytes(100) and (copy[k] if isinstance(copy[k], bytes) else copy[k].replace('\r', '')) not in (now[k], now[k] + '\n')]
-            is_now = lambda k: h.path(AGENTS, 'demo', k).read_bytes()
-            check(f'{what}{" (CRLF)" if len(eol) > 1 else ""}: {"the edits stay" if stays else "the version is not known, so the author's come and are named"}', h.code == 0 and h.path(AGENTS, 'demo/new.txt').exists()
-                  and all((is_now(k) == copy[k].encode()) == stays for k in edits) and set(h.moved()) == (set() if stays else set(edits)) and h.path(AGENTS, 'demo/run.sh').read_bytes().strip(b'\0'), (edits, h.out, h.state()))
-
-    # Beside a skill that is on, while a version waits: what will go when the wait is over is named now, for the daily run is silent.
+    check('and if there is nothing but SKILL.md', h.has(AGENTS, {'SKILL.md': now['SKILL.md']}) and h.noted(AGENTS, 'SKILL.md'), h.out)
+    # Beside a skill that is on, while a version waits.
     for how in ['add', PAGE], ['install', PAGE, 'claude-code']:
         h = Home()
         names = 'abcde'
@@ -1332,9 +1325,9 @@ def a_version_that_is_not_found():
         copy = {**first, 'SKILL.md': md('demo', 'one', 'two', 'three', 'mine'), **{f: long('mine ' + f) for f in names[1:]}}
         h.put(CLAUDE, copy)
         h.do(*how)
-        check(f'{how[0]}: a copy that nobody can tell the version of stays while one waits, and it is said that it goes then', h.code == 0 and h.has(CLAUDE, copy) and h.out.count('What lies there now stays until') == 1 and '.claude' in h.out.split('What lies there now')[1].split('\n')[0] and '.agents' not in h.out.split('What lies there now')[1].split('\n')[0], (h.out, h.state()))
+        check(f'{how[0]}: a copy that nobody can tell the version of is brought to the installed one at once, though a newer one waits', h.code == 0 and h.has(CLAUDE, {**first, 'new.txt': None}) and h.moved(CLAUDE) == {f: copy[f] for f in ('SKILL.md', *names[1:])} and h.tells(CLAUDE, 'SKILL.md', *names[1:]) and 'waits until' in h.out, (h.out, h.state()))
         h.daily(2.1)
-        check('(and then it goes)', h.has(CLAUDE, {**first, 'new.txt': 'new'}), (h.out, h.state()))
+        check('(and then that one comes)', h.has(CLAUDE, {**first, 'new.txt': 'new'}), (h.out, h.state()))
 
     # GitHub tells the size without the file: only what has the size of the file here is looked at.
     for size, by in (3000, 'the file'), (1500000, 'the list of the commit'):
@@ -1392,23 +1385,18 @@ def the_last_word():
         d.parent.chmod(0o555)
         h.do('install', PAGE, 'universal')
         d.parent.chmod(0o755)
-    check('install that could not finish names what is still to give way', h.code == 1 and h.has(AGENTS, {**theirs, 'login.txt': 'key'}) and 'What lies there now stays until' in h.out and 'you can move away what you want to keep' in h.out, h.out)
+    check('install that could not finish names what is still to give way', h.code == 1 and h.has(AGENTS, {**theirs, 'login.txt': 'key'}) and "What lies there now stays until the new version can be put in its place, and is moved away then: ~" in h.out, h.out)
 
     # Broken off while the folders changed places; then the person wants the former one.
     for how in ['add', OTHER], ['install', OTHER, 'universal']:
         h = two()
         h.do('install', PAGE, 'universal')
-        path = h.path(AGENTS, 'demo')
-        state = h.root / 'demo/state'
-        t = state.read_text(encoding='utf-8').replace('dir ok ', 'dir add ').replace('\nend\n', f'\nway in {hashlib.sha1(b"blob %d" % len(theirs["SKILL.md"].encode()) + bytes(1) + theirs["SKILL.md"].encode()).hexdigest()} {path}\nend\n')
-        state.write_text(t, encoding='utf-8', newline='\n')
-        (path / 'SKILL.md').unlink()
-        h.put(AGENTS, {**theirs, 'login.txt': 'key'}, name=f'.{NAME}.demo')
+        broken_exchange(h, AGENTS, {**theirs, 'login.txt': 'key'}, ours, 'out')
         h.do(*how)
         said = h.code, h.out
         h.daily()
         h.daily(2.1)
-        check(f'{how[0]} with the address of the former one after a break: it is back, with the login, and stays', said[0] == 0 and h.has(AGENTS, {**theirs, 'login.txt': 'key', 'x.sh': None}) and h.state()['repo'] == 'other/skills' and not h.path(AGENTS, f'.{NAME}.demo').exists(), (said, h.state()))
+        check(f'{how[0]} with the address of the former one after a break: it comes, and what was there with the login has been moved away', said[0] == 0 and h.has(AGENTS, {**theirs, 'login.txt': None, 'x.sh': None}) and h.moved(AGENTS) == {**theirs, 'login.txt': 'key'} and 'all that was there' in h.note(AGENTS) and h.state()['repo'] == 'other/skills' and not h.path(AGENTS, f'.{NAME}.demo').exists(), (said, h.state()))
 
     # Small things.
     h = two()
@@ -1446,62 +1434,37 @@ def a_break_and_what_the_person_does_then():
     theirs = {'SKILL.md': md('demo', 'quite', 'another', 'skill'), 'y.sh': 'y'}
     mine = {'SKILL.md': md('demo', 'my', 'very', 'own', 'text'), 'x.sh': 'my x', 'key.txt': 'key'}
 
-    # The old skill was put aside, and before the new one was there the person has put one of their own into its place.
-    for how, there in ('the next day', {}), ('add', {'x.sh': 'x'}), ('install', {}), ('add with the address', {}), ('install elsewhere', {}), ('remove', {}):
-        h = Home()
-        world.repo('maker/skills', under('skills/demo', ours), age=50)
-        h.do('install', PAGE, 'universal')
-        path = h.path(AGENTS, 'demo')
-        state = h.root / 'demo/state'
-        text = theirs['SKILL.md'].encode()
-        t = state.read_text(encoding='utf-8').replace('dir ok ', 'dir add ').replace('\nend\n', f'\nway in {hashlib.sha1(b"blob %d" % len(text) + bytes(1) + text).hexdigest()} {path}\nend\n')
-        state.write_text(t, encoding='utf-8', newline='\n')
-        wipe(path)
-        h.put(AGENTS, theirs, name=f'.{NAME}.demo')
-        h.put(AGENTS, {**mine, **({f'.{NAME}/1': 'x', f'.{NAME}/2': ours['SKILL.md']} if there else {})})
-        if how == 'the next day':
-            h.daily()
-            h.daily()
-            check('a skill of their own that the person has put there after a break is left alone, and named', h.has(AGENTS, {**mine, 'y.sh': None}) and 'Left alone' in h.do('status') and not h.path(AGENTS, f'.{NAME}.demo').exists(), (h.out, h.state()))
-            continue
-        if how == 'add':
-            h.do('add', 'demo')
-        elif how == 'remove':
-            h.do('remove', 'demo')
-        elif how in ('install', 'add with the address'):
-            command = ['install', PAGE, 'universal'] if how == 'install' else ['add', PAGE]
-            h.do(*command)
-            check('it is named, and what would replace it', h.code == 1 and 'something was put there after' in h.out and 'once more' in h.out, h.out)
-            h.daily()
-            check(f'left alone after {how}, and the next day', h.has(AGENTS, {**mine, 'y.sh': None}), (h.out, h.state()))
-            h.do(*command)
-            check('(given once more, it goes)', h.has(AGENTS, {**ours, 'key.txt': None}), h.out)
-            continue
-        else:
-            h.do('install', PAGE, 'claude-code')
-            check('(the other program has it)', h.has('.claude/skills', ours), h.out)
-        check(f'so it is with {how}', h.has(AGENTS, mine), (h.out, h.code))
+    # The old skill was on its way, or gone already, and before the new one was there the person has put one of their own into its place: only an address makes that one go too.
+    for at in 'out', 'away':
+        for how in ['the next day'], ['add', 'demo'], ['install', PAGE, 'claude-code'], ['remove', 'demo'], ['install', PAGE, 'universal'], ['add', PAGE]:
+            h = Home()
+            world.repo('maker/skills', under('skills/demo', ours), age=50)
+            h.do('install', PAGE, 'universal')
+            broken_exchange(h, AGENTS, theirs, ours, at)
+            h.put(AGENTS, mine)
+            goes = PAGE in how and 'claude-code' not in how
+            if len(how) == 1:
+                h.daily()
+            else:
+                h.do(*how)
+            said = h.out
+            if how[0] != 'remove':
+                h.daily()
+            check(f'the old one was {at}, and something of theirs is there: {" ".join(how[:1] + how[2:])}', h.has(AGENTS, {**ours, 'key.txt': None} if goes else {**mine, 'y.sh': None}) and not h.path(AGENTS, f'.{NAME}.demo').exists()
+                  and set(h.moved(AGENTS)) - {NOTE} == {*theirs, *(mine if goes else ())} and h.note(AGENTS).count(': all that was there') == 1 + goes, (said, h.moved(AGENTS), h.note(AGENTS), h.state() if (h.root / 'demo/state').exists() else ''))
+            if len(how) == 1:
+                check('and it is named', 'Left alone' in h.do('status'), h.out)
 
-    # Only a file of theirs, into the place that is still empty: it goes into what comes back.
-    for how in ['remove', 'demo'], ['install', PAGE, 'codex'], ['add', 'https://github.com/other/skills/tree/main/skills/demo']:
+    # Only a file of theirs, into the place that is still empty.
+    for how in ['remove', 'demo'], ['install', PAGE, 'universal'], ['add', 'demo']:
         h = Home()
         world.repo('maker/skills', under('skills/demo', ours), age=50)
-        world.repo('other/skills', under('skills/demo', theirs), age=50)
         h.do('install', PAGE, 'universal')
-        path = h.path(AGENTS, 'demo')
-        state = h.root / 'demo/state'
-        text = theirs['SKILL.md'].encode()
-        t = state.read_text(encoding='utf-8').replace('dir ok ', 'dir add ').replace('\nend\n', f'\nway in {hashlib.sha1(b"blob %d" % len(text) + bytes(1) + text).hexdigest()} {path}\nend\n')
-        state.write_text(t, encoding='utf-8', newline='\n')
-        wipe(path)
-        h.put(AGENTS, theirs, name=f'.{NAME}.demo')
-        h.put(AGENTS, {'x.sh': 'x', 'key.txt': 'key', 'sub/y': 'y'})
+        broken_exchange(h, AGENTS, theirs, ours, 'out')
+        h.put(AGENTS, {'key.txt': 'key', 'sub/y': 'y'})
         h.do(*how)
-        there = {**theirs, 'x.sh': None, 'key.txt': 'key', 'sub/y': 'y'}
-        if how[0] == 'install':
-            check('it is said that it stays', h.code == 1 and 'something was put there after' in h.out, h.out)
-            h.daily()
-        check(f'a file put into the half empty folder is not lost: {how[0]}', h.has(AGENTS, there) and not h.path(AGENTS, f'.{NAME}.demo').exists(), (h.out, h.state() if state.exists() else ''))
+        there = {'key.txt': 'key', 'sub/y': 'y', **(dict.fromkeys(ours) if how[0] == 'remove' else ours)}
+        check(f'a file put into the empty place is not lost: {how[0]}', h.has(AGENTS, there) and h.moved(AGENTS) == theirs and 'all that was there' in h.note(AGENTS) and not h.path(AGENTS, f'.{NAME}.demo').exists(), (h.out, h.moved(), h.note(AGENTS)))
 
     # A wrong address that could not be followed, then the right one.
     old = {**ours, 'SKILL.md': md('demo', 'one', 'two'), 'x.sh': 'x 0'}
@@ -1640,9 +1603,31 @@ def broken_off(h, folder, before, now, moved, staged=True, installing=False):
     if staged:
         h.put(folder, {f'.{NAME}/plan': ''.join(f'drop {blob_of(was[f])} {f}\n' if f in gone else f'put100644 {blob_of(now[f])} {f}\n' for f in todo)})
     t = (h.root / 'demo/state').read_text(encoding='utf-8')
-    t = re.sub('(?m)^dir ok (.*)$', lambda m: f'dir {"add" if installing else "new"} {m[1]}' if m[1] == str(path) else m[0], t)
-    lines = [f'base {"0" if installing else "a" * 40} edits {path}'] + [f'base_files {"a" * 40} {blob_of(v)} {f}' for f, v in was.items()]
+    t = re.sub('(?m)^dir ok - (.*)$', lambda m: f'dir {"add -" if installing else "new " + "a" * 40} {m[1]}' if m[1] == str(path) else m[0], t)
+    lines = [f'had {"a" * 40} {blob_of(v)} {f}' for f, v in was.items()]
     (h.root / 'demo/state').write_text(t.replace('\nend\n', '\n' + '\n'.join(lines) + '\nend\n'), encoding='utf-8', newline='\n')
+
+
+def broken_exchange(h, folder, theirs, ours, at):
+    """As if the power had gone while another skill gave way: ours is whole beside its place (None: nothing comes there), and theirs is still there ("there"), or on its way ("out"), or in the folder for temporary files ("away")."""
+    path, beside = h.path(folder, 'demo'), f'.{NAME}.demo'
+    wipe(path)
+    if ours:
+        h.put(folder, ours, name=f'{beside}/new')
+    if at == 'away':
+        to = h.away / f'{NAME}-demo-2026-01-02-abcdef' / re.sub(r'/\.*', '-', f'{folder}/demo'.lstrip('.'))
+        for f, text in theirs.items():
+            (to / f).parent.mkdir(parents=True, exist_ok=True)
+            (to / f).write_bytes(text.encode())
+        if ours:
+            h.put(folder, {NOTE: f'What stood in the way.\n2026-01-02 12:00: all that was there\nis now in {to}\n'}, name=f'{beside}/new')
+    else:
+        h.put(folder, theirs, name='demo' if at == 'there' else f'{beside}/old')
+    f = h.root / 'demo/state'
+    t = f.read_text(encoding='utf-8')
+    text = f'dir {"in" if ours else "out"} {blob_of(theirs["SKILL.md"])} {path}'
+    t = re.sub('(?m)^dir [a-z]+ [^ ]+ (.*)\n', lambda m: '' if m[1] == str(path) else m[0], t)
+    f.write_text(t.replace('\nend\n', f'\n{text}\nend\n'), encoding='utf-8', newline='\n')
 
 
 @scenario
@@ -1694,14 +1679,11 @@ def turned_off_after_a_break():
         r = world.repo('maker/skills', under('skills/demo', now), age=50)
         h.put(AGENTS, now)
         h.do('add', PAGE)
+        broken_exchange(h, AGENTS, {'SKILL.md': md('demo', 'foreign')}, now, 'out')
         (h.root / 'demo/state').rename(h.root / 'demo/leaving')
-        h.put(AGENTS, {'SKILL.md': md('demo', 'foreign')}, name=f'.{NAME}.demo')
-        h.path(AGENTS, 'demo/SKILL.md').unlink()
-        with (h.root / 'demo/leaving').open('a', encoding='utf-8', newline='\n') as f:
-            f.write(f'way in {"b" * 40} {h.path(AGENTS, "demo")}\n')
         h.do(*how)
-        check(f'a remove that was killed, then {how[0]}: nothing of it is left, and what was put aside is back', bool(h.tasks()) == (how[0] == 'add') and not (h.root / 'demo/leaving').exists()
-              and not h.path(AGENTS, f'.{NAME}.demo').exists() and (how[0] == 'add' or h.has(AGENTS, {'SKILL.md': md('demo', 'foreign')})), (h.out, h.tasks()))
+        check(f'a remove that was killed, then {how[0]}: nothing of it is left, and what was broken off is finished', bool(h.tasks()) == (how[0] == 'add') and not (h.root / 'demo/leaving').exists()
+              and not h.path(AGENTS, f'.{NAME}.demo').exists() and h.has(AGENTS, now) and h.noted(AGENTS, 'SKILL.md'), (h.out, h.tasks()))
 
     # A clone that gives way with nothing in its place, and new files in it.
     h = Home()
@@ -1712,8 +1694,10 @@ def turned_off_after_a_break():
     subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/other/demo.git'], check=True)
     h.put(CODEX, {'mine.txt': 'mine'})
     h.do('install', PAGE, 'codex')
-    check('of a clone that went only the new files are left: that is said, and not that the skill was still there', h.code == 0 and h.has(AGENTS, now) and h.has(CODEX, {'mine.txt': 'mine', 'SKILL.md': None})
-          and 'there are only new files of your own now' in h.out and 'still has' not in h.out, h.out)
+    note = h.note(AGENTS)
+    check('a clone that goes with nothing in its place goes with the new files in it, and the note beside ours tells of it', h.code == 0 and h.has(AGENTS, now) and not clone.exists() and h.moved(CODEX)['mine.txt'] == 'mine' and '.git/HEAD' in h.moved(CODEX)
+          and f'Moved out of ~{os.sep}{pathlib.Path(CODEX, "demo")}: all that was there, the skill from GitHub: other/demo. Now in' in h.out and f': all that was in ~{os.sep}{pathlib.Path(CODEX, "demo")}\n' in note, (h.out, note))
+    check('status names it as well', f'Moved out of ~{os.sep}{pathlib.Path(CODEX, "demo")}: all that was there. Now in' in h.do('status'), h.out)
 
     # An agreement that a clone may give way was for one source only.
     h = Home()
@@ -1723,9 +1707,10 @@ def turned_off_after_a_break():
     subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/other/demo.git', str(clone)], check=True)
     subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/other/demo.git'], check=True)
     h.do('add', 'https://github.com/other/demo')
-    h.put(CLAUDE, {'lib/table.txt': 'mine'})
+    h.put(CLAUDE, {'lib/table.txt': 'mine', 'x': 'edited'})
     h.do('install', PAGE, 'claude-code')
-    check('(a new file is in the way of the other skill, so the clone stays)', (clone / '.git').exists() and 'lib/table.txt' in h.out, h.out)
+    check('(there is an edit in it that is not pushed, so the clone stays)', (clone / '.git').exists() and 'not pushed' in h.out, h.out)
+    h.put(CLAUDE, {'x': 'x'})
     h.do('install', 'https://github.com/other/demo', 'claude-code')
     check('back to its own source: it is still a clone', h.code == 0 and (clone / '.git').exists() and h.has(CLAUDE, {'lib/table.txt': 'mine', 'x': 'x'}) and 'commits' not in h.out and 'up to date' in h.do('status'), (h.out, list(clone.rglob('*'))[:12], h.state()))
 
@@ -1789,7 +1774,7 @@ def clones_and_files_of_the_person():
     later(h)
     check('on another branch of the source, with a commit that main does not have: it is left alone, and said', not (clone / 'tool.sh').exists() and git('rev-parse', 'HEAD') == dev and OWN in h.do('status') and 'up to date' not in h.out, h.out)
     h.do('add', 'https://github.com/maker/demo')
-    check('with the address the version comes, and the branch stays where it was', (clone / 'tool.sh').exists() and fine(h, r, git) and git('rev-parse', 'dev') == dev, h.out)
+    check('with the address the version comes, and the clone with its branch lies elsewhere', h.has(AGENTS, {**r.files, '.git/HEAD': None}) and h.moved(AGENTS)['.git/refs/heads/dev'].strip() == dev and 'up to date' in h.do('status'), h.out)
 
     # The main branch had another name when the clone was made.
     h, r, clone, git = clone_on()
@@ -2242,8 +2227,8 @@ def adding_again():
     h.put(CODEX, {'SKILL.md': md('demo', 'other'), 'o.txt': 'o'})
     h.put(CLAUDE, {'SKILL.md': md('demo', 'foreign'), 'x': 'y'})
     h.do('add', 'https://github.com/another/place/tree/main/demo')
-    check('another address takes over in every place where something of the name lies, and the answer tells how to take it back', h.code == 0 and h.state()['repo'] == 'another/place' and len(h.state()['dir']) == 3 and h.has(AGENTS, {'SKILL.md': md('demo', 'other'), 'tool.sh': None}) and h.has(CLAUDE, {'SKILL.md': md('demo', 'other'), 'x': None}) and
-          'Until now it was kept up to date from GitHub: maker/skills. To take that back, in its latest version: ' in h.out and 'What was there before was another skill of the same name, or one changed by hand: ~' in h.out, h.out)
+    check('another address takes over in every place where something of the name lies, and the answer tells where it was from until now', h.code == 0 and h.state()['repo'] == 'another/place' and len(h.state()['dir']) == 3 and h.has(AGENTS, {'SKILL.md': md('demo', 'other'), 'tool.sh': None}) and h.has(CLAUDE, {'SKILL.md': md('demo', 'other'), 'x': None}) and
+          'Until now it was kept up to date from GitHub: maker/skills. To take that back, in its latest version: ' in h.out and h.moved(CLAUDE) == {'SKILL.md': md('demo', 'foreign'), 'x': 'y'} and ': all that was there, another skill of the same name or one changed by hand. Now in ' in h.out, h.out)
     back = re.search(r'take that back, in its latest version: .* add (https://\S+)', h.out).group(1)
     h.do('add', back)
     check('and that command does', h.code == 0 and h.state()['repo'] == 'maker/skills' and all(h.has(d, LATER) for d in (AGENTS, CLAUDE, CODEX)) and 'from GitHub: another/place' in h.out, h.out)
@@ -2427,7 +2412,7 @@ def where_from():
     h.talk('1', PAGE, '')
     check('the dialogue with the address: Esc at the days leaves it', h.has(AGENTS, {'tool.sh': None}) and not h.state() and 'will be replaced: GitHub: maker/skills' in h.out, h.out)
     h.talk('y', args=('add', PAGE))
-    check('with the address add replaces it, without a question, and says so', h.code == 0 and '> ' not in h.out and 'one changed by hand: ~' in h.out and h.has(AGENTS, LATER), h.out)
+    check('with the address add replaces it, without a question, and says so', h.code == 0 and '> ' not in h.out and 'one changed by hand. Now in ' in h.out and h.has(AGENTS, LATER), h.out)
 
 
 # ---- A skill that its author moves ----
@@ -3862,24 +3847,18 @@ def the_last_before_the_trial():
             link(h.path(AGENTS, 'demo'), lies)
             h.do('add', PAGE)
             h.do('install', PAGE, 'universal')
-            check('(the link waits to give way)', h.state()['waiting'] and h.state()['way'], (h.out, h.state()))
-            h.do(*how)
+            check('(the link waits to give way)', h.state()['waiting'] and h.state()['dir'][-1].startswith('in link '), (h.out, h.state()))
+            said = h.do(*how), h.state()['dir']
             h.daily()
-            check(f'{how[0]} {how[2:]}, {what}: a link that was still to give way goes, and what it leads to stays', h.has('Documents', {**ours, 'x.sh': 'edited', 'fork.sh': None, 'y.sh': None}) and h.has(AGENTS, new) and h.path(AGENTS, 'demo').resolve() == h.path(AGENTS).resolve() / 'demo', (h.out, h.state()))
+            check(f'{how[0]} {how[2:]}, {what}: a link that was still to give way goes, and what it leads to stays', h.has('Documents', {**ours, 'x.sh': 'edited', 'fork.sh': None, 'y.sh': None}) and h.has(AGENTS, new) and h.path(AGENTS, 'demo').resolve() == h.path(AGENTS).resolve() / 'demo', (said, h.state()))
 
-    # The first install was broken off after the old skill was put aside: SKILL.md is not there yet.
-    for staged in True, False:
+    # The first install was broken off while the old skill gave way.
+    for at in 'there', 'out', 'away':
         h = both()
         h.do('install', PAGE, 'universal')
-        path, state = h.path(AGENTS, 'demo'), h.root / 'demo/state'
-        text = theirs['SKILL.md'].encode()
-        t = state.read_text(encoding='utf-8').replace('dir ok ', 'dir add ').replace('\nend\n', f'\nway in {hashlib.sha1(b"blob %d" % len(text) + bytes(1) + text).hexdigest()} {path}\nend\n')
-        state.write_text(t, encoding='utf-8', newline='\n')
-        wipe(path)
-        h.put(AGENTS, theirs, name=f'.{NAME}.demo')
-        h.put(AGENTS, {'x.sh': 'x', **({f'.{NAME}/2': ours['SKILL.md']} if staged else {})})
+        broken_exchange(h, AGENTS, theirs, ours, at)
         h.do('add', 'demo')
-        check(f'add with the name goes on from an install that was broken off half way{"" if staged else ", though the files are not all there"}', h.code == 0 and 'no folder' not in h.out and h.has(AGENTS, {**ours, 'y.sh': None}) and not h.path(AGENTS, f'.{NAME}.demo').exists() and 'up to date' in h.do('status'), (h.out, h.state()))
+        check(f'add with the name goes on from an install that was broken off half way, the old one was {at}', h.moved(AGENTS) == theirs and h.code == 0 and 'no folder' not in h.out and h.has(AGENTS, {**ours, 'y.sh': None}) and not h.path(AGENTS, f'.{NAME}.demo').exists() and 'up to date' in h.do('status'), (h.out, h.state()))
 
     # An edit made after an install that was broken off before the first file.
     for how in ['run', 'demo'], ['add', 'demo'], ['add', PAGE], ['remove', 'demo'], ['install', PAGE, 'universal']:
@@ -3890,7 +3869,7 @@ def the_last_before_the_trial():
         h.do('install', PAGE, 'universal')
         broken_off(h, AGENTS, {**ours, 'z': 'z'}, {**ours, 'z': 'z 2'}, [])
         state = h.root / 'demo/state'
-        state.write_text(state.read_text(encoding='utf-8').replace(' edits ', ' all ').replace('day ' + h.state()['day'], 'day 2000-01-01'), encoding='utf-8', newline='\n')
+        state.write_text(state.read_text(encoding='utf-8').replace('dir new ', 'dir all ').replace('day ' + h.state()['day'], 'day 2000-01-01'), encoding='utf-8', newline='\n')
         h.put(AGENTS, {'x.sh': 'edited since'})
         h.do(*how)
         ends = 'x' if how[0] == 'install' else 'edited since'
@@ -4680,7 +4659,7 @@ def install_from_another_source():
     h.path('.claude/settings').write_text('x')
     h.put(CLAUDE, foreign)
     h.do('add', PAGE)
-    check('add with an address replaces another skill of the name as a whole', h.code == 0 and h.has(CLAUDE, {**LATER, 'x': None}) and 'What was there before was another skill of the same name' in h.out, h.out)
+    check('add with an address replaces another skill of the name as a whole', h.code == 0 and h.has(CLAUDE, {**LATER, 'x': None}) and h.moved(CLAUDE) == foreign and 'all that was there, another skill of the same name' in h.out, h.out)
 
 
 @scenario
@@ -4711,7 +4690,7 @@ def install_over_another_skill():
     h, r = begin()
     h.put(CLAUDE, {**foreign, 'mine.txt': 'mine'})
     h.do('install', PAGE, 'claude-code')
-    check('an ordinary folder is replaced whole: nothing of the former skill stays, nor what lay beside it', h.code == 0 and h.has(CLAUDE, {**LATER, 'scripts/x.sh': None, 'mine.txt': None}) and left(h, CLAUDE) == ['demo'], h.out)
+    check('an ordinary folder is replaced whole: nothing of the former skill stays, nor what lay beside it, and all of it lies elsewhere', h.code == 0 and h.moved(CLAUDE) == {**foreign, 'mine.txt': 'mine'} and h.has(CLAUDE, {**LATER, 'scripts/x.sh': None, 'mine.txt': None}) and left(h, CLAUDE) == ['demo'], h.out)
     h, r = begin()
     h.put(CLAUDE, {'SKILL.md': V1['SKILL.md'] + 'a line of my own\n', 'mine.txt': 'mine', 'same.txt': 'mine'})
     h.do('install', PAGE, 'claude-code')
@@ -4721,11 +4700,8 @@ def install_over_another_skill():
     clone = cloned(h, CLAUDE, 'settings.json', 'venv/lib', 'scripts/mine')
     (clone / '.git/info/exclude').write_text('venv\n')
     h.do('install', PAGE, 'claude-code')
-    check('a clone in which all is pushed: what git knows goes, and .git; new files stay', h.code == 0 and h.has(CLAUDE, {**LATER, '.git/HEAD': None, 'scripts/x.sh': None, 'settings.json': 'mine', 'venv/lib': 'mine', 'scripts/mine': 'mine'}) and left(h, CLAUDE) == ['demo'], h.out)
-    h, r = begin()
-    clone = cloned(h, CLAUDE, 'tool.sh')
-    h.do('install', PAGE, 'claude-code', 'trae')
-    check('one with a new file in the place of ours is left alone, and said; the other program gets the skill', 'foreign' in (clone / 'SKILL.md').read_text() and (clone / '.git').exists() and (clone / 'tool.sh').read_text() == 'mine' and h.has('.trae/skills', now) and 'a new file of yours in the place of tool.sh' in h.out, h.out)
+    check('a clone in which all is pushed: it goes as a whole, with .git and the new files in it', h.code == 0 and h.has(CLAUDE, {**LATER, '.git/HEAD': None, 'scripts/x.sh': None, 'settings.json': None, 'venv/lib': None}) and left(h, CLAUDE) == ['demo']
+          and {**foreign, 'settings.json': 'mine', 'venv/lib': 'mine', 'scripts/mine': 'mine'}.items() <= h.moved(CLAUDE).items() and '.git/HEAD' in h.moved(CLAUDE) and h.noted(CLAUDE, *h.moved(CLAUDE)), h.out)
     h, r = begin()
     clone = cloned(h, CLAUDE)
     (clone / 'SKILL.md').write_text(foreign['SKILL.md'] + 'mine')
@@ -4763,28 +4739,33 @@ def install_over_another_skill():
             else:
                 h.put(CODEX, foreign)
             h.do('install', PAGE, *how)
-            gone = left(h, CODEX) == [] if kind != 'a clone' else [str(p.relative_to(h.path(CODEX))) for p in h.path(CODEX).rglob('*') if p.is_file()] == [os.path.join('demo', 'login')]
             if how == ['universal']:
                 check(f'{kind} with another skill in Codex\'s own folder, which nobody has named: left alone, and said', h.code == 0 and 'foreign' in h.path(CODEX, 'demo/SKILL.md').read_text() and h.path(CODEX, 'demo/scripts/x.sh').exists() and 'Left alone' in h.out, h.out)
             else:
-                check(f'{kind} with another skill in Codex\'s own folder, {how[0]}: it goes, and the new one is in the shared folder only', h.code == 0 and gone and h.has(AGENTS, now) and 'Left alone' not in h.out and (kind != 'a link' or h.has('elsewhere', foreign)), (h.out, left(h, CODEX)))
+                check(f'{kind} with another skill in Codex\'s own folder, {how[0]}: it goes, and the new one is in the shared folder only', h.code == 0 and left(h, CODEX) == [] and (kind == 'a link' or foreign.items() <= h.moved(CODEX).items() and 'all that was in ~' in h.note(AGENTS)) and h.has(AGENTS, now) and 'Left alone' not in h.out and (kind != 'a link' or h.has('elsewhere', foreign)), (h.out, left(h, CODEX)))
 
     h, r = begin(ago=0, on=True)
     h.put(CLAUDE, foreign)
     h.put(CODEX, foreign)
     h.do('install', PAGE, 'claude-code', 'codex')
-    check('the first version waits still: nothing is replaced before', h.code == 0 and h.has(CLAUDE, foreign) and h.has(CODEX, foreign) and h.has(AGENTS, V1) and 'as soon as its version has waited' in h.out and len(h.state()['way']) == 2, (h.out, h.state()))
-    for folder, name in (CLAUDE, 'demo'), (CODEX, 'demo'):   # as a start leaves it that is killed after the first step
-        h.path(folder, name).rename(h.path(folder, f'.{NAME}.{name}'))
+    check('the first version waits still: nothing is replaced before', h.code == 0 and h.has(CLAUDE, foreign) and h.has(CODEX, foreign) and h.has(AGENTS, V1) and 'as soon as its version has waited' in h.out and {'in ', 'out'} < {line[:3] for line in h.state()['dir']}, (h.out, h.state()))
     h.daily(2.1)
-    check('then it is, also if that was broken off half way', h.has(CLAUDE, now) and left(h, CLAUDE) == ['demo'] and left(h, CODEX) == [] and h.has(AGENTS, LATER) and not h.state()['way'], h.state())
+    done = lambda: h.has(CLAUDE, now) and left(h, CLAUDE) == ['demo'] and left(h, CODEX) == [] and h.has(AGENTS, LATER) and [line[:3] for line in h.state()['dir']] == ['ok ', 'ok '] and h.moved(CLAUDE) == h.moved(CODEX) == foreign
+    check('then it is', done(), h.state())
+    for at in 'there', 'out', 'away':
+        wipe(h.away)
+        h.away.mkdir()
+        broken_exchange(h, CLAUDE, foreign, now, at)
+        broken_exchange(h, CODEX, foreign, None, at)
+        h.daily()
+        check(f'also if that was broken off half way, the former ones {at}', done(), (h.state(), h.moved(), left(h, CODEX)))
 
-    h, r = begin(ago=0, on=True)
-    h.put(CLAUDE, foreign)
-    h.do('install', PAGE, 'claude-code')
-    h.path(CLAUDE, 'demo').rename(h.path(CLAUDE, f'.{NAME}.demo'))
-    h.do('remove', 'demo')
-    check('turned off while that is broken off: the former folder is back', h.has(CLAUDE, foreign) and left(h, CLAUDE) == ['demo'], h.out)
+    for at in 'there', 'out', 'away':
+        h, r = begin()
+        h.do('install', PAGE, 'claude-code')
+        broken_exchange(h, CLAUDE, foreign, now, at)
+        h.do('remove', 'demo')
+        check(f'turned off while that is broken off, the former one {at}: {"it stays" if at == "there" else "the new one is there whole"}', left(h, CLAUDE) == ['demo'] and h.has(CLAUDE, foreign if at == 'there' else now) and h.moved() == ({} if at == 'there' else foreign), (h.out, h.moved()))
     h, r = begin(ago=0, on=True)
     h.put(CLAUDE, foreign)
     h.do('install', PAGE, 'claude-code')
@@ -4815,7 +4796,7 @@ def install_over_another_skill():
     h.do('add', 'demo')
     on = h.state()['repo']
     h.do('install', PAGE, 'trae')
-    check('from another source than now: a clone that is kept gives way too', on == 'fake/demo' and h.code == 0 and h.has(CLAUDE, {**LATER, '.git/HEAD': None, 'login': 'mine', 'scripts/x.sh': None}) and h.has('.trae/skills', now) and h.state()['repo'] == 'maker/skills', h.out)
+    check('from another source than now: a clone that is kept gives way too', on == 'fake/demo' and h.code == 0 and h.has(CLAUDE, {**LATER, '.git/HEAD': None, 'login': None, 'scripts/x.sh': None}) and h.moved(CLAUDE)['login'] == 'mine' and h.has('.trae/skills', now) and h.state()['repo'] == 'maker/skills', h.out)
 
 
 @scenario
@@ -4898,7 +4879,7 @@ def install_over_clones_with_more():
     subprocess.run(['git', 'init', '-q', str(clone / 'data')], check=True)
     (clone / 'data/mine').write_text('mine')
     h.do('install', PAGE, 'claude-code')
-    check('a repository of the person\'s in a folder that the new skill has too: nothing is moved', whole(clone) and (clone / 'data/mine').read_text() == 'mine' and os.listdir(h.path(CLAUDE)) == ['demo'] and 'a new file of yours in the place of data/' in h.out, h.out)
+    check('a repository of the person\'s in it goes along', h.code == 0 and h.has(CLAUDE, {**now, 'data/mine': None}) and h.moved(CLAUDE)['data/mine'] == 'mine' and 'data/.git/HEAD' in h.moved(CLAUDE) and os.listdir(h.path(CLAUDE)) == ['demo'], h.out)
 
     h = begin()   # the skills' folder is kept in the person's own repository, the clone is a submodule of it
     git = cloned(h, h.path('elsewhere'))[1]
@@ -4908,7 +4889,7 @@ def install_over_clones_with_more():
     clone = h.path(CLAUDE, 'demo')
     (clone / 'login').write_text('mine')
     h.do('install', PAGE, 'claude-code')
-    check('a clone that is a submodule of another repository: new files stay, and nothing is left beside it', h.code == 0 and h.has(CLAUDE, {**now, 'login': 'mine', '.git': None}) and os.listdir(h.path(CLAUDE)) == ['demo'] and 'ot finished' not in h.out, (h.out, os.listdir(h.path(CLAUDE))))
+    check('a clone that is a submodule of another repository: it goes with the new files, and nothing is left beside it', h.code == 0 and h.has(CLAUDE, {**now, 'login': None, '.git': None}) and h.moved(CLAUDE)['login'] == 'mine' and os.listdir(h.path(CLAUDE)) == ['demo'] and 'ot finished' not in h.out, (h.out, os.listdir(h.path(CLAUDE))))
 
     # Ours can come nowhere for Codex: its other skill stays.
     for what in 'a clone with something not pushed', 'a folder without SKILL.md':
@@ -4969,20 +4950,20 @@ def install_over_clones_with_more():
     clone, git = cloned(h)
     git('remote', 'set-url', 'origin', 'https://github.com/fake/demo.git')
     h.do('add', PAGE)
-    check('a clone of another repository: the answer names it, with the command that takes it back', h.code == 0 and h.has(CLAUDE, now) and re.search(r'In its place was the skill from GitHub: fake/demo\. To take that back, in its latest version: .* add https://github\.com/fake/demo"?\n', h.out), h.out)
+    check('a clone of another repository: the answer names it, and where it lies now', h.code == 0 and h.has(CLAUDE, now) and ': all that was there, the skill from GitHub: fake/demo. Now in ' in h.out and 'take that back' not in h.out, h.out)
     h.do('add', 'https://github.com/fake/demo')
-    check('and that command does', h.code == 0 and h.has(CLAUDE, foreign) and h.state()['repo'] == 'fake/demo', h.out)
+    check('and its address brings it again', h.code == 0 and h.has(CLAUDE, foreign) and h.state()['repo'] == 'fake/demo', h.out)
     h = begin()
     h.put(AGENTS, foreign)
     h.path('.agents/.skill-lock.json').write_text(json.dumps({'version': 3, 'skills': {'demo': {'source': 'fake/demo', 'sourceType': 'github', 'sourceUrl': 'https://github.com/fake/demo.git', 'skillPath': 'SKILL.md'}}}))
     h.do('add', PAGE)
-    check('one that npx skills has put there too', h.code == 0 and h.has(AGENTS, now) and 'In its place was a skill once installed from GitHub: fake/demo. To take' in h.out, h.out)
+    check('one that npx skills has put there too', h.code == 0 and h.has(AGENTS, now) and ': all that was there, a skill once installed from GitHub: fake/demo. Now in ' in h.out, h.out)
     h = begin()   # the record is about the shared folder, not about this one
     h.put(CLAUDE, foreign)
     h.path('.agents').mkdir(exist_ok=True)
     h.path('.agents/.skill-lock.json').write_text(json.dumps({'version': 3, 'skills': {'demo': {'sourceUrl': 'https://github.com/fake/demo.git', 'skillPath': 'SKILL.md'}}}))
     h.do('add', PAGE)
-    check('a record about another folder says nothing about this one', h.code == 0 and h.has(CLAUDE, now) and 'fake/demo' not in h.out and 'one changed by hand: ~' in h.out, h.out)
+    check('a record about another folder says nothing about this one', h.code == 0 and h.has(CLAUDE, now) and 'fake/demo' not in h.out and 'one changed by hand. Now in ' in h.out, h.out)
 
     # Its folder here has another name than at the source: add would not find it again.
     h = begin()
@@ -5001,7 +4982,7 @@ def install_over_clones_with_more():
     clone = cloned(h, h.path(CODEX, 'demo'))[0]
     subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/fake/demo.git'], check=True)
     h.do('add', PAGE)
-    check('what waits to be replaced is not called gone', h.code == 0 and h.has(CLAUDE, foreign) and 'What lies there now stays until' in h.out and 'still has the skill from GitHub: fake/demo' in h.out and 'What was there before' not in h.out and 'In its place was' not in h.out, h.out)
+    check('what waits to be replaced is not called gone', h.code == 0 and h.has(CLAUDE, foreign) and re.search(r'What lies there now stays until [^\n]*skills.demo \(another skill of the same name or one changed by hand\), ~.*skills.demo \(the skill from GitHub: fake/demo\)\.\n', h.out) and 'Moved out of' not in h.out, h.out)
     h.daily(2.1)
     check('and then it is replaced', all(h.has(d, now) for d in (AGENTS, CLAUDE, CODEX)), h.state())
 
@@ -5097,10 +5078,10 @@ def a_yes_is_kept():
         h.put(first, V1)
         h.put(CLAUDE if first == AGENTS else AGENTS, foreign)
         out = h.talk('1', PAGE, '2')
-        check(f'an unlike copy is to be replaced when the version has waited; the like one in {first}', '\nIt fits: ' in out and '\nDone. Automatic updates are on: demo. A new version waits until ' in out and len(h.state()['way']) == 1 and h.has(first, V1) and h.has(CLAUDE if first == AGENTS else AGENTS, foreign), out)
+        check(f'an unlike copy is to be replaced when the version has waited; the like one in {first}', '\nIt fits: ' in out and '\nDone. Automatic updates are on: demo. A new version waits until ' in out and [line.split()[0] for line in h.state()['dir'] if line[0] in 'yi'] == ['in'] and h.has(first, V1) and h.has(CLAUDE if first == AGENTS else AGENTS, foreign), out)
         h.put('.lmstudio/skills', foreign)
         h.daily(2.1)
-        check('then it is, and only that one', h.has(AGENTS, LATER) and h.has(CLAUDE, LATER) and h.has(CLAUDE if first == AGENTS else AGENTS, {'x': None}) and h.has('.lmstudio/skills', {'SKILL.md': foreign['SKILL.md']}) and not h.state()['way'], h.state())
+        check('then it is, and only that one', h.has(AGENTS, LATER) and h.has(CLAUDE, LATER) and h.has(CLAUDE if first == AGENTS else AGENTS, {'x': None}) and h.has('.lmstudio/skills', {'SKILL.md': foreign['SKILL.md']}) and all(line.startswith('ok ') for line in h.state()['dir']), h.state())
 
 
 @scenario
@@ -5179,7 +5160,7 @@ def both_scripts():
         check(f'the {n} list is the same in both scripts', a == b and len(a) > 40)
     check('in the sh script no function reads a variable that another has overwritten', not list(names.overwritten(sh)), list(names.overwritten(sh)))
     check('and none reads one that only its own last call can have set', not list(names.kept(sh)), list(names.kept(sh)))
-    check('which that check finds', [w.split(': ')[1] for w in names.kept(sh.replace('rows= all_read= only_like=', 'rows= only_like='))] == ['$all_read is what the last call has left'])
+    check('which that check finds', [w.split(': ')[1] for w in names.kept(sh.replace('lists=0 all_read=', 'lists=0'))] == ['$all_read is what the last call has left'])
     check('in the .ps1 no function has a variable of its own with the name of a constant', not list(names.hidden(ps)), list(names.hidden(ps)))
     check('and that check finds one', list(names.hidden(ps.replace('\nfunction Get-Unbroken($Text)', '\nfunction Get-Unbroken($own)'))) == ['Get-Unbroken hides $own'])
     here, there = names.said(sh), names.said(ps)
