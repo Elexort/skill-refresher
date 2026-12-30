@@ -133,7 +133,7 @@ The scheduler starts `run <skill>` at login and at noon.
 ## Easy to break
 
 - The sh script has no local variables: a function that calls another must not count on a one-letter name after the call, and
-  gives a result back only under a longer one (`tests/names.py` looks for it), and work on another skill begins with `new_skill`.
+  gives a result back only under a longer one; one that only a single function sets is not read there before it is set, for the attempts of `run` are one process (`tests/names.py` looks for both). Work on another skill begins with `new_skill`.
   In PowerShell a parameter or a variable of a function hides a constant of the same name from everything that is called (`-Own` hid the
   list `$Own`), whatever the case of its letters (`tests/names.py` looks for this too); and a list that holds only the number 0 is false: ask `.Count`.
 - In the sh script "no answer" is 1 in some functions and 2 in others: read the comment of a function before you call it, for no answer must never pass for a no.

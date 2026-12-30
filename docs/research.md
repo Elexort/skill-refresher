@@ -218,6 +218,9 @@ So a single file that fits does not tell which version a copy is.
 - **Esc in PowerShell.** `Read-Host` and `[Console]::ReadLine` clear the line at Esc and tell nobody. `[Console]::ReadKey` tells, but
   then the program does the editing. A Ctrl+C does not break off a `ReadKey` that waits: ask `KeyAvailable` every 20 ms.
 - **Ctrl+C on Windows** goes to every program of the console at once, the PowerShell above included.
+- **Where installers put a command** (read in the installers themselves, 29 December 2026). Claude Code, Codex, Cursor and uv: `~/.local/bin`, Claude Code and uv on Windows too. uv, Bun, OpenCode and Codex edit the shell's profile, Claude Code and Cursor print the
+  line to be typed. Codex takes: macOS zsh `~/.zprofile`, macOS bash `~/.bash_profile`, Linux zsh `~/.zshrc`, Linux bash `~/.bashrc`, else `~/.profile`, with its lines between two marks. Debian's `~/.profile` takes `~/.local/bin` in at login if the folder is there. Bun and Deno on Windows also
+  change `$env:Path` of the PowerShell they run in, which helps only where `irm | iex` is typed into PowerShell itself.
 
 ## Other tools
 

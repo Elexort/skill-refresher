@@ -74,8 +74,8 @@ command than the dialogue. The window is 300 columns wide, so that a paragraph i
   an empty home folder, so `install` stands there without programs in the commands for the web.
 - In PowerShell compare with `-cmatch` when looking for `PACK` in a host's answer: a refusal holds the words `upload-pack`.
 
-- `tests/names.py` reads the scripts themselves: names of variables that one function spoils for another. If it complains, give the
-  variable another name.
+- `tests/names.py` reads the scripts themselves: names of variables that one function spoils for another (give the variable another name), and in sh
+  a variable that a function reads before it has set it, so that the value of the attempt before still stands there (set it at the start).
 
 ## Not covered
 

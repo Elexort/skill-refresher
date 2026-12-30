@@ -59,6 +59,7 @@ from there. It holds for that one start, and while a version waits or was refuse
     (`perhaps_own`), for that way nothing is written over.
   - A file that fits no older version while a newer one waits may be from that one: the base stays unknown, and the folder is left until the wait is over.
   - Of a file at GitHub the size is asked for before it is downloaded (`by_size`): only a version of the same size can be the one.
+- Of a file that the author keeps by Git LFS the source's list and `raw` have only the pointer. One that the folder's version had already is left out of the plan (`no_pointer`): the real file lies there, or the person has deleted it. A new one refuses the version for that folder.
 - Compare with the source's hashes by `hashes` or `same`, not `blob`: a clone made on Windows has other line ends.
 - `old`, the base and `own` say in three ways what a folder may have, which is debt (`ROADMAP.md`): a new question of this kind goes to the base.
 - `status` names what is not as the author has it, without asking anybody; whether it was edited or damaged nobody can tell. Zero-filled files come again with the next

@@ -64,7 +64,7 @@ Where a step would cost more than it wins, say so in the plan and leave it out.
 ## Tricky places
 
 - **Another disk.** `%TEMP%`, `/var/tmp` or a folder of skills behind a link may lie on another one than the skill: `[IO.Directory]::Move` refuses, `mv` copies and then deletes. Killed in the middle, both must still be there. Hence the hidden name first.
-- **Large files:** a skill may bring 10 GB of weights. A rename is nothing, a copy may fill the disk or the time.
+- **Large files:** a skill may bring 10 GB of weights. A rename is nothing, a copy may fill the disk or the time. `Complete-Broken` reads whole files into memory today and cannot finish with one over 2 GB: hash them in pieces (`Get-BlobOf`).
 - **Windows:** paths longer than 260 letters in `%TEMP%`; read-only files in `.git`; a folder that a scanner holds for a moment (try again for some seconds); the short name of a user's folder (`USERNA~1`) in `%TEMP%`, which nobody finds again.
 - **The note must never be missing where something has moved,** and must not tell of a move that did not happen.
 - **A start by the scheduler** has another environment than a terminal.
@@ -73,7 +73,7 @@ Where a step would cost more than it wins, say so in the plan and leave it out.
 
 ## What should be gone afterwards
 
-The item `loose-ends` of `ROADMAP.md`: small faults of today, most of them of putting back and of what is said after a break. Do not mend them one by one; say in the report of each whether it is gone with the rework.
+`work/loose-ends/list.md`: small faults of today, most of them of putting back and of what is said after a break. Do not mend them one by one; say in the report of each whether it is gone with the rework.
 
 ## Constraints
 
