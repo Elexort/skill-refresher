@@ -23,6 +23,9 @@ Parts 1 to 6 of `brief.md` are built, with what was decided on 30 December. Bran
 | 35 (`review-6.md` 16) | `only_ours` ↔ `Test-OnlyOurs`, asked by `gives_way`: what stands where something was put aside gives way only if SKILL.md is not there yet or is that of the version. `overtaken` ↔ `Clear-Overtaken` lets the one put aside go. The command that comes upon it leaves it alone and says so; given once more, an `install` or `add` with the address replaces it like any other skill of the name: that is a new agreement. New files of a clone that was put aside do not go into the person's skill, they stay where they are and are named every day. |
 | 37 (`review-6.md` 17) | `put_back` ↔ `Restore-Skill` writes down what it has finished |
 | `review-6.md` 15 | `perhaps_own` ↔ `Add-PerhapsOwn`: a file that the author never had so, under a name that came in after this text of SKILL.md, counts as the person's own |
+| `review-6.md` 24 | the end of `put_back`: "there was nothing before" is taken back for a folder that keeps, or has again, what lay there. Without it a wrong address that could not be followed, then the right one, left the old files for good |
+| `review-6.md` 25 | `bring_back` ↔ `Restore-Former`: what a person has put into the half empty folder goes into what comes back; an `install` or `add` with the address leaves such a folder alone, says so, and replaces it when given once more |
+| `review-6.md` 26 | `finish`, `place … keep` ↔ `Set-Files -Keep`: the prepared files stay in the working folder until the last is in place |
 | `review-6.md` 18, 19, 20 | a new folder with a Git LFS pointer is refused before anything is written down; "I want the author's files" is kept (`base ? all`) until the version is known; what may not be read does not count |
 
 ## What it costs at GitHub
@@ -52,6 +55,7 @@ Parts 1 to 6 of `brief.md` are built, with what was decided on 30 December. Bran
 - The same history is read twice at a first `add` with an address, once for the proof and once for the likeness (`review-5.md` 9).
 - An author who pushes every day keeps a new folder waiting for good (`review-5.md` 13).
 - `Complete-Broken` reads whole files: over 2 GB it cannot finish, and the update stays as it was broken off until the next run.
+- `review-6.md` 21, 27, 28: files that the author has removed may stay behind and are named; an edit of SKILL.md between a break and the same `install` stays; an empty working folder may stay inside a skill that is turned off at one moment of a break. Finding 38: an empty folder of the skill may be left behind.
 - `add-all` gives 0 where `add NAME` gives 1 for a skill that is refused (`review-4.md` 10); a squashed pull request stops a clone like any commit of one's own (9).
 
 ## Lines for your documents

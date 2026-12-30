@@ -1628,17 +1628,17 @@ linked() {   # is there a link on the way to the file?
     p=$2; while [ "$p" != "${p%/*}" ]; do p=${p%/*}; [ ! -L "$1/$p" ] || return 0; done
     return 1
 }
-place() {   # place FOLDER PLAN: first sees that everything can be done, or touches nothing there today
+place() {   # place FOLDER PLAN [keep]: keep what lies in the working folder until the end. First sees that everything can be done, or touches nothing there today
     stage=$1/.$NAME
     [ -d "$1" ] || mkdir -p "$1" 2>/dev/null || { why="cannot be made" again=" "; return 1; }
     while read -r what hash file; do can "$1" "$file" "$2" || return 1; done < "$2"
-    rm -rf "${stage:?}"
+    [ -n "$3" ] || rm -rf "${stage:?}"
     if grep -q '^put' "$2"; then
         [ -w "$1" ] || chmod u+w "$1" 2>/dev/null
-        k=0; mkdir "$stage" 2>/dev/null && while read -r what hash file; do k=$((k + 1))
+        k=0; mkdir -p "$stage" 2>/dev/null && while read -r what hash file; do k=$((k + 1))
             case $what in put*) cp "$T/got/$hash" "$stage/$k" || { rm -f "${stage:?}/${k:?}"; break; } ;; esac
             [ $what != put100755 ] || chmod +x "$stage/$k"
-        done < "$2" 2>/dev/null && [ "$(ls "$stage" | wc -l)" -eq "$(grep -c '^put' "$2")" ] || { rm -rf "${stage:?}"; why="cannot write there" again=" "; return 1; }
+        done < "$2" 2>/dev/null && [ "$(ls "$stage" | grep -c '^[0-9]\{1,9\}$')" -eq "$(grep -c '^put' "$2")" ] || { rm -rf "${stage:?}"; why="cannot write there" again=" "; return 1; }
     fi
     hold   # these are moments: let them pass even if the machine is shutting down
     k=0; while read -r what hash file; do k=$((k + 1)); q=$1/$file
@@ -2125,9 +2125,10 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
     [ -z "$repair" ] || { while IFS= read -r d; do real_path "$d/$skill"; done < "$T/into"; cat "$T/agreed"; } | while IFS= read -r d; do   # there edited files too are replaced by the author's
         base_of_it=$(based "$d"); base_of_it=${base_of_it% *}; set_base "$d" "${base_of_it:-?}" all
     done
-    late=; if due && [ -s "$T/now" ]; then ready "$T/now" "$waiting_at" all "$there"; late=$?; elif [ -n "$version" ]; then ready "$T/file" "$version_at" new "$path"; late=$?; fi
+    late= unfit=$refused; if due && [ -s "$T/now" ]; then ready "$T/now" "$waiting_at" all "$there"; late=$? unfit=$refused; elif [ -n "$version" ]; then unfit=$refused refused=; ready "$T/file" "$version_at" new "$path"; late=$?; fi
     [ "$late" != 1 ] || [ ! -s "$T/into" ] || no_answer
-    [ -z "$refused" ] || { [ -z "$fresh" ] && { [ "$late" != 3 ] || [ ! -s "$T/into" ]; }; } || die "the latest version cannot be installed: $refused. Nothing was changed."
+    if { [ "$late" = 3 ] && [ -s "$T/into" ]; } || { [ -n "$fresh" ] && [ -n "$refused$unfit" ]; }; then die "the latest version cannot be installed: ${refused:-$unfit}. Nothing was changed."; fi
+    refused=$unfit   # of the version that waits
     busy "$skill: turning updates on"
     task=$TASK; [ -f "$S/SKILL.md" ] || cp "$(head -n 1 "$T/dir" | cut -d' ' -f2-)/SKILL.md" "$S/SKILL.md" 2>/dev/null
     [ -f "$SELF" ] || die "the program was deleted meanwhile. Nothing was changed."
@@ -2690,7 +2691,7 @@ put_off() { grep -qxF "$1" "$T/unsure" 2>/dev/null || { [ -n "$waiting" ] && ! d
 on_from_here() { is_on "$skill" && alike_names "$(noted "$skill" host) $(noted "$skill" repo)" "$host $repo"; }
 yields() {   # yields in|out FOLDER_OF_SKILLS: may the other skill there be put out of the way? Into $T/gives, or into $T/taken why not
     its_at=$2/$skill real=$(real_path "$its_at") at=$(real_path "$2")/$skill
-    if grep -qxF "$at" "$T/came" 2>/dev/null; then note "$(short "$its_at"): another skill was put there after the last start had been broken off, so it is left alone. If it may go, give the same command once more." >> "$T/taken"; return 1; fi   # the agreement was for what lay there before
+    if grep -qxF "$at" "$T/came" 2>/dev/null; then note "$(short "$its_at"): something was put there after the last start had been broken off, so it is left alone. If it may go, give the same command once more." >> "$T/taken"; return 1; fi   # the agreement was for what lay there before
     if [ "$(real_path "$2")" != "$(straight "$2")" ] && in_git "$(real_path "$2")"; then note "$(short "$2") leads into a git checkout: left alone." >> "$T/taken"; return 1
     elif [ -L "$its_at" ] && { [ "$1" = out ] || [ ! -e "$real" ] || ! grep -qxF "$real" "$T/meant_at"; }; then what="link $at"   # the link goes, what it leads to is not touched
     elif grep -qxF "link $real" "$T/other" && [ ! -L "$real/SKILL.md" ]; then note "$(short "$2") leads into a git checkout: left alone." >> "$T/taken"; return 1
@@ -2827,10 +2828,25 @@ remove() {   # remove SKILL. Whatever moment it is killed at, "leaving" is still
     for f in "$S"/*; do [ "$f" = "$S/leaving" ] || rm -rf "${f:?}"; done; rm -rf "${S:?}"   # leaving last
     release
 }
+bring_back() {   # bring_back FOLDER: what was put aside for it comes back, and what a person has put there meanwhile goes into it
+    away=$(aside_of "$1"); why="what was there before cannot come back, for something else is there now; it is in $(short "$away")"
+    if [ -e "$1" ] || [ -L "$1" ]; then
+        [ -d "$1" ] && only_ours "$1" || return 1
+        (cd "$1" && find . -name ".$NAME" -prune -o ! -type d -print) | sed 's,^\./,,' > "$T/there"
+        cut -c 49- "$T/file" | hashed "$1" > "$T/is"
+        awk 'FILENAME == ARGV[1] { list[substr($0, 8)]; next } FILENAME == ARGV[2] { if ($0 in list) { sub(/^[^ ]* /, ""); its[$0] } next } !($0 in its)' "$T/file" "$T/is" "$T/there" > "$T/theirs"
+        [ ! -s "$T/theirs" ] || [ ! -L "$away" ] || return 1
+        while IFS= read -r f; do if [ -e "$away/$f" ] || [ -L "$away/$f" ]; then return 1; fi; done < "$T/theirs"
+        while IFS= read -r f; do mkdir -p "$(dirname "$away/$f")" 2>/dev/null && mv "$1/$f" "$away/$f" 2>/dev/null || return 1; done < "$T/theirs"
+        [ ! -s "$T/theirs" ] || echo "$1" >> "$T/came"   # see yields
+        rm -rf "${1:?}"
+    fi
+    mv "$away" "$1"
+}
 aside_again() {   # aside_again SKILL: what was put aside goes if the new one is whole in its place, else it comes back
     while read -r in_or_out _ d; do
         away=$(aside_of "$d"); [ -e "$away" ] || [ -L "$away" ] || continue
-        if [ "$in_or_out" = out ] || [ -f "$d/SKILL.md" ]; then let_go "$d" || say "$1: $why."; else rm -rf "${d:?}"; mv "$away" "$d"; fi   # without SKILL.md, which comes last, it is a beginning of ours
+        if [ "$in_or_out" = out ] || [ -f "$d/SKILL.md" ]; then let_go "$d" || say "$1: $why."; else bring_back "$d" || say "$1: $why."; fi   # without SKILL.md, which comes last, it is a beginning of ours
     done < "$T/way"
 }
 put_back() (   # put_back SKILL: before an address is given, for the last word of the person holds: what was broken off is finished or put back. In a process of its own; no host is asked
@@ -2841,26 +2857,34 @@ put_back() (   # put_back SKILL: before an address is given, for the last word o
     while read -r was d <&4; do
         away=$(aside_of "$d"); [ "$was" = ok ] || [ -e "$d/.git" ] || { [ ! -f "$d/SKILL.md" ] && { [ -e "$away" ] || [ -L "$away" ]; }; } || finish "$was" "$d"
     done 4< "$T/dir"
-    aside_again "$1"
+    aside_again "$1"; cp "$T/base" "$T/base.new"; cp "$T/way" "$T/ways"
+    while read -r in_or_out _ d; do   # what stands there again, or still, was not put there by us: which version it is, is not known
+        [ "$in_or_out" != in ] || aside_there "$d" || [ ! -f "$d/SKILL.md" ] || ! based "$d" | grep -q '^0 ' || set_base "$d"
+        aside_there "$d" || ! grep -qxF "$d" "$T/came" 2>/dev/null || echo "$d"
+    done < "$T/ways" > "$T/part.way"
+    awk 'FILENAME == ARGV[1] { not_agreed[$0]; next } { p = $0; sub(/^[^ ]* [^ ]* /, "", p) } !(p in not_agreed)' "$T/part.way" "$T/ways" > "$T/way"
     # What has come to its end is written down, or the files of this version would pass for the person's edits of the one before.
+    cp "$T/dir" "$T/dirs"
     if [ -n "$version" ]; then
-        cp "$T/dir" "$T/dirs"; : > "$T/replaced"
+        : > "$T/replaced"
         while read -r was d <&4; do
             if [ "$was" != ok ] && [ -f "$d/SKILL.md" ] && [ ! -e "$d/.git" ] && ! aside_there "$d" && ! gives_way "$d" in && ! gives_way "$d" on && { plan "$d" "$T/file" > "$T/plan.0"; ! grep -q '^put' "$T/plan.0"; }; then
                 was=ok; arrived "$d"; D=$d awk '{ p = $0; sub(/^[^ ]* [^ ]* /, "", p) } p != ENVIRON["D"]' "$T/way" > "$T/part"; mv "$T/part" "$T/way"
             fi
             echo "$was $d"
         done 4< "$T/dirs" > "$T/dir"
-        cmp -s "$T/dir" "$T/dirs" || (save)
     fi
+    cmp -s "$T/dir" "$T/dirs" && cmp -s "$T/base" "$T/base.new" && cmp -s "$T/way" "$T/ways" || (save)
     unlock; load /nowhere; release
 )
 finish() {   # finish new|add FOLDER: an update that was broken off there comes to its end, without a host: before the first file is moved all of them lie in the working folder. If they do not, the old version is still whole; of one that was only being installed nothing of ours stays
     stage=$2/.$NAME; [ -d "$stage" ] && { ! aside_there "$2" || only_ours "$2"; } || return 0
     rm -rf "${T:?}/got"; mkdir "$T/got"; : > "$T/replaced"
-    for f in "$stage"/*; do [ ! -f "$f" ] || cp "$f" "$T/got/$(blob "$f")"; done
+    for f in "$stage"/*; do   # under its hash each stays there until all is done, for this may be broken off too
+        [ ! -f "$f" ] || { h=$(blob "$f"); cp "$f" "$T/got/$h"; [ "${f##*/}" = "$h" ] || mv -f "$f" "$stage/$h"; }
+    done
     plan "$2" "$T/file" > "$T/plan.0"
-    if grep '^put' "$T/plan.0" | while read -r _ hash _; do [ -f "$T/got/$hash" ] || exit 1; done && place "$2" "$T/plan.0"; then return 0; fi
+    if grep '^put' "$T/plan.0" | while read -r _ hash _; do [ -f "$T/got/$hash" ] || exit 1; done && place "$2" "$T/plan.0" keep; then return 0; fi
     rm -rf "${stage:?}"
     [ "$1" = add ] && [ ! -e "$(aside_of "$2")" ] || return 0
     cut -d' ' -f2- "$T/file" >> "$T/old"; : > "$T/none"

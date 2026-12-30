@@ -1307,7 +1307,7 @@ def a_break_and_what_the_person_does_then():
         elif how in ('install', 'add with the address'):
             command = ['install', PAGE, 'universal'] if how == 'install' else ['add', PAGE]
             h.do(*command)
-            check('it is named, and what would replace it', h.code == 1 and 'another skill was put there after' in h.out and 'once more' in h.out, h.out)
+            check('it is named, and what would replace it', h.code == 1 and 'something was put there after' in h.out and 'once more' in h.out, h.out)
             h.daily()
             check(f'left alone after {how}, and the next day', h.has(AGENTS, {**mine, 'y.sh': None}), (h.out, h.state()))
             h.do(*command)
@@ -1317,6 +1317,46 @@ def a_break_and_what_the_person_does_then():
             h.do('install', PAGE, 'claude-code')
             check('(the other program has it)', h.has('.claude/skills', ours), h.out)
         check(f'so it is with {how}', h.has(AGENTS, mine), (h.out, h.code))
+
+    # Only a file of theirs, into the place that is still empty: it goes into what comes back.
+    for how in ['remove', 'demo'], ['install', PAGE, 'codex'], ['add', 'https://github.com/other/skills/tree/main/skills/demo']:
+        h = Home()
+        world.repo('maker/skills', under('skills/demo', ours), age=50)
+        world.repo('other/skills', under('skills/demo', theirs), age=50)
+        h.do('install', PAGE, 'universal')
+        path = h.path(AGENTS, 'demo')
+        state = h.root / 'demo/state'
+        text = theirs['SKILL.md'].encode()
+        t = state.read_text(encoding='utf-8').replace('dir ok ', 'dir add ').replace('\nend\n', f'\nway in {hashlib.sha1(b"blob %d" % len(text) + bytes(1) + text).hexdigest()} {path}\nend\n')
+        state.write_text(t, encoding='utf-8', newline='\n')
+        wipe(path)
+        h.put(AGENTS, theirs, name=f'.{NAME}.demo')
+        h.put(AGENTS, {'x.sh': 'x', 'key.txt': 'key', 'sub/y': 'y'})
+        h.do(*how)
+        there = {**theirs, 'x.sh': None, 'key.txt': 'key', 'sub/y': 'y'}
+        if how[0] == 'install':
+            check('it is said that it stays', h.code == 1 and 'something was put there after' in h.out, h.out)
+            h.daily()
+        check(f'a file put into the half empty folder is not lost: {how[0]}', h.has(AGENTS, there) and not h.path(AGENTS, f'.{NAME}.demo').exists(), (h.out, h.state() if state.exists() else ''))
+
+    # A wrong address that could not be followed, then the right one.
+    old = {**ours, 'SKILL.md': md('demo', 'one', 'two'), 'x.sh': 'x 0'}
+    for how in ['add', PAGE], ['install', PAGE, 'universal']:
+        h = Home()
+        r = world.repo('maker/skills', under('skills/demo', old), age=90)
+        r.push(under('skills/demo', ours), ago=50)
+        world.repo('other/skills', under('skills/demo', theirs), age=50)
+        d = h.put(AGENTS, {**old, 'login.txt': 'key'})
+        if WINDOWS:
+            with open(d / 'x.sh'):
+                h.do('add', OTHER)
+        else:
+            d.parent.chmod(0o555)
+            h.do('add', OTHER)
+            d.parent.chmod(0o755)
+        check('(it could not be put in place)', h.code == 0 and h.has(AGENTS, {**old, 'y.sh': None}) or h.code == 1, (h.out, h.state()))
+        h.do(*how)
+        check(f'a wrong address, then {how[0]} with the right one: the old copy becomes the new version', h.code == 0 and h.has(AGENTS, {**ours, 'y.sh': None, 'login.txt': 'key'}) and 'count as your own' not in h.out, (h.out, h.state()))
 
     # A change of source was broken off, and the person goes back: nothing of the other one stays.
     for moved in ['y.sh'], ['x.sh', 'y.sh', 'SKILL.md']:
@@ -1375,6 +1415,12 @@ def what_must_not_be_forgotten():
     r.push({'skills/demo/SKILL.md': md('demo', 'one', 'two')})
     h.daily()
     h.daily(2.1)
+    r.push({'skills/demo/SKILL.md': md('demo', 'one', 'two', 'three'), 'skills/demo/big.bin': pointer + 'x'})
+    h.daily()
+    h.do('install', PAGE, 'claude-code')
+    check('so it is while a version waits that is refused for the same file', h.code == 1 and 'cannot be installed: it has a Git LFS pointer' in h.out and len(h.state()['dir']) == 1, (h.out, h.state()))
+    r.push({'skills/demo/SKILL.md': md('demo', 'one', 'two'), 'skills/demo/big.bin': pointer})
+    check('(back to the version before)', h.daily() or True, h.out)
     check('and the next version comes to the one that has it', h.has(AGENTS, {'SKILL.md': md('demo', 'one', 'two'), 'big.bin': 'the real one'}), (h.out, h.state()))
 
     # A folder in it that may not be read.

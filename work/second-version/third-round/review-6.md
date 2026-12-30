@@ -189,3 +189,70 @@ On commit 12a103c. What was tried on the frozen copy before it (`snap7`) is name
 - The two scripts differ only in 20.
 
 Not checked: on Windows 16 and the other last words after another skill gave way; the remedies of 15 and 17 in PowerShell, those of 18 to 20 anywhere; the whole suite; macOS.
+
+# The third look
+
+At commit `4e4c94f`, against `12a103c`. 15, 16, 17, 19 and 20 are mended in both scripts, 18 in the sh script only. New are a folder that is never updated again (24), a loss (25) and a half-done one after two breaks (26); all three were there before this commit too. Numbering goes on; A is the skill's own source, B another one of the same name. Line numbers are those of the commit.
+
+## Losses
+
+**25. What a person puts into a folder that has no SKILL.md yet is deleted with it.** `aside_again` (sh 2830) / `Restore-Aside`: `rm -rf "$d"` before what was put aside comes back.
+`install A claude-code` in place of somebody's own skill, killed between "put aside" and SKILL.md; the person puts `key.txt` there; then `remove`, `install A codex`, or an address by `add`: `key.txt` is gone without a word. The next day and `add NAME` keep it. Seen in both scripts at every such moment (Windows: 2 of 18 for `remove`, 5 of 18 for the other two).
+Remedy, not tried: before the folder goes, move into the one put aside whatever is not a file of the list (`file`) nor `.skill-refresher`, where the name is free; where it is not, leave the folder and name it. Rare: the person has to work in a folder that is half empty.
+
+## Left half done
+
+**24. After a wrong address the right one leaves the old files for good, and says that all is well. No kill is needed.** This is the one to mend first.
+On a computer with an old copy of A that is not on yet:
+
+1. `add B`, or `install B universal`: "not finished", because a file of the folder is open in some program (Windows), nothing may be written there, or it was killed.
+2. `add A`, or `install A universal`: "The latest version is installed", code 0.
+
+SKILL.md and every file changed since the copy was made stay old, new files of the latest version come in: a mixture. Later versions pass these files by as well. `status` says "up to date" and that they "count as your own", which they never were.
+Seen in both scripts: with the folder in use, both commands, each time, and still after one more version; with a kill at 21 of 39 moments (sh, `add A` and `install A` alike) and 15 of 33 (ps1, the same two), the first of them before anything in the folder is touched. `12a103c` does the same.
+Cause: for a folder that is to give way the state gets `base 0 edits`, "there was nothing before" (sh 1453). The old skill stays or comes back, the line stays too, and the search of the other source takes it for an answer (sh 1451: only a folder without a base is looked at). Against an empty base every file that differs is the person's own.
+Remedy, tried in sh: in `put_back`, after `aside_again`, for each `way in FOLDER` with nothing aside, a SKILL.md there and base `0`: `set_base "$d"`, then `save` if anything changed. With it 0 of 39 for all four pairs of commands, the folder in use comes out right too, and the 4 × 28 moments of a change of source stay right. In `Restore-Skill` the same place; not tried.
+
+**26. A change of source broken off, then `remove` broken off: a mixture, and nobody knows of it.** `finish` / `Complete-Broken`, called by `remove`.
+`finish` takes the prepared files into its own temporary folder (ps1: into memory), clears the working folder and lays them out again. Killed in between, they are nowhere. The next command goes on from `leaving`, finds nothing to finish with, asks no host, and deletes the state: files of B beside SKILL.md of A, "no skill is kept up to date".
+Seen in sh at 2 to 4 moments of 20 to 28, in ps1 at 2 to 4 of 12 to 14, if the change had been broken off while files were being moved.
+Remedy, not tried: `finish` moves the files that already lie in the working folder, and clears it only after the last one. It takes two breaks in a row: whether that is worth it is for you to say.
+
+## Broken promises of README
+
+**18, still open in the ps1 script.** `Enable-Skill` (2345) refuses if `$X.refused -ne $unfit`: the text of the refusal is compared with the one from before. If the version that waits is refused for the same file, which is the usual case with Git LFS, the texts are equal.
+On: A with `w.bin` by LFS; a new version with another pointer comes out; `install A claude-code`. sh: "cannot be installed … Nothing was changed", and the version after it, with the first pointer again, comes to the folder that has the file. ps1: "not finished", the new folder is written down, and from then on that later version is refused for all folders.
+Remedy: empty `$X.refused` before `Get-Ready`, ask whether it is set after, then put the former text back; as `late` does in sh.
+
+## The rest
+
+- 27. `install A PROGRAM` killed after SKILL.md was placed, before the state was written; the person edits SKILL.md; the same `install` again: the edit counts as their own and stays, though the command promises the author's. sh 4 of 35 moments, ps1 6 of 18. The same `base 0` as in 24. Nothing is lost.
+- 28. The same break and edit, then `remove`: at one moment the empty-handed working folder `.skill-refresher` stays inside the skill. Both scripts.
+- The price of 15, as README now says: an edited file under a name that came in later than the text of SKILL.md counts as the person's own and is not updated any more (3004, 3006, 3014, 8016, 8060, 9076). Files that the author has removed since may stay behind and are named (3039, 5016 and others), as before.
+
+## The findings of the second look
+
+| finding | state |
+|---|---|
+| 15 own file written over | done: 3020, 3042 and 8044 (lost on `12a103c`) come out right |
+| 16 a skill put there after a break | done: the next day, another program, `add NAME`, `remove`, 38 moments each in sh; in ps1 the first three, 20 each |
+| 17 a mixture after going back | done: 4 × 28 moments in sh; the way in through a copy that is not on yet: 24 |
+| 18 Git LFS and one more program | sh done, ps1 see above |
+| 19 `install` while a version waits | done on all three hosts, both scripts |
+| 20 a folder that may not be read | done, both scripts |
+
+## The questions of the brief
+
+- *Written over or lost:* 25. *A mixture:* 24, 26.
+- *Put aside for good without being named:* not found.
+- *In good order, but left alone or refused:* 24 (its files). A newer version that comes out after the break, and an edit of our SKILL.md after it, do no harm but for 27 and 28; nor does a skill of the person's whose SKILL.md is the author's text.
+- *Downloaded while it waits:* nothing, in all the random histories.
+- *Both scripts alike:* they differ in 18.
+
+## How it was tried
+
+- **Random histories** in WSL: 190 with young versions, 180 without, 40 rewritten; no loss. The same 240 on `12a103c`: the same outcome but for 8044 (mended) and 8016, 8060 (the price).
+- **Random orders of commands**, new: two sources, two folders, two to four commands or doings of the person, most commands killed at a random moment, then a last command and two days. 500 in WSL, 60 on Windows. They showed 24, 25 and 26. The rest of what they reported was the probe's own expectation: a copy that is no longer on goes whole when an address is given.
+- **Kills at every moment** in WSL: an update with three sequels, `remove` with two, an installation with two, a change of source with four, a skill that gives way with four, and with another skill put there with four; a newer version after the break; an edit after it with six sequels; the author's SKILL.md in the person's own skill with four. On Windows: a skill that gives way with four, and with another one put there with three; the edit with six; 24 with two.
+
+Not checked: on Windows 24 after `install B` by a kill (with the folder in use only `add B` was tried in either script), `remove` after a skill was put there, random histories; a clone put aside with new files, but for `status` and `add`; the remedies in PowerShell; the whole suite; macOS.
