@@ -199,7 +199,7 @@ class Folders(Case):
         self.turned, self.is_on, self.said_before = None, None, ''
         self.obstacle = bool(self.linked)   # only the person can take the link away
         self.owed, self.told_lost, self.knew = {}, set(), set()
-        self.at_kill, self.on_before = {}, {}   # what lay there when a start was killed, and what was on before it
+        self.at_kill, self.on_before, self.broken_target = {}, {}, None   # what lay there when a start was killed, what was on before it, whose skill it was to bring
         self.refuses = False   # nothing can be put into the folder for temporary files
         self.seen_away, self.unnoted, self.former = set(), set(), {}   # former: {place: what lay there when it was last moved away whole}
         self.stays = {}   # {place: what nothing may change there}
@@ -668,15 +668,15 @@ class Folders(Case):
     def adds_next(self):
         """a file of their own, named like one that the next version brings"""
         self.place_name, self.at = self.first()
-        if (self.at / f'lib/part{self.n["ours"] + 1}.txt').is_dir():
-            return   # `adds folder next` has been there
+        if (self.at / 'lib').is_file() or (self.at / f'lib/part{self.n["ours"] + 1}.txt').is_dir():
+            return   # another step has been there
         self.own(f'lib/part{self.n["ours"] + 1}.txt')
         self.touched.add(f'lib/part{self.n["ours"] + 1}.txt')
 
     def adds_folder_next(self):
         """a folder of their own, named like a file that the next version brings"""
         self.place_name, self.at = self.first()
-        if (self.at / f'lib/part{self.n["ours"] + 1}.txt').is_file():
+        if (self.at / 'lib').is_file() or (self.at / f'lib/part{self.n["ours"] + 1}.txt').is_file():
             return
         self.own(f'lib/part{self.n["ours"] + 1}.txt/mine.txt')
         self.in_the_way.add(f'lib/part{self.n["ours"] + 1}.txt/mine.txt')
@@ -783,6 +783,7 @@ class Folders(Case):
         """a file into whatever lies there"""
         self.place_name, self.at = 'shared', self.slots['shared']
         self.own('added.txt')
+        self.at_kill = {}
 
     def puts_former_in_claude(self):
         """the version before the newest, from somewhere else"""
@@ -865,7 +866,7 @@ class Folders(Case):
     def at_home(self, c, b, a):
         """As there; the author is any of the sources, `gh skill` has written into a SKILL.md, a fork has a file more"""
         here = self.all_here()
-        return {k: v for k, v in b.items() if k != '.git' and a.get(k) != v and v.strip(b'\0') and v not in here and not self.is_theirs(k, v)}
+        return {k: v for k, v in b.items() if k != '.git' and (not k.startswith('.skill-refresher/') or v in self.precious or b'mine' in v) and a.get(k) != v and v.strip(b'\0') and v not in here and not self.is_theirs(k, v)}
 
     def is_theirs(self, k, v):
         known = {data(x) for files in self.all.values() for x in files.values()} | {data(x) for vs in self.versions.values() for files, _ in vs for x in files.values()} | {b'by the fork\n'}
@@ -1116,7 +1117,7 @@ class Folders(Case):
                 self.half_way(name, args, place, b, a, tb, ta, was_on)
                 self.at_kill[place] = a
                 if not self.after_break:
-                    self.on_before = was_on
+                    self.on_before, self.broken_target = was_on, self.target_of(args, was_on)
                 continue
             real = os.path.realpath(self.slots[place])
             kept = [x for x in (now[skill] or {}).get('dir', []) if os.path.normcase(x.split(' ', 1)[1]) == os.path.normcase(real)]
@@ -1140,16 +1141,18 @@ class Folders(Case):
                 self.note(f'{name}: {place} is left half done, and nobody says so')
             if self.after_break and a[0] == 'nothing' and self.whole_before[place][0] not in ('nothing', 'link') and place != 'codex' and not self.unfinished(status, said):
                 self.note(f'{name}: {place} is empty since the break, and ours has not come')
-            if self.after_break:
+            if self.after_break and (place not in self.at_kill or self.target_of(args, was_on) != self.broken_target):
+                pass   # the person has been at it since, or wants another skill now: the state before the break says nothing any more
+            elif self.after_break:
                 was = self.whole_before[place]
                 bare = lambda x: (x[0], {k: v for k, v in x[-1].items() if not k.startswith('.skill-refresher')})   # while the new files are only prepared, nothing has begun
-                if place in self.at_kill and bare(self.at_kill[place]) != bare(was) and bare(a) == bare(was) and not self.obstacle and a[0] not in ('git', 'link', 'nothing'):
+                if place in self.at_kill and bare(self.at_kill[place]) != bare(was) and bare(a) == bare(was) and not self.obstacle and a[0] not in ('link', 'nothing') and not (a[0] == 'git' and self.told(place, was)[1] == self.broken_target and 'fork' not in self.lies.get(place, '')):   # its own clone git brings back to where it was, and then on
                     self.note(f'{name}: {place} has gone back to what was there before the break')
                 self.whole_or_not(name, args, place, was, a, self.told(place, was), ta, self.on_before, status, said)
             else:
                 self.whole_or_not(name, args, place, b, a, tb, ta, was_on, status, said)
-            files, since = self.versions['ours'][-1] if place != 'second' else self.versions['second'][-1] if self.versions['second'] else ({}, 0)
-            if changed and name in ('day', 'wait', 'month') and not self.after_break and self.slots[place] in self.knew and ta[1] == tb[1] == ('second' if place == 'second' else 'ours') and ta[2] == len(self.versions[ta[1]]) != tb[2] and world.now() - since < paths.WAIT and [f for f, _ in self.versions[ta[1]]].count(files) == 1:
+            files, since = (self.versions.get(ta[1]) or [({}, 0)])[-1]
+            if changed and name in ('day', 'wait', 'month') and not self.after_break and self.slots[place] in self.knew and ta[1] and ta[1] == tb[1] and ta[2] == len(self.versions[ta[1]]) != tb[2] and world.now() - since < paths.WAIT and [f for f, _ in self.versions[ta[1]]].count(files) == 1:
                 self.note(f'{name}: version {ta[2]} was put into {place} before its time')
             if self.refuses and place != 'second' and 'SKILL.md' in b[-1]:
                 mine = [k for k in b[-1] if k in self.touched | self.in_the_way] or self.goes_whole(name, args, place, b, tb, ta[1] if changed else 'ours', was_on)   # something would have to be moved
@@ -1180,6 +1183,12 @@ class Folders(Case):
         """An old version that the person has edited, with hardly anything in common with the ones to be installed: it counts as another skill"""
         return b[0] == 'folder' and 'far behind edited' in self.lies.get(place, '') and b'a line of mine' in b[-1].get('SKILL.md', b'')
 
+    @staticmethod
+    def target_of(args, was_on):
+        """Whose skill does this start bring? By the address, else by the source that is noted"""
+        address = ''.join(args[1:2])
+        return ('theirs' if THEIRS in address else 'ours') if '://' in address else 'theirs' if (was_on['demo'] or {}).get('repo') == THEIRS else 'ours'
+
     def goes_whole(self, name, args, place, b, tb, target, was_on):
         """Is it moved away as a whole, if it gives way at all? Another skill, a clone; not a copy of this very one, nor one that was kept up to date from another source: of that only the skill's files go"""
         if place == 'second' or b[0] not in ('folder', 'git') or 'SKILL.md' not in b[-1]:
@@ -1199,7 +1208,7 @@ class Folders(Case):
             files = {k: v for k, v in b[-1].items() if not k.endswith('/') and k != '.git'}
             if ta[3]:
                 self.note(f'{name}: another skill has come to {place}, and beside it there lies still {ta[3]}')
-            tops = {p for f in self.in_away() for p in f.parents}
+            tops = {p for f in set(self.in_away()) - self.seen_away for p in f.parents}
             unedited = not self.at_home(self.slots[place], b[-1], {})
             if not any(self.files_in(p) == files and (p / '.git').exists() == (b[0] == 'git') for p in tops) and not (place == 'codex' and unedited):   # a second copy, exactly the author's, may be deleted
                 self.note(f'{name}: what was in {place} is not in the folder for temporary files as a whole')
@@ -1212,7 +1221,7 @@ class Folders(Case):
         """The start was killed: a folder that gives way is there whole, or ours is, or none. Only an update goes file by file."""
         if a == b or a[0] in ('nothing', 'link') or self.after_break and a == self.whole_before[place]:
             return
-        target = 'theirs' if THEIRS in ''.join(args[1:2]) else 'ours' if '://' in ''.join(args[1:2]) else 'theirs' if (was_on['demo'] or {}).get('repo') == THEIRS else 'ours'
+        target = self.target_of(args, was_on)
         if (b[0] == 'nothing' or self.goes_whole(name, args, place, b, tb, target, was_on)) and not (b[0] == 'git' and tb[1] == target and 'fork' not in self.lies.get(place, '')) and (ta[1] is None or ta[3]):
             self.note(f'{name}: broken off, and {place} is neither what it was nor ours, nor empty: {sorted(a[-1])[:8]}')
 

@@ -64,7 +64,7 @@ def is_link(p):
     return os.path.islink(p) or os.path.isjunction(p)   # test.link makes a junction on Windows
 
 
-NOTE = 'WHERE_ARE_MY_OLD_FILES.txt'
+NOTE, ALL_THERE = 'WHERE_ARE_MY_OLD_FILES.txt', 'all that was there'   # what the note says instead of names if a whole folder was moved
 WAIT = 2 * 86400 - 3 * 3600
 
 
@@ -608,7 +608,7 @@ class Case:
 
     def wait_broken_off(self):
         """The power goes when some of the files are in place."""
-        new, old = self.versions[-1][1], self.tree(self.main)
+        new, old, trees = self.versions[-1][1], self.tree(self.main), {c: self.tree(c) for c in self.copies}
         if self.copies[self.main] == 'clone':
             self.killed_in_git()
         else:   # before SKILL.md, the last of the files
@@ -618,6 +618,7 @@ class Case:
             if not paths_folders.kill(self.h, ['run', 'demo'], file=self.main / 'SKILL.md')[1]:
                 self.note('(the program was not killed: it had ended)')
         self.mending = True
+        self.moved('wait broken off', {c: self.at_home(c, trees[c], self.tree(c)) for c in self.copies}, '', None, False, broken=True)
         if 'dir new' not in (self.h.root / 'demo/state').read_text(encoding='utf-8'):
             self.note('(the update was not under way)')
         self.half = {k: v for k, v in self.tree(self.main).items() if v != old.get(k) and k in new and v == data(new[k])}
@@ -764,7 +765,7 @@ class Case:
                     want[k] = b      # a file of the person's own under a name that the author brings for the first time: from now on an edited one
                 else:
                     want[k] = b if b != old[k] and v == old[k] else v
-            stay = {k: v for k, v in before.items() if k not in new and k not in self.half and (k not in old or v.replace(b'\r\n', b'\n') != old[k] and not (first and ever(k, v)) or gone and not any(k in x for x in self.all.values() if x not in gone))}   # nothing is lost with other line ends
+            stay = {k: v for k, v in before.items() if k not in new and k not in self.half and (k not in old or v.replace(b'\r\n', b'\n') != old[k] and not ((first or self.mending) and ever(k, v)) or gone and not any(k in x for x in self.all.values() if x not in gone))}   # nothing is lost with other line ends
             in_the_way = lambda k: any(n.startswith(k + '/') or k.startswith(n + '/') for n in new)   # a file where a folder comes, or a folder where a file comes
             return {**want, **{k: v for k, v in stay.items() if not in_the_way(k)}}, None
         ends = (lambda v: v and v.replace(b'\r\n', b'\n')) if self.kind == 'windows clone' else (lambda v: v)
@@ -837,16 +838,15 @@ class Case:
         return {self.h.near / k: v for k, v in self.files_in(self.h.near).items()} | ({self.h.far / k: v for k, v in self.files_in(self.h.far).items()} if self.h.far and not WINDOWS else {})
 
     @staticmethod
-    def one_by_one(names, where):
-        """The files and folders that an entry names, or None if it speaks of a skill's folder as a whole: then none of its words is the name of something there"""
-        names = [x.strip().rstrip('/\\').replace('\\', '/') for x in names.split(', ') if x.strip()]
-        return None if (where / 'SKILL.md').is_file() and not any((where / x).exists() for x in names) else names
+    def one_by_one(names):
+        """The files and folders that an entry names, or None if it speaks of a skill's folder as a whole"""
+        return None if names.strip() == ALL_THERE else [x.strip().rstrip('/\\').replace('\\', '/') for x in names.split(', ') if x.strip()]
 
     def is_named(self, file, notes):
         """Does a note say where this file is? It names the file or a folder that it was in, or the whole folder"""
         for _, names, where in notes:
             if file.is_relative_to(where):
-                k, names = file.relative_to(where).as_posix(), self.one_by_one(names, where)
+                k, names = file.relative_to(where).as_posix(), self.one_by_one(names)
                 if names is None or any(k == x or k.startswith(x + '/') for x in names):
                     return True
         return False
@@ -858,7 +858,7 @@ class Case:
 
     def at_home(self, c, b, a):
         """What was in the folder, is not the author's, and is not there any more: {name: what was in it}"""
-        return {k: v for k, v in b.items() if a.get(k) != v and v not in a.values() and v.strip(b'\0') and self.half.get(k) != v and not self.is_theirs(k, v) and not self.kept(c, v)}
+        return {k: v for k, v in b.items() if (not k.startswith('.skill-refresher/') or v in self.hand) and a.get(k) != v and v not in a.values() and v.strip(b'\0') and self.half.get(k) != v and not self.is_theirs(k, v) and not self.kept(c, v)}
 
     def moved(self, name, gone, raw, status, asked_for, broken=False, told=True):
         """Nothing of the person's is lost: what is not in its folder any more ({folder: {name: what was in it}}) lies whole in the folder for temporary files, a note in the skill's folder says where, and so do the answer and `status`.
@@ -870,7 +870,7 @@ class Case:
             del self.owed[v]
         rows = [(c, k, v, True) for c, files in gone.items() for k, v in files.items()] + [(c, k, v, False) for v, (c, k) in self.owed.items()]
         for c, k, v, now in rows:   # what was moved before has to be there still
-            at = [p for p, x in there.items() if x == v]
+            at = [p for p, x in there.items() if x == v and not (now and p in self.seen_away)]   # a copy from an earlier time does not help
             self.owed[v] = c, k
             if not at and self.put_aside(c, v):
                 continue   # one skill is still giving way to another; what stays there for good is looked for elsewhere
@@ -879,7 +879,7 @@ class Case:
                     self.note(f'{name}: LOST what the person had in {k} of {self.clean(str(c))}')
                 self.told_lost.add(v)
                 del self.owed[v]
-            elif not broken and c.exists() and not set(at) & self.unnoted and not any(self.is_named(p, self.noted_away([c]) if now and not self.after_break else notes) for p in at):
+            elif not broken and c.exists() and (now or not set(at) & self.unnoted) and not any(self.is_named(p, self.noted_away([c]) if now and not self.after_break else notes) for p in at):
                 self.note(f'{name}: {k} was moved away, and the note does not say so')
         if broken:
             return
@@ -896,9 +896,9 @@ class Case:
             for names, where in self.note_in(d):
                 if not where.exists() and not (asked_for and self.cleared):   # the daily run takes such an entry out
                     self.note(f'{name}: the note names what is not there: {names}')
-                elif where.exists() and (bad := [x for x in self.one_by_one(names, where) or () if not (where / x).exists()]):
+                elif where.exists() and (bad := [x for x in self.one_by_one(names) or () if not (where / x).exists()]):
                     self.note(f'{name}: the note names what is not there: {bad}')
-                if where.exists() and self.one_by_one(names, where) is not None:   # a whole folder may be moved without looking into it
+                if where.exists() and self.one_by_one(names) is not None:   # a whole folder may be moved without looking into it
                     needless = [p.relative_to(where).as_posix() for p in new if p.is_relative_to(where)]
                     needless = [k for k in needless if (d in self.knew and self.is_theirs(k, there[where / k])) or (d / k).is_file() and (d / k).read_bytes() == there[where / k]]
                     if needless:
