@@ -1,5 +1,3 @@
-# State: version 0.6.0, third round: done but for one run
+# State: version 0.6.0, third round: done
 
-The scripts are closed for the trial at 7d1ce09; whatever else comes up goes into `report.md`, not into the code.
-
-Left: GitHub's run 52717650938 on it (four machines; if a macOS job gets no machine, start only that one again), its outcome into `report.md` ("Checked"), the short message to the lead.
+The scripts are closed for the trial at 7d1ce09, which passed on all four machines of GitHub. Everything else is in `report.md`. Nothing is left to do here.

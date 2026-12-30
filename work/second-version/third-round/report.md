@@ -85,7 +85,7 @@ The last commit that changes the scripts is **7d1ce09** (`review-6.md` 37); befo
 |---|---|---|
 | 6fe3301 | GitHub, run 52704029033, whole suite with `--real`: ubuntu 22 min, windows 49, macos-15 39, macos-latest 45 | 0 failures on all four |
 | 6fe3301 | here, both systems: `edits_in_an_ordinary_folder`, `a_version_that_is_not_found`; Windows also `which_version_a_copy_is` | 0 failures |
-| **7d1ce09** | GitHub, run 52717650938, whole suite with `--real` | LASTCHECK |
+| **7d1ce09** | GitHub, run 52717650938, whole suite with `--real` | ubuntu 17 min, windows 34, macos-15 39, macos-latest 47: 0 failures on all four |
 | 7d1ce09 | Windows and WSL: `a_version_that_is_not_found`, `files_that_an_older_version_had`; WSL also the scenarios of `install`, `dialogue_addresses`, `edits_in_an_ordinary_folder`, `both_scripts` | 0 failures |
 | dc5cf62 | GitHub, run 52709410067, whole suite with `--real` | ubuntu 26 min, windows 38, macos-latest: 0 failures; macos-15 got no machine |
 | dc5cf62 | WSL: `what_a_folder_had_before`, `what_must_not_be_forgotten`, `turned_off_after_a_break`, `a_break_and_what_the_person_does_then`, `both_scripts` | 0 failures; the new checks fail with the script of 6fe3301 |
