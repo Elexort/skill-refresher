@@ -27,15 +27,16 @@ def theirs(n):
     return {'SKILL.md': md('demo', *[f'quite another text {i}' for i in range(12)], f'number {n}'), 'tool.sh': ('run', f'echo other, the tool of version {n}\n'), 'scripts/x.sh': ('run', f'echo x, the script of version {n}\n'), f'gone/b{n}.txt': 'b\n'}
 
 
-# ---- The kill: every change to a file outside the temporary folder is counted, and before the one asked for everything is ended ----
+# ---- The kill: every change to a file outside the temporary folder is counted, and before the one asked for, by its number or by the file that it makes, everything is ended ----
 COUNTED = r'''#!/bin/sh
 case " $* " in *" $HOME/tmp/"*" $HOME/tmp/"*|*" $HOME/tmp/"*) mine=1; for a; do case $a in "$HOME/tmp/"*|-*) ;; "$HOME"/*|[!/]*) mine= ;; esac; done ;; *) mine= ;; esac
 case "NAME $*" in "git "*) case " $* " in *" update-ref "*|*" reset "*|*" checkout "*|*" merge "*|*" fetch "*|*" clone "*|*" stash "*|*" worktree "*) ;; *) mine=1 ;; esac ;; esac   # git that only looks is no change
 if [ -z "$mine" ]; then
     echo "NAME $*" >> "$SR_KILL/done"; n=$(wc -l < "$SR_KILL/done")
     [ $((n)) != "$SR_AT" ] || kill -9 0
+    for to; do :; done; [ "$to" != "$SR_AT" ] || kill -9 0
     if [ NAME = mv ] && [ -n "$SR_FAR" ]; then   # to another disk mv copies and then deletes: it can be broken off between the two
-        for to; do :; done; for from; do case $from in -*) ;; *) break ;; esac; done
+        for from; do case $from in -*) ;; *) break ;; esac; done
         case $to in "$SR_AWAY"*) if [ -d "$from" ]; then
             echo "NAME, broken off in the middle: $*" >> "$SR_KILL/done"; n=$(wc -l < "$SR_KILL/done")
             [ $((n)) != "$SR_AT" ] || { /bin/cp -Rp "$from" "$to"; find "$from" -type f | head -n 2 | while read -r x; do /bin/rm -f "$x"; done; kill -9 0; }
@@ -47,7 +48,7 @@ exec REAL "$@"
 CLASS = r'''
 using System; using System.IO; using System.Text;
 public static class SrStep { public static void Go(string what) { var home = Environment.GetEnvironmentVariable("USERPROFILE"); if (what.StartsWith(home + "\\tmp\\", StringComparison.OrdinalIgnoreCase)) return;
-    var log = Environment.GetEnvironmentVariable("SR_KILL") + "\\done"; File.AppendAllText(log, what + "\n"); if (File.ReadAllLines(log).Length.ToString() == Environment.GetEnvironmentVariable("SR_AT")) System.Diagnostics.Process.GetCurrentProcess().Kill(); } }
+    var log = Environment.GetEnvironmentVariable("SR_KILL") + "\\done"; File.AppendAllText(log, what + "\n"); var at = Environment.GetEnvironmentVariable("SR_AT"); if (File.ReadAllLines(log).Length.ToString() == at || string.Equals(what, at, StringComparison.OrdinalIgnoreCase)) System.Diagnostics.Process.GetCurrentProcess().Kill(); } }
 public static class SrFile {
     public static void Delete(string a) { SrStep.Go(a); File.Delete(a); }
     public static void Move(string a, string b) { SrStep.Go(b); File.Move(a, b); }
@@ -91,6 +92,33 @@ def killing():
             (where / tool).write_text(COUNTED.replace('NAME', tool).replace('REAL', real))
             (where / tool).chmod(0o755)
     return where
+
+
+def kill(h, args, at=None, file=None):
+    """The program with these arguments is ended before its change number `at`, or the first that makes `file`: (the changes that it came to, was it ended)"""
+    d, log = killing(), WORK / f'kill{test.Home.count}'
+    wipe(log)
+    log.mkdir()
+    (log / 'done').write_text('')
+    env = {**h.env(), 'SR_KILL': str(log), 'SR_AT': str(file or at)}
+    cmd = h.cmd(*args)
+    if WINDOWS:
+        script = d / test.SCRIPT.name
+        if h.installed().exists():
+            shutil.copy(script, h.installed())
+        else:
+            cmd[cmd.index(str(test.program()))] = str(script)
+    else:
+        env['PATH'] = f'{d}:{env["PATH"]}'
+    r = subprocess.run(cmd, env=env, cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True, **({} if WINDOWS else {'start_new_session': True}))
+    done = (log / 'done').read_text(encoding='utf-8', errors='replace').splitlines()
+    ended = r.returncode not in (0, 1) if file else len(done) >= at
+    h.out, h.code = '' if ended else (r.stdout + r.stderr).decode('utf-8', 'replace').replace('\r\n', '\n'), r.returncode
+    if WINDOWS and h.installed().exists():
+        h.installed().write_bytes(test.program().read_bytes())
+    wipe(h.temp)
+    h.temp.mkdir()
+    return done, ended
 
 
 class Silence:
@@ -170,7 +198,8 @@ class Folders(Case):
         self.copies = {p: 'plain' for p in self.slots.values()}
         self.turned, self.is_on, self.said_before = None, None, ''
         self.obstacle = bool(self.linked)   # only the person can take the link away
-        self.told_lost = set()
+        self.owed, self.told_lost, self.knew = {}, set(), set()
+        self.at_kill, self.on_before = {}, {}   # what lay there when a start was killed, and what was on before it
         self.refuses = False   # nothing can be put into the folder for temporary files
         self.seen_away, self.unnoted, self.former = set(), set(), {}   # former: {place: what lay there when it was last moved away whole}
         self.stays = {}   # {place: what nothing may change there}
@@ -302,6 +331,7 @@ class Folders(Case):
         text = (text or f'only here: {self.place_name} {name}\n').encode()
         (at / name).parent.mkdir(parents=True, exist_ok=True)
         (at / name).write_bytes(text)
+        self.precious = {t: w for t, w in self.precious.items() if w != (self.place_name, name)}   # they have overwritten it themselves
         self.precious[text] = (self.place_name, name)
 
     def lay_nothing(self):
@@ -629,20 +659,25 @@ class Folders(Case):
     def edits(self):
         """a file that the next version leaves alone, and one that it changes"""
         self.place_name, self.at = self.first()
-        self.own('data/same.txt')
+        self.edited_times = getattr(self, 'edited_times', 0) + 1   # another text each time, or one that is lost would be found where the former lies
+        self.own('data/same.txt', text=f'only here: {self.place_name} data/same.txt {self.edited_times}\n')
         if (self.at / 'lib').is_dir():
-            (self.at / 'lib/table.txt').write_text('mine too\n')
+            (self.at / 'lib/table.txt').write_text(f'mine too {self.edited_times}\n')
         self.touched |= {'data/same.txt', 'lib/table.txt'}
 
     def adds_next(self):
         """a file of their own, named like one that the next version brings"""
         self.place_name, self.at = self.first()
+        if (self.at / f'lib/part{self.n["ours"] + 1}.txt').is_dir():
+            return   # `adds folder next` has been there
         self.own(f'lib/part{self.n["ours"] + 1}.txt')
         self.touched.add(f'lib/part{self.n["ours"] + 1}.txt')
 
     def adds_folder_next(self):
         """a folder of their own, named like a file that the next version brings"""
         self.place_name, self.at = self.first()
+        if (self.at / f'lib/part{self.n["ours"] + 1}.txt').is_file():
+            return
         self.own(f'lib/part{self.n["ours"] + 1}.txt/mine.txt')
         self.in_the_way.add(f'lib/part{self.n["ours"] + 1}.txt/mine.txt')
 
@@ -672,6 +707,7 @@ class Folders(Case):
         self.commits, self.stays, self.lies = {}, {}, {}
         if self.after_break:
             self.whole_before = {p: v if p == 'second' else ('nothing', {}) for p, v in self.whole_before.items()}
+            self.at_kill = {}
         self.person_took_the_note()
 
     def take_away(self, p):
@@ -699,6 +735,7 @@ class Folders(Case):
 
     # What a person does who finds a folder half done: whatever an address was given for before, nobody has agreed that this may go
     def in_its_place(self):
+        self.at_kill = {}
         self.place_name, self.at = 'shared', self.slots['shared']
         if os.path.lexists(self.at):
             self.take_away(self.at)
@@ -788,6 +825,7 @@ class Folders(Case):
         if silence:
             self.hush(silence)
         was_on = {k: self.h.state(k) for k in ('demo', 'second')}
+        self.knew = {self.slots[p] for p in self.slots if self.is_kept(p, was_on['second' if p == 'second' else 'demo'])}
         if daily is not None:
             world.later(daily)
             ran = False
@@ -811,9 +849,9 @@ class Folders(Case):
         self.h.do('status')
         status = self.clean(self.h.out)
         self.judge(name or args[0], args, before, after, said, code, status, was_on)
-        at_home = {self.slots[p]: self.at_home(self.slots[p], before[p][-1], after[p][-1]) for p in self.slots if before[p][0] in ('folder', 'git')}
+        at_home = {self.slots[p]: self.at_home(self.slots[p], before[p][-1], after[p][-1]) for p in self.slots if before[p][0] in ('folder', 'git', 'link')}
         kept = [os.path.normcase(x.split(' ', 1)[1]) for x in (self.h.state() or {}).get('dir', [])]
-        self.moved(name or args[0], {**{p: {} for p in self.folders()}, **at_home}, raw, self.h.out, daily is None and not self.after_break, broken=getattr(self, 'broken', False), told=all(os.path.normcase(os.path.realpath(p)) in kept for p in self.folders() if (p / paths.NOTE).is_file()))
+        self.moved(name or args[0], {**{p: {} for p in self.folders()}, **at_home}, raw, self.h.out, daily is None and args[0] != 'run' and not self.after_break, broken=getattr(self, 'broken', False), told=all(os.path.normcase(os.path.realpath(p)) in kept for p in self.folders() if (p / paths.NOTE).is_file()))
         self.muted = False
 
     def hush(self, silence):
@@ -822,14 +860,19 @@ class Folders(Case):
         self.sleeper.write_text(f'@echo x > "{silence.paused}"\n' if WINDOWS else f'echo x > "{silence.paused}"\n')
 
     def folders(self):
-        return [p for p in self.slots.values() if p.is_dir() and not is_link(p)]
+        return [p for p in self.slots.values() if p.is_dir()]   # behind a link too: the skill is updated there
 
     def at_home(self, c, b, a):
         """As there; the author is any of the sources, `gh skill` has written into a SKILL.md, a fork has a file more"""
-        plain = lambda v: re.sub(rb'metadata:\n(    .*\n)+', b'', v)
-        known = {data(v) for files in self.all.values() for v in files.values()} | {data(v) for vs in self.versions.values() for files, _ in vs for v in files.values()} | {b'by the fork\n'}
-        here = {v for t in self.snapshot().values() for v in t[-1].values() if isinstance(v, bytes)} | set(self.beside.values())
-        return {k: v for k, v in b.items() if a.get(k) != v and v.strip(b'\0') and v not in here and v not in known and not (k == 'SKILL.md' and plain(v) in known) and not self.put_aside(c, v)}
+        here = self.all_here()
+        return {k: v for k, v in b.items() if k != '.git' and a.get(k) != v and v.strip(b'\0') and v not in here and not self.is_theirs(k, v)}
+
+    def is_theirs(self, k, v):
+        known = {data(x) for files in self.all.values() for x in files.values()} | {data(x) for vs in self.versions.values() for files, _ in vs for x in files.values()} | {b'by the fork\n'}
+        return v in known or k == 'SKILL.md' and re.sub(rb'metadata:\n(    .*\n)+', b'', v) in known
+
+    def all_here(self):
+        return {v for t in self.snapshot().values() for v in t[-1].values() if isinstance(v, bytes)} | set(self.beside.values())
 
     @staticmethod
     def put_aside(at, text):
@@ -838,32 +881,9 @@ class Folders(Case):
 
     def killed(self, *args, daily=False):
         """What it had to do is ended before the change number kill_at. If it comes to its end before that, it was the last."""
-        d, h = killing(), self.h
-        log = WORK / f'kill{test.Home.count}'
-        wipe(log)
-        log.mkdir()
-        (log / 'done').write_text('')
-        env = {**h.env(), 'SR_KILL': str(log), 'SR_AT': str(self.kill_at)}
-        cmd = h.cmd(*args)
-        if WINDOWS:
-            script = d / test.SCRIPT.name
-            if h.installed().exists():
-                shutil.copy(script, h.installed())
-            else:
-                cmd[cmd.index(str(test.program()))] = str(script)
-        else:
-            env['PATH'] = f'{d}:{env["PATH"]}'
-        r = subprocess.run(cmd, env=env, cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True, **({} if WINDOWS else {'start_new_session': True}))
-        h.out, h.code = '', r.returncode
-        self.steps_done = (log / 'done').read_text(encoding='utf-8', errors='replace').splitlines()
-        self.whole = len(self.steps_done) < self.kill_at
+        self.steps_done, ended = kill(self.h, args, at=self.kill_at)
+        self.whole = not ended
         self.step_name = self.steps_name(self.steps_done[-1]) if self.steps_done else ''
-        if self.whole:
-            h.out = (r.stdout + r.stderr).decode('utf-8', 'replace').replace('\r\n', '\n')
-        if WINDOWS and h.installed().exists():
-            h.installed().write_bytes(test.program().read_bytes())
-        wipe(self.h.temp)
-        self.h.temp.mkdir()
         self.broken = not self.whole
 
     def steps_name(self, t):
@@ -1003,6 +1023,7 @@ class Folders(Case):
         self.cleared, self.seen_away, self.unnoted = True, set(), set()
         here = {v for t in self.snapshot().values() for v in t[-1].values()}
         self.precious = {t: w for t, w in self.precious.items() if t not in gone or t in here}
+        self.owed = {t: w for t, w in self.owed.items() if t not in gone}
         self.commits = {}
 
     def no_scheduler(self):
@@ -1083,7 +1104,6 @@ class Folders(Case):
         self.row_before = before
         self.last_seen = getattr(self, 'now_seen', before)
         self.now_seen = after
-        self.answer = self.h.out if False else said
         now = {k: self.h.state(k) for k in ('demo', 'second')}
         row = dict(step=name, muted=self.muted, at=getattr(self, 'at_step', 0), said=said, code=code, status=status, places={}, copies=[])
         broken = getattr(self, 'broken', False)
@@ -1094,6 +1114,9 @@ class Folders(Case):
             row['places'][place] = dict(was=list(tb), now=list(ta), changed=a != b, files=sorted(a[-1]) if ta[1] is None else [], sums=[digest(b), digest(a)])
             if broken:
                 self.half_way(name, args, place, b, a, tb, ta, was_on)
+                self.at_kill[place] = a
+                if not self.after_break:
+                    self.on_before = was_on
                 continue
             real = os.path.realpath(self.slots[place])
             kept = [x for x in (now[skill] or {}).get('dir', []) if os.path.normcase(x.split(' ', 1)[1]) == os.path.normcase(real)]
@@ -1102,7 +1125,7 @@ class Folders(Case):
             changed = a != b
             if changed and ta[1] is None and a[0] not in ('nothing',) and not all(v in self.precious for v in a[-1].values()) and not (self.after_break and a == self.whole_before[place]) and not self.unfinished(status, said):
                 self.note(f'{name}: {place} holds neither this skill nor what was there: {sorted(a[-1])[:8]}')
-            if kept and 'up to date' in self.line(status, skill) and kept[0].startswith('ok') and not (a[0] == 'nothing' and 'are missing or empty' in status):
+            if kept and not self.muted and 'up to date' in self.line(status, skill) and kept[0].startswith('ok') and not (a[0] == 'nothing' and 'are missing or empty' in status):
                 if ta[1] is None or b'a line of mine' in a[-1].get('SKILL.md', b'') and (place in self.addressed(name, args) or not was_on[skill]) or ta[3] and a[0] == 'folder' and [x for x in ta[3] if a[-1][x] not in self.precious and x not in self.known_besides(place, b)]:
                     self.note(f'{name}: says "up to date", but in {place} there is {ta[:3]} and besides {ta[3]}')
             may = None if self.after_break else self.may(name, args, place, b, tb, now, was_on)   # what is begun is finished or put back, whatever is asked for next
@@ -1117,7 +1140,17 @@ class Folders(Case):
                 self.note(f'{name}: {place} is left half done, and nobody says so')
             if self.after_break and a[0] == 'nothing' and self.whole_before[place][0] not in ('nothing', 'link') and place != 'codex' and not self.unfinished(status, said):
                 self.note(f'{name}: {place} is empty since the break, and ours has not come')
-            self.whole_or_not(name, args, place, b, a, tb, ta, was_on, status, said)
+            if self.after_break:
+                was = self.whole_before[place]
+                bare = lambda x: (x[0], {k: v for k, v in x[-1].items() if not k.startswith('.skill-refresher')})   # while the new files are only prepared, nothing has begun
+                if place in self.at_kill and bare(self.at_kill[place]) != bare(was) and bare(a) == bare(was) and not self.obstacle and a[0] not in ('git', 'link', 'nothing'):
+                    self.note(f'{name}: {place} has gone back to what was there before the break')
+                self.whole_or_not(name, args, place, was, a, self.told(place, was), ta, self.on_before, status, said)
+            else:
+                self.whole_or_not(name, args, place, b, a, tb, ta, was_on, status, said)
+            files, since = self.versions['ours'][-1] if place != 'second' else self.versions['second'][-1] if self.versions['second'] else ({}, 0)
+            if changed and name in ('day', 'wait', 'month') and not self.after_break and self.slots[place] in self.knew and ta[1] == tb[1] == ('second' if place == 'second' else 'ours') and ta[2] == len(self.versions[ta[1]]) != tb[2] and world.now() - since < paths.WAIT and [f for f, _ in self.versions[ta[1]]].count(files) == 1:
+                self.note(f'{name}: version {ta[2]} was put into {place} before its time')
             if self.refuses and place != 'second' and 'SKILL.md' in b[-1]:
                 mine = [k for k in b[-1] if k in self.touched | self.in_the_way or b[-1][k] in self.precious]
                 if changed and mine and b[0] != 'link':
@@ -1127,7 +1160,7 @@ class Folders(Case):
             if b[0] == 'git' and a[0] == 'folder' and tb[1] and tb[1] == ta[1] and 'fork' not in self.lies.get(place, ''):
                 self.note(f'{name}: {place} was a clone of this very repository, now it is an ordinary folder')
             refused = did == 'left' and place not in self.addressed(name, args) and (code and 'Nothing was changed' in said or self.after_break and 'Left alone: ~/' + '/'.join(NAMES[place]) in said)   # where nothing could be put into the places asked for, the others stay too
-            if may is not None and did not in may and not refused and not self.unfinished(status, said) and not self.obstacle and not self.muted:   # a silent start is held against one that is not, in together_silent
+            if may is not None and did not in may and not refused and not (self.unfinished(status, said) and (did == 'left' or ta[1] is None)) and not self.obstacle and not self.muted:   # a silent start is held against one that is not, in together_silent
                 self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}): {did}, but by the promises: {" or ".join(may)}')
         self.lost(name, after, row)
         self.beyond(name, row, now)
@@ -1138,10 +1171,14 @@ class Folders(Case):
         row['lines'] = self.read_lines()
         self.seen.append(row)
 
-    def is_kept(self, place, was, who):
-        """Was this folder kept up to date, with that skill in it?"""
+    def is_kept(self, place, was, who=None):
+        """Was this folder kept up to date, and with that skill in it?"""
         here = os.path.normcase(os.path.realpath(self.slots[place]))
-        return any(os.path.normcase(x.split(' ', 1)[1]) == here for x in (was or {}).get('dir', [])) and who == ('theirs' if was['repo'] == THEIRS else 'ours')
+        return any(os.path.normcase(x.split(' ', 1)[1]) == here for x in (was or {}).get('dir', [])) and who in (None, 'theirs' if was['repo'] == THEIRS else 'ours')
+
+    def hardly_ours(self, place, b):
+        """An old version that the person has edited, with hardly anything in common with the ones to be installed: it counts as another skill"""
+        return b[0] == 'folder' and 'far behind edited' in self.lies.get(place, '') and b'a line of mine' in b[-1].get('SKILL.md', b'')
 
     def goes_whole(self, name, args, place, b, tb, target, was_on):
         """Is it moved away as a whole, if it gives way at all? Another skill, a clone; not a copy of this very one, nor one that was kept up to date from another source: of that only the skill's files go"""
@@ -1151,20 +1188,20 @@ class Folders(Case):
             return True
         if self.is_kept(place, was_on['demo'], tb[1]):
             return False
-        return tb[1] != target or 'far behind edited' in self.lies.get(place, '') and b'a line of mine' in b[-1]['SKILL.md']
+        return tb[1] != target or self.hardly_ours(place, b)
 
     def whole_or_not(self, name, args, place, b, a, tb, ta, was_on, status, said):
         """Another skill goes with all that lies in its folder; in a copy of this one, what is the person's own stays"""
-        if a == b or self.after_break or ta[1] is None and self.unfinished(status, said) or a[0] == 'link' or b[0] == 'git' == a[0]:
+        if a == b or ta[1] is None and self.unfinished(status, said) or a[0] == 'link' or b[0] == 'git' == a[0]:
             return
         if self.goes_whole(name, args, place, b, tb, ta[1], was_on) or place == 'codex' and a[0] == 'nothing' and b[0] in ('folder', 'git'):
             self.former[place] = b
-            files = {k: v for k, v in b[-1].items() if not k.endswith('/')}
+            files = {k: v for k, v in b[-1].items() if not k.endswith('/') and k != '.git'}
             if ta[3]:
                 self.note(f'{name}: another skill has come to {place}, and beside it there lies still {ta[3]}')
             tops = {p for f in self.in_away() for p in f.parents}
             unedited = not self.at_home(self.slots[place], b[-1], {})
-            if not any(self.files_in(p) == files for p in tops) and not (place == 'codex' and unedited):   # a second copy, exactly the author's, may be deleted
+            if not any(self.files_in(p) == files and (p / '.git').exists() == (b[0] == 'git') for p in tops) and not (place == 'codex' and unedited):   # a second copy, exactly the author's, may be deleted
                 self.note(f'{name}: what was in {place} is not in the folder for temporary files as a whole')
         elif b[0] == 'folder' and ta[1]:
             for text, (_, what) in self.precious.items():
@@ -1176,7 +1213,7 @@ class Folders(Case):
         if a == b or a[0] in ('nothing', 'link') or self.after_break and a == self.whole_before[place]:
             return
         target = 'theirs' if THEIRS in ''.join(args[1:2]) else 'ours' if '://' in ''.join(args[1:2]) else 'theirs' if (was_on['demo'] or {}).get('repo') == THEIRS else 'ours'
-        if (b[0] == 'nothing' or self.goes_whole(name, args, place, b, tb, target, was_on)) and not (b[0] == 'git' and tb[1] == target) and (ta[1] is None or ta[3]):
+        if (b[0] == 'nothing' or self.goes_whole(name, args, place, b, tb, target, was_on)) and not (b[0] == 'git' and tb[1] == target and 'fork' not in self.lies.get(place, '')) and (ta[1] is None or ta[3]):
             self.note(f'{name}: broken off, and {place} is neither what it was nor ours, nor empty: {sorted(a[-1])[:8]}')
 
     def addressed(self, name, args):
@@ -1197,7 +1234,7 @@ class Folders(Case):
     def newest(self, who, name):
         """The numbers of the versions that a command may put there: the latest, or the one before while that waits"""
         v = self.versions[who]
-        old = [i + 1 for i, x in enumerate(v) if world.now() - x[1] >= 2 * 86400 - 3 * 3600]
+        old = [i + 1 for i, x in enumerate(v) if world.now() - x[1] >= paths.WAIT]
         return sorted({len(v), *(old[-1:])})
 
     def may(self, name, args, place, b, tb, now, was_on):
@@ -1240,7 +1277,7 @@ class Folders(Case):
             if self.lies.get('claude') == 'through a link' and meant & {'shared', 'claude'}:
                 meant |= {'shared', 'claude'}   # one folder, whichever of its names is given
             led = b[1]['to'] if lies == 'link' else os.path.realpath(self.slots[place])   # a link may have given way meanwhile
-            kept = was_on['demo'] is not None and any(os.path.normcase(x.split(' ', 1)[1]) == os.path.normcase(led) for x in was_on['demo']['dir'])
+            kept = any(os.path.normcase(x.split(' ', 1)[1]) == os.path.normcase(led) for x in (was_on['demo'] or {}).get('dir', []))
             new = [f'{target} {i}' for i in self.newest(target, name)]
             behind = [x + e for x in new for e in ('', ' under git', ' behind the link')]
             if name == 'install' and place == 'shared' and args[2:] == ('codex',) and self.told('codex', self.row_before['codex'])[1] == target:
@@ -1254,10 +1291,12 @@ class Folders(Case):
                 return ['left', 'nothing', *behind]
             if place == 'codex' and lies == 'link' and not b[-1]:
                 return ['left', 'nothing', *new]
+            if name == 'install' and place not in meant and self.hardly_ours(place, b):
+                return ['left', *behind]
             if name == 'install' and place not in meant and (not kept or who != target and self.told(place, self.last_seen.get(place, b))[1] != who):   # another skill has come there meanwhile
                 return ['left', 'nothing', *new] if place == 'codex' else ['left', *new, *[x + e for x in new for e in (' under git', ' behind the link')]] if who == target else ['left']
             if lies == 'nothing':
-                return ['left'] if name == 'add' or place == 'codex' else new
+                return ['left'] if name == 'add' or place == 'codex' else new if place in meant else ['left', *new]   # what the person has deleted does not have to come back
             if lies == 'link' and not b[-1]:
                 return ['left', *new]   # it leads nowhere
             if lies == 'file' or not any(k == 'SKILL.md' for k in b[-1]):
@@ -1272,13 +1311,13 @@ class Folders(Case):
                     return None
                 return [*new, *(['left'] if kept and who == target and n in self.newest(target, name) else [])]
             if lies == 'git':
-                if self.unpushed(place) or 'with worktree' in kind:
+                if self.unpushed(place) or 'with worktree' in kind or 'other worktree' in kind:
                     return ['left'] if not re.search('tag only|lock', kind) else ['left', *new]   # git's own lock, and a commit that only a tag has: the promises leave it open, and it goes along
                 if kind.startswith('fork') and target == 'ours':
                     return new   # commits of another branch or of the person's own, pushed: moved away as a whole
                 if who == target or target == 'ours' and kind.startswith(('its clone', 'its worktree')):
                     return [x + ' under git' for x in new] + (['left'] if n in self.newest(target, name) else [])
-                return new + (['left'] if 'worktree' in kind or 'nothing committed' in kind else [])
+                return new + (['left'] if 'nothing committed' in kind else [])
             if who == target and n in self.newest(target, name):
                 return ['left', *new]
             return new
@@ -1293,8 +1332,8 @@ class Folders(Case):
             return ['left', *([f'{target} {i}' for i in self.newest(target, name)] if (was_on['demo'] or {}).get('way') else [])]
         if lies == 'link' and 'checkout' in self.lies.get(place, ''):
             return ['left']
-        if 'far behind edited' in self.lies.get(place, '') and b'a line of mine' in b[-1].get('SKILL.md', b'') and lies == 'folder' and name in ('add', 'add-all') and not was_on['demo']:
-            return ['left']   # hardly anything in common with what is being installed: another skill
+        if self.hardly_ours(place, b) and name in ('add', 'add-all') and not was_on['demo']:
+            return ['left']
         end = {'git': ' under git', 'link': ' behind the link'}.get(lies, '')
         return ['left'] + [f'{target} {i}{end}' for i in self.newest(target, name)]
 
@@ -1376,7 +1415,7 @@ class Folders(Case):
             if self.after_break:   # by now it may be a mixture
                 b = self.whole_before[place]
             other = self.told(place, b)[1]
-            if name in ('add', 'install') and '://' in args[1] and b[0] in ('folder', 'git') and a != b and other != ta[1] and ta[1] and 'SKILL.md' in b[-1] and not re.search("was there before|In its place|Until now|were replaced by the author's: SKILL\\.md", said):
+            if name in ('add', 'install') and '://' in args[1] and b[0] in ('folder', 'git') and a != b and other != ta[1] and ta[1] and 'SKILL.md' in b[-1] and not (self.after_break and self.note_in(self.slots[place])) and not re.search("was there before|In its place|Until now|AWAY|were replaced by the author's: SKILL\\.md", said):
                 self.note(f'{name}: what was in {place} has given way, and the answer does not say so')
             if b[0] == 'link' and re.search(r'What was there before was [^|]*' + re.escape(short(place)) + r'(?![\w/])', said):
                 self.note(f'{name}: what was only a link in {place} is called another skill')
@@ -1449,6 +1488,10 @@ class Folders(Case):
             self.note('the day after that changes the folders once more')
         if calm(self.seen[-1]['status']) != calm(seen):
             self.note(f'the day after that says something else: {seen} >> {self.seen[-1]["status"]}')
+        for place, was in self.now_seen.items():
+            n = self.told(place, was)[2]
+            if was[0] == 'folder' and self.told(place, was)[1] == 'ours' and self.is_kept(place, self.h.state(), 'ours') and not self.gone and 'stranger' not in self.versions and n < len(self.versions['ours']) and self.versions['ours'][n - 1][0] != self.versions['ours'][-1][0] and '~/' + '/'.join(NAMES[place]) not in self.seen[-1]['status'] and 'unfit version' not in self.text and 'theirs' not in str(self.told(place, was)):
+                self.note(f'in the end there is still version {n} in {place}, and nobody says why')
         if 'ot finished' in self.seen[-1]['status'] and not re.search('clone|repository|worktree|fork', self.kind) and 'clones there' not in self.text:
             self.note(f'it does not come to an end: {self.seen[-1]["status"]}')
 
@@ -1467,6 +1510,8 @@ class Folders(Case):
                 return   # in a chain put together at random there may be none by now
             there = self.snapshot() if s in WITH_A_SKILL and self.after_break else {}
             getattr(self, s.replace(' ', '_'))()
+            if there:
+                self.at_kill = {}
             for p, v in there.items():
                 if v == self.whole_before[p]:   # what the break has not touched is as the person leaves it now
                     self.whole_before[p] = self.snapshot()[p]
