@@ -1152,7 +1152,7 @@ class Folders(Case):
             if changed and name in ('day', 'wait', 'month') and not self.after_break and self.slots[place] in self.knew and ta[1] == tb[1] == ('second' if place == 'second' else 'ours') and ta[2] == len(self.versions[ta[1]]) != tb[2] and world.now() - since < paths.WAIT and [f for f, _ in self.versions[ta[1]]].count(files) == 1:
                 self.note(f'{name}: version {ta[2]} was put into {place} before its time')
             if self.refuses and place != 'second' and 'SKILL.md' in b[-1]:
-                mine = [k for k in b[-1] if k in self.touched | self.in_the_way or b[-1][k] in self.precious]
+                mine = [k for k in b[-1] if k in self.touched | self.in_the_way] or self.goes_whole(name, args, place, b, tb, ta[1] if changed else 'ours', was_on)   # something would have to be moved
                 if changed and mine and b[0] != 'link':
                     self.note(f'{name}: nothing can be moved away from {place}, and yet something was replaced there')
                 elif not changed and mine and name in ('wait', 'add', 'install') and tb[1] == 'ours' and tb[2] < len(self.versions['ours']) and place in self.lies and re.search(r'up to date;', self.line(status, 'demo')) and '~/' + '/'.join(NAMES[place]) not in said + status:

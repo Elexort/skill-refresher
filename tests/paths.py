@@ -165,7 +165,7 @@ class Case:
         self.noted = {}                        # commit: from when its days are counted
         self.half = {}                         # what an update that was broken off has put there
         self.warned = set()
-        self.again, self.back = {}, None   # again: {commit: when a version that was withdrawn and published again was there for the first time}; back: what `published again` brings
+        self.there_before, self.back = {}, None   # there_before: {commit: when a version that was withdrawn and published again was there for the first time}; back: what `published again` brings
         self.owed, self.told_lost = {}, set()   # owed: {what was in a file of the person's: (the folder, its name)} of what was moved away
         self.seen_away, self.unnoted = set(), set()   # files in the folder for temporary files: seen there already; whose note has gone with the folder
         self.place()
@@ -311,12 +311,12 @@ class Case:
         """what was withdrawn: the same commit by force, or by a commit more"""
         if isinstance(self.back, tuple):
             c, files, when = self.back
-            self.again[c] = when
+            self.there_before[c] = when
             self.versions.append((c, files, world.now()))
             self.head_is(c, files)
         else:
             self.author(self.back)
-            self.again[self.versions[-1][0]] = self.versions[-3][2]
+            self.there_before[self.versions[-1][0]] = self.versions[-3][2]
 
     def rewrites(self):
         self._new(new=True)
@@ -943,7 +943,7 @@ class Case:
 
     def may_come(self, ripe):
         """The commits of the versions that need not wait any more, by either count"""
-        return {v[0] for v in ripe} | {v[0] for v in self.versions if BY_LOG is None and world.now() - self.again.get(v[0], v[2]) >= WAIT or world.now() - v[2] >= WAIT}
+        return {v[0] for v in ripe} | {v[0] for v in self.versions if BY_LOG is None and world.now() - self.there_before.get(v[0], v[2]) >= WAIT or world.now() - v[2] >= WAIT}
 
     def note(self, what):
         if what not in self.odd:
