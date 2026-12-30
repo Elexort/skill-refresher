@@ -240,10 +240,10 @@ class Case:
         return r.stdout.strip() if ok else (r.returncode, r.stdout + r.stderr)
 
     # ---- the author ----
-    def author(self, files, ago=0, new=False):
+    def author(self, files, ago=0, new=False, dated=None):
         self.n += 1
         was = {} if new else {k: None for k in self.r.files}
-        c = self.r.push({**was, **{self.under + k: v for k, v in files.items()}, **({} if self.git_kind else {'README.md': 'x'})}, ago=ago, new=new)
+        c = self.r.push({**was, **{self.under + k: v for k, v in files.items()}, **({} if self.git_kind else {'README.md': 'x'})}, ago=ago, new=new, dated=dated)
         if new:
             self.forgotten = [*self.all.values()]   # versions that nobody can ask the host for any more
         self.versions.append((c, files, world.now() - ago * 86400))
@@ -330,6 +330,10 @@ class Case:
         c, files, now = self.versions[-1]
         self.r.log = [(now - 5 * 86400, c)]
         self.by_its_log[c] = now - 5 * 86400
+
+    def old_date(self):
+        """a new version, pushed now, whose commit says that it is a month old"""
+        self.author(version(self.n + 1, self.config()), dated=30)
 
     def rewrites(self):
         self._new(new=True)
@@ -1074,7 +1078,8 @@ class Case:
         for c in self.copies:
             if name != 'install' and self.base(c) in young and self.all.get(at[c]) != self.all[self.base(c)]:
                 self.note(f'{name}: version {self.number(self.base(c))} was put there before its time')
-        if name not in ('install',) and (any(y in q for y in young for q in asked) or self.versions[-1][0] in young and self.git_kind and any(' fetch' in q for q in asked)):
+        lay = [c for c in young if any(t <= world.now() - 2 * 86400 and self.all.get(k) == self.all[c] for t, k in self.r.log)]   # by the log it lay there before the wait began, though not all the time since: its text may be asked for, to find out which version a copy is
+        if (name != 'install' or self.knew) and (any(y in q and not (y in lay and q.endswith('/SKILL.md')) for y in young for q in asked) or self.versions[-1][0] in young and self.git_kind and any(' fetch' in q for q in asked)):
             self.note(f'{name}: a version that waits was downloaded: {[self.clean(q) for q in asked][:3]}')
         # Nothing left behind, nothing else touched.
         left = [str(p.relative_to(self.h.dir)) for p in self.h.dir.rglob('.skill-refresher*') if p != self.h.root and '.program' not in p.parts]
@@ -1271,6 +1276,11 @@ WAITS = """
     on, new version, comes, undone, day, published again, day, wait                                   | on, edit, new version, days pass, withdrawn, one day, published again, half a day, look, day, wait
     on, new version, one day, withdrawn, half a day, day, published again, day, day, wait             | on, new version, comes, withdrawn, comes, published again, comes
     new version, on                             | edit skill, new version, on                       | edit skill, new version, on by name                  | edit skill, new version, on by address"""
+DATES = """
+    old date, on                | old date, on by address        | old date, on by name        | old date, install          | edit, old date, on           | edit, old date, on by address
+    edit skill, old date, on by name                             | edit skill, old date, on by address                      | edit skill, old date, install                      | edit skill, old date, on by all
+    on, old date, install       | on, edit, old date, install    | on, old date, day, wait     | on, old date, day, install | on, edit skill, old date, install                  | on, old date, again
+    old date, new version, on   | old date, one day, on by address, day                        | new version, days pass, old date, on by address    | new version, days pass, old date, install, comes"""
 BRANCHES = """
     on, another branch, day, day, wait          | on, days pass, another branch, day                | on, day, another branch, half a day, day, wait      | another branch, on, wait
     on, days pass, another branch, look         | on, new version, day, withdrawn, day            | on, new version, day, undone, day, wait
@@ -1327,7 +1337,7 @@ def every():
 
 
 def by_file():
-    return [f'plain: {c}' for c in split(HELD)] + [f'{k}: {c}' for k in ('two versions', 'middle plain') for c in split(FIRSTS) if k == 'middle plain' or 'copy there' not in c] + [f'{k}: {c}' for k in ('plain', 'clone') for c in split(WAITS)] + [f'plain: {c}' for c in split(MOVES) + split(BRANCHES)]
+    return [f'plain: {c}' for c in split(HELD)] + [f'{k}: {c}' for k in ('two versions', 'middle plain') for c in split(FIRSTS) if k == 'middle plain' or 'copy there' not in c] + [f'{k}: {c}' for k in ('plain', 'clone') for c in split(WAITS)] + [f'plain: {c}' for c in split(MOVES) + split(BRANCHES)] + [f'{k}: {c}' for k in ('plain', 'two plain', 'two versions', 'clone') for c in split(DATES) if k in ('plain', 'clone') or 'edit skill' not in c]
 
 
 def listed():
