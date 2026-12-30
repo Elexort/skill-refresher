@@ -14,37 +14,46 @@ What changes for those who use it. Nothing has been released yet: the versions b
   macOS and Linux too. `uninstall` takes out again what was added for that.
 - "Choose all" asks nothing about skills whose source was not found: it names them. A skill is also found if it lies in a repository
   that was read for another one.
-- The address of a skill's page counts everywhere, in `add` and pasted in the dialogue too: a copy that is not from there is replaced without
-  a question. The answer says what was there before and where it lies now. `add` with the name alone replaces nothing, as before.
+- The address of a skill's page counts everywhere, in `add` and pasted in the dialogue too: a copy that is not from there is
+  replaced without a question. The answer says what was there before and where it lies now. `add` with the name alone replaces
+  nothing, as before.
 - An address that you paste is checked at once: only this very skill is looked for there.
-- The address of a skill's old folder works too after its author has moved it, in `install` and in the dialogue, even if it has been changed since.
+- The address of a skill's old folder works too after its author has moved it, in `install` and in the dialogue, even if it
+  has been changed since.
 - If a site does not answer, the question is asked a second time before the program gives up.
-- The days of the wait are counted by the site's own log: a version that has been there unchanged for so long comes at the first check, also after
-  the computer has been off for a while. One that was taken back meanwhile and has come again waits anew.
+- The days of the wait are counted by the site's own log: a version that has been there unchanged for so long comes at the
+  first check, also after the computer has been off for a while. One that was taken back meanwhile and has come again waits
+  anew.
 - Ctrl+C at any moment leaves the terminal as it was and nothing half done.
-- `add-all` and "choose all" take skills installed with `git clone` too. In a folder under git a file that you have edited stays,
-  and the others are updated; it is left as it is if the new version changes the same file, or if there are commits that the main
-  branch of the skill's repository never had. With the address of the skill such a folder is moved away as a whole, if they are pushed
-  somewhere, and an ordinary one comes in its place. It is updated also when the author has rewritten the history.
-- Nothing of yours is deleted in a skill's folder any more: a file that has to give way to one of the author's, or a whole folder that has to
-  give way to another skill, is moved to the computer's folder for temporary files, and a note in the skill's folder, `WHERE_ARE_MY_OLD_FILES.txt`, says where to. So do the answer and `status`.
-- In an ordinary folder too a file of the skill that you have edited now stays until its author changes that very file; then theirs takes its
-  place. This holds for edits made before the skill was turned on as well. A file of your own stays even if a later version brings one of the
-  same name, until the author changes theirs. What is missing, empty or full of zeros is brought again. `status` names the files that are not as the author has them, and `install` with the
-  address brings the author's.
-- `install --all` and "choose all" bring a copy that a program has beside the shared folder up to date as well, or remove it if it is another skill.
+- `add-all` and "choose all" take skills installed with `git clone` too. In a folder under git a file that you have edited
+  stays, and the others are updated; it is left as it is if the new version changes the same file, or if there are commits
+  that the main branch of the skill's repository never had. With the address of the skill such a folder is moved away as a
+  whole, if they are pushed somewhere, and an ordinary one comes in its place. It is updated also when the author has
+  rewritten the history.
+- Nothing of yours is deleted in a skill's folder any more: a file that has to give way to one of the author's, or a whole
+  folder that has to give way to another skill, is moved to the computer's folder for temporary files, and a note in the
+  skill's folder, `WHERE_ARE_MY_OLD_FILES.txt`, says where to. So do the answer and `status`.
+- In an ordinary folder too a file of the skill that you have edited now stays until its author changes that very file; then
+  theirs takes its place. This holds for edits made before the skill was turned on as well. A file of your own stays even if a
+  later version brings one of the same name, until the author changes theirs. What is missing, empty or full of zeros is
+  brought again. `status` names the files that are not as the author has them, and `install` with the address brings the
+  author's.
+- `install --all` and "choose all" bring a copy that a program has beside the shared folder up to date as well, or remove it
+  if it is another skill.
 - If another repository has the name of the former one now, the answers say so.
 - If a skill goes over to another source, and back, your own files in its folder stay.
-- `remove`, `remove-all` and `uninstall` first finish an update that was broken off, without the network; if they are broken off themselves,
-  the next command finishes them. `add`, `add-all` and `install` finish first what was broken off.
-- A `git clone` with edits, commits or stashes that are nowhere else, or one that shares its repository with other folders, is never replaced.
+- `remove`, `remove-all` and `uninstall` first finish an update that was broken off, without the network; if they are broken
+  off themselves, the next command finishes them. `add`, `add-all` and `install` finish first what was broken off.
+- A `git clone` with edits, commits or stashes that are nowhere else, or one that shares its repository with other folders, is
+  never replaced.
 - Windows: large files are compared fast and in little memory.
-- Files of an older version are deleted also from a copy that something else has installed, if you have not changed them. Anything else that
-  the version does not have stays; where it may be left over from an older one, it is named once in the answer.
-- `status` says what you can do if a folder cannot be updated, and promises another attempt only where that can help. "Last checked" is
-  the day of the last check, even if nothing could be put in place.
-- If a program has only a link to a folder where somebody develops the skill, `add` or `install` with the address puts a folder that can be
-  updated in its place.
+- Files of an older version are deleted also from a copy that something else has installed, if you have not changed them.
+  Anything else that the version does not have stays; where it may be left over from an older one, it is named once in the
+  answer.
+- `status` says what you can do if a folder cannot be updated, and promises another attempt only where that can help. "Last
+  checked" is the day of the last check, even if nothing could be put in place.
+- If a program has only a link to a folder where somebody develops the skill, `add` or `install` with the address puts a
+  folder that can be updated in its place.
 - `add-all` names the folders that it leaves alone, and ends as failed if one of the skills could not be turned on, as `add` does.
 - A `git clone` is not taken for another skill, and does not drop out of the list, because git is missing for a while.
 - Windows: if you take the program's folder out of your PATH variable, it does not come back.
