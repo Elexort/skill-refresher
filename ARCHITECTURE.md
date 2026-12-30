@@ -4,8 +4,9 @@ One program, written twice: two scripts that do the same, one for each family of
 
 - `skill-refresher.sh`: macOS and Linux; POSIX sh, curl and the usual small tools.
 - `skill-refresher.ps1`: Windows; PowerShell 5.1.
-- `skills/skill-refresher/SKILL.md`: the skill that tells agents how to use the program.
-- `tests/`: one suite for both; `terminal.py`, a person at a terminal; `demo.py`, the dialogue to try by hand.
+- `skills/skill-refresher/SKILL.md`: the skill that tells agents how to use the program. Never installed unasked: its description is read in every session of every program.
+- `tests/`: one suite for both; `paths.py`, whole chains of events on a skill's folder; `terminal.py`, a person at a terminal; `demo.py`, the
+  dialogue to try by hand.
 
 Both scripts are laid out alike: constants and folder lists, state, the hosts, the history of a SKILL.md, the search, the
 choice, folders, an update, the scheduler, commands, installing a new skill, the screen, the dialogue, the start. The names below are those of the sh script; its twin has the
@@ -14,12 +15,14 @@ same parts under Verb-Noun names.
 ## Where things are on the user's machine
 
 - `~/.skill-refresher/`: the program, `skill-refresher.sh`, and the link `~/.local/bin/skill-refresher` to it. On Windows it
-  is `.program\skill-refresher.ps1`, and `.bin\`, which is in the user's PATH, has the starters: `skill-refresher.cmd` and,
-  for Git Bash, `skill-refresher`.
-- `~/.skill-refresher/.program/`: the program's own state. The folder `fresh` is there until the first skill is on, with a
+  is `.program\skill-refresher.ps1`, and `.bin\` has the starters: `skill-refresher.cmd` and, for Git Bash, `skill-refresher`; both are in
+  `~\.local\bin` too if the terminal knows that folder, else `.bin\` is in the user's PATH.
+- `~/.skill-refresher/.program/`: the program's own state; `folders`, those moved by a variable; `profile`, where our lines for the shell are. The folder `fresh` is there until the first skill is on, with a
   mark for each start that is going on; if none is turned on, the last of them leaves nothing.
-- `~/.skill-refresher/<skill>/`: `state`; `SKILL.md`, the last one installed; `lock`; on macOS `<skill> updates`, a link to
+- `~/.skill-refresher/<skill>/`: `state`, called `leaving` while the skill is being turned off; `SKILL.md`, the last one installed; `lock`; on macOS `<skill> updates`, a link to
   the program under the name that System Settings show.
+- In a folder of skills, only while something is done there: `<skill>/.skill-refresher/`, the files to be put in place, and `.skill-refresher.<skill>`,
+  another skill that gives way.
 - One task of the scheduler for each skill.
 
 ## A run
@@ -30,7 +33,7 @@ The scheduler starts `run <skill>` at login and at noon.
 2. `renew`: the program itself, by the steps below.
 3. `learn`: the latest commit of the repository; if it is another one than last time, the last commit of the skill's folder, by a
    feed that is not counted; if that is another one too, the repository's present name and the list of the skill's files. The hash of that list is the version. A new one is only written down, with the host's time.
-4. `look`: which folders have this very skill.
+4. `look`: which folders have this very skill; `first_look`: what a folder that is new here had before.
 5. `settle`: when the version has waited, compare, download what differs, check by hash, put in place.
 6. The date is written down. After a network failure it is not: two more attempts, then the next start.
 
@@ -46,6 +49,10 @@ The scheduler starts `run <skill>` at login and at noon.
   variables of a shell, so every command that turns something on writes the folders down in `.program/folders`, each with the folder of the list that it stands for. Whatever goes over the
   folders asks `folders`, not the lists.
 - **The name** (`NAME`) and **the hosts' address** (`WEB`) are one constant each. The tests replace `WEB`.
+- **Called by its name** (`in_place`, `make_known`, `take_out`; `Set-InPlace`, `Write-Starters`): set up once, when the first skill is turned on, so
+  that whoever takes it out does not get it back. If PATH has `~/.local/bin`, the link there is all; else a marked block goes to the end of the file
+  that the person's shell reads, on Windows a folder into the user's PATH. At the end, so that no tool of theirs is hidden by it. It is their
+  file: `uninstall` takes out exactly our lines.
 - **State** (`load`, `save`): lines "key value" after the number of the format; the comment above them says what each key
   means. `save` writes nothing once the skill has been removed, even if it was turned on anew: this is how `remove` stops a
   run that is going on.
@@ -70,8 +77,8 @@ The scheduler starts `run <skill>` at login and at noon.
   copies are completed from the old folder. What has only been moved has the same version and does not wait.
 - **Who asks** (`asking`): only the dialogue, and `install` when no program is named. No other command ever does, not in a terminal
   either: agents run commands in a real one and would hang. `turn_on` itself never asks: what a person has agreed to replace is in
-  `$T/agreed` (`$G.Agreed`) before it is called, what is to be installed anew in `$T/into`. The yes is kept in the state (`yes`, by the
-  hash of what was there) until it is done: the version may have to wait.
+  `$T/agreed` (`$G.Agreed`) before it is called, what is to be installed anew in `$T/into`, what gives way in `$T/gives`. The state keeps the
+  agreement (`yes`, `way`, with the hash of what was there) until it is done: the version may have to wait.
 - **A question** (`question`, `row`, `under`, `reply`; `New-Question`, `Add-Row`, `$G.Ask`, `Read-Reply`): the only way to ask. It
   numbers the rows, reads one number, several, days or an address, repeats itself after a wrong answer and gives back "back" for -1,
   Esc and the end of the input; `help` names the function that explains the question. Each screen is a loop of its own in which
@@ -83,14 +90,16 @@ The scheduler starts `run <skill>` at login and at noon.
   and in a pipe. Only `show` breaks it, on a screen, between words, where the window ends: never break a text by hand. A command or a path
   goes through `how`, `short`, `shown` or `whole`, which mark its blanks so that it stays in one piece; in sh a text for a file or a variable
   is written by `note`, or the marks are lost. How it went is said by `closing`, in the same words for one skill and for many.
-- **Installing** (`install`, `survey`, `room`, `on_from`): the latest version comes at once only to one that is not on yet; to one that is, a
-  new folder gets what the others have, and nothing is looked at that waits. From another source than now it is refused.
+- **Installing** (`install`, `add` with an address; `name_new`, `targets`, `survey`, `turn_on`, `on_from`): one way for both, but `add` makes no new places. The
+  address is the truth: another skill of the name gives way without a question, one that is kept up to date from elsewhere too (`change_source`),
+  and the answer says what was there and how to take it back. Without an address another skill is never replaced. The latest version comes at once only to a
+  skill that is not on yet; of one that is, a new folder gets what the others have, and nothing is looked at that waits.
 - **Ctrl+C** (`hold`, `release`; `Suspend-Break`, `Resume-Break`): all that needs the network is downloaded before the skill is written
   down, so until then a break leaves nothing; from there until the files are in place, and while a skill is being turned off, it is held:
   what was begun is finished, the dialogue says how it went and leaves (`note_break`, `heed_break`; `Assert-NotBroken`). Only git may be broken off there: a
   clone is whole at any moment, and `outcome` says "not finished" until the next start.
-- **An address that a person pastes** (`find_given`): only the skill in hand is looked for there, by its text, then by its name;
-  `judge` says which copies are not from there, and only a person may have them replaced (`agree`).
+- **An address that a person pastes** (`find_given`): only the skill in hand is looked for there, by its text, then by its name; it counts like that of a
+  command. If the program itself proposes a source, `judge` says which copies are not from there, and only a person may have them replaced (`agree`).
 - **A command to be copied** (`how`): every text that shows one asks here. While nothing is on yet it is the one from the web: the
   program goes away when it ends.
 - **How old is it** (`before`, `old_enough`): by the host's own log only. It answers with the oldest state for a repository
@@ -104,16 +113,11 @@ The scheduler starts `run <skill>` at login and at noon.
   `had_it` ("do you have this file?") only drops candidates: GitHub answers yes for forks as well.
 - **A list cut short** (`cut_short`): GitHub does not name all files of a very large repository. What it names is searched, the
   recorded folder is asked for by itself; a file missing from such a list does not mean that it is gone.
-- **Which copies are ours** (`ours`): a SKILL.md of a known version; one that a person has edited, if most of the lines
-  are still there; the record left by `gh skill`; else the proof. The answer for a folder left alone is kept by
-  the hash of its SKILL.md, or its history would be gone through every day.
-- **Placing** (`prepare`, `plan`, `place`): the new version is written into the state before the first file is replaced, and
-  folders are marked `new` until they have it: so what was cut short is finished by the next run, even if a newer version
-  has come out. Files are prepared in `<skill>/.skill-refresher/` and moved one by one, SKILL.md last. Only files of a
-  version's list are ever replaced, and only unchanged ones of an earlier list deleted.
-- **Clones** (`pull`): git updates them, fast-forward only, after the list has been checked. "All" takes them like any other skill,
-  but for what the person works on (`own_work`): a clone with a commit of theirs, and nothing but a link into a checkout.
-- **Checkouts behind a link** (`by_link`) are left alone: somebody develops skills there.
+- **What is done to a skill's folder**: read `docs/folders.md` before any change there. Whether a copy is this very skill (`ours`, `edited`); what in it is the
+  person's, told by what the folder had before, its base (`based`, `what_it_has`), and what is done with each file (`plan`, nowhere else); what gives
+  way to an address (`survey`, `gives_way`, `swap`); how what was broken off comes to its end (`finish`, `put_back`); clones, which git updates (`pull`,
+  `unpushed`, `unpublished`). The version and the bases are in the state before the first file is replaced; files are prepared in the working folder
+  and moved one by one, SKILL.md last. No copy of what gives way is kept, so it must be certain; and no answer is not a no.
 - **Lock** (`lock`): one for each skill and one for the program. Nothing is locked while a run waits between attempts.
 - **Scheduler** (`schedule`, `unschedule`): launchd, a systemd user timer, Task Scheduler, without administrator rights.
   `TASK` is the number of the task's form: with another one every run makes its task anew. `off` tells `status` that it will

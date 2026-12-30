@@ -9,7 +9,8 @@ One suite, `tests/test.py`, runs the real script of the system it is on, in made
 the hosts, `tests/hosts.py`: real git repositories, answers in the hosts' own form and a clock that can be moved. A word
 after the command runs only the scenarios with it in their names; a whole name runs that one alone.
 
-- `--together 6`: so many scenarios at once; the whole suite then takes some five minutes on Windows, three in WSL.
+- `--together 8`: so many scenarios at once; the whole suite then takes a quarter of an hour on Windows, on GitHub up to 50 minutes. While a change is being made run only
+  the scenarios concerned, and the whole suite once at the end.
 - `--real`: also `tests/real.py`: the commands of README from the public address (what is on `main` answers them), a few cases
   on the real hosts, and the real scheduler with the real home folder, for one skill, `test-skill`; it cleans up after itself.
   The user's real PATH and the files of the user's shell are touched only where `CI` is set. Run it in WSL before the push of a change to the state's keys or to
@@ -27,7 +28,7 @@ suite, nor does it run on GitHub: run it after a change to updates, clones, `add
 - `python3 tests/paths.py --group NAME --together 4` runs one part, up to ten minutes in WSL: `config` (a file of the skill has been edited; in `paths.py`), or one of `tests/paths_folders.py`, about whatever else can lie in the folder and happen: `lies`, `lies-git` (what lies there, by every command), `sources` (from one source to
   another and back), `person`, `author`, `several` (skills, folders), `hindered`, and `broken-day`, `broken-own`, `broken-person`, `broken-twice`, `broken-again`, `broken-off`: the same chain once for each change to a file that the program makes in it, killed before that one (each but `broken-own` also with `-git` behind, for clones). Without `--group` all of them.
 - Windows takes about five times as long. `SR_STRIDE=3` tries only every third place of the parts "broken-…".
-- "odd" is not "failed": what is known to be odd stands in the list too, so compare with a run from before the change (`--out FILE`, then `--compare ONE OTHER`, which also compares the two systems).
+- "odd" is not "failed": what is known to be odd stands in the list too, so compare with a run from before the change.
 - A word runs the chains with it, a whole chain runs that one, be it in the list or not. The steps are the functions of `Case`, or of `Folders` in `paths_folders.py`; "broken at 14" after a step kills the program before its 14th change.
 - `--random 300 --seed 7` puts 300 chains together that nobody has thought of (two folders, both sources, most commands killed somewhere) and holds them to the same conditions; run it with a new seed after every change of what replaces a folder. An odd one is run again by its text.
 - `--compare ONE OTHER` holds two result files (`--out`) against each other, step by step: two systems, or two versions of the script. A command to be copied may be spelled differently.

@@ -39,6 +39,9 @@ limit was announced in May 2025 without a number and has not been met:
 - `https://gitlab.com/{owner}/{repo}/-/raw/{commit}/{path}`
 - `https://codeberg.org/{owner}/{repo}/raw/commit/{commit}/{path}`
 
+GitHub's answers a HEAD with the true size of the file if no compression is asked for (curl and `HttpWebRequest`, a text of 8 KB and a font of
+166 KB, 29 December 2026): so a version of another size can be ruled out without a download.
+
 **The changes of a folder or a file, with their dates**: `commits?path=…`, as `history` in the script does. On GitHub also
 `https://github.com/{owner}/{repo}/commits/{commit}/{path}.atom`, not counted: the 20 latest changes and no further
 pages, but it can be asked again from the last commit in it, and takes `HEAD%40%7B2.days.ago%7D` for the commit. `<updated>`
@@ -174,6 +177,18 @@ seconds: count a little less than N days.
 What a skill keeps in its own folder is not in its repository: `config.json` (Anthropic advises it), a login, a
 library of data, `.venv`. `npx skills update` deletes all that.
 
+How much stays the same from one version to another (30 December 2026, file lists of 169 repositories, some of them at several moments): of 18,827 skills that have
+more than a SKILL.md 1% have a file of less than 20 bytes, mostly an empty one (`__init__.py`, `.gitkeep`, `VERSION`), and 18% a licence. Between two versions of a skill whose
+SKILL.md differs (7,796 pairs from 71 repositories, each repository counting alike) all the other files are the same in 18%, none in 48%, some but less than half in 15%.
+So a single file that fits does not tell which version a copy is.
+
+## Clones
+
+- Of 110 fresh clones of real repositories with skills on Windows with `core.autocrlf=true` git called none changed or not pushed (29 December 2026): the sign can be trusted.
+- `git fetch ADDRESS COMMIT` and a fast-forward leave the clone's `origin/main` behind: git then says "ahead 1". `git status` writes into the index
+  unless it is told `--no-optional-locks`. `git ls-remote --tags` tells the tags of a remote and is not counted among GitHub's 60.
+- After a rewritten history `reset --keep` and `checkout -B` carry an edit that the version does not touch; `merge --ff-only` refuses any commit that is not in the source.
+
 ## Schedulers and systems
 
 - Clock moved ten years ahead, Linux: one start, not 3,652. Windows and macOS: once, by their documentation.
@@ -211,6 +226,9 @@ does too; nobody does it all together.
   themselves. On 2026-12-23 `npx skills` got a wait, `git.minimumAge`; it is off by default and not released yet.
   It goes by the age of the repository's latest commit, so that any commit there starts it anew, and refuses
   unsigned commits. No schedule is planned in the open. Its update deletes the files that are not the skill's.
+- What people have lost with these two, by their issues (29 December 2026): edits and added files at an update (vercel-labs/skills 455, cli/cli 14647); another skill of
+  the same name, or the link to one's own, replaced by `add` without a word (vercel-labs/skills 1906); a folder with many skills replaced by one of its name (1723); skills
+  that it had not installed deleted by `remove --all` (604). Few votes each: 455 has five after ten months.
 - Skills Hub and Skills Manager, desktop applications: each updates the library it keeps, without a wait; the first
   by the system's scheduler, the second while it runs.
 - `agent-sync` runs `npx skills update` by the scheduler; it needs Python, Node and git.

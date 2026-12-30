@@ -43,11 +43,16 @@ puts itself into the scheduler may be taken for malware.
 Debt. Which SKILL.md of a repository is meant is decided in three places by nearly the same ranking (`where`, `moved`, `find_given`); `name_it` and
 `name_new` overlap, and so do the loops of `add_all` and `many_on`. Whoever changes one has to think of the others, in both scripts. Make one of
 each; the tests hold the behaviour. At the latest before the next change of the search or of `install`.
-In the same place: with several skills at once one that was not found is not looked for again among the repositories that were read after it, so whether
-it is found depends on the order (`tests/demo.py --first`, "Choose all": `frontend-design` lies in the repository of `pdf`). Look there once more before a
-person is asked; it costs no request.
 And: a skill that its author has moved is followed while it is on, but not found when it is turned on for the first time, by name or by the address of its old folder
 ("has moved it and it is not certain where"); the search could look for it as `moved` does.
+
+## less-code
+
+Debt; after the developer's trial of 0.6.0, at the latest before `release`. With 0.6.0 both scripts have doubled, to 3,400 and 3,600 lines, mostly for what stays and what gives way in a skill's folder
+and for breaks at any place; each change is made twice, by hand, in two languages. An architecture critic that has not seen the work looks at both and says what can be merged or dropped without breaking a
+promise of README, and which rare case costs more than it is worth (that is for the developer to decide). Known: `old`, the base and `own` say in three ways what a folder may have; the history is read twice at
+a first `add` with an address; the three rankings of `one-way-to-find`. Also to be answered: should the sources lie in parts that one step puts together into the two files?
+`tests/test.py` and `tests/paths.py` hold the behaviour.
 
 ## seldom-on
 
