@@ -2284,7 +2284,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         if (-not (Update-Knowledge)) { Stop-NoAnswer }
         $in = if ($X.path) { ", folder $(Get-Shown $X.path)" }
         if ($X.gone) { throw "there is no such skill at $(Get-Label)$($in): $($X.gone). Nothing was changed." }
-        if ($X.refused -like '*no SKILL.md') { throw "the folder $(if ($X.path) { Get-Shown $X.path } else { 'of the repository' }) at $(Get-Label) has no SKILL.md, so it is no skill. Nothing was changed." }
+        if ($X.refused -and -not (Test-Skill $X.Now)) { throw "the folder $(if ($X.path) { Get-Shown $X.path } else { 'of the repository' }) at $(Get-Label) has no SKILL.md, so it is no skill. Nothing was changed." }
         if (-not $X.dir) {
             if ($wasOn -and -not $X.Unasked) { $X.days = $days; Save-State }   # so that status does not call it up to date
             Stop-NoneThere
@@ -2318,7 +2318,6 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         $G.Odd += @(Show-Moved)
     } finally { if ($held) { Resume-Break }; Unlock-Folder; if ($locked -and -not (Test-File "$folder\state")) { try { Remove-Folder $folder } catch { } } }
 }
-$NotAs = 'these files are not as the author has them'
 function Get-Unlike($Folder) {   # names the files there that are not as in the version. No host is asked, and whether one was edited or damaged nobody can tell
     $odd = @(); $bad = @()
     foreach ($e in $X.file) {
@@ -2327,8 +2326,8 @@ function Get-Unlike($Folder) {   # names the files there that are not as in the 
     }
     if ($bad) { "In $(Get-Short $Folder) these files are missing or empty: $(Get-FirstTen $bad). To have them again: $(Get-How add $X.Skill)" }
     if ($odd) {
-        $page = $X.Clone(); $page.path = $X.there
-        "In $(Get-Short $Folder) $NotAs, edited or damaged: $(Get-FirstTen $odd). They stay until the author changes them; to have the author's now: $(Get-How install (Get-Page $page) @(Get-ProgramsWith $Folder)[0])"
+        $X.NotAs = $true; $page = $X.Clone(); $page.path = $X.there
+        "In $(Get-Short $Folder) these files are not as the author has them, edited or damaged: $(Get-FirstTen $odd). They stay until the author changes them; to have the author's now: $(Get-How install (Get-Page $page) @(Get-ProgramsWith $Folder)[0])"
     }
 }
 function Get-FirstTen($Names) { "$(@($Names | Select-Object -First 10 | ForEach-Object { Get-Shown $_ }) -join ', ')$(if (@($Names).Count -gt 10) { " and $(@($Names).Count - 10) more" })" }
@@ -2362,7 +2361,7 @@ function Get-Outcome {   # what a person wants to know about a skill, in a line
     elseif (@($X.dir | Where-Object { $_.Was -ne 'ok' })) { 'not finished, it will be tried again by itself: it was broken off' }
     else { 'up to date' }
 }
-function Get-Standing { $o = Get-Outcome; "$(Get-Capital $(if ($o -eq 'up to date') { "the latest version is installed$(if (@($G.Odd) -match $NotAs) { ', but not all its files are the author''s' })" } else { $o }))." }   # the same as a sentence
+function Get-Standing { $o = Get-Outcome; "$(Get-Capital $(if ($o -eq 'up to date') { "the latest version is installed$(if ($X.NotAs) { ', but not all its files are the author''s' })" } else { $o }))." }   # the same as a sentence
 function Set-InPlace {   # the first skill is on: the program stays, and gets its name
     Remove-Folder "$Itself\fresh"
     $new = Write-Starters $Bin
@@ -2406,10 +2405,9 @@ function Set-UserPath($Value) {
 }
 function Get-TurnedOn { if (Test-Folder $Root) { foreach ($d in [IO.Directory]::GetDirectories($Root)) { if (Test-File "$d\state") { $n = [IO.Path]::GetFileName($d); if ($n -ne '.program') { $n } } } } }
 
-function Test-Reach {   # is the repository there and open? Sets Branch too. $false: says in $G.Wrong why not
+function Test-Reach {   # is the repository there and open? Sets Branch too. $false: says in $G.Wrong why not, and in $G.Kind, by which Select-Source knows what helps: later, look, folder or other
     if (Get-Refs) { return $true }
-    $G.Wrong = if ($G.Code -in 401, 404) { "the repository $(Get-Label) was not found, or it is closed" } else { Get-WhyNot }
-    $false
+    if ($G.Code -in 401, 404) { Set-Wrongness look "the repository $(Get-Label) was not found, or it is closed" } else { Set-Wrongness later (Get-WhyNot) }
 }
 function Set-PathOfRef {   # the folder that the address names, into path. $false: it cannot be followed, says in $G.Wrong why
     $r = "$($X.Ref)/"
@@ -2418,6 +2416,7 @@ function Set-PathOfRef {   # the folder that the address names, into path. $fals
     $X.path = ($r.TrimEnd('/') -creplace '/SKILL\.md$').Trim('/')
     $true
 }
+function Set-Wrongness($Kind, $Why) { $G.Kind = $Kind; $G.Wrong = $Why; $false }
 function Get-TooMany { "$(Get-Label) has too many files to look through: give the address of the skill's own folder" }
 function Get-FoldersIn($List) { @($List | Where-Object { $_.File -cmatch '^(?:(.*)/)?SKILL\.md$' } | ForEach-Object { "$($Matches[1])" }) }   # those of skills
 function Stop-Unchanged($Why) { throw "$Why. Nothing was changed." }
@@ -2431,16 +2430,16 @@ function Find-OtherName($Now) {   # a skill may be installed under another name 
     }
     $X.Skill = ''; $false
 }
-function Find-Given {   # the skill in hand at an address that a person has pasted: this very one, by what is in it, then by its name, and never another. Sets path. $false: says in $G.Wrong why not
-    if (-not (Test-Reach)) { return $false }
+function Find-Given {   # the skill in hand at an address that a person has pasted: this very one, by what is in it, then by its name, and never another. Sets path. $false: says in $G.Wrong and $G.Kind why not
+    $G.Kind = 'other'; if (-not (Test-Reach)) { return $false }
     $in = ''; if ($X.Ref) { if (-not (Set-PathOfRef)) { return $false }; $in = $X.path }
     $all = Get-Moment ''
     if ($null -eq $all) {
-        if (-not $G.Cut) { $G.Wrong = Get-WhyNot; return $false } elseif (-not $in) { $G.Wrong = Get-TooMany; return $false }
+        if (-not $G.Cut) { return Set-Wrongness later (Get-WhyNot) } elseif (-not $in) { return Set-Wrongness folder (Get-TooMany) }
         $all = Get-List 'HEAD' $in
-        if ($null -eq $all) { $G.Wrong = if ($G.Cut) { Get-TooMany } else { Get-WhyNot }; return $false }
+        if ($null -eq $all) { if ($G.Cut) { return Set-Wrongness folder (Get-TooMany) } else { return Set-Wrongness later (Get-WhyNot) } }
         $all = @($all | ForEach-Object { @{ Mode = $_.Mode; Hash = $_.Hash; File = "$in/$($_.File)" } })
-    } elseif (-not $all.Count) { $G.Wrong = Get-WhyNot; return $false }
+    } elseif (-not $all.Count) { return Set-Wrongness later (Get-WhyNot) }
     $G.Wrong = "$(Get-Label)$(if ($in) { ", folder $(Get-Shown $in)," }) has no skill $($X.Skill)"
     if ($in) { $all = @($all | Where-Object { $_.File.StartsWith("$in/", 'Ordinal') }) }
     $wanted = @(Get-Hashes "$(Get-Copy $X.Skill)\SKILL.md"); $top = ($X.repo -split '/')[-1]
@@ -2459,14 +2458,14 @@ function Find-Given {   # the skill in hand at an address that a person has past
     if ($best -eq 4 -or $both.Count -le 5) {
         foreach ($d in @($both | Select-Object -First 5)) {
             $X.path = $d; $proof = Find-Proof $wanted
-            if ($null -eq $proof) { $G.Wrong = Get-WhyNot; return $false } elseif ($proof) { return $true }
+            if ($null -eq $proof) { return Set-Wrongness later (Get-WhyNot) } elseif ($proof) { return $true }
         }
     }
     if ($best -eq 5) {   # the folder may have another name than the skill
-        $both = Find-ByName $all; if ($null -eq $both) { $G.Wrong = Get-WhyNot; return $false }
+        $both = Find-ByName $all; if ($null -eq $both) { return Set-Wrongness later (Get-WhyNot) }
         if (-not $both.Count) { return $false }
     }
-    if ($both.Count -gt 1) { $G.Wrong = "$(Get-Label) has $($X.Skill) in several folders: $(@($both | ForEach-Object { Get-Shown $_ }) -join ', '). Paste the address of one of them"; return $false }
+    if ($both.Count -gt 1) { return Set-Wrongness folder "$(Get-Label) has $($X.Skill) in several folders: $(@($both | ForEach-Object { Get-Shown $_ }) -join ', '). Paste the address of one of them" }
     $X.path = $both[0]; $true
 }
 function New-Skill($Skill) { [void](Read-State (Join-Path $Root '.none')); $X.Skill = $Skill }
@@ -3165,7 +3164,7 @@ function Select-Source([switch]$Skip) {   # finds out, with the person, where th
             Show-Busy 'Checking the address'
             try { Read-Address $G.Given } catch { Write-Out "$(Get-Capital ($_.Exception.Message -replace ' Nothing was changed\.$')) $IfNotKnown"; $again = $true; continue }
             if (-not (Find-Given)) {
-                $more = if ($G.Wrong -ceq (Get-WhyNot)) { 'Paste it again in a while.' } elseif ($G.Wrong -like '*was not found*') { "Check the address and paste it again. $IfNotKnown" } elseif ($G.Wrong -like '*the address of*') { $IfNotKnown } else { "Paste another address. $IfNotKnown" }
+                $more = if ($G.Kind -eq 'later') { 'Paste it again in a while.' } elseif ($G.Kind -eq 'look') { "Check the address and paste it again. $IfNotKnown" } elseif ($G.Kind -eq 'folder') { $IfNotKnown } else { "Paste another address. $IfNotKnown" }
                 Write-Out "$(Get-Capital $G.Wrong). $more"; $again = $true; continue
             }
             Show-Busy "$($X.Skill): comparing your copy with what is published"; Clear-Address; $a = 'no'

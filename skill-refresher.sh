@@ -288,7 +288,7 @@ load() {   # load FOLDER [FILE]
         sed -n -e 's/^dir ok /ok - /p' -e 's/^dir new /new ? /p' -e 's/^dir add /add - /p' "$kept_state" > "$T/dir"; sed -n 's/^old /- /p' "$kept_state" > "$T/had"
     }
 }
-new_skill() { load /nowhere; skill=$1 created= gone_from= elsewhere= ref= branch= proof= away_to=; }
+new_skill() { load /nowhere; skill=$1 created= gone_from= elsewhere= ref= branch= proof= away_to=; rm -f "$T/not_as"; }
 record_of() { D=$2 awk '{ p = $0; sub(/^[^ ]* [^ ]* /, "", p) } p == ENVIRON["D"] { print $1, $2; exit }' "$1"; }   # record_of FILE FOLDER: "word with", nothing if it has none
 put_down() {   # put_down FILE WORD WITH FOLDER: a folder has one record
     D=$4 awk '{ p = $0; sub(/^[^ ]* [^ ]* /, "", p) } p != ENVIRON["D"]' "$1" > "$T/part"; echo "$2 $3 $4" >> "$T/part"; mv "$T/part" "$1"
@@ -380,21 +380,21 @@ no_repository() {   # no_repository HOST/REPOSITORY: is it so? After too many qu
         401|404|451) ;; 403) grep -qi disabled "$T/no" ;; *) return 1 ;;   # any other 403 is a refusal
     esac
 }
-refs() {   # sets commit, the latest one, branch, the main one, and host_now; not limited
+refs() {   # sets commit, the latest one, branch, the main one, and host_now; not limited. 1: there is no such repository, 2: no answer
     printf '0014command=ls-refs\n00010009peel\n000csymrefs\n0014ref-prefix HEAD\n0000' > "$T/ask"
     web "$T/refs" "$host/$repo.git/git-upload-pack" -H 'Git-Protocol: version=2' \
         -H 'Content-Type: application/x-git-upload-pack-request' --data-binary "@$T/ask"
     host_now=$(seconds_of "$(header date)")
-    case $code in 200) ;; 401|404) no_repository "$host/$repo" || code=429 limit=0; return 1 ;; *) return 1 ;; esac
+    case $code in 200) ;; 401|404) ! no_repository "$host/$repo" || return 1; code=429 limit=0; return 2 ;; *) return 2 ;; esac
     commit=$(sed -n 's/^....\([0-9a-f]\{40\}\) HEAD.*/\1/p' "$T/refs" | tr -d '\0')
     branch=$(sed -n 's/.* HEAD symref-target:refs\/heads\/\([^ ]*\).*/\1/p' "$T/refs")
-    [ -n "$commit" ] && [ -n "$host_now" ]
+    [ -n "$commit" ] && [ -n "$host_now" ] || return 2
 }
-about() {   # about [KNOWN]: sets id, repo, its present name, created, and on GitHub forked, true or false; KNOWN: what was asked before will do
+about() {   # about [KNOWN]: sets id, repo, its present name, created, and on GitHub forked, true or false; KNOWN: what was asked before will do. 1: there is no such repository, 2: no answer
     number=$id
     k=$T/repo.$(printf %s "$host/$repo" | tr / _ | tr A-Z a-z)
     if [ -z "$1" ] || [ ! -s "$k" ]; then
-        web "$T/about" "$(api)" || return 1
+        web "$T/about" "$(api)" || { [ "$code" = 404 ] && return 1; return 2; }
         case $host in github.com) keys='id full_name created_at fork' ;; gitlab.com) keys='id path_with_namespace created_at' ;; *) keys='id full_name created_at' ;; esac
         json "$keys" < "$T/about" | tail -n 1 > "$k"
     fi
@@ -404,14 +404,13 @@ about() {   # about [KNOWN]: sets id, repo, its present name, created, and on Gi
 }
 renamed() { was=$repo; about && [ "$repo" != "$was" ]; }
 
-# The files of a folder with git's hash of each, "mode hash name" on a line. 1: no answer, 2: there is no such folder.
-# cut_short: GitHub had too many files to name them all, those in FILE are only a part; it returns 1 then.
+# The files of a folder with git's hash of each, "mode hash name" on a line. 1: there is no such folder, 2: no answer.
+# cut_short: GitHub had too many files to name them all, those in FILE are only a part; it returns 2 then.
 list() {   # list COMMIT FOLDER FILE
     cut_short= whole=$T/tree.$(printf %s "$host/$repo@$1" | tr / _)
     if [ -s "$whole" ]; then
         awk -v d="$2" '{ p = substr($0, 49) } d == "" { print; next } index(p, d "/") == 1 { print substr($0, 1, 48) substr(p, length(d) + 2) }' "$whole" > "$3"
-        [ -s "$3" ] || return 2
-        return 0
+        [ -s "$3" ]; return $?
     fi
     page=1; : > "$T/parts"
     while :; do
@@ -421,42 +420,42 @@ list() {   # list COMMIT FOLDER FILE
             gitlab.com) k=id per=100; u="repository/tree?path=$d&ref=$1&recursive=true&per_page=100&page=$page" ;;
             *) per=1000; u="git/trees/$1${2:+:$d}?recursive=true&per_page=1000&page=$page" ;;
         esac
-        web "$T/page" "$(api)/$u" || { case $code in 404|422) return 2 ;; esac; return 1; }
+        web "$T/page" "$(api)/$u" || { case $code in 404|422) return 1 ;; esac; return 2; }
         json "mode type $k path" < "$T/page" > "$T/part"; cat "$T/part" >> "$T/parts"
         [ $per -gt 0 ] && [ "$(wc -l < "$T/part")" -ge $per ] || break
-        page=$((page + 1)); [ $page -lt 40 ] || return 1
+        page=$((page + 1)); [ $page -lt 40 ] || return 2
     done
     [ "$host" != github.com ] || ! grep -q '"truncated": *true' "$T/page" || cut_short=1
     cut="$2/"; [ "$host" = gitlab.com ] && [ -n "$2" ] || cut=
     awk -F'\t' -v cut="${#cut}" '$2 != "tree" { print $1, $3, substr($4, cut + 1) }' "$T/parts" | sort -k3 > "$3"
-    [ -z "$cut_short" ] || return 1
-    [ -s "$3" ] || return 2
+    [ -z "$cut_short" ] || return 2
+    [ -s "$3" ] || return 1
     [ -n "$2" ] || cp "$3" "$whole"
 }
 # What the main branch has now, as one moment: the author may push between two requests. Sets commit and host_now.
 moment() {   # moment FOLDER FILE; answers as list does
     cut_short=   # it may be left from another repository
     for try in 1 2 3; do
-        refs || { case $code in 401|404) return 2 ;; esac; return 1; }
+        refs || return $?
         at=$commit tree=$T/tree.$(printf %s "$host/$repo@HEAD" | tr / _)
         if [ -s "$tree" ] && [ "$(cut -d' ' -f1 "$tree.at" 2>/dev/null)" = "$at" ]; then list HEAD "$1" "$2"; return $?; fi
         rm -f "${tree:?}"
         # For many skills at once the whole repository is asked for: one request serves all that it has.
         [ -z "$patient" ] || [ "$host" != github.com ] || [ -z "$1" ] || [ -f "$tree.big" ] || list HEAD '' "$T/all" || : > "$tree.big"
         list HEAD "$1" "$2"; listed=$?
-        [ $listed != 1 ] && refs || return 1
+        [ $listed != 2 ] && refs || return 2
         [ "$commit" != "$at" ] || { [ ! -s "$tree" ] || echo "$at $host $repo" > "$tree.at"; return $listed; }
     done
-    rm -f "${tree:?}"; return 1
+    rm -f "${tree:?}"; return 2
 }
 current() {   # the same of the very repository that was turned on, whatever its name is now. 3: it is gone
-    about known || { [ "$code" != 404 ] || return 3; return 1; }
+    about known; case $? in 1) return 3 ;; 2) return 2 ;; esac
     moment "$1" "$2"
 }
 version_of() { $SHA1 < "$1" | cut -c1-40; }
 
 # ---- Where a copy comes from: the history of its SKILL.md ----
-history() {   # history COMMIT FILE [more]: the commits that changed it, "commit seconds", the newest first, into $T/changes; sets rest, where to go on
+history() {   # history COMMIT FILE [more]: the commits that changed it, "commit seconds", the newest first, into $T/changes; sets rest, where to go on. 2: no answer
     f=$(encode "$2") page=1 rest=; : > "$T/changes"
     if [ "$host" = github.com ] && [ -z "$3" ] && web "$T/feed" "github.com/$repo/commits/$1/$f.atom"; then   # not counted, 20 changes
         feed "$T/feed" > "$T/changes"
@@ -470,7 +469,7 @@ history() {   # history COMMIT FILE [more]: the commits that changed it, "commit
             gitlab.com) k='short_id id' u="repository/commits?ref_name=$1&path=$f&per_page=100&page=$page" ;;
             *) k='html_url sha' per=50 u="commits?sha=$1&path=$f&limit=50&page=$page&stat=false&files=false&verification=false" ;;
         esac
-        web "$T/page" "$(api)/$u" || return 1
+        web "$T/page" "$(api)/$u" || return 2
         json "$k" < "$T/page" | cut -f2 > "$T/part"
         if [ "$host" = gitlab.com ]; then json committed_date < "$T/page"; else json '@ date' < "$T/page" | sed -n 's/^committer	//p'; fi |
             awk "$SECS"'{ print secs($0) }' | paste -d' ' "$T/part" - >> "$T/changes"
@@ -486,33 +485,33 @@ SECS='function secs(s,  p, y, m, z) {   # of 2026-12-27T10:00:00Z, or with +01:0
 feed() {   # the same from the Atom feed
     grep -o -e 'Commit/[0-9a-f]\{40\}' -e '<updated>[^<]*' "$1" | awk "$SECS"' /^Commit/ { c = substr($0, 8); next } c != "" { print c, secs(substr($0, 10)); c = "" }'
 }
-before() {   # before [free]: sets old, the latest commit that is as old as the wait, by the host's own log; empty if it does not tell, or if with "free" it would cost a counted request. 1: no answer
+before() {   # before [free]: sets old, the latest commit that is as old as the wait, by the host's own log; empty if it does not tell, or if with "free" it would cost a counted request. 2: no answer
     n=${days:-${want_days:-$WAIT}}; k=$T/before.$(printf %s "$host/$repo@$n" | tr / _); old=
     if [ ! -f "$k" ]; then
-        logged "$n" || return 1
+        logged "$n" || return 2
         old=$logged
         # A branch younger than that answers with its oldest state, like one that nobody has touched since. GitLab's log is a real list.
-        [ -z "$old" ] || [ "$host" = gitlab.com ] || { logged 9999 || return 1; [ "$logged" != "$old" ] || { [ -n "$1" ] && old= && return 0; } || branch_old_enough || { [ $? = 1 ] || return 1; old=; }; }
+        [ -z "$old" ] || [ "$host" = gitlab.com ] || { logged 9999 || return 2; [ "$logged" != "$old" ] || { [ -n "$1" ] && old= && return 0; } || branch_old_enough || { [ $? = 1 ] || return 2; old=; }; }
         echo "$old" > "$k"
     fi
     read -r old < "$k"
 }
-logged() {   # logged DAYS: sets logged, the commit of so many days ago
+logged() {   # logged DAYS: sets logged, the commit of so many days ago; empty if the host does not tell. 2: no answer
     logged= at=HEAD%40%7B$1.days.ago%7D
     case $host in
         github.com) web "$T/feed" "github.com/$repo/commits/$at.atom" && logged=$(grep -o 'Commit/[0-9a-f]\{40\}' "$T/feed" | head -n 1 | cut -d/ -f2) ;;
-        gitlab.com) [ -n "$host_now" ] || refs || return 1; pushed $((host_now - $1 * 86400)); return $? ;;
+        gitlab.com) [ -n "$host_now" ] || refs || return 2; pushed $((host_now - $1 * 86400)); return $? ;;
         *) web "$T/page" "$(api)/commits?sha=$at&limit=1&stat=false&files=false&verification=false" && logged=$(json 'html_url sha' < "$T/page" | cut -f2 | head -n 1) ;;
     esac
-    case $code in 200|404|422) ;; *) return 1 ;; esac
+    case $code in 200|404|422) ;; *) return 2 ;; esac
 }
-pushed() {   # pushed SECONDS: sets logged, what GitLab's main branch had at that time, by its list of pushes; empty if they do not tell; gave_up: the list goes on
+pushed() {   # pushed SECONDS: sets logged, what GitLab's main branch had at that time, by its list of pushes; empty if they do not tell; gave_up: the list goes on. 2: no answer
     logged= gave_up= part_of=1 main=$T/main.$(printf %s "$repo" | tr / _)
-    [ -s "$main" ] || { refs || return 1; echo "$branch" > "$main"; }
+    [ -s "$main" ] || { refs || return 2; echo "$branch" > "$main"; }
     while [ $part_of -le 3 ]; do
         events="events?action=pushed&per_page=100&before=$(date_of $(($1 + 86400)) +%Y-%m-%d -u)&page=$part_of"; pushes=$T/pushes.$(printf %s "$repo/$events" | tr '/?&=' ____)
         if [ ! -f "$pushes" ]; then
-            web "$T/page" "$(api)/$events" || { case $code in 404) return 0 ;; esac; return 1; }
+            web "$T/page" "$(api)/$events" || { case $code in 404) return 0 ;; esac; return 2; }
             json 'target_type created_at' < "$T/page" | cut -f2 | awk "$SECS"'{ print secs($0) }' > "$T/times"
             json 'commit_to ref' < "$T/page" | tr '\t' ' ' | paste -d' ' "$T/times" - > "$pushes"
         fi
@@ -522,11 +521,11 @@ pushed() {   # pushed SECONDS: sets logged, what GitLab's main branch had at tha
     done
     gave_up=1
 }
-branch_born() {   # sets branch_since, when the main branch was made, in seconds; empty if the host does not tell. 1: no answer
+branch_born() {   # sets branch_since, when the main branch was made, in seconds; empty if the host does not tell. 2: no answer
     branch_since=; [ "$host" = github.com ] || return 0
-    [ -n "$branch" ] || refs || return 1
+    [ -n "$branch" ] || refs || return 2
     born_in=$T/branch.$(printf %s "$repo" | tr / _ | tr A-Z a-z); [ ! -f "$born_in" ] || { branch_since=$(cat "$born_in"); return 0; }   # the choice asks, and turning on does too
-    web "$T/page" "$(api)/activity?ref=refs/heads/$(encode "$branch")&activity_type=branch_creation" || { case $code in 404|422) return 0 ;; esac; return 1; }
+    web "$T/page" "$(api)/activity?ref=refs/heads/$(encode "$branch")&activity_type=branch_creation" || { case $code in 404|422) return 0 ;; esac; return 2; }
     branch_since=$(json 'timestamp activity_type' < "$T/page" | cut -f1 | awk "$SECS"'{ t = secs($0); if (t > m) m = t } END { if (m) print m }')
     echo "$branch_since" > "$born_in"
 }
@@ -539,29 +538,29 @@ blobs() {   # "name hash" for each file $T/v1…: git's hash of all of them at o
     (cd "$T" && rm -f b1* && wc -c v1* 2>/dev/null | while read -r size v; do case $v in v1*) { printf 'blob %s\0' "$size"; cat "$v"; } > "b${v#v}" ;; esac; done
         $SHA1 b1* 2>/dev/null | awk '{ sub(/^\*/, "", $2); print "v" substr($2, 2), $1 }')
 }
-by_size() {   # by_size FOLDER FILE: of what is in $T/get only a version of the size of the file at hand can be the same, as it lies there or without its CRs. GitHub tells the size without the file; of a large one the list of that commit has the hash. The rest is left empty. 1: no answer
+by_size() {   # by_size FOLDER FILE: of what is in $T/get only a version of the size of the file at hand can be the same, as it lies there or without its CRs. GitHub tells the size without the file; of a large one the list of that commit has the hash. The rest is left empty. 2: no answer
     sizes="|$(($(wc -c < "$it/$2")))|$(($(tr -d '\r' < "$it/$2" | wc -c)))|"; large=; case $sizes in *[0-9][0-9][0-9][0-9][0-9][0-9][0-9]\|) large=1 ;; esac
-    many 20 -I; [ -z "$(unanswered)" ] || return 1
+    many 20 -I; [ -z "$(unanswered)" ] || return 2
     cp "$T/codes" "$T/codes.sizes"; : > "$T/of_size"
     while read -r reply v page; do [ "$reply" = 200 ] || continue
         size=$(tr -d '\r' < "$T/$v" | awk 'tolower($1) == "content-length:" { v = $2 } END { print v }'); : > "$T/$v"
         case $sizes in *"|$size|"*) echo "$v $page" >> "$T/of_size" ;; esac
     done < "$T/codes.sizes"
-    if [ -z "$large" ]; then cp "$T/of_size" "$T/get"; many 20; [ -z "$(unanswered)" ]; return; fi
+    if [ -z "$large" ]; then cp "$T/of_size" "$T/get"; many 20; [ -z "$(unanswered)" ] || return 2; return 0; fi
     : > "$T/by_list"
     while read -r v _ <&6; do
         listed_at=$(sed -n "$((${v#v} - 100000))p" "$T/changes" | cut -d' ' -f1)
-        : > "$T/of_commit"; list "$listed_at" "$1" "$T/of_commit"; [ $? != 1 ] || return 1
+        : > "$T/of_commit"; list "$listed_at" "$1" "$T/of_commit"; [ $? != 2 ] || return 2
         echo "$v $(F=$2 awk 'substr($0, 49) == ENVIRON["F"] { print $2 }' "$T/of_commit")" >> "$T/by_list"
     done 6< "$T/of_size"
 }
-versions() {   # versions FOLDER [FILE]: "hash commit seconds folder" of SKILL.md, or of another file, for each commit of $T/changes, "-" where there was no such file. 1: no answer
+versions() {   # versions FOLDER [FILE]: "hash commit seconds folder" of SKILL.md, or of another file, for each commit of $T/changes, "-" where there was no such file. 2: no answer
     n=100000; rm -f "${T:?}"/v1* "${T:?}/by_list"; m=${1:+$1/}${2:-SKILL.md}
     while read -r at _; do n=$((n + 1))
         case $host in gitlab.com) echo "v$n $(api)/repository/files/$(encode "$m" | sed 's,/,%2F,g')?ref=$at" ;; *) echo "v$n $(raw "$at" "$m")" ;; esac
     done < "$T/changes" > "$T/get"
-    case $host in github.com) if [ -n "$2" ]; then by_size "$1" "$2" || return 1; else many 20; fi ;; gitlab.com) many 20 -I ;; *) many 4 -I ;; esac   # these two tell the hash without the file
-    [ -z "$(unanswered)" ] || return 1
+    case $host in github.com) if [ -n "$2" ]; then by_size "$1" "$2" || return 2; else many 20; fi ;; gitlab.com) many 20 -I ;; *) many 4 -I ;; esac   # these two tell the hash without the file
+    [ -z "$(unanswered)" ] || return 2
     if [ "$host" = github.com ]; then blobs; [ -z "$2" ] || cat "$T/by_list" 2>/dev/null
     else for f in "$T"/v1*; do
         [ ! -f "$f" ] || echo "${f##*/} $(tr -d '\r"' < "$f" | awk 'tolower($1) ~ /^(x-gitlab-blob-id|etag):$/ && length($2) == 40 { v = $2 } END { print v ? v : "-" }')"
@@ -580,7 +579,7 @@ further() {   # further HASHES: reads one part more. 1: there is no more, 2: no 
         [ -z "$rest" ] || echo "more $rest $folder"
     elif [ -s "$past.first" ]; then   # where was it before its first change here?
         read -r oldest from _ folder < "$past.first"
-        list "$from%5E" '' "$T/then"; case $? in 1) [ -n "$cut_short" ] || return 2 ;; 2) : > "$past.first"; return 1 ;; esac
+        list "$from%5E" '' "$T/then"; case $? in 1) : > "$past.first"; return 1 ;; 2) [ -n "$cut_short" ] || return 2 ;; esac
         in=$(where "$T/then" "$1|$oldest" "$folder") || { [ -z "$cut_short" ] || : > "$past.cut"; : > "$past.first"; return 1; }   # cut: perhaps it was there, and was not named
         : > "$past.first"; echo "- $from%5E ${in#/}"
     else return 1; fi > "$T/next"
@@ -605,7 +604,7 @@ proved() {   # proved HASHES, with | between
     history HEAD "${path:+$path/}SKILL.md" || return 2
     while read -r at when; do grep -q " $at " "$past" || echo "$at $when"; done < "$T/changes" | head -n 5 > "$past.young"
     while read -r at when; do
-        list "$at" "$path" "$T/then"; case $? in 1) rm -f "${past:?}.young"; return 2 ;; 2) continue ;; esac
+        list "$at" "$path" "$T/then"; case $? in 1) continue ;; 2) rm -f "${past:?}.young"; return 2 ;; esac
         echo "$(awk 'substr($0, 49) == "SKILL.md" { print $2 }' "$T/then") $at $when $path"
     done < "$past.young" > "$T/fresh"
     cat "$past" >> "$T/fresh"; cp "$T/fresh" "$past"
@@ -624,24 +623,24 @@ where() {   # where LIST HASHES [NOT THIS FOLDER [THIS ONE FIRST]]
     case $r in [012]*) ;; '3 0 /') [ -z "$3" ] || return 1 ;; *) return 1 ;; esac
     printf '%s\n' "$r" | head -n 1 | cut -d' ' -f3-
 }
-locate() {   # locate HASHES [FOLDER]: sets path to where the skill is now. 1: no answer, 2: it is not there, 3: it was not found among too many files
-    moment '' "$T/all"; case $? in 0) ;; 1) [ -n "$cut_short" ] || return 1 ;; *) return 2 ;; esac
+locate() {   # locate HASHES [FOLDER]: sets path to where the skill is now. 1: it is not there, 2: no answer, 3: it was not found among too many files
+    moment '' "$T/all"; case $? in 1) return 1 ;; 2) [ -n "$cut_short" ] || return 2 ;; esac
     if in=$(where "$T/all" "$1" '' "$2"); then path=${in#/}; return 0; fi
     if [ -n "$cut_short" ]; then
         [ -n "$2" ] || return 3
-        list HEAD "$2" "$T/then"; case $? in 0) grep -q ' SKILL\.md$' "$T/then" && path=$2 || return 3 ;; 1) return 1 ;; *) return 3 ;; esac
+        list HEAD "$2" "$T/then"; case $? in 0) grep -q ' SKILL\.md$' "$T/then" && path=$2 || return 3 ;; 1) return 3 ;; *) return 2 ;; esac
         return 0
     fi
     # The folder may have another name than the skill: look inside, but not into what is younger than the wait.
-    by_name || return 1
-    [ -s "$T/both" ] || return 2
+    by_name || return 2
+    [ -s "$T/both" ] || return 1
     IFS= read -r path < "$T/both"
 }
-by_name() {   # by_name [free]: those folders of $T/all into $T/both whose SKILL.md had the skill's name inside before the days of the wait. 1: no answer
-    : > "$T/both"; before "$1" || return 1; [ -n "$old" ] || return 0
+by_name() {   # by_name [free]: those folders of $T/all into $T/both whose SKILL.md had the skill's name inside before the days of the wait. 2: no answer
+    : > "$T/both"; before "$1" || return 2; [ -n "$old" ] || return 0
     grep -E '[ /]SKILL\.md$' "$T/all" | cut -c49- > "$T/names"
     n=100000; rm -f "${T:?}"/v1*; while read -r p; do n=$((n + 1)); echo "v$n $(raw "$old" "$p")"; done < "$T/names" > "$T/get"
-    many 20; [ -z "$(unanswered)" ] || { limit=; return 1; }
+    many 20; [ -z "$(unanswered)" ] || { limit=; return 2; }
     n=100000; while read -r p; do n=$((n + 1)); [ "$(inner_name "$T/v$n")" != "$skill" ] || { p=${p%SKILL.md}; printf '%s\n' "${p%/}"; }; done < "$T/names" > "$T/both"
 }
 inner_name() { sed -n '1,30s/^name: *["'\'']*\([^"'\'' ]*\).*/\1/p' "$1" 2>/dev/null | tr -d '\r' | head -n 1; }
@@ -688,16 +687,16 @@ USUAL="skills/N N . .claude/skills/N .agents/skills/N .agent/skills/N .openclaw/
 # Asks everyone at once who may have the skill, keeps those that ever had this very file, and proves them by their
 # history. Leaves rows in $T/proved, $T/similar (had it, not proved), $T/lost (had it, but have no such skill now) and $T/unseen
 # (too many files to look through).
-# silent: a search gave no answer. $T/muted: a candidate gave none. 1: GitHub's limit of requests stopped it.
+# silent: a search gave no answer. $T/muted: a candidate gave none. 2: no answer, GitHub's limit of requests stopped it.
 search() {   # search FILE
     wanted=$(hashes "$1" | paste -sd'|' -); cp "$1" "$T/want.a"; tr -d '\r' < "$1" > "$T/want.b"
     silent=; for f in proved similar lost unseen muted; do : > "$T/$f"; done
     candidates "$1"
     for later in 0 1; do
         grep "^$later " "$T/named" > "$T/found"
-        had_it || return 1
+        had_it || return 2
         [ $later = 0 ] || { first_five < "$T/maybe" > "$T/part"; mv "$T/part" "$T/maybe"; }   # there may be dozens, and each can cost several of the 60 requests
-        read_ahead && sift || return 1
+        read_ahead && sift || return 2
         [ ! -s "$T/proved" ] || break
     done
 }
@@ -776,7 +775,7 @@ first_five() {   # of the rows read in the first five by installs, by stars and 
         }'
 }
 born() { awk -F'\t' "$SECS"'{ print $1 + 0, secs($2), ($3 == "true") + 0, $4 }'; }
-had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 1: refused
+had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 2: no answer, GitHub refuses
     # The no is certain, the yes is not: GitHub keeps a repository's files together with those of its forks.
     : > "$T/yes"
     printf '%s\n' "$wanted" | tr '|' '\n' > "$T/hashes"
@@ -788,7 +787,7 @@ had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 1: r
         grep '^4' "$T/codes" > "$T/refused"
         while read -r code _ u; do
             u=${u%.git/*}; [ "$code" = 429 ] || ! no_repository "$u" || continue
-            host=${u%%/*} limit=0; u=${u#*/}; [ "$host" != github.com ] || return 1
+            host=${u%%/*} limit=0; u=${u#*/}; [ "$host" != github.com ] || return 2
             # Left out, as GitLab's search is; but not one that SKILL.md links to, or that is known to have the file.
             ! grep -qixF "$host $u" "$T/by.link" "$T/by.hand" || hush "$(grep -F " $host $u" "$T/found" | R=$u awk '$8 == ENVIRON["R"]')"; limit=
         done < "$T/refused"
@@ -836,14 +835,14 @@ read_ahead() {
         [ "$(wc -l < "$past")" -lt 20 ] || echo "more $(tail -n 1 "$past" | cut -d' ' -f2) $path" > "$past.next"
     done < "$T/ahead"
 }
-sift() {   # proves those of $T/maybe. 1: GitHub's limit of requests stopped it; that of another host silences the one that was asked
+sift() {   # proves those of $T/maybe. 2: no answer, GitHub's limit of requests stopped it; that of another host silences the one that was asked
     while read -r row <&3; do
         take "$row"; limit=
         hit=; while [ "$host" = github.com ] && [ -z "$hit" ] && read -r r path <&7; do
             [ "$r" != "$repo" ] || { past=$(past_of); in_past "$wanted"; }
         done 7< "$T/places"
         [ -z "$hit" ] || { echo "$row $path" >> "$T/proved"; continue; }
-        path=; locate "$wanted"; case $? in 1) [ -z "$limit" ] || [ "$host" != github.com ] || return 1; hush "$row"; continue ;; 2) echo "$row" >> "$T/lost"; continue ;; 3) echo "$row" >> "$T/unseen"; continue ;; esac
+        path=; locate "$wanted"; case $? in 1) echo "$row" >> "$T/lost"; continue ;; 2) [ -z "$limit" ] || [ "$host" != github.com ] || return 2; hush "$row"; continue ;; 3) echo "$row" >> "$T/unseen"; continue ;; esac
         if [ "$born" -gt $((now - MONTH)) ]; then   # too young to be chosen, so its history is not worth counted requests: is the file there now?
             # One that SKILL.md links to is not passed over, even if it may only have had the file: it keeps others from being chosen.
             if [ "$link" = 1 ] || P="${path:+$path/}SKILL.md" awk -v w="|$wanted|" 'substr($0, 49) == ENVIRON["P"] && index(w, "|" $2 "|") { yes = 1 } END { exit !yes }' "$T/all"; then f=proved; else f=similar; fi
@@ -853,7 +852,7 @@ sift() {   # proves those of $T/maybe. 1: GitHub's limit of requests stopped it;
         case $found in
             0) echo "$row $path" >> "$T/proved" ;;
             1) echo "$row $path" >> "$T/similar" ;;
-            2) [ -z "$limit" ] || [ "$host" != github.com ] || return 1; hush "$row" ;;
+            2) [ -z "$limit" ] || [ "$host" != github.com ] || return 2; hush "$row" ;;
         esac
     done 3< "$T/maybe"
 }
@@ -948,7 +947,7 @@ settled() {   # settled FILE of rows: gives those without a birthday theirs, and
     while read -r row <&4; do
         take "$row"
         if [ "$born" = 0 ]; then
-            old_name=$repo; about known || { [ "$code" != 404 ] || continue; return 2; }
+            old_name=$repo; about known; case $? in 1) continue ;; 2) return 2 ;; esac
             new=$(past_of)   # it may have another name now, and what was read of it stands under the old one
             born=$(echo "$created" | awk "$SECS"'{ print secs($0) }')
             row=$(echo "$row" | B=$born R=$repo F=$forked awk '{ $4 = ENVIRON["B"]; $8 = ENVIRON["R"]; if (ENVIRON["F"] == "true" && !$5) $5 = 1; print }')
@@ -1011,7 +1010,7 @@ first_of() {   # first_of version|folder, among $T/month. 1: the log confirms no
     done
     held=$(head -n 1 "$T/held") since=$lo
 }
-had_then() {   # for each line "number minutes point" of $T/questions "number point state" into $T/told: 2, it had this very version so many minutes ago; 1, another one; 0, none. 1: no answer; shy: its number, if it was not GitHub
+had_then() {   # for each line "number minutes point" of $T/questions "number point state" into $T/told: 2, it had this very version so many minutes ago; 1, another one; 0, none. 2: no answer; shy: its number, if it was not GitHub
     shy=; awk 'NR == FNR { row[FNR] = $0; next } { split(row[$1], r, " "); print $1, $2, $3, r[4], r[7], r[8] }' "$T/pool" "$T/questions" > "$T/asked"
     n=100000; : > "$T/map"
     while read -r i m p born host repo <&5; do
@@ -1019,8 +1018,8 @@ had_then() {   # for each line "number minutes point" of $T/questions "number po
         # Before its birthday a repository answers with its first state.
         if [ "$p" != start ]; then [ $((now - m * 60)) -gt "$born" ] || continue; elif [ "$host" = gitlab.com ]; then continue; fi
         if [ "$host" = gitlab.com ]; then id= branch=
-            if [ "$p" = month ]; then pushed "$now" || { shy=$i; return 1; }; [ -n "$logged" ] || { untold=1; return 1; }; fi   # its list of pushes tells nothing
-            pushed $((now - m * 60)) || { shy=$i; return 1; }; at=$logged; [ -z "$gave_up" ] || { untold=1; return 1; }; [ -n "$at" ] || continue; fi
+            if [ "$p" = month ]; then pushed "$now" || { shy=$i; return 2; }; [ -n "$logged" ] || { untold=1; return 2; }; fi   # its list of pushes tells nothing
+            pushed $((now - m * 60)) || { shy=$i; return 2; }; at=$logged; [ -z "$gave_up" ] || { untold=1; return 2; }; [ -n "$at" ] || continue; fi
         path=$(sed -n "${i}p" "$T/pool" | cut -d' ' -f9-)
         cut -d' ' -f4- "$(past_of)" | sort -u > "$T/folders"
         while IFS= read -r d; do n=$((n + 1)); echo "v$n $(raw "$at" "${d:+$d/}SKILL.md")"; echo "v$n $i $p" >> "$T/map"; done < "$T/folders"
@@ -1031,7 +1030,7 @@ had_then() {   # for each line "number minutes point" of $T/questions "number po
         limit=; case $bad in 4*) limit=0 ;; esac
         u=${bad##* }; host=${u%%/*}
         case $host in raw.*) host=github.com ;; *) shy=$(echo "$bad" | awk 'NR == FNR { v = $2; next } $1 == v { print $2 }' - "$T/map") ;; esac
-        return 1
+        return 2
     fi
     while read -r v i p; do
         s=0; if [ -f "$T/$v" ]; then s=1; if cmp -s "$T/$v" "$T/want.a" || cmp -s "$T/$v" "$T/want.b"; then s=2; fi; fi
@@ -1272,20 +1271,20 @@ touch_of() {   # sets entry, the last commit that touched the folder there: GitH
     ! web "$T/feed" "github.com/$repo/commits/$commit/$(encode "$there").atom" || grep -qi '^location:' "$T/headers" || entry=$(grep -o 'Commit/[0-9a-f]\{40\}' "$T/feed" | head -n 1 | cut -d/ -f2)
 }
 is_skill() { grep -q '^[0-9]* [0-9a-f]* SKILL\.md$' "$1"; }   # is_skill LIST
-newcomers() {   # leaves in $T/both what was not there yet when the skill was last seen in its place: another skill of the name may have been beside it all along. 1: no answer
+newcomers() {   # leaves in $T/both what was not there yet when the skill was last seen in its place: another skill of the name may have been beside it all along. 2: no answer
     seen_at=${waiting_at:-$version_at} seen_in=$path; [ -z "$waiting_at" ] || seen_in=$there; : > "$T/part"
     # A host that has dropped the commit says 404 to everything.
-    [ -z "$seen_at" ] || web "$T/page" "$(raw "$seen_at" "${seen_in:+$seen_in/}SKILL.md")" -I || { [ "$code" = 404 ] || { limit=; return 1; }; seen_at=; }
+    [ -z "$seen_at" ] || web "$T/page" "$(raw "$seen_at" "${seen_in:+$seen_in/}SKILL.md")" -I || { [ "$code" = 404 ] || { limit=; return 2; }; seen_at=; }
     [ -z "$seen_at" ] || while IFS= read -r d; do   # it was not on yet: nothing is known
-        web "$T/page" "$(raw "$seen_at" "${d:+$d/}SKILL.md")" -I || { [ "$code" = 404 ] || { limit=; return 1; }; printf '%s\n' "$d" >> "$T/part"; }
+        web "$T/page" "$(raw "$seen_at" "${d:+$d/}SKILL.md")" -I || { [ "$code" = 404 ] || { limit=; return 2; }; printf '%s\n' "$d" >> "$T/part"; }
     done < "$T/both"
     mv "$T/part" "$T/both"
 }
-moved() {   # to where has its author moved the skill? Sets there and $T/now. 1: no answer, 2: nowhere, or it may be any of several
+moved() {   # to where has its author moved the skill? Sets there and $T/now. 1: nowhere, or it may be any of several, 2: no answer
     entry=
     # A clone is always the whole repository, wherever the skill is in it.
-    [ -n "$there" ] || { folders_of "$T/dir"; copy_of "$skill"; } | while IFS= read -r d; do [ ! -e "$d/.git" ] || exit 1; done || return 2
-    moment '' "$T/all"; case $? in 0) ;; 1) [ -n "$cut_short" ] || return 1; return 2 ;; *) return 2 ;; esac
+    [ -n "$there" ] || { folders_of "$T/dir"; copy_of "$skill"; } | while IFS= read -r d; do [ ! -e "$d/.git" ] || exit 1; done || return 1
+    moment '' "$T/all"; case $? in 1) return 1 ;; 2) [ -n "$cut_short" ] || return 2; return 1 ;; esac
     f=$S/SKILL.md; [ -f "$f" ] || f=$(copy_of "$skill")/SKILL.md
     h=$(awk 'substr($0, 49) == "SKILL.md" { print $2 }' "$T/file"); [ -n "$h" ] || [ ! -f "$f" ] || h=$(hashes "$f" | paste -sd'|' -)
     # In its place after all, for the author was still pushing; the same file in a folder of its name; the same file; a folder of its name.
@@ -1294,25 +1293,25 @@ moved() {   # to where has its author moved the skill? Sets there and $T/now. 1:
           same = index(h, "|" $2 "|"); named = (tolower(b) == tolower(n)); rank = 4 - named - 2 * (same > 0); if (d == ENVIRON["R"]) rank = 0
           if (rank < 4 && (!c || rank < best)) { best = rank; c = 0 }
           if (rank < 4 && rank == best) found[++c] = d }
-        END { for (i = 1; i <= c; i++) print found[i]; exit (c && best == 3) }' "$T/all" > "$T/both" || newcomers || return 1
+        END { for (i = 1; i <= c; i++) print found[i]; exit (c && best == 3) }' "$T/all" > "$T/both" || newcomers || return 2
     # The folder may have another name than the skill. In a big collection every push would have hundreds of files read.
-    [ -s "$T/both" ] || [ "$(grep -c '[ /]SKILL\.md$' "$T/all")" -gt 200 ] || { by_name free && newcomers; } || return 1
-    [ "$(wc -l < "$T/both")" -eq 1 ] || return 2
+    [ -s "$T/both" ] || [ "$(grep -c '[ /]SKILL\.md$' "$T/all")" -gt 200 ] || { by_name free && newcomers; } || return 2
+    [ "$(wc -l < "$T/both")" -eq 1 ] || return 1
     IFS= read -r there < "$T/both"
     list HEAD "$there" "$T/now"
 }
-learn() {   # asks what is new. 1: no answer
+learn() {   # asks what is new. 2: no answer
     error= there=${there:-$path}
-    refs || case $code in 401|404) commit= ;; *) return 1 ;; esac
+    refs; case $? in 1) commit= ;; 2) return 2 ;; esac
     entry=$touched at_first=$commit; [ "$commit" = "$head" ] || touch_of
     if [ -n "$entry" ] && [ "$entry" = "$touched" ] && ! due; then   # whatever was pushed, it was not this skill
         head=$commit; if [ -n "$waiting" ]; then waiting_at=$commit; else version_at=$commit; fi
     elif [ -z "$commit" ] || [ "$commit" != "$head" ] || due; then
         # The commit was asked for by name, and the name may be a stranger's by now.
         current "$there" "$T/now"; case $? in
-            0) is_skill "$T/now" || { moved; [ $? != 1 ] || return 1; }; gone= ;;
-            1) return 1 ;;
-            2) moved; case $? in 0) gone= ;; 1) return 1 ;; *) gone="its author has removed it, or has moved it and it is not certain where" ;; esac ;;
+            0) is_skill "$T/now" || { moved; [ $? != 2 ] || return 2; }; gone= ;;
+            2) return 2 ;;
+            1) moved; case $? in 0) gone= ;; 2) return 2 ;; *) gone="its author has removed it, or has moved it and it is not certain where" ;; esac ;;
             3) gone="the repository is no longer there" commit= ;;
         esac
         head=$commit touched=
@@ -1338,12 +1337,12 @@ due() { [ -n "$waiting" ] && [ -z "$refused" ] && [ "$host_now" -ge "$(wait_ends
 arrived() {   # arrived FOLDER: it has the version now. An edited copy is known by the author's text, not by that of another edited one
     [ -e "$1/.git" ] || { [ -f "$S/SKILL.md" ] && ! grep -qE "^[0-9]* ($(hashes "$1/SKILL.md" | paste -sd'|' -)) SKILL\.md$" "$T/file"; } || cp "$1/SKILL.md" "$S/SKILL.md" 2>/dev/null
 }
-settle() {   # brings the folders to the version whose time has come. 1: no answer
+settle() {   # brings the folders to the version whose time has come. 2: no answer
     while read -r was _ d; do case $was in in|out) ;; *) note_over "$d" ;; esac; done < "$T/dir"
     [ -s "$T/dir" ] || { save; return 0; }
     if due && [ -s "$T/now" ]; then
         [ -z "$version" ] || { remember "$version" "$T/file"; sed 's/^[^ ]*/-/' "$T/file" >> "$T/had"; }
-        prepare "$T/now" "$waiting_at" all "$there"; case $? in 1) return 1 ;; 3) save; return 0 ;; esac
+        prepare "$T/now" "$waiting_at" all "$there"; case $? in 2) return 2 ;; 3) save; return 0 ;; esac
         # Written down before the first file is replaced: whatever is cut short now is finished at the next start,
         # even if a newer version has come out by then.
         cp "$T/now" "$T/file" && [ "$(version_of "$T/file")" = "$waiting" ] || die "there is no room for temporary files."
@@ -1352,7 +1351,7 @@ settle() {   # brings the folders to the version whose time has come. 1: no answ
         changed=${was_at:+$was_at...$version_at}
         save
     elif [ -n "$version" ] && unfinished; then
-        unfit=$refused; prepare "$T/file" "$version_at" new "$path"; case $? in 1) return 1 ;; 3) error="!$refused" refused=$unfit; save; return 0 ;; esac
+        unfit=$refused; prepare "$T/file" "$version_at" new "$path"; case $? in 2) return 2 ;; 3) error="!$refused" refused=$unfit; save; return 0 ;; esac
     else save; return 0; fi
     n=0; : > "$T/dir.new"
     while read -r was with d; do n=$((n + 1))
@@ -1374,10 +1373,10 @@ settle() {   # brings the folders to the version whose time has come. 1: no answ
     ! grep -q '^out ' "$T/dir" || grep -qv -e '^ok ' -e '^out ' "$T/dir" || { see_out; save; }
     sync
 }
-prepare() {   # prepare LIST COMMIT all|new FOLDER_AT_THE_HOST: compares the folders with the list and downloads what differs. 1: no answer, 3: unfit
+prepare() {   # prepare LIST COMMIT all|new FOLDER_AT_THE_HOST: compares the folders with the list and downloads what differs. 2: no answer, 3: unfit
     ready "$@"; case $? in 0) return 0 ;; 3) return 3 ;; esac
     # Not what the list says: perhaps the repository has another name now, and a stranger has taken the old one.
-    limit=; ! renamed || { head=; save; }; return 1
+    limit=; ! renamed || { head=; save; }; return 2
 }
 no_pointer() {   # no_pointer HASH: a Git LFS pointer that the folder's version had already does not come: the real file lies there, or the person has deleted it. 1: it is new in one of them
     grep " $1 " "$T/had_it" > "$T/pointers"
@@ -1389,7 +1388,7 @@ no_pointer() {   # no_pointer HASH: a Git LFS pointer that the folder's version 
     ! cat "$T"/plan.* | grep -q "^put[0-9]* $1 "
 }
 went_wrong() { [ -z "$why" ] || error="${again:-!}$(echo "$1" | whole): $why"; }   # went_wrong FOLDER: "!" stands before what only the person can put right; where trying again may help, "again" is a blank
-ready() {   # the same without writing anything down. What was downloaded stays in $T/got, under its hash
+ready() {   # the same, with the same answers, without writing anything down. What was downloaded stays in $T/got, under its hash
     sort -u "$T/had" > "$T/had.new"; mv "$T/had.new" "$T/had"
     rm -f "$T"/plan.*; mkdir -p "$T/got"; : > "$T/had_it"; list_no=0
     while read -r was with d; do list_no=$((list_no + 1))
@@ -1410,7 +1409,7 @@ ready() {   # the same without writing anything down. What was downloaded stays 
     done < "$T/need" > "$T/get"
     many 20
     while read -r hash file; do
-        [ -f "$T/got/$hash" ] && [ "$(blob "$T/got/$hash")" = "$hash" ] || { rm -f "${T:?}/got/$hash"; return 1; }
+        [ -f "$T/got/$hash" ] && [ "$(blob "$T/got/$hash")" = "$hash" ] || { rm -f "${T:?}/got/$hash"; return 2; }
         ! head -c 42 "$T/got/$hash" | grep -q '^version https://git-lfs' || no_pointer "$hash" || { refused="it has a Git LFS pointer in place of a file, $(shown "$file")"; return 3; }
     done < "$T/need"
 }
@@ -1430,7 +1429,7 @@ spoilt() {   # spoilt FILE HASH: is it empty, or nothing but zero bytes, as a su
 lacks() {   # lacks FOLDER: is a file of the version not there, or empty though the author's is not?
     while read -r _ hash file; do [ -s "$1/$file" ] || [ $hash = e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 -a -f "$1/$file" ] || return 0; done < "$T/file"; return 1
 }
-first_look() {   # which version do the folders have that are not known yet? 1: one of them gives no answer, it is left as it is today; sets unasked
+first_look() {   # which version do the folders have that are not known yet? 2: one of them gives no answer, it is left as it is today; sets unasked
     careful= not_all=; [ -z "$waiting" ] || due || careful=1
     [ -z "$gone" ] || return 0
     : > "$T/dir.new"
@@ -1439,18 +1438,18 @@ first_look() {   # which version do the folders have that are not known yet? 1: 
             was=new with=$version; remember "$version" "$T/file"
         elif [ "$with" = '?' ]; then
             if [ -e "$its_dir/.git" ]; then with=-
-            elif [ -z "$careful" ] || [ -n "$version" ]; then what_it_has "$its_dir"; case $? in 0) with=$its_base ;; 1) not_all=1 ;; esac; fi   # else there is nothing yet that could be put there
+            elif [ -z "$careful" ] || [ -n "$version" ]; then what_it_has "$its_dir"; case $? in 0) with=$its_base ;; 2) not_all=1 ;; esac; fi   # else there is nothing yet that could be put there
         fi
         echo "$was $with $its_dir" >> "$T/dir.new"
     done 4< "$T/dir"
     mv "$T/dir.new" "$T/dir"
-    [ -z "$not_all" ] || { unasked=1; return 1; }
+    [ -z "$not_all" ] || { unasked=1; return 2; }
 }
 what_it_has() {   # what_it_has FOLDER: which version did somebody else put there? Sets its_base. By SKILL.md alone nobody can tell: authors change scripts without touching it. So of the versions with this text the one is taken that has most files in common with the folder, the latest
-    # of equals. A file that does not fit is asked about by itself: whatever the author ever had there is an old version (into $T/had), the rest is the person's. 1: no answer, 3: it has the text of the version that waits, so it stays until then
+    # of equals. A file that does not fit is asked about by itself: whatever the author ever had there is an old version (into $T/had), the rest is the person's. 2: no answer, 3: it has the text of the version that waits, so it stays until then
     it=$1 its_base=-; busy "$skill: finding out which version you have"
     : > "$T/its"; : > "$T/looked"; : > "$T/asked_of"; : > "$T/spans"; : > "$T/fits"; best=-1 lists=0 all_read=
-    if by_gh "$it" && [ -n "$gh_tree" ]; then list "$gh_tree" '' "$T/try"; case $? in 0) it_is "$T/try"; return 0 ;; 1) return 1 ;; esac; fi
+    if by_gh "$it" && [ -n "$gh_tree" ]; then list "$gh_tree" '' "$T/try"; case $? in 0) it_is "$T/try"; return 0 ;; 2) return 2 ;; esac; fi
     [ -r "$it/SKILL.md" ] && ! spoilt "$it/SKILL.md" - || return 0
     texts=$(hashes "$it/SKILL.md" | paste -sd'|' -)
     for listed_now in file now; do
@@ -1460,25 +1459,25 @@ what_it_has() {   # what_it_has FOLDER: which version did somebody else put ther
         if [ $listed_now = file ]; then [ -z "$version_at" ] || echo "$version_at $path"; elif [ -z "$careful" ] && [ -n "$waiting_at" ]; then echo "$waiting_at $there"; fi >> "$T/spans"
     done
     if [ $best -lt 0 ]; then
-        proved "$texts"; case $? in 1) return 0 ;; 2) return 1 ;; esac   # an edited one
-        spans && read -r from in < "$T/spans" && try "$from" "$in" || return 1
-        [ $best -ge 0 ] || try "$at_text" "$in" || return 1   # the commit after it has removed the skill, or moved it
+        proved "$texts"; case $? in 1) return 0 ;; 2) return 2 ;; esac   # an edited one
+        spans && read -r from in < "$T/spans" && try "$from" "$in" || return 2
+        [ $best -ge 0 ] || try "$at_text" "$in" || return 2   # the commit after it has removed the skill, or moved it
         [ $best -ge 0 ] || return 0
     fi
     names_of "$T/file"; names_of "$T/now"
     if unnamed; then   # the author may have taken a file away and left SKILL.md as it was: what was there when this text came?
         with_text=$(version_of "$T/fits"); : > "$T/try"
-        proved "$texts"; [ $? != 2 ] || return 1
+        proved "$texts"; [ $? != 2 ] || return 2
         grep -E "^($texts) " "$(past_of)" | head -n 1 > "$T/part"
-        if read -r _ at_text _ in_text < "$T/part"; then try "$at_text" "$in_text" || return 1; fi
+        if read -r _ at_text _ in_text < "$T/part"; then try "$at_text" "$in_text" || return 2; fi
         sed 's/^[^ ]*/-/' "$T/try" >> "$T/had"
         [ ! -s "$T/try" ] || [ "$with_text" = "$(version_of "$T/try")" ] || ! unnamed || echo "$it" >> "$T/not_sure"   # one that came and went between the two
     fi
     while file=$(odd_one); [ -n "$file" ]; do
         echo "$file" >> "$T/asked_of"
         author_ever "$file"; case $? in
-            0) [ -z "$from" ] || [ $lists -ge 5 ] || try "$from" "$in" || return 1 ;;
-            2) return 1 ;;
+            0) [ -z "$from" ] || [ $lists -ge 5 ] || try "$from" "$in" || return 2 ;;
+            2) return 2 ;;
         esac
     done
     it_is "$T/fits"
@@ -1499,8 +1498,8 @@ fits_better() {   # fits_better LIST: has the folder more in common with it than
     k=$(awk 'FILENAME == ARGV[1] { its[$0]; next } (substr($0, 8) in its) { n++ } END { print n + 0 }' "$T/its" "$1")
     [ $k -le $best ] || { best=$k; cp "$1" "$T/fits"; }
 }
-try() {   # try COMMIT FOLDER. 1: no answer
-    lists=$((lists + 1)); list "$1" "$2" "$T/try"; case $? in 0) fits_better "$T/try" ;; 1) return 1 ;; esac
+try() {   # try COMMIT FOLDER. 2: no answer
+    lists=$((lists + 1)); list "$1" "$2" "$T/try"; case $? in 0) fits_better "$T/try" ;; 2) return 2 ;; esac
 }
 odd_one() {   # the first file that no version known so far had like that, and that nobody has asked about
     { cut -c 8- "$T/fits"; cut -c 8- "$T/file"; cut -c 8- "$T/now"; cut -d' ' -f2- "$T/had"; } > "$T/known"
@@ -1508,9 +1507,9 @@ odd_one() {   # the first file that no version known so far had like that, and t
         END { for (i = 1; i <= k; i++) if (!(order[i] in fits) && !(order[i] in asked) && order[i] != "SKILL.md") print order[i] }' "$T/known" "$T/asked_of" "$T/its" |
         while IFS= read -r f; do if ! spoilt "$it/$f" -; then printf '%s\n' "$f"; break; fi; done
 }
-spans() {   # the times at which SKILL.md had this text: "commit folder" into $T/spans, for each folder that it was in then the last commit of such a time. Sets at_text, the commit that brought the text. 1: no answer
+spans() {   # the times at which SKILL.md had this text: "commit folder" into $T/spans, for each folder that it was in then the last commit of such a time. Sets at_text, the commit that brought the text. 2: no answer
     rows=$(past_of)
-    before && since=$old || return 1
+    before && since=$old || return 2
     [ -n "$since" ] || since=$version_at
     [ -n "$careful" ] && [ -n "$since" ] || since=HEAD
     : > "$T/young"; [ -z "$careful" ] || cat "$(past_of).young" 2>/dev/null | cut -d' ' -f1 > "$T/young"   # what still waits is not downloaded: the files are followed from before it
@@ -1922,7 +1921,7 @@ renew() {   # the program itself, by the same steps
     load "$ITSELF"; host=github.com repo=$OWNER/$NAME id=$NUMBER path= days=$WAIT
     [ "$day" != "$today" ] && lock "$S" || return
     trap unlock EXIT
-    refs || case $code in 401|404) commit= ;; *) return ;; esac
+    refs; case $? in 1) commit= ;; 2) return ;; esac
     if [ "$commit" != "$head" ] || due; then
         current '' "$T/now" || return
         v=$(awk -v n="$NAME.sh" 'substr($0, 49) == n { print $2 }' "$T/now")
@@ -2086,8 +2085,8 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
         if alike_names "$path" "$new_path" || alike_names "$there" "$new_path"; then was_on=1
         else moment "$new_path" "$T/then"; case $? in
             0) is_skill "$T/then" || was_on=1 ;;
-            1) [ -n "$cut_short" ] || no_answer ;;
-            2) was_on=1 ;;
+            1) was_on=1 ;;
+            2) [ -n "$cut_short" ] || no_answer ;;
         esac; fi   # the address of before it was moved
     fi
     installed=$version until_now=
@@ -2103,13 +2102,13 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
         case "$was $old_one" in *" ~"*) continue ;; "all new "*|"all all "*) with=${old_one#* } ;; esac
         put_down "$T/dir" "$was" "$with" "$d"
     done 4< "$T/gives"
-    [ -n "$id" ] && [ -n "$created" ] || about known || { [ "$code" = 404 ] || no_answer
-        [ -z "$id" ] || { (id=; about || { [ "$code" != 404 ] || exit 4; exit 1; }); case $? in
-            0) die "the repository that $skill is from has the name $repo no longer: another one on $host has it now. Nothing was changed." ;; 1) no_answer ;; esac; }
+    [ -n "$id" ] && [ -n "$created" ] || about known || { [ $? = 1 ] || no_answer
+        [ -z "$id" ] || { (id=; about); case $? in
+            0) die "the repository that $skill is from has the name $repo no longer: another one on $host has it now. Nothing was changed." ;; 2) no_answer ;; esac; }
         die "there is no public repository $repo on $host. Nothing was changed."; }
     learn || no_answer
     [ -z "$gone" ] || die "there is no such skill at $(label)${path:+, folder $(shown "$path")}: $gone. Nothing was changed."
-    case $refused in *"no SKILL.md") die "the folder $(shown "${path:-of the repository}") at $(label) has no SKILL.md, so it is no skill. Nothing was changed." ;; esac
+    [ -z "$refused" ] || is_skill "$T/now" || die "the folder $(shown "${path:-of the repository}") at $(label) has no SKILL.md, so it is no skill. Nothing was changed."
     if [ ! -s "$T/dir" ]; then
         [ -z "$was_on" ] || [ -n "$unasked" ] || { days=$was_days; save; }   # so that status does not call it up to date
         none_from_there
@@ -2121,7 +2120,7 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
     sed -n -e 's/^yes [^ ]* //p' -e 's/^[a-z]* ~[^ ]* //p' "$T/dir" > "$T/not_sure"   # what is left there of another skill is to be named
     first_look || { [ -z "$placing" ] && grep -qv '^[a-z]* ? ' "$T/dir"; } || no_answer
     late= unfit=$refused; if due && [ -s "$T/now" ]; then ready "$T/now" "$waiting_at" all "$there"; late=$? unfit=$refused; elif [ -n "$version" ]; then unfit=$refused refused=; ready "$T/file" "$version_at" new "$path"; late=$?; fi
-    [ "$late" != 1 ] || [ -z "$placing" ] || no_answer
+    [ "$late" != 2 ] || [ -z "$placing" ] || no_answer
     if { [ "$late" = 3 ] && [ -n "$placing" ]; } || { [ -n "$fresh" ] && [ -n "$refused$unfit" ]; }; then die "the latest version cannot be installed: ${refused:-$unfit}. Nothing was changed."; fi
     refused=$unfit   # of the version that waits
     busy "$skill: turning updates on"
@@ -2134,14 +2133,13 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
         rm -rf "${S:?}"; unschedule "$skill"; die "the scheduler refused the task. $skill is not kept up to date."
     }
     in_place
-    { [ "$late" != 1 ] && settle && [ -z "$unasked" ]; } || { error=$(why_not); save; }
+    { [ "$late" != 2 ] && settle && [ -z "$unasked" ]; } || { error=$(why_not); save; }
     [ -n "$error" ] || { day=$(date +%Y-%m-%d); save; }
     release
     sort -u "$T/not_sure" | while IFS= read -r d; do ! grep -qxF "ok - $d" "$T/dir" || superfluous "$d"; done
     ok_ones | while IFS= read -r d; do [ -e "$d/.git" ] || unlike "$d" >> "$T/odd"; done
     tell_moved >> "$T/odd"
 }
-NOT_AS="these files are not as the author has them"
 unlike() {   # unlike FOLDER: names the files there that are not as in the version. No host is asked, and whether one was edited or damaged nobody can tell
     cut -c 49- "$T/file" | hashed "$1" > "$T/is"
     awk 'FILENAME == ARGV[1] { h = $1; sub(/^[^ ]* /, ""); is[$0] = h; next }
@@ -2152,7 +2150,8 @@ unlike() {   # unlike FOLDER: names the files there that are not as in the versi
         *) if spoilt "$1/$file" $hash; then printf '%s\n' "$file" >> "$T/names_bad"; else same "$1/$file" $hash || printf '%s\n' "$file"; fi ;;
     esac; done < "$T/rows" > "$T/names_of_it"
     [ ! -s "$T/names_bad" ] || note "In $(short "$1") these files are missing or empty: $(ten_of "$T/names_bad"). To have them again: $(how add "$skill")"
-    [ ! -s "$T/names_of_it" ] || note "In $(short "$1") $NOT_AS, edited or damaged: $(ten_of "$T/names_of_it"). They stay until the author changes them; to have the author's now: $(how install "$(path=$there; address)" "$(echo "$1" | programs_with | head -n 1)")"
+    [ ! -s "$T/names_of_it" ] || : > "$T/not_as"
+    [ ! -s "$T/names_of_it" ] || note "In $(short "$1") these files are not as the author has them, edited or damaged: $(ten_of "$T/names_of_it"). They stay until the author changes them; to have the author's now: $(how install "$(path=$there; address)" "$(echo "$1" | programs_with | head -n 1)")"
 }
 ten_of() { k=$(($(wc -l < "$1"))); echo "$(head -n 10 "$1" | while IFS= read -r f; do echo "$(shown "$f")"; done | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }')$([ $k -le 10 ] || echo " and $((k - 10)) more")"; }   # ten_of FILE: the first ten names in it
 superfluous() {   # superfluous FOLDER: names what is in it and not in the version, whole folders by their own name: a file of an older version cannot be told from one that the person or the skill has saved, a login for example
@@ -2217,7 +2216,7 @@ outcome() {   # what a person wants to know about a skill, in a line
     elif unfinished; then echo "not finished, it will be tried again by itself: it was broken off"
     else echo "up to date"; fi
 }
-standing() { m=$(outcome); [ "$m" != "up to date" ] || { m="the latest version is installed"; ! grep -q "$NOT_AS" "$T/odd" 2>/dev/null || m="$m, but not all its files are the author's"; }; capital "$m."; }   # the same as a sentence
+standing() { m=$(outcome); [ "$m" != "up to date" ] || { m="the latest version is installed"; [ ! -f "$T/not_as" ] || m="$m, but not all its files are the author's"; }; capital "$m."; }   # the same as a sentence
 # The name: a link in ~/.local/bin. If PATH has that folder, the name works at once. If not, a few lines in the file that the person's
 # shell reads put it there, for new windows: only when the link is made, so that whoever takes them out does not get them back.
 BEGIN="# >>> $NAME >>>" END="# <<< $NAME <<<"
@@ -2308,9 +2307,8 @@ turned_on() { for f in "$ROOT"/*/state; do [ ! -f "$f" ] || { f=${f%/state}; ech
 capital() { echo "$(printf %.1s "$1" | tr a-z A-Z)${1#?}"; }
 several() { [ "$(wc -l < "$1")" -gt 1 ]; }   # has the file several lines?
 listed_in() { paste -sd, "$1" | sed 's/,/, /g'; }   # the lines of a file as people write them: a, b, c
-reach() {   # is the repository there and open? Sets branch too. 1: says in wrong why not
-    ! refs || return 0
-    case $code in 401|404) wrong="the repository $(label) was not found, or it is closed" ;; *) wrong=$(why_not) ;; esac
+reach() {   # is the repository there and open? Sets branch too. 1: says in wrong why not, and in kind, by which set_source knows what helps: later, look, folder or other
+    refs; case $? in 0) return 0 ;; 1) kind=look wrong="the repository $(label) was not found, or it is closed" ;; *) not_told ;; esac
     return 1
 }
 in_branch() {   # the folder that the address names, into path. 1: it cannot be followed, says in wrong why
@@ -2318,7 +2316,8 @@ in_branch() {   # the folder that the address names, into path. 1: it cannot be 
         *) wrong="this address is of another branch or of one commit, and only the main branch, $branch, is followed"; return 1 ;; esac
     path=/$path; path=${path%/SKILL.md}; while [ "$path" != "${path#/}" ]; do path=${path#/}; done
 }
-too_many() { wrong="$(label) has too many files to look through: give the address of the skill's own folder"; }
+not_told() { kind=later wrong=$(why_not); return 1; }
+too_many() { kind=folder wrong="$(label) has too many files to look through: give the address of the skill's own folder"; }
 not_installed() { die "$1 is in no folder of a known program. Nothing was changed. To install it and keep it up to date: $(shift; how install "$@")"; }   # not_installed NAME ADDRESS [PROGRAMS]
 under_another_name() {   # a skill may be installed under another name than its folder has: looks for the same file as in $T/now, now or ever. Sets skill
     tail=$path
@@ -2330,13 +2329,13 @@ under_another_name() {   # a skill may be installed under another name than its 
     done
     path=$tail skill=; return 1
 }
-find_given() {   # the skill in hand at an address that a person has pasted: this very one, by what is in it, then by its name, and never another. Sets path. 1: says in wrong why not
-    reach || return 1
+find_given() {   # the skill in hand at an address that a person has pasted: this very one, by what is in it, then by its name, and never another. Sets path. 1: says in wrong and kind why not
+    kind=other; reach || return 1
     within=; [ -z "$ref" ] || { in_branch || return 1; within=$path; }
-    moment '' "$T/all"; case $? in 0) ;; *)
-        if [ -z "$cut_short" ]; then wrong=$(why_not); return 1; elif [ -z "$within" ]; then too_many; return 1; fi
-        list HEAD "$within" "$T/then"; case $? in 0|2) W=$within awk '{ print substr($0, 1, 48) ENVIRON["W"] "/" substr($0, 49) }' "$T/then" > "$T/all" ;;
-            *) if [ -n "$cut_short" ]; then too_many; else wrong=$(why_not); fi; return 1 ;; esac ;;
+    moment '' "$T/all"; case $? in 1|2)
+        if [ -z "$cut_short" ]; then not_told; return; elif [ -z "$within" ]; then too_many; return 1; fi
+        list HEAD "$within" "$T/then"; case $? in 0|1) W=$within awk '{ print substr($0, 1, 48) ENVIRON["W"] "/" substr($0, 49) }' "$T/then" > "$T/all" ;;
+            *) if [ -n "$cut_short" ]; then too_many; else not_told; fi; return 1 ;; esac ;;
     esac
     wrong="$(label)${within:+, folder $(shown "$within"),} has no skill $skill"
     W=$within awk 'BEGIN { w = ENVIRON["W"] } { p = substr($0, 49) } w == "" || index(p, w "/") == 1' "$T/all" > "$T/part"; mv "$T/part" "$T/all"
@@ -2352,11 +2351,11 @@ find_given() {   # the skill in hand at an address that a person has pasted: thi
     # Which of them has ever had this text?
     if [ "$best" = 4 ] || [ "$(wc -l < "$T/both")" -le 5 ]; then
         head -n 5 "$T/both" > "$T/look"
-        while IFS= read -r path <&4; do proved "$wanted"; case $? in 0) return 0 ;; 2) wrong=$(why_not); return 1 ;; esac; done 4< "$T/look"
+        while IFS= read -r path <&4; do proved "$wanted"; case $? in 0) return 0 ;; 2) not_told; return ;; esac; done 4< "$T/look"
     fi
-    [ "$best" = 4 ] || by_name || { wrong=$(why_not); return 1; }   # the folder may have another name than the skill
+    [ "$best" = 4 ] || by_name || { not_told; return; }   # the folder may have another name than the skill
     [ -s "$T/both" ] || return 1
-    ! several "$T/both" || { wrong="$(label) has $skill in several folders: $(whole < "$T/both" | paste -sd, - | sed 's/,/, /g'). Paste the address of one of them"; return 1; }
+    ! several "$T/both" || { kind=folder wrong="$(label) has $skill in several folders: $(whole < "$T/both" | paste -sd, - | sed 's/,/, /g'). Paste the address of one of them"; return 1; }
     IFS= read -r path < "$T/both"
 }
 add() {   # add ADDRESS|NAME
@@ -2365,7 +2364,7 @@ add() {   # add ADDRESS|NAME
         *://*) wrong=$(understand "$1") || die "$wrong. Nothing was changed."; understand "$1"
             turned_on > "$T/names"; while IFS= read -r one_of_all; do bring_on "$one_of_all"; done < "$T/names"   # a folder that was broken off is not found by its name
             name_new
-            where_it_lies; case $? in 1) die "$(why_not). Nothing was changed." ;; 2) show < "$T/taken" >&2; die "$skill cannot be kept up to date from $(label). Nothing was changed." ;; esac ;;
+            where_it_lies; case $? in 2) die "$(why_not). Nothing was changed." ;; 1) show < "$T/taken" >&2; die "$skill cannot be kept up to date from $(label). Nothing was changed." ;; esac ;;
         *)  named "$1" || die "$1 is neither the name of a skill nor an address, which begins with https://. Nothing was changed."
             take_up "$(skills | grep -ixF "$1" | head -n 1)"
             [ -n "$skill" ] || { bring_on "$1"; take_up "$(skills | grep -ixF "$1" | head -n 1)"; }   # broken off half way it has no SKILL.md
@@ -2428,8 +2427,8 @@ example() {   # programs of this computer, in the order that teaches how to writ
 name_new() {   # the skill at the address, by one way for add and install: sets path, skill and $T/now. What may have to wait is not looked at
     reach || die "$wrong. Nothing was changed."
     if [ -n "$ref" ]; then in_branch || die "$wrong. Nothing was changed."; fi
-    list HEAD "$path" "$T/now"; case $? in 1) [ -n "$cut_short" ] || die "$(why_not). Nothing was changed."; too_many; die "$wrong. Nothing was changed." ;;
-        2) ! goes_by_folder || return 0; die "there is no folder $(shown "$path") at $(label). Nothing was changed." ;; esac   # the address of before it was moved
+    list HEAD "$path" "$T/now"; case $? in 2) [ -n "$cut_short" ] || die "$(why_not). Nothing was changed."; too_many; die "$wrong. Nothing was changed." ;;
+        1) ! goes_by_folder || return 0; die "there is no folder $(shown "$path") at $(label). Nothing was changed." ;; esac   # the address of before it was moved
     if ! is_skill "$T/now"; then   # the page of a whole collection, perhaps of one skill
         ! goes_by_folder || return 0
         within=$path; cut -c49- "$T/now" | sed -n 's,/SKILL\.md$,,p' > "$T/names"
@@ -2470,12 +2469,12 @@ goes_by_folder() {   # for add: is there a copy from there under the name of the
         judge; case $? in 0) return 0 ;; 2) die "$(why_not). Nothing was changed." ;; esac; }
     skill=; return 1
 }
-on_from() {   # the skill that is on from this very folder, into skill; empty if there is none. 1: no answer
+on_from() {   # the skill that is on from this very folder, into skill; empty if there is none. 2: no answer
     skill= renamed_ones=
     for n in $(turned_on); do
         [ "$(noted "$n" host)" = "$host" ] && { noted "$n" path; noted "$n" there; } | grep -qixF -e "$path" || continue
         if alike_names "$(noted "$n" repo)" "$repo"; then
-            about known || return 1   # one made anew under the old name is another source
+            about known || return 2   # one made anew under the old name is another source
             [ "$(noted "$n" id)" != "$id" ] || { skill=$n repo=$(noted "$n" repo); return 0; }
             continue
         fi
@@ -2483,7 +2482,7 @@ on_from() {   # the skill that is on from this very folder, into skill; empty if
     done
     [ -n "$renamed_ones" ] || return 0
     # The same folder of a repository with another name: it may be the same one, renamed. Its number tells.
-    asked_for=$repo; about known || return 1
+    asked_for=$repo; about known || return 2
     for n in $renamed_ones; do [ "$(noted "$n" id)" != "$id" ] || { skill=$n repo=$(noted "$n" repo); return 0; }; done
     repo=$asked_for
 }
@@ -2517,16 +2516,16 @@ copies_beside() {   # copies_beside own|none|all: of the programs that come in
         [ "$kind" != also ] || [ ! -f "$place/$skill/SKILL.md" ] || cut -f3 "$T/copies" | grep -qxF "$place" || printf '%s\t%s\t%s\n' "$1" "$name" "$place" >> "$T/copies"
     done
 }
-survey() {   # what is in the folders of $T/into already? Those that ours can go into, into $T/free, and what is to be done there, as records of the state, into $T/gives. Why the rest is left alone, into $T/taken, and into $T/odd what left_alone does not know. What is to be said of what was there, into $T/before. from_there: a copy from the source is here already. 1: no answer
+survey() {   # what is in the folders of $T/into already? Those that ours can go into, into $T/free, and what is to be done there, as records of the state, into $T/gives. Why the rest is left alone, into $T/taken, and into $T/odd what left_alone does not know. What is to be said of what was there, into $T/before. from_there: a copy from the source is here already. 2: no answer
     (   # what is known of the skill, if it is on from the same source; turn_on reads it anew
         was_at="$host $repo"; was_in=$path; S=$ROOT/$skill; cp "$T/now" "$T/now.was"; now_host=$host now_repo=$repo now_id=$id
         load "$S"; cp "$T/dir" "$T/was_on"
         [ -n "$host" ] && alike_names "$host $repo" "$was_at" && { [ -z "$now_id" ] || [ "$id" = "$now_id" ]; } || for k in $LISTS now; do : > "$T/$k"; done
         mv "$T/now.was" "$T/now"; host=$now_host repo=$now_repo path=$was_in id=$now_id adding=1; look; [ -z "$unasked" ]
-    ) || return 1
+    ) || return 2
     for k in free taken odd gives outs; do : > "$T/$k"; done
     from_there=; ! grep -q -e '^ok ' -e '^new ' -e '^all ' "$T/dir" || from_there=1
-    text_of_it || return 1
+    text_of_it || return 2
     folders | while IFS= read -r d; do echo "$(real_path "$d")/$skill"; done > "$T/known"
     while IFS='	' read -r has name place <&4; do
         real=$(real_path "$place/$skill")
@@ -2570,10 +2569,10 @@ leads_out() {   # leads_out PLACE REAL: is it a link that has to go, so that the
     [ -e "$2" ] && grep -qxF "$2" "$T/known" && return 1
     ! { [ -z "$path" ] && [ -e "$2/.git" ] && in_dir "$2" && [ -n "$(remotes_there "$2")" ]; }
 }
-text_of_it() {   # a SKILL.md of this skill into $T/skill.md, to know by it an edited copy: of a copy from there, else the latest one, which will be installed at once then. 1: no answer
+text_of_it() {   # a SKILL.md of this skill into $T/skill.md, to know by it an edited copy: of a copy from there, else the latest one, which will be installed at once then. 2: no answer
     [ -n "$replacing" ] && [ ! -s "$T/skill.md" ] && ! on_from_here || return 0
     while read -r was _ d; do case $was in ok|new|all) ! cp "$d/SKILL.md" "$T/skill.md" 2>/dev/null || return 0 ;; esac; done < "$T/dir"
-    web "$T/skill.md" "$(raw "$commit" "${path:+$path/}SKILL.md")"
+    web "$T/skill.md" "$(raw "$commit" "${path:+$path/}SKILL.md")" || return 2
 }
 what_was_there() {   # for the answer: whose are the copies that give way, as far as it is written down here? Into $T/before "whose<TAB>folder<TAB>words", and of a link "link<TAB>place<TAB>where it leads to"
     while read -r was with d <&4; do
@@ -2609,11 +2608,11 @@ tell_before() {   # tell_before INDENT: from where it was until now, and what is
 }
 no_address() { replacing= repair= from_there= placing=; for k in gives before notes odd; do : > "$T/$k"; done; rm -f "$T/skill.md"; }   # the skill in hand is taken without one: nothing gives way
 take_up() { new_skill "$1"; no_address; }   # take_up SKILL
-where_it_lies() {   # an address was given, and it is the truth: ours goes wherever something of the skill's name lies. What is from there already goes on as it is. 1: no answer, 2: there is no place where it can go, $T/taken says why
+where_it_lies() {   # an address was given, and it is the truth: ours goes wherever something of the skill's name lies. What is from there already goes on as it is. 1: there is no place where it can go, $T/taken says why, 2: no answer
     replacing=1; for k in copies named_for notes; do : > "$T/$k"; done; bring_on "$skill"
     folders | while IFS= read -r d; do ! filled "$d/$skill" || echo "$d"; done > "$T/into"
-    survey || return 1
-    [ -s "$T/free" ] || return 2
+    survey || return 2
+    [ -s "$T/free" ]
 }
 edited() {   # edited FOLDER: is it this very skill, with changes of somebody's in SKILL.md? It is held against the version that is to come and the one that was installed last. Any other gives way as a whole. A clone is not looked at so: git tells what it is
     ! grep -qxF "link $1" "$T/other" && [ ! -e "$1/.git" ] && [ -f "$1/SKILL.md" ] || return 1
@@ -2680,8 +2679,8 @@ from_record() {   # what is written down, if the copy is from there. 1: nothing,
     [ ! -e "$c/.git" ] || return 0
     hint=$path; locate "$all" "$hint"; case $? in
         0) [ -z "$from_gh" ] || return 0; proved "$all"; case $? in 0) return 0 ;; 2) return 2 ;; esac; return 5 ;;
-        1) case $code in 404) ;; *) return 2 ;; esac ;;
-        2) gone_from=$(label) ;;
+        1) gone_from=$(label) ;;
+        2) case $code in 404) ;; *) return 2 ;; esac ;;
     esac
     return 1
 }
@@ -3019,12 +3018,12 @@ set_source() {   # set_source [skip]: finds out, with the person, where the skil
             if ! wrong=$(understand "$given"); then tell "$(capital "$wrong"). $IF_NOT_KNOWN"; again=again; continue; fi
             busy "Checking the address"; understand "$given"
             if ! find_given; then
-                case $wrong in "$(why_not)") more="Paste it again in a while." ;; *"was not found"*) more="Check the address and paste it again. $IF_NOT_KNOWN" ;; *"the address of"*) more=$IF_NOT_KNOWN ;; *) more="Paste another address. $IF_NOT_KNOWN" ;; esac
+                case $kind in later) more="Paste it again in a while." ;; look) more="Check the address and paste it again. $IF_NOT_KNOWN" ;; folder) more=$IF_NOT_KNOWN ;; *) more="Paste another address. $IF_NOT_KNOWN" ;; esac
                 tell "$(capital "$wrong"). $more"; again=again; continue
             fi
             busy "$skill: comparing your copy with what is published"; no_address; where_it_lies; case $? in
                 0) if [ -n "$from_there" ]; then tell "It fits: $(source_in_full)"; else tell "Your copy is not from there, it will be replaced: $(source_in_full)"; fi; return 0 ;;
-                1) tell "$(why_not)." ;; *) tell "$(cat "$T/taken")" ;;
+                2) tell "$(why_not)." ;; *) tell "$(cat "$T/taken")" ;;
             esac; false
         elif [ "$chosen" -gt "$(wc -l < "$found/rows")" ]; then return 3
         else take "$(sed -n "${chosen}p" "$found/offer")"; agree; fi

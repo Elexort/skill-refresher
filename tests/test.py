@@ -5116,8 +5116,8 @@ def names_of_programs():
 
 
 ONLY_SH = {'Or paste the address of the skill\'s page', 'Paste the address of the skill\'s page', 'Run this instead', 'The lines between', 'They do no harm', 'Windows has a script of its own', 'cannot write to', 'nothing can be written to',
-           'delete them by hand if you like', 'is not supported', 'it works for one user', 'launchctl is missing', 'run it without sudo', 'takes them out', 'the address of', 'there is no place for temporary files',
-           'there is no room for temporary files', 'they have been changed, or the file cannot be written to', 'was not found'}
+           'delete them by hand if you like', 'is not supported', 'it works for one user', 'launchctl is missing', 'run it without sudo', 'takes them out', 'there is no place for temporary files',
+           'there is no room for temporary files', 'they have been changed, or the file cannot be written to'}
 ONLY_PS = {'In WSL install the one for Linux', 'Keeps the agent skill', 'PowerShell is restricted on this machine', 'Repeat the command in a few minutes', 'Task Scheduler is not running', 'Type a number from the list',
            'Windows 10 version 1809 or newer is needed', 'a link to where somebody develops it', 'a policy forbids scripts on this machine', 'is too long for this Windows', 'links to where somebody develops them',
            'the address of the skill\'s page', 'the copy is not the same', 'the path of', 'this one is for Windows', 'turn on automatic updates of'}
