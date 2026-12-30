@@ -11,7 +11,7 @@ Commits, both scripts each, with README, CHANGELOG, tests: (0) a second question
 
 ## Next
 
-The lines for the lead's documents (`documents.md` here), and the report. Then what the review and the chains find, in one batch, and at the very end (8), the long lines, with a check in the tests.
+`documents.md` here has the lines for the lead's documents. The report is given. Then what the review and the chains find, in one batch (the tester's findings on `64a584d` are in `chains/findings.md`), and at the very end (8), the long lines, with a check in the tests; the whole suite once.
 
 ## Decided
 
