@@ -2202,7 +2202,8 @@ ours_so_far() {   # the folders of the state at hand that still have the skill o
         if [ -e "$mine_at/.git" ]; then [ "$was" = add ] || unpushed "$mine_at" || tied "$mine_at" || lets_go "$mine_at"; continue; fi
         h=$(hashes "$mine_at/SKILL.md" | paste -sd'|' -)
         if grep -qE "(^| )($h) SKILL\.md$" "$T/file" "$T/old" || alike "$S/SKILL.md" "$mine_at/SKILL.md"; then
-            if grep -qxF "$mine_at" "$T/known"; then echo "$mine_at" >> "$T/agreed"; echo "$mine_at" >> "$T/goes_over"; else lets_go "$mine_at"; fi
+            # A link that waits to give way is written down by its own path.
+            if [ ! -L "$mine_at" ] && grep -qxF "$mine_at" "$T/known"; then echo "$mine_at" >> "$T/agreed"; echo "$mine_at" >> "$T/goes_over"; else lets_go "$(real_path "$mine_at")"; fi
         fi
     done < "$T/dir"
 }

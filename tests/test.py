@@ -3634,6 +3634,23 @@ def the_last_before_the_trial():
     h.do('install', PAGE, 'claude-code')
     check('two links to one folder: both give way', h.has('Documents', {**theirs, 'x.sh': None}) and all(h.has(d, {**ours, 'y.sh': None}) and h.path(d, 'demo').resolve() == h.path(d).resolve() / 'demo' for d in (AGENTS, '.claude/skills')), (h.out, h.state()))
 
+    # The link was to give way when the version has waited, and before that day comes the person goes over to another source.
+    for what in 'a fork with the same SKILL.md', 'another text':
+        for how in ['install', OTHER, 'universal'], ['install', OTHER, 'claude-code'], ['add', OTHER]:
+            h = Home()
+            old = world.repo('maker/skills', under('skills/demo', ours), age=90)
+            old.push({'skills/demo/SKILL.md': md('demo', 'one', 'two', 'three', 'four')}, ago=0.5)
+            new = {**ours, 'fork.sh': 'f'} if 'fork' in what else theirs
+            world.repo('other/skills', under('skills/demo', new), age=50)
+            lies = h.put('Documents', {**ours, 'x.sh': 'edited'})
+            link(h.path(AGENTS, 'demo'), lies)
+            h.do('add', PAGE)
+            h.do('install', PAGE, 'universal')
+            check('(the link waits to give way)', h.state()['waiting'] and h.state()['way'], (h.out, h.state()))
+            h.do(*how)
+            h.daily()
+            check(f'{how[0]} {how[2:]}, {what}: a link that was still to give way goes, and what it leads to stays', h.has('Documents', {**ours, 'x.sh': 'edited', 'fork.sh': None, 'y.sh': None}) and h.has(AGENTS, new) and h.path(AGENTS, 'demo').resolve() == h.path(AGENTS).resolve() / 'demo', (h.out, h.state()))
+
     # The first install was broken off after the old skill was put aside: SKILL.md is not there yet.
     for staged in True, False:
         h = both()

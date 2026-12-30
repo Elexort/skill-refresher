@@ -319,3 +319,33 @@ Only its difference from `d4b3521`. **No loss that the program named would not b
 - Four of the cases on `d4b3521` as well, in sh, to see what is new.
 
 Not checked: an edited shared copy and a waiting version in ps1; `--all` with several programs at once that have copies of their own; `install A universal` for 29, and 29 in ps1; the whole suite; macOS.
+
+# 66cd355
+
+Only finding 43 (`lets_go`, `ours_so_far` ↔ `Add-LetsGo`, `Get-OursSoFar`). **43 itself is mended in both scripts, and nothing that went right before goes wrong now. One way to the same loss is left, without a break: a link that still waits to give way (36).** It was there before this commit too. One condition in one line of each script mends it; tried. A is the source until now, B the new one.
+
+- **36. A link that was only agreed to give way: B is written into the folder behind it, or the program named does not get B.** No break is needed.
+  How to get there: A is on, but none of its versions is installed yet, because the first one still waits (`add A` with an older copy at hand). `~/.agents/skills/demo` is a link to `~/Documents/demo`, an old copy of A with an edit in it. `install A universal`: "What lies there now stays until the new version can be put in its place". Before that day comes, the person goes over to B.
+  - **(a) A loss. B has the same SKILL.md as the copy, as a fork has.** `install B universal`, `add B` and `install B claude-code` all write B's files into `~/Documents/demo`: `fork.sh` is new there, the edited `same.sh` is replaced (the answer names it), and the link stays. README: "the link goes, and what it leads to is not touched". Seen in both scripts, and in sh on `45be61e` as well.
+  - **(b) A broken promise. B has another text.** Nothing outside is touched, but `install B universal`, `install B codex`, `install B --all` and `add B` leave the link with the old A in the shared folder and do not put B there. The answer says "Done", exit code 0, and of that folder both "stays until the new version can be put in its place" and "Left alone". The days after change nothing. Both scripts; so it was on `45be61e` (sh).
+  - Cause: such a folder is in the state as `add <folder of skills>/demo`, by the link's own path, not by what it leads to. That path is one of the known ones, so `ours_so_far` takes the link for an ordinary copy: into `agreed` and `goes_over`. By `goes_over` `change_source` then strikes out the "in link …" that `survey` had just put into `gives`. So the link does not give way, and in (a) `look` finds this very skill behind it.
+  - Remedy, tried in both scripts for (a), in sh for (b). In `ours_so_far`: `if [ ! -L "$mine_at" ] && grep -qxF "$mine_at" "$T/known"; then … else lets_go "$(real_path "$mine_at")"; fi`. In `Get-OursSoFar`: `if ($d.Path -in $places -and -not (Test-LinkAt $d.Path)) { $d.Path } else { Add-LetsGo (Get-RealPath $d.Path) }`. Then the link gives way with every command, `Documents` stays as it was, that is said once, and it holds on the days after. Only to skip links there is not enough: `install B claude-code` in (a) still writes into `Documents`.
+    The whole suite in WSL with it: all right but for "a refusal without a date: its time is taken as it is" (`dialogue`), which has nothing to do with links; run by itself that scenario passed twice with the remedy and twice without.
+
+## The questions
+
+- *Can files of another skill still be written, or anything deleted, in a folder outside that a link leads to:* only by 36 (a). Else no: what lay outside was the same, byte for byte, after the change of source, two days later, after a further version of B, and after going back to A.
+- *What was tried:* one link, in the shared folder, Claude Code's or Codex's; two and three links to one folder; a link to a link, within the known folders and outside; a link through a linked folder; two links to two folders; a link beside an ordinary copy; a link to a folder of another name beside it; the folder of skills itself a link, with an ordinary copy in it, with a link in it, or with a link from another program to it; the program's folder a link; an edited file behind the link; a SKILL.md that is the person's own by now; a clone behind one link and behind two, one with a commit that is not pushed, one beside a plain folder. And the link taken away, led elsewhere or replaced by a copy since the last run.
+- *The folder of skills itself a link:* its copies count as ordinary ones and get B, as before. That is a known folder, wherever it lies.
+- *A program that is not named:* its link gives way as well, and it gets B in a folder of its own. So `install` comes out the same whichever program is named. If the text behind the link is the person's own by now, or a clone has a commit that is not pushed, an unnamed program's link stays, "Left alone" with the reason.
+- *Does anything go wrong now that was right:* no. Over all these cases, sh with `install B claude-code` and `add B` was held against `45be61e`: the only differences are the folders outside that are no longer touched, and the sentence "was only a link to …", which was missing for clones behind a link of a program not named.
+- *Not a fault, but near it:* a link of a program that is not named, to an edited copy of B itself: `install B claude-code` updates that copy through the link, and a file that the author has changed since is replaced and named. No other source comes in there; it is the usual update through a link, and was so before.
+- *Both scripts alike:* yes, in files, folders and words, but for the program's own path and the slashes.
+
+## How it was tried
+
+- sh: 22 arrangements with `install B` for Claude Code, Universal, Codex and `--all`, and with `add B`, 110 in all; 10 more with a version of B from the same day; the link that waits, 20 on this commit; B as a fork with the same text, 9.
+- The dialogue: B's address pasted for a skill that is not on, and for one turned off before; `install B` without a program, each of the three answers. Both scripts.
+- ps1: the 22 with `install B claude-code`, 10 of them with `add B`, the link that waits (5, and the 3 of (a)), the link changed since (9).
+
+Not checked: breaks in the middle of such a change; symbolic links on Windows (only junctions); `CODEX_HOME` and the like; 36 (b) with the remedy in ps1; the suite with the remedy on Windows; the rest of this commit (44, 46); macOS.

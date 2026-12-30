@@ -2406,7 +2406,10 @@ function Get-OursSoFar($Folder) {   # the folders of the state at hand that stil
             if ($d.Was -ne 'add' -and -not (Get-Unpushed $d.Path) -and -not (Get-Tied $d.Path)) { Add-LetsGo $d.Path }
             continue
         }
-        if (@(@($X.file) + $X.old | Where-Object { $_.File -ceq 'SKILL.md' -and $_.Hash -in $h }) -or (Test-Alike "$Folder\SKILL.md" "$($d.Path)\SKILL.md")) { if ($d.Path -in $places) { $d.Path } else { Add-LetsGo $d.Path } }
+        if (@(@($X.file) + $X.old | Where-Object { $_.File -ceq 'SKILL.md' -and $_.Hash -in $h }) -or (Test-Alike "$Folder\SKILL.md" "$($d.Path)\SKILL.md")) {
+            # A link that waits to give way is written down by its own path.
+            if ($d.Path -in $places -and -not (Test-LinkAt $d.Path)) { $d.Path } else { Add-LetsGo (Get-RealPath $d.Path) }
+        }
     }
 }
 function Get-ProgramsWith($Folders) {   # the names of the programs whose copies of the skill lie in these folders
