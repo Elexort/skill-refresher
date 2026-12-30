@@ -16,7 +16,8 @@ I name to it (its contents have to be longer than 20 bytes for that), and the wh
 
 **When the agent reports:** look at the edit of the shell's profile and at the change of source first, then README and the skill for agents; go through the dialogue and `install` on the copy of the developer's
 skills; `ARCHITECTURE.md`, `docs/choice.md`, `ROADMAP.md` (the addition to `one-way-to-find` is built in part 2), `dialogue-ru.md` and the Russian README; tell the developer that "Choose all" now takes `read-page` too;
-then the command for their trial. Only then the question that is still open: **may 0.6.0 go into `main`?** I promised: «Пока вы его не посмотрите, пользователям 0.6 не отправлю». After their yes: merge, push, look at
+then the command for their trial, with what it changes on their computer: "Choose all" brings `browser-use` to the skill for a newer program than the one installed (so leave it out, or update the program), takes `read-page`
+as a clone and leaves `unity-cli` out. Only then the question that is still open: **may 0.6.0 go into `main`?** I promised: «Пока вы его не посмотрите, пользователям 0.6 не отправлю». After their yes: merge, push, look at
 GitHub's run (the commands of README for `install` run against the real `main` there for the first time), delete the branch, tell them the command from README.
 
 **Facts for the name** (read in the installers themselves, 29 December): Claude Code, Codex and Cursor put their command into `~/.local/bin`, uv too, Claude Code and uv on Windows as well. The profile is
