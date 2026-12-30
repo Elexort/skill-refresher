@@ -1411,6 +1411,7 @@ BROKEN = {
     'broken-twice': begun({
         'other with own': ['install broken at 25, day broken anywhere, day', 'install broken at 35, day broken anywhere, day'],
         'other clone new file': ['install broken at 25, day broken anywhere, day'],
+        'old': ['on, other by address broken anywhere, install', 'on, other by address broken anywhere, on', 'on, new version, comes broken anywhere, other by address'],   # whichever way the person goes afterwards
         'old, claude through a link': ['on, new version, comes broken anywhere, day'],
         'other with own, claude through a link': ['install broken anywhere, day', 'install broken anywhere, off']}),
     'broken-again': begun({

@@ -1,6 +1,6 @@
 # Whatever can lie in a skill's folder, and happen to it
 
-The second table beside `config.md`. NUMBERS, on commit COMMIT, SYSTEMS. Made by `tests/paths_folders.py`; what is odd is explained in `findings.md`, "see 17" is its number 17.
+The second table beside `config.md`. 739 chains, 60 of them with a break (2,919 places in all), on commit 12a103c, run in Linux; WINDOWS. Made by `tests/paths_folders.py`; what is odd is explained in `findings.md`, "see 35" is its number 35.
 
 **How it was tried.** As in `config.md`: a made-up home folder, a stand-in for GitHub with real git repositories and a clock that can be moved. The skill is `demo` of maker; other/demo is another skill of the same name, wholly different. Every version changes SKILL.md, a script and a table, brings a file and takes the
 one before away. "Long out of date": of its SKILL.md less than half is still in the newest version. Files, commits, stashes and tags that are nowhere else are written down before, and looked for after every step. Two neighbours in the same folder, and what a link leads to, have to stay as they were.
@@ -10,10 +10,13 @@ What lay there otherwise and came to the same by the same answer stands in one r
 - **`add NAME`** gives no address: another skill of the name has to stay. **`add ADDRESS`** and **`install`** may replace it.
 - **Broken off before each of its changes to files in turn:** the same chain as often as the program changes a file in it, each time killed before another of them, and then the next event. "In the folders afterwards" lists everything that this came to.
 
-**As promised?** Held against `README.md` and the newest decisions (`third-round/brief.md`, parts 3, 4 and 6), not against the code. "Yes, but": by the rules, and still a surprise.
+"(72 places to break it off)": so many times it was run.
 
-**How it is known that no chain is missing.** The lists of the brief were combined: 53 things that can lie there with 21 ways to use them, alone and beside a copy that is kept up to date; twelve kinds with eight ways from one source to another; and so on, 1,566 chains, and 37 with a break. All were run once in Linux with the lines of the script written
-down (on 351294e). They ended in 741 different ways and went through 1,304 lines. The rows here are the fewest of them that reach every one of these ends and lines. UNREACHED
-Every one of the 1,566 can be run again: `--every`.
+**As promised?** Held against `README.md` and the newest decisions (`third-round/brief.md`, parts 3, 4 and 6), not against the code. "Yes, but": by the rules, and still a surprise. "No, small": nothing is lost and no folder is left half done.
+
+**How it is known that no chain is missing.** The lists of the brief were combined: 53 things that can lie there with 21 ways to use them, alone and beside a copy that is kept up to date; twelve kinds with eight ways from one source to another; and so on, 1,566 chains, and those with a break. All were run once in Linux with the lines of the script written
+down (on 351294e). They ended in 741 different ways and went through 1,304 lines. The rows here are the fewest that reach every one of these ends and lines. Then it was looked up which lines of the script none had reached. Some hundred chains were added for them (no room on the disk, a scheduler that refuses, a version that may not be installed, a copy from `gh skill`), and for ways to lose something that
+no list had: the person comes between a break and the next run, files and folders that are links, names that differ only in case. Every one of the 1,566 and of the added ones can be run again: `--every`.
+What is still reached by none, and has scenarios in `tests/test.py`: another run of the program at the same moment, the program's renewal of itself, a repository so large that GitHub cuts its list short, a version with too many files or forbidden names, GitHub's refusal after too many requests. The lines were not counted again since 351294e.
 
 **What is not in the table:** a file that comes with the skill and has been edited (`config.md`); the search for a source, the dialogue, the name in the terminal and the scheduler itself, which have scenarios of their own (`tests/test.py`). Codeberg and GitLab: all chains are on GitHub.
