@@ -28,21 +28,22 @@ class Repo:
     def __init__(self, world, host, name, number, age, stars, parent=None):
         self.world, self.host, self.name, self.id, self.stars, self.parent = world, host, name, number, stars, parent
         self.mute = False   # GitHub does not say when its branch was made
-        self.main, self.renamed = 'main', None   # the main branch, and when it was given another name
+        self.main, self.since = 'main', 0   # the main branch, and since which entry of the log it has been that
+        self.others, self.sides = [], {}   # the pushes to branches that are not the main one now: (when, commit, branch); and what each has: (files, commit)
         self.shown = None   # so many files GitHub names of a whole repository that has too many
-        self.created, self.files, self.log = world.now() - age * DAY, {}, []
+        self.created, self.files, self.log = world.now() - age * DAY, {}, []   # log: that of HEAD. GitHub answers by it, so of the time before a switch it tells what the former main branch had
         self.dir = world.root / f'{len(os.listdir(world.root))}.git'
         subprocess.run(['git', 'init', '-q', '--bare', '-b', 'main', str(self.dir)], check=True)
         git(self.dir, 'config', 'uploadpack.allowAnySHA1InWant', 'true')
         git(self.dir, 'config', 'core.protectNTFS', 'false')
 
-    def push(self, files, ago=0, new=False, dated=None):
-        """A commit on main with these changes (None takes a file away), pushed so many days ago by the host's clock.
-        dated: the commit says another day; anybody can write one there."""
-        self.files = {**({} if new else self.files), **files}
-        self.files = {k: v for k, v in self.files.items() if v is not None}
+    def push(self, files, ago=0, new=False, dated=None, to=None):
+        """A commit on the main branch with these changes (None takes a file away), pushed so many days ago by the host's clock.
+        dated: the commit says another day; anybody can write one there. to: on another branch, which begins at what the main one has now."""
+        was, head = self.sides.get(to) or (self.files, self.head if self.log else None)
+        now = {k: v for k, v in {**({} if new else was), **files}.items() if v is not None}
         rows = []
-        for name, v in self.files.items():
+        for name, v in now.items():
             mode, v = {'link': '120000', 'run': '100755', 'module': '160000'}[v[0]] if isinstance(v, tuple) else '100644', v[1] if isinstance(v, tuple) else v
             if mode != '160000':
                 v = git(self.dir, 'hash-object', '-w', '--stdin', data=v if isinstance(v, bytes) else v.encode()).decode().strip()
@@ -53,32 +54,52 @@ class Repo:
         tree = git(self.dir, 'write-tree', env=index).decode().strip()
         t = f'{int(self.world.now() - (ago if dated is None else dated) * DAY)} +0000'
         who = {f'GIT_{a}_{b}': v for a in ('AUTHOR', 'COMMITTER') for b, v in (('NAME', 'x'), ('EMAIL', 'x@x'), ('DATE', t))}
-        parent = ['-p', self.head] if self.log and not new else []
+        parent = ['-p', head] if head and not new else []
         commit = git(self.dir, 'commit-tree', tree, *parent, '-m', 'change', env=who).decode().strip()
-        git(self.dir, 'update-ref', f'refs/heads/{self.main}', commit)
-        self.log.append((self.world.now() - ago * DAY, commit))
+        git(self.dir, 'update-ref', f'refs/heads/{to or self.main}', commit)
+        if to:
+            self.sides[to] = now, commit
+            self.others.append((self.world.now() - ago * DAY, commit, to))
+        else:
+            self.files = now
+            self.log.append((self.world.now() - ago * DAY, commit))
         return commit
 
     def new_branch(self, files):
-        """Another main branch, made just now: the old one's log is not its own."""
+        """The main branch is made anew, under the same name, and its log with it."""
         self.push(files, new=True)
         self.log = self.log[-1:]
 
+    def switch(self, to):
+        """Another branch is the main one from now on."""
+        self.others += [(t, c, self.main) for t, c in self.log[self.since:]]
+        self.main, (self.files, commit) = to, self.sides[to]
+        git(self.dir, 'symbolic-ref', 'HEAD', f'refs/heads/{to}')
+        self.log.append((self.world.now(), commit))
+        self.since = len(self.log)
+
     def rename(self, name):
-        """The main branch has another name from now on. For GitHub and Codeberg it is the same one, its log goes along; GitLab knows of a push to a new one."""
-        git(self.dir, 'branch', '-m', self.main, name)
-        self.main, self.renamed = name, (len(self.log), self.world.now(), self.head)
+        """The main branch has another name from now on: for the lists of pushes it is a new one."""
+        git(self.dir, 'update-ref', f'refs/heads/{name}', self.head)
+        self.sides[name] = self.files, self.head
+        self.others.append((self.world.now(), self.head, name))
+        self.switch(name)
+
+    @property
+    def pushes(self):
+        """To all branches, the oldest first: (when, commit, branch)"""
+        return sorted([*self.others, *((t, c, self.main) for t, c in self.log[self.since:])], key=lambda p: p[0])
 
     @property
     def head(self):
         return self.log[-1][1]
 
     def resolve(self, ref):
-        m = re.fullmatch(r'HEAD@\{(\d+)(?:\.(days|minutes)\.ago)?\}(.*)', ref)   # without a unit: in seconds since 1970
+        m = re.fullmatch(r'HEAD@\{(\d+)\.(days|minutes)\.ago\}(.*)', ref)
         if m:
             if self.host == 'gitlab.com':
                 return None
-            then = [c for t, c in self.log if t <= (self.world.now() - int(m[1]) * (DAY if m[2] == 'days' else 60) if m[2] else int(m[1]))] or [self.log[0][1]]
+            then = [c for t, c in self.log if t <= self.world.now() - int(m[1]) * (DAY if m[2] == 'days' else 60)] or [self.log[0][1]]
             ref = then[-1] + m[3]
         try:
             return git(self.dir, 'rev-parse', '--verify', '-q', ref + '^{commit}').decode().strip()
@@ -313,8 +334,8 @@ class World:
             return self.json('api.github.com', dict(sha=ref, tree=[dict(path=p, mode=m, type=t, sha=s, url='https://x/y') for m, t, s, p in rows[:repo.shown if cut else None]], truncated=cut))
         if rest == 'activity':
             # The branches that a fork was made with are not named.
-            return self.json('api.github.com', [] if repo.parent or repo.mute else [dict(id=1, before='0' * 40, after=repo.log[0][1], ref=q['ref'], timestamp=iso(repo.log[0][0]),
-                                                     activity_type=q['activity_type'], actor=dict(id=2, login='x'))])
+            return self.json('api.github.com', [] if repo.parent or repo.mute else [dict(id=1, before='0' * 40, after=c, ref=q['ref'], timestamp=iso(t), activity_type=q['activity_type'],
+                                                     actor=dict(id=2, login='x')) for t, c, b in repo.pushes if q['ref'] == f'refs/heads/{b}'][:1])
         if rest == 'commits':
             commits = repo.changes(q['sha'], q['path'])
             n, k = int(q['per_page']), int(q.get('page', 1)) - 1
@@ -337,9 +358,7 @@ class World:
         if not rest:
             return self.json('gitlab.com', dict(id=repo.id, description='x "y"', path_with_namespace=repo.name, created_at=iso(repo.created), namespace=dict(id=3)))
         if rest == 'events':   # of all branches, the newest first; its own days are whole ones
-            n, since, head = repo.renamed or (0, 0, 0)
-            pushes = [*((t, c, 'main') for t, c in repo.log[:n]), *([(since, head, repo.main)] if n else []), *((t, c, repo.main) for t, c in repo.log[n:])]
-            events = [e for t, c, b in pushes if iso(t)[:10] < q.get('before', '9') for e in ((t, c, b), (t - 60, '3' * 40, 'other'))]
+            events = [e for t, c, b in repo.pushes if iso(t)[:10] < q.get('before', '9') for e in ((t, c, b), (t - 60, '3' * 40, 'other'))]
             n, k = int(q['per_page']), int(q['page']) - 1
             return self.json('gitlab.com', [] if repo.stars == 0 else [
                 dict(id=1, project_id=repo.id, action_name='pushed to', target_type=None, author=dict(id=3, username='x'), created_at=iso(t).replace('Z', '.123Z'),
