@@ -19,11 +19,6 @@ renewed with it.
 If it often says that nobody could be chosen because of a collection with too many files: such a one matters only if its repository is
 older than the time since when the found one has had the skill. For a source that gave no answer this is done already.
 
-## antivirus
-
-After `second-version`. Try it on a machine with an active antivirus: a script that comes from the web and
-puts itself into the scheduler may be taken for malware.
-
 ## less-code
 
 In progress since 30 December; 0.6.0 goes into `main` only with it. Both scripts had doubled with 0.6.0. A critic who had not seen the work read them (`work/less-code/critique/critique.md`) and has reworked them since
@@ -33,7 +28,7 @@ All of it is on the branch `dialogue`. Left: the review and the chains of events
 
 ## release
 
-After `first-real-use` and `antivirus`; the developer decides. The repository has been public since December 2026, for the free
+After `first-real-use`; the developer decides. The repository has been public since December 2026, for the free
 test runs, and README says that nothing is released yet: take that line out, put the badge of the tests in. From then on a push
 to `main` that changes a script is an update for everybody who has the program: agree with the developer how work is kept away
 from `main` until it is accepted. Look at `npx skills` once more (`work/release/competitors/competitors.md`): its wait is ready

@@ -30,3 +30,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python -X utf8 tests/test.py --real --together 4
+  defender:   # the antivirus of Windows is off on GitHub's machines: here the program is put on, started by the scheduler and taken off before its eyes
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - name: the antivirus on, without the machine's exceptions
+        run: |
+          (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
+          Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -PUAProtection Enabled
+          Start-Sleep 20
+          $s = Get-MpComputerStatus; $s | Format-List *Enabled, AntivirusSignatureLastUpdated
+          if (-not ($s.RealTimeProtectionEnabled -and $s.OnAccessProtectionEnabled -and $s.BehaviorMonitorEnabled) -or (Get-MpPreference).ExclusionPath) { throw 'it is not on' }
+      - run: python -X utf8 tests/test.py --only-real
+      - name: it has nothing against the program
+        if: always()
+        run: |
+          $found = @(Get-MpThreatDetection); $found | Format-List InitialDetectionTime, ProcessName, Resources; Get-MpThreat | Format-List ThreatName
+          if ($found) { throw 'it has' }

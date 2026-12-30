@@ -22,13 +22,16 @@ If they turn `browser-use` off and on while GitLab refuses, the program may ask 
 
 What has to go and is not certainly the author's moves to the folder for temporary files, with a note in the skill's folder; the critic's steps; `one-way-to-find`; `loose-ends`. The briefs hold all that is decided.
 
-- **The builder** is the agent `ad59e1c0c63ee9fc2` (the critic, Opus): `work/less-code/rework/brief.md`, `plan.md`, its own `state.md`. **The moving is in: `64a584d`** (30 December, 19:15; the whole suite in WSL and the scenarios of this step on Windows without a failure; README held against the developer's decisions by me). It goes on with git (5), (6), (7), the wait by the log, `loose-ends`: written for both scripts, one commit
-  each as soon as it passes. Then it reports.
-- **The reviewer**, the agent `a4e513f8093e1aab2` (Opus), looks at `7d1ce09..64a584d` without clones since 19:20: `work/less-code/rework/review-1.md`. The rest at the end.
-- **The chains:** the agent `aa74200665d69825e`, `work/less-code/rework/chains/` (`brief.md`, `findings.md`, `state.md`). Parts 1 and 2 are done: a host silent at each of 1,040 questions, and refusing at each, changed nothing for the worse on `7d1ce09`. Since 19:20: 300 random orders on `64a584d`, and a host that falls silent and stays so. When the wait by the log is in: `BY_LOG = True`.
+- **All of it is in**, `99791ea` (30 December, 21:26), by the agent `ad59e1c0c63ee9fc2` (the critic, Opus), which waits for the findings now: `work/less-code/rework/brief.md`, `plan.md`, its `state.md`. Linux whole without a failure; Windows by scenarios. I have read what moves, replaces and deletes, the state, the versions, the wait and the clones in the sh script.
+- **Mended by me since:** the sh of macOS could not read the script (`b8a2de8`; now a test looks for such places, and `local/bash-3.2` is that shell for WSL); the site's log does not count for days on which we have looked ourselves (the state's `looked`), or a branch that is made the main one would bring its version without any wait. The reviewer has not seen the second one: it belongs into the last look.
+- **The reviewer**, the agent `a4e513f8093e1aab2` (Opus): `review-1.md` (the moving), then `review-2.md` (the rest: `64a584d..99791ea`). Reports once.
+- **The chains:** the agent `aa74200665d69825e`, `work/less-code/rework/chains/`: since 21:35 the whole table on `99791ea`, 300 random orders, silence at every question; until the morning. Reports once.
+- **At GitHub:** run 52805627742 on `b8a2de8` (macOS failed on `99791ea` for the reason above; four checks of `tests/real.py` still expected what was before the log and the moving, on every system: mended). Then the run on the commit after it, the first with the job `defender`: look at it.
+- Defender switched on, on a clean machine: nothing against the program (`docs/research.md`); the item `antivirus` is closed by that.
+- Decided by me on the tester's findings: README is to say that a copy is also held against the version that is there until now, in whatever folder (for the builder); after a break nobody says any more from which source the skill was before (`docs/folders.md` says so).
 - Told the developer on 30 December, 19:25: the command that takes back is still given in one case, where the skill was kept up to date from another source, for then only its own files go and nothing of it lies in Temp (they were told that there would be none).
 - Findings go to the builder in one batch each time. The long lines are broken in the very last commit. Then the whole suite here and at GitHub.
-- Then I do myself: a rehearsal with the real hosts on a copy of the developer's skills, every command that is not a dialogue; the item `antivirus` on one of GitHub's Windows machines with Defender switched on, which needs nobody; `ARCHITECTURE.md` and `docs/folders.md` rewritten to what is true then.
+- Then I do myself: a rehearsal with the real hosts on a copy of the developer's skills, every command that is not a dialogue. `ARCHITECTURE.md`, `docs/folders.md`, and the new `docs/dialogue.md` and `docs/program.md` are written for `99791ea`: hold them against the last mends.
 
 ## After their yes to `main`
 

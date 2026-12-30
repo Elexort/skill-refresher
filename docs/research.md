@@ -209,6 +209,9 @@ So a single file that fits does not tell which version a copy is.
   there is no file to copy.
 - `/usr/bin/git` on a Mac without the developer tools is a stub that opens a window; `xcode-select -p` tells.
 - Codeberg is often slow (12 s for the latest commit) or answers 504: no answer from it is an everyday thing.
+- Windows Defender has nothing against the program (30 December 2026, 0.6.0, Windows Server 2025, signatures of that day, all protection on and no exceptions, a test virus found at once): installed
+  by the command from the web, started by the scheduler, called by its name, removed; a scan of its folder too. Six rules that companies switch on besides (scripts that download, commands from WMI and others), set to report only,
+  reported nothing. On GitHub's machines it is off, with the whole disks as exceptions; `Set-MpPreference` and `Remove-MpPreference` switch it on. Other antiviruses: not tried.
 
 ## Terminals
 

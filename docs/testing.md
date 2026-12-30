@@ -15,6 +15,7 @@ after the command runs only the scenarios with it in their names; a whole name r
   on the real hosts, and the real scheduler with the real home folder, for one skill, `test-skill`; it cleans up after itself.
   The user's real PATH and the files of the user's shell are touched only where `CI` is set. Run it in WSL before the push of a change to the state's keys or to
   where files lie: nothing else shows that `real.py` still fits.
+- `--only-real`: that alone.
 - `--show`: prints the dialogues as a person sees them; only without `--together`.
 - `python tests/demo.py`: the dialogue by hand, with made-up skills, home folder and hosts, started by the command from README.
   `--first`, `--many` and `--install` show other screens; its head says more.
@@ -38,7 +39,8 @@ suite, nor does it run on GitHub: run it after a change to updates, clones, `add
   branches; `--unique FILE` then prints the list for `CHAINS` in `paths.py` (the one in `paths_folders.py` is kept by hand: add the chain that reaches the new branch), `--unreached FILE FUNCTION ...` the lines that no chain comes to.
 
 A push runs everything on GitHub on the three systems (`.github/workflows/test.yml`), unless it changes only documents or its
-last commit says `[skip ci]`. macOS can be tried only there. For a public repository the runs are free. A macOS job that is
+last commit says `[skip ci]`. macOS can be tried only there. A job of its own, `defender`, tries `--only-real`
+with the antivirus of Windows switched on. For a public repository the runs are free. A macOS job that is
 cancelled after 15 minutes without a line of output has got no machine: `gh run rerun <run> --failed`.
 
 ## A person at the terminal
@@ -86,4 +88,4 @@ command than the dialogue. The window is 300 columns wide, so that a paragraph i
 ## Not covered
 
 - The program's renewal from its real repository: tried only with the stand-in.
-- A real wait of days, Windows 10, macOS before 15, folders kept in OneDrive, an active antivirus, a real power cut.
+- A real wait of days, Windows 10, macOS before 15, folders kept in OneDrive, another antivirus than Windows's own, a real power cut.
