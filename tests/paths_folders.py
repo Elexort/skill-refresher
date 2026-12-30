@@ -4,7 +4,7 @@ A chain is "LIES, claude LIES, codex LIES, second LIES: step, step": what lies i
 What can lie there is the functions of Folders beginning with lay_, with a blank for the underscore. A step "install broken at 7" is killed before the seventh change it makes to files; "install broken anywhere" is tried anew for every one of them.
 What has to come of it is worked out in Folders.may from README and the decisions, not from the script.
 """
-import json, os, re, shutil, signal, subprocess, time
+import json, os, random, re, shutil, signal, subprocess, time
 import paths, test
 from paths import Case, Place, data, is_link
 from test import AGENTS, CLAUDE, CODEX, ME, WINDOWS, WORK, link, md, world
@@ -139,6 +139,7 @@ class Folders(Case):
         self.copies = {p: 'plain' for p in self.slots.values()}
         self.turned, self.is_on, self.said_before = None, None, ''
         self.obstacle, self.gives_way = bool(self.linked), set()   # only the person can take the link away
+        self.stays = {}   # {place: what nothing may change there}
         self.touched = set()   # files of the version that the person has edited, or has one of the same name of
         h.put(AGENTS, {'SKILL.md': md('neighbour', 'not concerned'), 'config.json': 'x'}, name='neighbour')
         h.put(AGENTS, {'loose.txt': 'x'}, name=None)
@@ -422,7 +423,7 @@ class Folders(Case):
         """somebody's fork of ours, one commit further"""
         r = self.repos.get('fork')
         if not r:
-            r = self.repos['fork'] = world.repo(FORK, age=50, parent=self.ours_name)
+            r = self.repos['fork'] = world.repo(FORK, age=50, parent=self.r)
             at_host(self.r.dir, 'push', '-q', str(r.dir), 'main:main')
             r.files, r.log = dict(self.r.files), list(self.r.log)
             r.push({'fork.txt': 'by the fork\n'}, ago=10)
@@ -585,7 +586,8 @@ class Folders(Case):
         """a file that the next version leaves alone, and one that it changes"""
         self.place_name, self.at = self.first()
         self.own('data/same.txt')
-        (self.at / 'lib/table.txt').write_text('mine too\n')
+        if (self.at / 'lib').exists():
+            (self.at / 'lib/table.txt').write_text('mine too\n')
         self.touched |= {'data/same.txt', 'lib/table.txt'}
 
     def adds_next(self):
@@ -611,11 +613,13 @@ class Folders(Case):
                 else:
                     wipe(p)
         self.precious = {t: w for t, w in self.precious.items() if w[0] == 'second'}
-        self.commits = {}
+        self.commits, self.stays, self.lies = {}, {}, {}
 
     def take_away(self, p):
         if is_link(p):
             p.rmdir() if WINDOWS else p.unlink()
+        elif p.is_file():
+            p.unlink()
         else:
             wipe(p)
         p.parent.mkdir(exist_ok=True)
@@ -628,6 +632,9 @@ class Folders(Case):
         """another skill of the name, by hand, in place of what is there"""
         self.place_name, self.at = self.first()
         self.take_away(self.at)
+        self.precious = {t: w for t, w in self.precious.items() if w[0] != self.place_name}
+        self.commits = {c: w for c, w in self.commits.items() if w[0] != self.place_name}
+        self.lies[self.place_name] = 'other with own'
         self.lay_other_with_own()
 
     # What a person does who finds a folder half done: whatever an address was given for before, nobody has agreed that this may go
@@ -638,10 +645,12 @@ class Folders(Case):
         self.precious = {t: w for t, w in self.precious.items() if w[0] != 'shared'}
         self.commits = {c: w for c, w in self.commits.items() if w[0] != 'shared'}
         self.gives_way.discard('shared')
+        self.stays = {}
 
     def puts_mine_there(self):
         """a skill of the name that the person has written"""
         self.in_its_place()
+        self.lies['shared'] = 'unknown'
         self.lay_unknown()
         self.own('key.txt')
         self.whole_before = self.snapshot()
@@ -649,9 +658,11 @@ class Folders(Case):
     def clones_there(self):
         """the clone of another repository, with a commit and a new file"""
         self.in_its_place()
+        self.lies['shared'] = 'other clone commit'
         self.lay_other_clone_commit()
         self.own('key.txt')
         self.whole_before = self.snapshot()
+        self.stays = {'shared': self.whole_before['shared'][-1]}
 
     def commits_there(self):
         """into the clone that lies there"""
@@ -711,10 +722,12 @@ class Folders(Case):
         was_on = {k: self.h.state(k) for k in ('demo', 'second')}
         if daily is not None:
             world.later(daily)
+            ran = False
             for k in 'demo', 'second':
-                if was_on[k] and k in self.tasks():
-                    self.h.daily(0, name=k)
-            if not any(was_on[k] and k in self.tasks() for k in was_on):
+                if k in self.tasks():
+                    self.h.daily(0, name=k) if was_on[k] else self.h.do('run', k)   # a break may leave a task without a state
+                    ran = True
+            if not ran:
                 self.h.out, self.h.code = '', 0
         elif self.kill_at is not None:
             self.killed(*args)
@@ -959,19 +972,25 @@ class Folders(Case):
             changed = a != b
             if changed and ta[1] is None and a[0] not in ('nothing',) and not all(v in self.precious for v in a[-1].values()) and not self.unfinished(status, said):
                 self.note(f'{name}: {place} holds neither this skill nor what was there: {sorted(a[-1])[:8]}')
-            if kept and 'up to date' in self.line(status, skill) and kept[0].startswith('ok'):
+            if kept and 'up to date' in self.line(status, skill) and kept[0].startswith('ok') and not (a[0] == 'nothing' and 'are missing or empty' in status):
                 if ta[1] is None or b'a line of mine' in a[-1].get('SKILL.md', b'') and place in self.addressed(name, args) or ta[3] and a[0] == 'folder' and [x for x in ta[3] if a[-1][x] not in self.precious and x not in self.known_besides(place, b)]:
                     self.note(f'{name}: says "up to date", but in {place} there is {ta[:3]} and besides {ta[3]}')
             may = None if self.after_break else self.may(name, args, place, b, tb, now, was_on)   # what is begun is finished or put back, whatever is asked for next
             did = 'left' if not changed else f'{ta[1]} {ta[2]}' + (' under git' if a[0] == 'git' else ' behind the link' if a[0] == 'link' else '') if ta[1] else a[0]
             row['places'][place]['did'] = did
+            others = {k: data(v) for w in ('ours', 'theirs') if w != ta[1] for files, _ in self.versions[w] for k, v in files.items() if k != 'SKILL.md'}
+            if changed and ta[1] in ('ours', 'theirs') and place != 'second' and not self.unfinished(status, said) and (mixed := [k for k in ta[3] if a[-1][k] == others.get(k) and a[-1][k] not in self.precious]):
+                self.note(f'{name}: {place} has the skill of one source and files of the other: {mixed}')
+            if place in self.stays and a[-1] != self.stays[place]:
+                self.note(f'{name}: the clone with a commit that the person has put into {place} is changed')
             if self.after_break and ta[1] is None and a[0] != 'nothing' and a[-1] != self.whole_before[place][-1] and not self.unfinished(status, said):
                 self.note(f'{name}: {place} is left half done, and nobody says so')
             if b[0] == 'git' and a[0] == 'folder' and tb[1] and tb[1] == ta[1]:
                 self.note(f'{name}: {place} was a clone of this very repository, now it is an ordinary folder')
             if did == 'folder' and may and 'nothing' in may and b[0] == 'git' and all(v in self.precious for v in a[-1].values()) and self.clean(str(self.slots[place])).replace('\\', '/') in said.replace('\\', '/'):
                 did = 'nothing'   # but new files of the person's stay, and it is said
-            if may is not None and did not in may and not self.unfinished(status, said) and not self.obstacle:
+            refused = did == 'left' and place not in self.addressed(name, args) and (code and 'Nothing was changed' in said or self.after_break and 'Left alone: ~/' + '/'.join(NAMES[place]) in said)   # where nothing could be put into the places asked for, the others stay too
+            if may is not None and did not in may and not refused and not self.unfinished(status, said) and not self.obstacle:
                 self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}): {did}, but by the promises: {" or ".join(may)}')
         # An ordinary folder with another skill is replaced whole, once the address of one has been given for its place.
         if name in ('add', 'install') and '://' in args[1]:
@@ -1032,10 +1051,15 @@ class Folders(Case):
                 return ['left']
             return None
         if name in ('remove', 'remove-all', 'uninstall'):
+            was = was_on['demo'] or {}
+            if was.get('way') or any(x.startswith(('add ', 'new ')) for x in was.get('dir', [])):   # it finishes what was begun
+                return ['left', *[f'{who} {i}' for who in ['theirs' if was['repo'] == THEIRS else 'ours'] for i in self.newest(who, name)]]
             return ['left']
         if name == 'add' and args[1] == 'second':
             return ['left']
         lies = b[0]
+        if '--all' in args:   # every program, with the outcome that it has named by itself
+            args = [*args[:2], 'universal', 'claude-code', 'codex']
         if name in ('add', 'install') and '://' in args[1]:
             target = 'theirs' if THEIRS in args[1] else 'fork' if FORK in args[1] else 'ours'
             if target == 'ours' and (self.gone or self.under != self.under_at_first) and not getattr(self, 'stranger', None):
@@ -1044,8 +1068,6 @@ class Folders(Case):
                 return None
             named = {'universal': 'shared', 'claude-code': 'claude', 'codex': 'codex'}
             meant = {named[x] for x in args[2:] if x in named} if name == 'install' else set(self.slots)
-            if '--all' in args:
-                meant = {'shared', 'claude'}
             if name == 'install' and 'codex' in args:
                 meant |= {'shared'}
             if self.lies.get('claude') == 'through a link' and meant & {'shared', 'claude'}:
@@ -1055,6 +1077,11 @@ class Folders(Case):
             behind = [x + e for x in new for e in ('', ' under git', ' behind the link')]
             if name == 'install' and place == 'shared' and args[2:] == ('codex',) and self.told('codex', self.row_before['codex'])[1] == target:
                 return ['left', *behind]   # Codex has a copy of its own already
+            kind = self.lies.get(place, '')
+            if place == 'codex' and name == 'install' and 'codex' in args and who == target and lies != 'nothing':
+                if lies == 'link' and 'its clone' not in kind and 'to shared' not in kind:
+                    return ['nothing', *new]
+                return ['nothing', *behind, *(['left'] if n in self.newest(target, name) and 'fork' not in kind or lies == 'git' and self.unpushed(place) or 'to shared' in kind else [])]
             if place == 'codex' and name == 'install' and who == target and lies != 'nothing':
                 return ['left', 'nothing', *behind]
             if place == 'codex' and lies == 'link' and not b[-1]:
@@ -1113,7 +1140,7 @@ class Folders(Case):
             aside = [p for p in at.parent.glob('.skill-refresher*') if p.is_dir()] if at else []
             if any(f.is_file() and f.read_bytes() == text for p in aside for f in p.rglob('*')):
                 continue   # it lies where it was put aside; leftovers are looked for elsewhere
-            promised = place in self.gives_way
+            promised = place in self.gives_way or name == 'install' and what in self.touched and what in row['said']   # it brings the author's, and names what it replaces
             row.setdefault('gone', []).append([place, what or 'the file', promised])
             if not promised:
                 self.note(f'{name}: LOST {what or "the file"} in {place}')
@@ -1172,26 +1199,39 @@ class Folders(Case):
             ta = self.told(place, a)
             here = os.path.realpath(self.slots[place])
             kept = any(os.path.normcase(x.split(' ', 1)[1]) == os.path.normcase(here) for x in on['dir'])
-            meant = place in self.lies and name in ('add', 'install') and '://' in args[1] and (name == 'add' or {'shared': 'universal', 'claude': 'claude-code'}.get(place) in args)
+            meant = place in self.lies and place in self.addressed(name, args)
             leads = self.clean(str(here)).replace('\\', '/')
-            if a[0] != 'nothing' and not kept and short(place) not in text and leads not in text.replace('\\', '/') and ('SKILL.md' in a[-1] or meant and a[-1]):
+            if a[0] != 'nothing' and not kept and short(place) not in text and leads not in text.replace('\\', '/') and ('SKILL.md' in a[-1] or meant and (a[-1] or a[0] == 'link')):
                 self.unfinished(status, said) or 'switched off or gone' in status or 'a new version waits' in status and any(x.startswith('add ') for x in on['dir']) or self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}) is not kept up to date, and nobody says so')
             if self.after_break:   # by now it may be a mixture
                 b = self.whole_before[place]
             other = self.told(place, b)[1]
             if name in ('add', 'install') and '://' in args[1] and b[0] in ('folder', 'git') and a != b and other != ta[1] and ta[1] and 'SKILL.md' in b[-1] and not re.search('was there before|In its place|Until now', said):
                 self.note(f'{name}: what was in {place} has given way, and the answer does not say so')
+            if b[0] == 'link' and re.search(r'What was there before was [^|]*' + re.escape(short(place)) + r'(?![\w/])', said):
+                self.note(f'{name}: what was only a link in {place} is called another skill')
+            why = re.search(r'(?:^|Left alone: |\| )' + re.escape(short(place)) + r'[.:] ([^|]*)', text)
+            if why and '://' not in ''.join(args[1:2]) and re.search('push them or take|the version comes', why[1]) and (other not in (None, 'theirs' if on['repo'] == THEIRS else 'ours') or self.lies.get(place) == 'own repository'):
+                self.note(f'{name}: {place} is not of this source, but the reason told is another: {why[1]}')
+            if name == 'install' and place == 'codex' and set(args) & {'codex', '--all'} and a != b and ta[1] == ('theirs' if THEIRS in args[1] else 'ours') and 'Codex' not in said:
+                self.note(f'{name}: the copy in codex was updated, and the answer does not name Codex')
+        if 'Nothing was changed' in said and 'and the version comes' in said:
+            self.note(f'{name}: "Nothing was changed", and yet "the version comes"')
+        if 'stranger' in self.versions and name == 'add' and args[1] == 'demo' and 'there is no public repository' in said:
+            self.note(f'{name}: "there is no public repository", but there is another one of the name')
+        if 'stranger' in self.versions and name in ('add', 'install') and '://' in args[1] and not code and was and on and was['repo'] == on['repo'] and was.get('id') != on.get('id') and not re.search('another repository|other repository', said):
+            self.note(f'{name}: nobody says that this is another repository of the same name')
         if name in ('add', 'install') and '://' in args[1]:
             target = 'theirs' if THEIRS in args[1] else 'ours'
             done = [p for p in self.slots if p != 'second' and self.told(p, after[p])[1] in (target, 'stranger')]
             if FORK not in args[1] and code == 0 and not done and not self.unfinished(status, said):
                 self.note(f'{name}: exit code 0, but the skill is nowhere')
-            if code and any(before[p] != after[p] for p in self.slots) and not self.unfinished(status, said):
+            if code and not self.after_break and any(before[p] != after[p] for p in self.slots) and not self.unfinished(status, said):
                 self.note(f'{name}: exit code {code}, and yet something has changed')
         for d in re.findall(r'\d{4}-\d\d-\d\d', self.h.out):
             if 'waits until ' + d in self.h.out and time.mktime(time.strptime(d, '%Y-%m-%d')) + 86400 < world.now():
                 self.note(f'{name}: "waits until" a day that has passed')
-        if self.after_break and 'is in no folder of a known program' in said:
+        if self.after_break and 'is in no folder of a known program' in said and any(after[p][-1] and not self.told(p, after[p])[1] for p in self.slots):
             self.note(f'{name}: "in no folder", and it is half done')
         if 'is on already' in said and 'it was broken off' in status:
             self.note(f'{name}: "is on already", and it is half done')
@@ -1205,7 +1245,7 @@ class Folders(Case):
 
     # ---- the end ----
     def settle(self):
-        if self.steps[-1] in ('off', 'off all', 'uninstall') or not (self.h.state() or self.h.state('second')):
+        if not self.tasks() and (self.steps[-1] in ('off', 'off all', 'uninstall') or not (self.h.state() or self.h.state('second'))):
             return
         if self.obstacle:
             for undo in 'network', 'files_come', 'git_is_back':
@@ -1244,7 +1284,16 @@ class Folders(Case):
         m = re.fullmatch(r'(.*) broken at (\d+)', s)
         self.broken = False
         if not m:
+            if s in WITH_A_SKILL and not any((p / 'SKILL.md').exists() for p in self.slots.values()):
+                return   # in a chain put together at random there may be none by now
+            there = self.snapshot() if s in WITH_A_SKILL and self.after_break else {}
             getattr(self, s.replace(' ', '_'))()
+            for p, v in there.items():
+                if v == self.whole_before[p]:   # what the break has not touched is as the person leaves it now
+                    self.whole_before[p] = self.snapshot()[p]
+            if s in WITH_A_SKILL:
+                self.beside = self.outside()   # they may have written behind a link
+                self.stays = {p: self.snapshot()[p][-1] for p in self.stays if p != self.place_name or s != 'puts other there'}
             self.after_break = self.after_break and 'it was broken off' in self.seen[-1]['status']
             return
         self.kill_at, self.whole_before = int(m[2]), self.snapshot()
@@ -1268,8 +1317,6 @@ class Folders(Case):
         try:
             for i, s in enumerate(list(self.steps)):
                 self.at_step = i + 1
-                if s == 'day' and not self.h.state() and self.kill_told():
-                    continue   # it was ended before it had written anything down
                 self.step(s)
             self.ended = len(self.seen)
             self.settle()
@@ -1278,27 +1325,53 @@ class Folders(Case):
         if test.fails:
             self.note(f'the shell complains: {test.fails}')
             test.fails.clear()
+        self.heed_the_host()
         world.down, world.instead = set(), None
         self.writable()
         wipe(self.h.dir)
         return dict(chain=self.text, rested=self.steps, ended=getattr(self, 'ended', 0), seen=self.seen, odd=self.odd, leftover=None, rest=self.read_lines(),
                     **({'changes': len(self.steps_done), 'last': self.step_name} if self.steps_done is not None else {}))
 
-    def kill_told(self):
-        return any(' broken at ' in s for s in self.steps)
+
+WITH_A_SKILL = ['adds file', 'edits', 'adds next', 'puts other there']
+
+
+def at_random(n, seed):
+    """Chains that nobody has thought of: two folders, two to four steps with two sources, most commands broken off at a place taken at random (beyond the last one: not at all), a last command; settle lets two days pass.
+    Chain i of a seed is always the same, however many are asked for."""
+    commands = ['on', 'on by address', 'other by address', 'install', 'install shared', 'install claude', 'install other', 'install other claude', 'off']
+    doings = ['new version', 'new other version', 'days pass', 'day', 'puts mine there', 'clones there', 'deletes folder', *WITH_A_SKILL]
+    chains = []
+    for i in range(n):
+        r = random.Random(f'{seed} {i}')
+        lies = [r.choice(r.choice([PLAIN, PLAIN, LINKS, CLONES + MINE])) for _ in range(2)]
+        if 'link' in lies[0] and 'link' in lies[1]:   # they would lead to the same place
+            lies[1] = r.choice(PLAIN)
+        steps = []
+        for _ in range(r.randint(2, 4)):
+            if steps and r.random() < 0.4:
+                steps.append(r.choice(doings))
+            elif r.random() < 0.2:
+                steps += ['in use', r.choice(commands), 'set free']
+            else:
+                steps.append(r.choice(commands) + (f' broken at {r.randint(1, 50)}' if r.random() < 0.6 else ''))
+        chains.append(f'{lies[0]}, claude {lies[1]}: ' + ', '.join([*steps, r.choice(commands)]))
+    return chains
 
 
 def together(whole, broken):
     """One row for a chain that was broken off before each of its changes: that of the whole one, with all that was odd in the others and what they came to"""
-    odd, ends = {}, {}
+    odd, ends, says = {}, {}, {}
     for r in broken:
         n = int(re.findall(r' broken at (\d+)', r['chain'])[-1])
         for o in r['odd']:
             odd.setdefault(re.sub(r'\d+', 'N', o), []).append((n, r['last'], o))
         if r['seen']:
-            p = r['seen'][max(r['ended'], 1) - 1]['places']
+            last = r['seen'][max(r['ended'], 1) - 1]
+            p = last['places']
+            says.setdefault(last['said'] or last['status'], []).append(n)
             ends.setdefault('; '.join(f'{k}: ' + (f'{v["now"][1]} {v["now"][2]}' if v['now'][1] else 'an empty folder' if v['now'][0] == 'folder' and not v['now'][3] else v['now'][0]) + (f' and {v["now"][3]}' if v['now'][1] and v['now'][3] else '') for k, v in p.items() if v['now'][0] != 'nothing'), []).append(n)
-    return {**whole, 'chain': whole['chain'].replace(' broken at 9999', ' broken anywhere'), 'ends': ends,
+    return {**whole, 'chain': whole['chain'].replace(' broken at 9999', ' broken anywhere'), 'ends': ends, 'says': says,
             'odd': whole['odd'] + [f'broken at {[x[0] for x in v][:12]}, the first before "{v[0][1]}": {v[0][2]}' for v in odd.values()]}
 
 
@@ -1405,10 +1478,11 @@ BROKEN = {
         'link into checkout': ['on by address broken anywhere, day'],
         'codex other with own': ['install codex broken anywhere, day']}),
     'broken-own': begun({   # a file of the version that the person has edited, or has one of the same name of
-        'old': ['on, edits, new version, comes broken anywhere, day', 'on, adds next, new version, comes broken anywhere, day']}),
+        'old': ['on, edits, new version, comes broken anywhere, day', 'on, adds next, new version, comes broken anywhere, day', 'install broken anywhere, edits, day', 'install broken anywhere, edits, on']}),
     'broken-person': begun({   # the person comes before the program
         'old': ['on, new version, comes broken anywhere, puts mine there, day', 'on, new version, comes broken anywhere, adds there, day', 'on, other by address broken anywhere, puts mine there, day'],
         'other with own': ['install broken anywhere, puts mine there, day', 'install broken anywhere, adds there, day', 'install broken anywhere, puts mine there, off', 'install broken anywhere, clones there, day'],
+        'other': ['on by address broken anywhere, puts other there, on'],
         'other clone new file': ['install broken anywhere, puts mine there, day'],
         'its clone with own': ['on, other by address broken anywhere, clones there, day', 'on, new version, comes broken anywhere, commits there, day', 'on, other by address broken anywhere, commits there, day']}),
     'broken-twice': begun({
@@ -1419,7 +1493,8 @@ BROKEN = {
         'other with own, claude through a link': ['install broken anywhere, day', 'install broken anywhere, off']}),
     'broken-again': begun({
         'nothing': ['install broken anywhere, install other'],
-        'old': ['install broken anywhere, install', 'on, other by address broken anywhere, other by address'],
+        'old': ['install broken anywhere, install', 'install other broken anywhere, on', 'on, other by address broken anywhere, other by address'],
+        'unknown': ['on by address broken anywhere, other by address'],
         'old with own': ['on, other by address broken anywhere, on by address'],
         'other with own': ['install broken anywhere, install', 'on, on by address broken anywhere, new version, day, wait'],
         'old, claude other with own': ['on, install broken anywhere, other by address'],
@@ -1470,6 +1545,7 @@ CHAINS = {   # of all that groups() makes, the fewest that reach every line of t
         install claude, day: claude far behind edited with own | claude other | claude other with own | claude unknown | claude notes | claude file | claude link to other | claude link to other clone | claude other clone | claude other clone new file | claude other clone file in the way | claude other clone file for a folder | claude other clone commit pushed | claude other clone stash | claude other clone tag only | claude other clone merging | claude other clone lock | claude other clone with worktree | claude own repository | claude own repository nothing committed | claude its clone far behind edited with own | claude fork | claude link to its clone
         on, install claude: old, claude far behind edited with own | old, claude notes | old, claude file | old, claude link to other | old, claude link into checkout | old, claude link into other checkout | old, claude link to other clone | old, claude other clone file in the way | old, claude other clone file for a folder | old, claude other clone stash | old, claude other clone tag only | old, claude other clone merging | old, claude other clone lock | old, claude other clone with worktree | old, claude own repository | old, claude own repository nothing committed | old, claude its clone far behind edited with own''',
     'sources': '''
+        install other claude, install claude: link to other | old, claude old | link to other clone
         on by address, other by address, new version, comes, new other version, comes: old | its clone with own | old, claude old | old, claude link to shared
         install, install other, install: old | its clone with own | old, claude link to shared
         on, other by address, take that back: old with own | its clone with own | link to old

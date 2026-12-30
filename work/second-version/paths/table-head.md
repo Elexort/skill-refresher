@@ -10,7 +10,7 @@ What lay there otherwise and came to the same by the same answer stands in one r
 - **`add NAME`** gives no address: another skill of the name has to stay. **`add ADDRESS`** and **`install`** may replace it.
 - **Broken off before each of its changes to files in turn:** the same chain as often as the program changes a file in it, each time killed before another of them, and then the next event. "In the folders afterwards" lists everything that this came to.
 
-"(72 places to break it off)": so many times it was run.
+"(72 places to break it off)": so many times it was run. "What it said" then has each different answer after a break once, not in the order of the folders beside it. `add-all` also says of the neighbour, a skill that belongs to the test, that it was not found where it is from; this is left out everywhere.
 
 **As promised?** Held against `README.md` and the newest decisions (`third-round/brief.md`, parts 3, 4 and 6), not against the code. "Yes, but": by the rules, and still a surprise. "No, small": nothing is lost and no folder is left half done.
 

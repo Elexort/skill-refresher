@@ -95,6 +95,8 @@ DOES = {**SAYS, 'disk full': 'no room on the disk', 'disk has room': 'there is r
         'puts unknown in claude': 'the person puts a skill of their own into Claude Code\'s folder', 'moves to claude': 'the person moves the folder to Claude Code', 'copies to claude': 'the person copies the folder to Claude Code'}
 ODD = [   # number, what tests/paths_folders.py has noted, the chain
     (21, r'given way, and the answer|shell complains|yet something has changed', r'clone.*(codex|in use)|codex.*clone|clone'),
+    (43, r'not concerned.*Documents/demo|behind the link, but by', 'link to other: install other claude, install'), (44, r'LOST data/same', r'install.* broken .*edits'), (45, r'files of the other', 'puts other there'), (46, r'left behind|left half done|in no folder', r'install.* broken .*, on$'), (47, r'my\.sh', '^unknown'),
+    (39, r'codex \(.*(by the promises|nobody says so)|does not name Codex', 'install (all|codex)'), (40, r'only a link in', ''), (41, r'the reason told is another|yet "the version comes"', ''), (42, r'another (one of the name|repository of the same name)', ''),
     (38, r'an empty folder is left', ''), (37, r'holds neither this skill|left half done|is nowhere', 'broken .*(by address|install other)'), (32, r'says "up to date", but in \w+ there is \(.folder|but by the promises: ours', 'made anew the same'), (35, r'LOST', 'puts mine there'), (35, r'says "up to date", but', 'puts mine there'), (36, r'is not kept up to date, and nobody says so', 'puts mine there'), (28, r'will give way later', ''), (30, r'on already", and it is half done', ''), (31, r'"in no folder", and it is half done', ''), (27, r'given way, and the answer', 'broken'), (24, r'says "up to date", but in \w+ there is \(.nothing', '')]
 KNOWN = [(26, r'moves near another')]
 
@@ -137,11 +139,14 @@ def told_of_places(r):
         lies.append(f'{PLACES[p]}: {what}')
         if any(s['places'][p]['changed'] for s in step):
             did.append(f'{PLACES[p]}: ' + ('deleted' if now[0] == 'nothing' else f'brought {version(now[1], now[2])}' if now[1] and (was[1:3] != now[1:3]) else 'put right'))
-    said = step[-1]['said'] or step[-1]['status']
+    return '; '.join(did) or 'nothing', '; '.join(lies) or 'nothing', told(step[-1]['said'] or step[-1]['status'])
+
+
+def told(said):
     said = re.sub(r'"~/\.skill-refresher/skill-refresher\.sh"|curl -fsSL \S+ \| sh( -s --)?', '`skill-refresher`', said)
     said = re.sub(r'(demo|second)   (\S+ [^|]*)\| |; the wait is .*?last checked (DATE|never)', lambda m: f'{m[1]}: ' if m[1] == 'second' else '', said)
-    said = re.sub(r'(^| \| )neighbour: not found where[^|]*', '', said)
-    return '; '.join(did) or 'nothing', '; '.join(lies) or 'nothing', said.replace(' | ', ' / ').replace('|', '/')
+    said = re.sub(r'(^| \| )neighbour: not found where[^|]*', '', said) or ('(only a line about the neighbour, which belongs to the test: not found where it is from)' if 'neighbour: ' in said else '')
+    return re.sub(r'^ \| ', '', said).replace(' | ', ' / ').replace('|', '/')
 
 
 def folders(files):
@@ -154,9 +159,9 @@ def folders(files):
             see = {n for n, odd, chain in ODD if any(re.search(odd, o) for o in r['odd']) and re.search(chain, r['chain'])} | {n for n, chain in KNOWN if re.search(chain, r['chain'])}
             if 27 in see:
                 see -= {21}
-            verdict = f'{"yes, but" if see <= {26, 32} else "no, small" if see <= {21, 23, 24, 25, 26, 27, 28, 29, 30, 33, 34, 36, 38} else "no"}: see {" and ".join(map(str, sorted(see)))}' if see else 'yes' if not r['odd'] else '**?** ' + ' / '.join(r['odd'])[:300]
+            verdict = f'{"yes, but" if see <= {26, 32} else "no, small" if see <= {21, 23, 24, 25, 26, 27, 28, 29, 30, 33, 34, 36, 38, 40, 41, 42, 47} else "no"}: see {" and ".join(map(str, sorted(see)))}' if see else 'yes' if not r['odd'] else '**?** ' + ' / '.join(r['odd'])[:300]
             if 'ends' in r:
-                said = f'({r["changes"]} places to break it off) ' + said
+                said = f'({r["changes"]} places to break it off) ' + ' **or** '.join(dict.fromkeys(told(x) or 'nothing' for x in r['says']))
                 did, lies = 'after every one of them, in the end', ' **or** '.join(sorted({'; '.join(f'{PLACES[x.split(": ", 1)[0]]}: ' + re.sub(r'(ours|theirs|second|stranger) (\d+)', lambda m: version(m[1], m[2]), {'folder': 'no version of either skill'}.get(x.split(': ', 1)[1], x.split(': ', 1)[1])) for x in e.split('; ') if x) for e in r['ends']}))
             table.setdefault((steps, did, lies, said, verdict), []).append(lies_there(kind))
         name = re.sub(r'.*[/\\]|\.json$', '', f)

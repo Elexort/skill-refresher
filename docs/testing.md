@@ -29,6 +29,8 @@ suite, nor does it run on GitHub: run it after a change to updates, clones, `add
 - Windows takes about five times as long. `SR_STRIDE=3` tries only every third place of the parts "broken-…".
 - "odd" is not "failed": what is known to be odd stands in the list too, so compare with a run from before the change (`--out FILE`, then `--compare ONE OTHER`, which also compares the two systems).
 - A word runs the chains with it, a whole chain runs that one, be it in the list or not. The steps are the functions of `Case`, or of `Folders` in `paths_folders.py`; "broken at 14" after a step kills the program before its 14th change.
+- `--random 300 --seed 7` puts 300 chains together that nobody has thought of (two folders, both sources, most commands killed somewhere) and holds them to the same conditions; run it with a new seed after every change of what replaces a folder. An odd one is run again by its text.
+- `--compare ONE OTHER` holds two result files (`--out`) against each other, step by step: two systems, or two versions of the script. A command to be copied may be spelled differently.
 - `--every --lines --out FILE` (sh only, over half an hour) runs all orders and notes the lines of the script that each goes through: do this when the script has got new
   branches; `--unique FILE` then prints the list for `CHAINS` in `paths.py` (the one in `paths_folders.py` is kept by hand: add the chain that reaches the new branch), `--unreached FILE FUNCTION ...` the lines that no chain comes to.
 

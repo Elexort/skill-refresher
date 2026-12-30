@@ -8,7 +8,8 @@ person's is lost, that the folder holds what it should, that nothing is left beh
         --these FILE                     the chains of this list, in JSON
         --list                           only name them
         --out FILE                       write down everything seen, as JSON
-        --compare ONE OTHER              of two such files: where do the systems, or two versions of the script, differ?
+        --random N [--seed S]            N chains put together at random; an odd one is run again by its text
+       --compare ONE OTHER              of two such files: where do the systems, or two versions of the script, differ?
 
 For measuring anew which chains there are (sh only, needs bash):
         --every --lines --out FILE       all orders and variants, with the lines of the script that each goes through
@@ -22,6 +23,19 @@ import collections, concurrent.futures, json, os, re, shutil, signal, subprocess
 import test
 from test import AGENTS, CLAUDE, ME, WINDOWS, WORK, Home, link, md, world
 from hosts import git as at_host, wipe
+
+stumbled, answered = [], world.route   # a fault inside the stand-in must not pass for a host that is silent
+
+
+def answer(host, path, *rest):
+    try:
+        return answered(host, path, *rest)
+    except Exception as e:
+        stumbled.append(f'{host}/{path}: {e!r}')
+        raise
+
+
+world.route = answer
 
 CONFIG = 'config.json'
 FIRST = '{\n  "port": 1,\n  "name": "x",\n  "key": "",\n  "mode": "fast"\n}\n'
@@ -180,7 +194,7 @@ class Case:
             for f in files:
                 p = os.path.join(top, f)
                 if p not in skip:
-                    found[os.path.relpath(p, self.h.dir).replace(os.sep, '/')] = open(p, 'rb').read()
+                    found[os.path.relpath(p, self.h.dir).replace(os.sep, '/')] = open(p, 'rb').read() if os.path.exists(p) else os.readlink(p).encode()   # a link that leads nowhere
             if not os.listdir(top):
                 found[os.path.relpath(top, self.h.dir).replace(os.sep, '/') + '/'] = b''
         return found
@@ -893,6 +907,11 @@ class Case:
                 elif extra:
                     self.leftover = extra
 
+    def heed_the_host(self):
+        if stumbled:
+            self.note(f'the stand-in for the hosts has a fault: {stumbled[:3]}')
+            stumbled.clear()
+
     def day_of(self, step):
         """a step that the chain needs to come to rest"""
         self.steps.append('(' + step + ')')
@@ -910,6 +929,7 @@ class Case:
         if test.fails:
             self.note(f'the shell complains: {test.fails}')
             test.fails.clear()
+        self.heed_the_host()
         wipe(self.h.dir)
         return dict(chain=self.text, rested=self.steps, ended=getattr(self, 'ended', 0), seen=self.seen, odd=self.odd, leftover=getattr(self, 'leftover', None), rest=self.read_lines())
 
@@ -1185,6 +1205,7 @@ def main():
         args.pop(i)
         return args.pop(i)
     n, out, part, these, group = int(take('--together', 1)), take('--out'), take('--part'), take('--these'), take('--group')
+    by_chance, seed = int(take('--random', 0)), take('--seed', '1')
     import paths_folders
     if '--compare' in args:
         i = args.index('--compare')
@@ -1203,6 +1224,8 @@ def main():
     whole = [w for w in words if ': ' in w]   # a whole chain means that one, be it in the list or not
     if part or these:
         chains = json.load(open(part or these, encoding='utf-8'))
+    elif by_chance:
+        chains = paths_folders.at_random(by_chance, seed)
     else:
         chains = whole + [c for c in named(group, all_, paths_folders) if c not in whole and (not words or any(w in c for w in words if w not in whole))]
     if '--list' in args:

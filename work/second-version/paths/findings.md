@@ -4,7 +4,7 @@ Found by `tests/paths.py`, for the case of `config.md`: a file that comes with t
 35a62c3, then again on 5b3762f, which repairs some of them; each entry says how it stands there. Both scripts did and said the same in all chains, so every entry holds for both.
 
 **Still there on 5b3762f:** 1, what is left of 4, 5, 6, 7, 9 to 12, 14, 15 and 16. **Repaired by it, tried:** 2, 3, 8, 13 (but for one reason given), and 4 for a clone without a commit of the person's. The worst first in each part.
-**How the entries from 17 on stand on 12a103c,** tried again in Linux. **35 (a loss) and 37 (half one skill, half the other) are open there and mended in 4e4c94f,** tried at every place of the break in Linux. Put right: 17 to 20, 22 to 25, 28 to 31, 33, 34, and 21 but for its second point; the answer of 32. Small and open: the second point of 21, 36, 38. Stay as they are: 26, 27, 32 as decided.
+**How the entries from 17 on stand on 12a103c,** tried again in Linux. **35 (a loss) and 37 (half one skill, half the other) are open there and mended in 4e4c94f,** tried at every place of the break in Linux. Put right: 17 to 20, 22 to 25, 28 to 31, 33, 34, and 21 but for its second point; the answer of 32. Small and open: the second point of 21, 36, 38. Stay as they are: 26, 27, 32 as decided. **43 to 47** come from chains put together at random (`--random`); all are there on c261585, seen in Linux, open. **39 to 42** come from a reader who held the table against README (`second-look.md`); they are decided and not mended on 37f2bc6.
 
 ## Faults
 
@@ -108,7 +108,8 @@ The answer says only "another skill of the same name, or one changed by hand". B
 - The chain: `install` with the address (or `add` with that of another source) is to replace what lies in `~/.agents/skills/demo`, and is killed after the old folder has been put aside and before all of the new one is there. The person finds the folder missing or without SKILL.md, deletes what is there and puts in a skill of the name that they have written themselves
   (SKILL.md, `my.sh`, `key.txt`). The next day's run goes on where it was broken off: their SKILL.md is replaced by that of the version, and so would be every other file of theirs with the name of one in the version; the rest stays beside it. "Up to date"; nobody says a word. `install` once more does the same, "Done".
 - When it happens: at every break between putting the old folder aside and the end of the installation: places 25 to 45 of 72 in Linux (`other with own: install broken anywhere, puts mine there, day`), the same in Windows.
-- What holds: a clone put there with a commit of the person's is left alone at every place; so is their skill after a break in the middle of an ordinary update ("Left alone: …"), and a file that they only add to the half-done folder.
+- **The same with a clone put there, with a commit that is not pushed** (row 604; the check let it pass at first, a reader of the table saw it): the next day's run writes our files and SKILL.md into it, beside those of the other skill. The commit itself stays. Right at all 72 places on 37f2bc6.
+- What holds: their skill is left alone after a break in the middle of an ordinary update ("Left alone: …"), and a file that they only add to the half-done folder.
 - Expected: nobody has agreed that this skill may go; the agreement was for what lay there before, and it is written down by the hash of that. Before going on in a folder that was put aside, look whether SKILL.md there is missing or one of the version: if it is neither, somebody has put something there since, and it is another skill, left alone and named.
 
 **37. Half one skill, half the other, for good: going back after a change of source that was broken off** (12a103c, both twins; new with "the last word of the person holds" and "only the former version's files go").
@@ -118,6 +119,34 @@ The answer says only "another skill of the same name, or one changed by hand". B
 - `install` is no better, and nothing need have been there: on an empty computer `install` from maker is killed, then `install` with the address of other/demo: "Done", and in both programs maker's SKILL.md over the files of other/demo. The same `install` a second time puts it right.
 - When: at every break from the first file put in place to the end of the step (places 26 to 46 of 46 in Linux, 9 to 18 of 20 in Windows). Without a break between, going to and fro is right. Going to *another* source after an ordinary update that was broken off is right too.
 - Expected: what the finishing has just put there is the former skill's and goes with it. The chains: `old: on, other by address broken anywhere, on by address`, `old, claude other with own: on, install broken anywhere, other by address`.
+
+**43. Another skill is written into a folder outside that a link leads to.** No break is needed.
+- The chain: `~/.agents/skills/demo` is a link to `~/Documents/demo`, where the skill of other/demo is; it is turned on from there (`install` with that address for Claude Code). Then `install` with maker's address for Claude Code. "Done. demo is installed: Claude Code, Universal": the link stays, and in `~/Documents/demo` the files of other/demo are deleted and those of maker written.
+- Expected: README says of a link to another skill that what it leads to is not touched, and `add` with another address does it so: the link gives way to a folder, "which stays as it is". A file that the person has edited there stays. Chain: `link to other: install other claude, install claude`.
+
+**44. An edit is lost that was made after `install` was broken off.** `install` with the address is killed before the first file is replaced; the person then edits a file of the skill; the next day's run puts the author's in its place and says nothing (`status`: "up to date"). `add NAME` does the same, but names the files.
+- When: at the places from 13 on, of 65. Expected: by the decision on 35 an agreement is for what lay there when it was given; and the daily run leaves an edited file. Chains: `old: install broken anywhere, edits, day`, `… , edits, on`.
+
+**45. Half one skill, half the other, for good, if the person puts the former skill back by hand after a break.** `add ADDRESS` replaces the skill of other/demo and is killed at the very end (places 44 and 45 of 51); the person puts the skill of other/demo there again; `add NAME`: maker's files that other/demo does not have are written beside it.
+- What it says: "The latest version is installed", "these files count as your own, though the skill has some of the same name: SKILL.md, tool.sh". It looks as if their SKILL.md is taken for the one that was put aside. Expected by 35: left alone and named. Chain: `other: on by address broken anywhere, puts other there, on`.
+
+**46. `add NAME` does not finish what a broken-off `install` has begun.** The skill was not on yet; `install` with the address of other/demo is killed in the middle of the replacement; `add NAME`: "demo is in no folder of a known program. Nothing was changed", exit code 1. The folder stays half done until the next day's run, which puts it right.
+- When: from place 26 of 68 on. Expected by the decision on 31. Chain: `old: install other broken anywhere, on`.
+
+**47. A file of the skill that has given way stays beside the new one** (small). `add` with maker's address replaces a skill that the person has written, killed half way; `add` with the address of other/demo: SKILL.md is replaced and named, their `my.sh` stays and is named as perhaps left over. Without the break the whole folder goes. Chain: `unknown: on by address broken anywhere, other by address`.
+
+**39. `install --all` leaves out programs that have the skill in a folder of their own** (`~/.codex/skills`; 12a103c and 37f2bc6). The same place named by itself comes out differently.
+- A copy of this very skill with a line added in SKILL.md stays old and is called "another skill of the same name or one changed by hand", though a wholly different skill there gives way. A clone of a fork stays, and nothing is said. A link is followed and what lies behind it is changed, where it should give way.
+- An own copy that was updated is not named in the answer ("Done. demo is installed: Universal, Claude Code"). A folder without SKILL.md, a file or a dead link there is not named as left alone; this last one is so with `install … codex` too.
+- Expected: "`--all`: every program found". Chains: `old, codex … : install all`.
+
+**40. What was only a link is called another skill** (words). "~/.claude/skills/demo was only a link to …, which stays as it is", and then "What was there before was another skill of the same name, or one changed by hand: ~/.claude/skills/demo". Nothing was replaced. Chain: `old, claude link to old: on, other by address`.
+
+**41. A folder under git that is another skill's is told what to do, and it would not help** (words). `add NAME` and `status` say of a clone of another repository "finish it or break it off, and the version comes", or "push them or take them back": it would still not give way. And "… and the version comes" is untrue where the command ends with "Nothing was changed".
+Chains: `old, claude other clone merging: on, new version, comes`, `… : on, install claude`.
+
+**42. Another repository under the same name** (words). The author's repository is gone or renamed and a stranger has the name. `add NAME`: "there is no public repository maker/skills", though there is one. `add ADDRESS`: the stranger's version comes, as decided, but the answer says "Until now it was kept up to date from" the same name, and nobody can see that this is another repository.
+Chains: `old: on, made anew the same, on`, `old: on, renamed and taken, on by address`.
 
 **38. An empty folder of the skill is left behind** (small; 12a103c, Linux). `install` is killed right after it has made the folder `demo` in a program that had none, before the first file is in it; then `remove` or `uninstall`: "It had not been installed yet", and the empty folder stays. A person would expect it gone, as the program made it. Nothing is lost.
 
