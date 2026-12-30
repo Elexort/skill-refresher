@@ -35,10 +35,11 @@ if [ -z "$mine" ]; then
     echo "NAME $*" >> "$SR_KILL/done"; n=$(wc -l < "$SR_KILL/done")
     [ $((n)) != "$SR_AT" ] || kill -9 0
     for to; do :; done; [ "$to" != "$SR_AT" ] || kill -9 0
-    # What goes to another disk is copied and then deleted: a folder can be broken off in the middle of either.
-    if [ -n "$SR_FAR" ] && case "NAME $1" in "cp -RPp"|"rm -rf") [ -d "$to" ] || [ -d "$2" ] ;; *) false ;; esac; then
+    # What goes to another disk is copied and then deleted: it can be broken off in the middle of either.
+    if [ -n "$SR_FAR" ] && case "NAME $1" in "cp -RPp") : ;; "rm -rf") [ -d "$2" ] ;; *) false ;; esac; then
         echo "NAME, broken off in the middle: $*" >> "$SR_KILL/done"; n=$(wc -l < "$SR_KILL/done")
         if [ $((n)) = "$SR_AT" ]; then
+            if [ NAME = cp ] && [ ! -d "$2" ]; then head -c 3 "$2" > "$to"; kill -9 0; fi
             if [ NAME = cp ]; then /bin/cp -RPp "$2" "$to"; half=$to; else half=$2; fi
             find "$half" -type f | head -n 2 | while read -r x; do /bin/rm -f "$x"; done; kill -9 0
         fi
@@ -53,7 +54,7 @@ if [ "$1" = -RPp ]; then case $3 in "$SR_AWAY"*)
         if [ -d "$2" ]; then mkdir -p "$3"; f=$(cd "$2" && find . -type f | head -n 1); mkdir -p "$(dirname "$3/$f")"; head -c 3 "$2/$f" > "$3/$f"; else head -c 3 "$2" > "$3"; fi
         echo "cp: error writing '$3': No space left on device" >&2; exit 1
     elif [ -e "$HOME/copies-differ" ]; then
-        /bin/cp "$@" || exit; find "$3" -type f | tail -n 1 | while IFS= read -r x; do chmod u+w "$x"; echo x >> "$x"; done; exit 0
+        /bin/cp "$@" || exit; find "$3" -type f | tail -n 1 | while IFS= read -r x; do chmod u+w "$x"; printf '~' | dd of="$x" conv=notrunc 2>/dev/null; done; exit 0
     fi ;; esac
 fi
 exec "$0.suite" "$@"
@@ -224,6 +225,7 @@ class Folders(Case):
         self.stays = {}   # {place: what nothing may change there}
         self.in_the_way = set()   # files of the person's own where a file or a folder of a later version has no room beside them
         self.unanswered = []
+        self.gone_again = set()   # numbers of the author's versions that they have taken back
         self.touched = set()   # files of the version that the person has edited, or has one of the same name of
         h.put(AGENTS, {'SKILL.md': md('neighbour', 'not concerned'), 'config.json': 'x'}, name='neighbour')
         h.put(AGENTS, {'loose.txt': 'x'}, name=None)
@@ -339,11 +341,13 @@ class Folders(Case):
     def withdrawn(self):
         """main is set back by force to the version before"""
         self.taken_back = self.pushed['ours'][-1], self.versions['ours'][-1][0]
+        self.gone_again.add(len(self.versions['ours']))
         self.main_is(self.pushed['ours'][-2], self.versions['ours'][-2][0])
 
     def undone(self):
         """the same by a commit"""
         self.taken_back = None, self.versions['ours'][-1][0]
+        self.gone_again.add(len(self.versions['ours']))
         self.goes_back()
 
     def published_again(self):
@@ -873,9 +877,12 @@ class Folders(Case):
         before = self.snapshot()
         world.asked.clear()
         self.started = world.now()
+        self.changed_there = {p for p, d in self.slots.items() if (d / '.git').is_dir() and self.git('diff', '--quiet', 'HEAD', where=d, ok=False)[0] == 1}
         silence, self.silence = self.silence, None
         if silence:
             self.hush(silence)
+            if self.h.state():
+                self.h.edit(checked='2000-01-01')   # does it say that it has looked today?
         was_on = {k: self.h.state(k) for k in ('demo', 'second')}
         self.knew = {self.slots[p] for p in self.slots if self.is_kept(p, (self.on_at_first if self.after_break else was_on)['second' if p == 'second' else 'demo']) and p not in self.unsure}   # after a break: before it (the first of several), for since then the state names folders whose version nobody knows
         if daily is not None:
@@ -900,6 +907,7 @@ class Folders(Case):
         self.muted = bool(silence)
         self.h.do('status')
         status = self.clean(self.h.out)
+        self.says_new = bool(silence) and 'up to date;' in status and 'last checked 2000-01-01' not in self.h.out
         self.judge(name or args[0], args, before, after, said, code, status, was_on)
         at_home = {self.slots[p]: self.at_home(self.slots[p], before[p][-1], after[p][-1]) for p in self.slots if before[p][0] in ('folder', 'git', 'link')}
         kept = [f for _, f in self.dirs(self.h.state())]
@@ -1184,7 +1192,7 @@ class Folders(Case):
         self.last_seen, self.now_seen = getattr(self, 'now_seen', {}), after
         self.last_told, self.now_told = getattr(self, 'now_told', {}), {}   # what lay there after the last start, told then: a clone cannot be asked once it is gone
         now = {k: self.h.state(k) for k in ('demo', 'second')}
-        row = dict(step=name, muted=self.muted, at=getattr(self, 'at_step', 0), said=said, code=code, status=status, places={}, copies=[])
+        row = dict(step=name, muted=self.muted, says_new=getattr(self, 'says_new', False), at=getattr(self, 'at_step', 0), said=said, code=code, status=status, places={}, copies=[])
         broken = getattr(self, 'broken', False)
         if broken and not self.after_break:
             self.on_at_first = was_on
@@ -1208,9 +1216,9 @@ class Folders(Case):
                 self.at_kill[place] = a
                 continue
             real = os.path.realpath(self.slots[place])
-            if a != b and a[0] in ('git', 'link') and ta[1] in self.versions and not self.muted:   # a clone is told by its commit, and has to have the files too
+            if (a != b or self.after_break) and a[0] in ('git', 'link') and ta[1] in self.versions and not self.muted:   # a clone is told by its commit, and has to have the files too
                 files = {k: data(v) for k, v in self.versions[ta[1]][ta[2] - 1][0].items()}
-                half = [k for k, v in files.items() if a[-1].get(k) != v and k not in self.touched and a[-1].get(k) not in self.precious and (k in a[-1] or k in b[-1]) and b'a line of mine' not in (a[-1].get(k) or b'')]
+                half = [k for k, v in files.items() if a[-1].get(k) != v and k not in self.touched and a[-1].get(k) not in self.precious and (k in a[-1] or k in b[-1] or self.after_break and k in self.whole_before[place][-1]) and b'a line of mine' not in (a[-1].get(k) or b'')]
                 if half and not self.unfinished(status, said):
                     self.note(f'{name}: {place} is at version {ta[2]} by its commit, but these are not as in it: {half}')
             kept = row['places'][place]['kept'] = [word for word, f in self.dirs(now[skill]) if f == os.path.normcase(real)]
@@ -1218,7 +1226,7 @@ class Folders(Case):
             changed = a != b
             if changed and ta[1] is None and a[0] not in ('nothing',) and not all(v in self.precious for v in a[-1].values()) and not (self.after_break and a == self.whole_before[place]) and not self.unfinished(status, said):
                 self.note(f'{name}: {place} holds neither this skill nor what was there: {sorted(a[-1])[:8]}')
-            if kept and not self.muted and 'up to date' in self.line(status, skill) and kept[0] == 'ok' and not (a[0] == 'nothing' and 'are missing or empty' in status) and not (a == b != self.last_seen.get(place) and re.search(r'edited or damaged: [^|]*SKILL\.md', status)):   # the person has put something else there since the last check: until the next one all of it is named as missing or edited
+            if kept and not self.muted and 'up to date' in self.line(status, skill) and kept[0] == 'ok' and not (a[0] == 'nothing' and 'are missing or empty' in status) and not (place in self.last_seen and a == b != self.last_seen[place] and re.search(r'edited or damaged: [^|]*SKILL\.md', status)):   # the person has put something else there since the last check: until the next one all of it is named as missing or edited
                 if ta[1] is None or b'a line of mine' in a[-1].get('SKILL.md', b'') and (place in self.addressed(name, args) or not was_on[skill]) or ta[3] and a[0] == 'folder' and [x for x in ta[3] if a[-1][x] not in self.precious and x not in self.known_besides(place, b)]:
                     self.note(f'{name}: says "up to date", but in {place} there is {ta[:3]} and besides {ta[3]}')
             may = None if self.after_break else self.may(name, args, place, b, tb, now, was_on)   # what is begun is finished or put back, whatever is asked for next
@@ -1288,7 +1296,7 @@ class Folders(Case):
     def beside_unedited(self, place):
         """Does the first version lie unedited in another program? Then an edited copy of it is known by that"""
         first = {k: data(v) for k, v in self.versions['ours'][0][0].items()}
-        return any(p != place and p != 'second' and all(v[-1].get(k) == x for k, x in first.items()) for p, v in self.row_before.items() if v[0] in ('folder', 'git', 'link'))
+        return any(p != place and p != 'second' and all(v[-1].get(k) == x for k, x in first.items()) for p, v in (self.whole_before if self.after_break else self.row_before).items() if v[0] in ('folder', 'git', 'link'))
 
     def hardly_ours(self, place, b):
         """An old version that the person has edited, with hardly anything in common with the ones to be installed: it counts as another skill"""
@@ -1364,7 +1372,7 @@ class Folders(Case):
     def newest(self, who, name):
         """The numbers of the versions that a command may put there: the latest, or the one before while that waits"""
         v = self.versions[who]
-        old = [i + 1 for i, x in enumerate(v) if world.now() - x[1] >= paths.WAIT]
+        old = [i + 1 for i, x in enumerate(v) if world.now() - x[1] >= paths.WAIT and not (who == 'ours' and i + 1 in self.gone_again)]
         return sorted({len(v), *(old[-1:])})
 
     def may(self, name, args, place, b, tb, now, was_on):
@@ -1444,6 +1452,8 @@ class Folders(Case):
                 return [*new, *(['left'] if kept and who == target and n in self.newest(target, name) else [])]
             if lies == 'git':
                 if self.unpushed(place) or 'with worktree' in kind or 'other worktree' in kind or 'its worktree' in kind and target != 'ours':
+                    if who == target and place in self.changed_there and not re.search('edited|staged', kind):
+                        return ['left', *[x + ' under git' for x in new]]   # git brings what does not touch the edit
                     return ['left'] if not re.search('tag only|lock|hidden', kind) else ['left', *new]   # git's own lock, a commit that only a tag has, an edit that git was told to pass over: what git does not tell by itself is not asked about, and goes along
                 if kind.startswith('fork') and target == 'ours':
                     return new   # commits of another branch or of the person's own, pushed: moved away as a whole
@@ -1473,7 +1483,7 @@ class Folders(Case):
 
     def unpushed(self, place):
         kind = self.lies.get(place, '')
-        if (self.slots[place] / '.git').is_dir() and self.git('diff', '--quiet', 'HEAD', where=self.slots[place], ok=False)[0] == 1:
+        if place in self.changed_there:
             return True   # edited later on
         return bool(re.search(r'edited|staged|hidden|commit$|branch|stash|tag only|tag here|merging|rebasing|lock|own repository$', kind)) and self.slots[place].exists()
 
@@ -1767,7 +1777,7 @@ def together_silent(whole, silent):
                 if v['sums'][1] not in w['places'][p]['sums']:
                     notes.append(f'{s["step"]}: {p} is neither as it was nor as with an answer: {v["now"]}')
             notes += [f'{s["step"]}: says so without an answer: {x}' for x in whole_said(s) if NOT_SO.search(x) and x not in whole_said(w) + (whole_said(whole['seen'][i - 1]) if i else [])]   # or it was so before
-            if 'up to date;' in s['status'] and 'up to date;' not in w['status'] and whole['seen'][i - 1 if i else i]['status'] != s['status']:
+            if s['says_new'] and (not w['says_new'] or any(v['was'][:3] == v['now'][:3] != w['places'][p]['now'][:3] for p, v in s['places'].items())):   # it has looked today, it says, and yet a folder has not what it has with all answers
                 notes.append(f'{s["step"]}: says "up to date" without an answer: {s["status"][:200]}')
             a, b = r['seen'][-1], whole['seen'][-1]
             notes += [f'in the end {p} is another than with all answers: {v["now"]}, not {b["places"][p]["now"]}' for p, v in a['places'].items() if v['sums'][1] != b['places'][p]['sums'][1]]

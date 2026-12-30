@@ -1040,7 +1040,7 @@ class Case:
                 differs = [k for k in has if k in a and a[k] != has[k] and k not in self.half]
                 if fine and [k for k in differs if k not in status]:
                     self.note(f'{name}: `status` does not name what differs from the version: {[k for k in differs if k not in status]}')
-            if is_at and self.all.get(was) != self.all[is_at] and self.all[is_at] != self.versions[-1][1] and not self.mending:
+            if is_at and self.all.get(was) != self.all[is_at] and self.all[is_at] != self.versions[-1][1] and not self.mending and not any(self.all.get(x) == self.all[is_at] for x in at.values()):   # or it catches up with another copy
                 self.note(f'{name}: version {self.number(is_at)} was put there, but the author has another one there now')
             lost = [k for k, v in self.at_home(c, b, a).items() if v not in self.in_away().values()]   # moved says so
             older = [k for k in extra if k in b and any(k in x for x in self.all.values()) and k not in said + status]
@@ -1067,8 +1067,13 @@ class Case:
         # A version that waits is not downloaded.
         old = self.may_come(ripe) | {c for c in self.all if c not in [v[0] for v in self.versions]}
         young = [v[0] for v in self.versions if v[0] not in old]
-        if self.by_address and name == 'add' and not any(data(x['SKILL.md']) == b.get('SKILL.md') for b in before.values() for x in self.all.values()):
+        if self.by_address and name == 'add' and not self.knew and all(k == 'plain' for k in self.copies.values()) and not any(data(x['SKILL.md']) == b.get('SKILL.md') for b in before.values() for x in self.all.values()):
             young = []   # an address, and no copy with a SKILL.md as the author once had it: the latest version comes at once
+            if now and not any(self.all.get(self.base(c)) == self.versions[-1][1] for c in self.copies) and not re.search('ot finished|cannot be', status):
+                self.note(f'{name}: an address and an edited SKILL.md, and the latest version has not come')
+        for c in self.copies:
+            if name != 'install' and self.base(c) in young and self.all.get(at[c]) != self.all[self.base(c)]:
+                self.note(f'{name}: version {self.number(self.base(c))} was put there before its time')
         if name not in ('install',) and (any(y in q for y in young for q in asked) or self.versions[-1][0] in young and self.git_kind and any(' fetch' in q for q in asked)):
             self.note(f'{name}: a version that waits was downloaded: {[self.clean(q) for q in asked][:3]}')
         # Nothing left behind, nothing else touched.
@@ -1271,7 +1276,7 @@ BRANCHES = """
     on, days pass, another branch, look         | on, new version, day, withdrawn, day            | on, new version, day, undone, day, wait
     on, new version, day, another branch, day, wait                                                  | on, edit, another branch, day, wait"""
 MOVES = """
-    on, new version, day, moves, day, wait      | on, new version, days pass, moves, day, wait      | on, new version, moves, days pass, day, wait         | new version, moves, days pass, on, comes"""   # not a clone: where the skill is the whole repository, it cannot be led on into a folder of it
+    on, edit, new version, day, moves, day      | on, new version, day, moves, day, wait      | on, new version, days pass, moves, day, wait      | on, new version, moves, days pass, day, wait         | new version, moves, days pass, on, comes"""   # not a clone: where the skill is the whole repository, it cannot be led on into a folder of it
 
 
 def split(text):
