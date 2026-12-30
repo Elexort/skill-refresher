@@ -15,3 +15,25 @@ The step does find such faults. Two were put into copies of the sh script:
 2. Questions that are sent together come in another order each time, so of these now and then one is never silent in a run; it is then named under the chain, "always answered".
 3. GitHub alone: the chains have no skill from GitLab or Codeberg.
 4. The program's own renewal is asked for in these starts too, but the stand-in has no such repository, so only "there is none" and silence are seen there.
+
+## The checks for the new promises (part 1)
+
+They were tried on `7d1ce09`, which does not know of moving yet, and on `1c07032`, where single files are moved but not whole folders. What is odd there and belongs to steps still to come (whole folders, versions, clones) is not listed.
+
+**For the builder, on `1c07032`:**
+
+1. A start that is killed after it has made the folder for temporary files and before it has moved anything leaves that folder there, empty; the next start makes another. `old: on, edits, new version, comes broken at 14, day` (the same at 15 to 17). Nothing of the person's is touched.
+
+**Seen on `7d1ce09`, to be looked at again once clones are done:**
+
+2. `other clone new file: install`: "What lies there now stays until the new version can be put in its place" is said although ours has been put there in the same start.
+
+**The wait by the site's own log** (`BY_LOG` in `tests/paths.py`; None: a version may come by either count, True: by the log alone). With True today's version is odd in 10 of the 22 chains, as it should be: a version that has lain there for days waits once more, and one that was up two days ago, withdrawn, and published again an hour ago passes for old when the skill is turned on: `plain: new version, days pass, withdrawn, one day, published again, half a day, on, comes`.
+
+**What the promises leave open, and how the checks take it:**
+
+- A file of the person's own where the author brings a folder of that name: moved, for there is no other way. (The lead's answer to [D 1] speaks of a file under the name of a file, and of a folder in the way.)
+- `install` with the address, and a file of the person's own under a name that the version has too: moved, by "every file of the skill that is not as the author has it".
+- A clone with git's own lock left in it, or with a commit that only a tag has: may stay or be moved away as a whole.
+- An old copy that is exactly the author's and goes from a second folder (Codex): may be deleted instead of moved.
+- After a kill the answer of the next command need not say where the former skill lies, if the note does.

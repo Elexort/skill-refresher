@@ -866,7 +866,7 @@ class Folders(Case):
     def at_home(self, c, b, a):
         """As there; the author is any of the sources, `gh skill` has written into a SKILL.md, a fork has a file more"""
         here = self.all_here()
-        return {k: v for k, v in b.items() if k != '.git' and (not k.startswith('.skill-refresher/') or v in self.precious or b'mine' in v) and a.get(k) != v and v.strip(b'\0') and v not in here and not self.is_theirs(k, v)}
+        return {k: v for k, v in b.items() if k != '.git' and (not k.startswith('.skill-refresher/') or v in self.precious or v.startswith(b'mine too')) and a.get(k) != v and v.strip(b'\0') and v not in here and not self.is_theirs(k, v)}
 
     def is_theirs(self, k, v):
         known = {data(x) for files in self.all.values() for x in files.values()} | {data(x) for vs in self.versions.values() for files, _ in vs for x in files.values()} | {b'by the fork\n'}
