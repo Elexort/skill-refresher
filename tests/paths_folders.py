@@ -1102,7 +1102,7 @@ class Folders(Case):
                     return [x + ' behind the link' for x in new] + ['left']
                 if 'to shared' in kind:
                     return None
-                return new
+                return [*new, *(['left'] if kept and who == target and n in self.newest(target, name) else [])]
             if lies == 'git':
                 if self.unpushed(place):
                     return ['left']
