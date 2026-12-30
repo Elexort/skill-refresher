@@ -7,11 +7,14 @@ Commits, both scripts each, with README, CHANGELOG, tests: (0) a second question
 
 ## In
 
-(0) to (7), the wait by the log, the loose ends (`work/loose-ends/list.md` has what is left).
+(0) to (7), the wait by the log, the loose ends: accepted. The mends of `review-1.md` (all seven, with one `move_away` in place of `move_out` and `away_whole`), the command for Windows
+spelled `powershell -NoProfile -Command`, git hidden from the tests on macOS too, the complaint of macOS's sh after Ctrl+C.
 
 ## Next
 
-`documents.md` here has the lines for the lead's documents. The report is given. Then what the review and the chains find, in one batch (the tester's findings on `64a584d` are in `chains/findings.md`), and at the very end (8), the long lines, with a check in the tests; the whole suite once.
+1. The run of the mends at GitHub on the three systems: above all `to_another_disk` on macOS, whose small image could not be tried here. Then the report to the coordinator.
+2. Later, in one batch: part 2 of the review (clones, the wait, the search) and the last chains.
+3. Only then (8), the long lines, as the very last commit, with a check in the tests.
 
 ## Decided
 
@@ -26,3 +29,7 @@ Commits, both scripts each, with README, CHANGELOG, tests: (0) a second question
 - The chains' `wait broken off` uses a folder in the way as an obstacle, which moves now.
 - (5): a skill cloned as a submodule or a worktree is not replaced any more, and named; an entry of a worktree that is gone keeps the clone until `git worktree prune`; what only a tag has, and commits inside submodules, go along with the folder.
 - [L 3]: of equals the search takes the shorter path, `moved` none, the dialogue asks.
+- The mends: another disk is told by a hard link tried between two folders of ours; where that fails, it is copied, the copy is held against the original, then the original is deleted. After a failed `mv` nothing is deleted.
+- No function for the patterns of BASE: each use is one short comparison, so it would be neither shorter nor clearer.
+- 200 random chains (seed 4711): 5 odd, the same five with the scripts before the mends, nothing lost in any of them.
+- For the tester: the made-up `mv` for another disk in `tests/paths_folders.py` (`SR_FAR`) is not reached any more, sh copies with `cp -RPp` and deletes with `rm`; `ln`, `cp` and `rm` shift the numbers of "broken at N".

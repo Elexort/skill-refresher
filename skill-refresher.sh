@@ -1409,7 +1409,7 @@ settle() {   # brings the folders to the version whose time has come. 2: no answ
         why= again=
         case $was in
             ok|out) ;;
-            in) ! { go_on "$d" && gives_way "$d" "$with" && [ -f "$T/plan.$n" ] && exchange "$d" "$T/plan.$n"; } || was=ok ;;
+            in) ! { go_on "$d" && gives_way "$d" "$with" && [ -f "$T/plan.$n" ] && exchange "$d" "$T/plan.$n"; } || [ -z "$came" ] || was=ok ;;
             *) if [ -f "$T/plan.$n" ]; then ! place "$d" "$T/plan.$n" || was=ok; elif [ "$with" != '?' ] && [ -e "$d/.git" ]; then ! pull "$d" || was=ok; fi ;;
         esac
         went_wrong "$d"
@@ -1633,7 +1633,9 @@ linked() {   # is there a link on the way to the file?
 }
 authors() {   # authors FOLDER THING: may it be deleted there? Only what is exactly as the author once had it, or empty, or nothing but zeros; a folder, if there is nothing else in it. See known_files
     if [ -L "$1/$2" ]; then return 1
-    elif [ -d "$1/$2" ]; then find "$1/$2" ! -type d | while IFS= read -r q; do authors "$1" "${q#"$1/"}" || exit 1; done
+    elif [ -d "$1/$2" ]; then find "$1/$2" ! -type d > "$T/inside" 2>/dev/null || return 1   # what cannot be read is not the author's
+        while IFS= read -r q; do authors "$1" "${q#"$1/"}" || return 1; done < "$T/inside"
+    elif [ ! -f "$1/$2" ]; then return 1
     else spoilt "$1/$2" - || hashes "$1/$2" | { while read -r h; do ! grep -qxF "$h $2" "$T/known" || exit 0; done; exit 1; }; fi
 }
 place() {   # place FOLDER PLAN: all that is new goes into the working folder first, and then the list of what is to be done; from there on finish does it, now or at the next start
@@ -1667,10 +1669,13 @@ finish() {   # finish FOLDER: does what the list in its working folder says, as 
             drop|away) [ $what = away ] || { same "$q" $hash && rm -f "${q:?}"; } || continue   # it may have been edited since
                 while [ "$file" != "${file%/*}" ]; do file=${file%/*}; rmdir "${1:?}/${file:?}" 2>/dev/null || break; done ;;
             put*) [ -f "$stage/$k" ] || continue
+                why="cannot replace $(shown "$file")" again=" "
+                [ -z "$(theirs "$1" "$file")" ] || break   # it has been edited while others were on their way: it moves at the next start
                 # What still stands in the way is the author's.
                 p=$file; while [ "$p" != "${p%/*}" ]; do p=${p%/*}; [ -d "$1/$p" ] || rm -f "${1:?}/${p:?}" 2>/dev/null; done
                 [ ! -d "$q" ] || rm -rf "${1:?}/${file:?}" 2>/dev/null
-                { mkdir -p "$(dirname "$q")" && mv -f "$stage/$k" "$q"; } || { why="cannot replace $(shown "$file")" again=" "; break; } ;;
+                mkdir -p "$(dirname "$q")" && [ ! -d "$q" ] && mv -f "$stage/$k" "$q" || break
+                why= again= ;;
         esac
     done < "$stage/plan" 2>/dev/null
     [ -n "$why" ] || rm -rf "${stage:?}" 2>/dev/null
@@ -1679,48 +1684,77 @@ finish() {   # finish FOLDER: does what the list in its working folder says, as 
 }
 what_goes() {   # what_goes FOLDER: what stands in the place of the files in its working folder and is not the author's now; and what the plan sends away
     k=0; while read -r what hash file; do k=$((k + 1)); [ -f "$stage/$k" ] || [ $what = away ] || continue
-        p=$file; until there "$1/$p" || [ "$p" = "${p%/*}" ]; do p=${p%/*}; done
-        there "$1/$p" && { [ "$p" = "$file" ] || [ ! -d "$1/$p" ]; } || continue
-        authors "$1" "$p" || note "$p"
+        theirs "$1" "$file"
     done < "$stage/plan" | awk '!was[$0]++'
+}
+theirs() {   # theirs FOLDER FILE: what stands in the place of the file and is not the author's now, if anything. See known_files
+    p=$2; until there "$1/$p" || [ "$p" = "${p%/*}" ]; do p=${p%/*}; done
+    there "$1/$p" && { [ "$p" = "$2" ] || [ ! -d "$1/$p" ]; } || return 0
+    authors "$1" "$p" || note "$p"
 }
 
 # ---- What stands in the way is moved to the computer's folder for temporary files, and a note in the skill's folder says so ----
+# These words are read again, from the notes that lie on people's disks (still_away). With others the program would no longer know what those tell of, and delete them: new words only beside these.
 AT_NOW="is now in " ALL_THERE="all that was there" ALL_IN="all that was in "
 away_for() {   # away_for FOLDER: sets to, where the things of this folder go. 1: says why not
     # A start that was killed may have left an empty one.
-    [ -d "$away_to" ] || for left_empty in "$AWAY/$NAME-$skill"-????-??-??-??????; do [ ! -d "$left_empty" ] || [ -n "$(find "$left_empty" ! -type d 2>&1 | head -n 1)" ] || find "$left_empty" -depth -type d -exec rmdir {} \; 2>/dev/null; done
+    [ -d "$away_to" ] || for left_empty in "$AWAY/$NAME-$skill"-????-??-??-??????; do rm -f "$left_empty/note" 2>/dev/null; [ ! -d "$left_empty" ] || [ -n "$(find "$left_empty" ! -type d 2>&1 | head -n 1)" ] || find "$left_empty" -depth -type d -exec rmdir {} \; 2>/dev/null; done
     [ -d "$away_to" ] || away_to=$(mktemp -d "$AWAY/$NAME-$skill-$(date +%Y-%m-%d)-XXXXXX" 2>/dev/null) || { away_to=; why="nothing can be written to $AWAY" again=" "; return 1; }
     to=${1#"$HOME/"}; to=$away_to/$(printf %s "$to" | sed 's,^[./]*,,; s,/[.]*,-,g; s,[[:blank:]],-,g')   # without the dots that would hide it from whoever looks
     k=1 first_to=$to; while there "$to"; do k=$((k + 1)) to=$first_to-$k; done
 }
-send_away() {   # send_away THING PLACE: whole, or not at all
+send_away() {   # send_away THING PLACE: whole, or not at all. far: to another disk. 1: says in said why not
     [ -L "$1" ] || [ -w "$1" ] || chmod u+w "$1" 2>/dev/null
-    if ! { mkdir -p "$(dirname "$2")" && mv "$1" "$2"; }; then
-        # To another disk mv copies first and then deletes. If nothing is deleted yet, half a copy goes; else all of it has been copied.
-        there "$2" || return 1
-        if (cd "$(dirname "$2")" && find "./${2##*/}" ! -type d) | while IFS= read -r x; do there "$1${x#"./${2##*/}"}" || exit 1; done; then rm -rf "${2:?}"; return 1; fi
-        find "$1" -type d -exec chmod u+w {} +; rm -rf "${1:?}"; ! there "$1" || return 1
-    fi 2>/dev/null
-    find "$2" ! -type l -exec touch -a {} + 2>/dev/null; return 0   # the system clears by the last use: what is old already would be gone tomorrow
+    if mkdir -p "$(dirname "$2")" && if [ -n "$far" ]; then copy_away "$1" "$2"; else mv "$1" "$2"; fi; then
+        find "$2" ! -type l -exec touch -a {} +; return 0   # the system clears by the last use: what is old already would be gone tomorrow
+    fi 2> "$T/said"
+    said=$(head -n 1 "$T/said"); said=${said##*: }; return 1   # what lies there now stays: nobody can tell whether mv has copied after all, and begun to delete
 }
-move_out() {   # move_out FOLDER: all that $T/goes names. First the note, so that nothing is ever moved without one. 1: something cannot be moved, says why; then all is as it was
-    away_for "$1" || return 1
-    rm -f "$T/note.was"; [ ! -f "$1/$NOTE" ] || cp "$1/$NOTE" "$T/note.was"
-    while IFS= read -r f; do (cd "$1" && find "./$f" ! -type d 2>/dev/null); done < "$T/goes" | sed 's,^\./,,' | sort > "$T/names_there"
-    names=$(ten_of "$T/names_there"); write_note "$1" "$names" "$stage" || { why="cannot write there" again=" "; return 1; }
-    while IFS= read -r f; do send_away "$1/$f" "$to/$f" || { why="$(shown "$f") cannot be moved to $AWAY" again=" "; break; }; done < "$T/goes"
-    [ -n "$why" ] || { printf '%s\t%s\t%s\n' "$1" "$names" "$to" >> "$T/moved"; return 0; }
-    while IFS= read -r f; do ! there "$to/$f" || there "$1/$f" || mv "$to/$f" "$1/$f"; done < "$T/goes" 2>/dev/null
-    [ -z "$(find "$to" ! -type d 2>/dev/null)" ] || return 1   # something is there still, and the note says so
-    note_as_before "$1"; return 1
+copy_away() {   # copy_away THING PLACE: it is copied, the copy is held against what is there, and only then that is deleted
+    cp -RPp "$1" "$2"
+    if copied "$1" "$2"; then clear_away "$1"; ! there "$1"; return $?; fi
+    echo "the copy is not the same" >&2; clear_away "$2" 2>/dev/null; return 1
+}
+copied() {   # copied THING COPY: is all of it in the copy, each file the same? A name may have a line break in it, so there is no list; and what cannot be read is not the same
+    [ -z "$(find "$1" -exec sh -c 'it=$1 copy=$2; shift 2
+        for a; do b=$copy${a#"$it"}
+            if [ -L "$a" ]; then [ -L "$b" ] && [ "$(readlink "$a")" = "$(readlink "$b")" ]
+            elif [ -L "$b" ]; then false
+            elif [ -d "$a" ]; then [ -d "$b" ]
+            elif [ -f "$a" ]; then [ -f "$b" ] && cmp -s "$a" "$b"
+            else [ -e "$b" ]; fi || echo no
+        done' - "$1" "$2" {} + 2>/dev/null || echo no)" ]
+}
+clear_away() { [ -L "$1" ] || find "$1" -type d -exec chmod u+rwx {} \; ; rm -rf "${1:?}"; }   # clear_away THING: also with folders in it that nothing may be written in
+move_out() {   # move_out FOLDER: all that $T/goes names. 1: says why not; then all is as it was
+    while IFS= read -r thing; do
+        (cd "$1" && find "./$thing" ! -type d) || { why="$(shown "$thing") cannot be moved to $AWAY: not all of it can be read" again=" "; return 1; }
+    done < "$T/goes" > "$T/part" 2>/dev/null
+    sed 's,^\./,,' "$T/part" | sort > "$T/names_there"
+    move_away "$1" "$1" "$1" "$(ten_of "$T/names_there")" "$stage"
+}
+move_away() {   # move_away FOLDER FROM AT NAMES WORKING_FOLDER: what $T/goes names in FROM goes, an empty line is FROM itself. First the note, in the folder AT, so that nothing is ever moved without one. 1: something cannot be moved, says why; then all is as it was
+    why=; away_for "$1" || return 1
+    rm -f "$T/note.was"; [ ! -f "$3/$NOTE" ] || cp "$3/$NOTE" "$T/note.was"
+    # Neither mv nor df says for certain whether something would only be renamed; a hard link is made on one disk only.
+    far=1; { ! { echo > "$5/note" && ln "$5/note" "$away_to/note"; } || far=; rm -f "$5/note" "$away_to/note"; } 2>/dev/null
+    if write_note "$3" "$4" "$5" "$2"; then
+        while IFS= read -r thing; do said=
+            send_away "$2${thing:+/$thing}" "$to${thing:+/$thing}" || { why="$([ -z "$thing" ] && echo it || shown "$thing") cannot be moved to $AWAY${said:+: $said}" again=" "; break; }
+        done < "$T/goes"
+        [ -n "$why" ] || { printf '%s\t%s\t%s\n' "$1" "$4" "$to" >> "$T/moved"; return 0; }
+        while IFS= read -r thing; do ! there "$to${thing:+/$thing}" || there "$2${thing:+/$thing}" || send_away "$to${thing:+/$thing}" "$2${thing:+/$thing}"; done < "$T/goes"
+    else why="cannot write there" again=" "; fi
+    if [ -n "$(find "$to" ! -type d 2>/dev/null | head -n 1)" ]; then [ "$2" = "$3" ] || cp "$3/$NOTE" "$2/$NOTE" 2>/dev/null   # part of it is there still, and the note has to say so
+    else note_as_before "$3" 2>/dev/null; fi
+    return 1
 }
 note_as_before() {   # note_as_before FOLDER: nothing has moved after all
     if [ -f "$T/note.was" ]; then cp "$T/note.was" "$1/$NOTE"; else rm -f "${1:?}/${NOTE:?}" 2>/dev/null; fi
     [ -z "$away_to" ] || find "$away_to" -depth -type d -exec rmdir {} \; 2>/dev/null
 }
 write_note() {   # write_note FOLDER NAMES WORKING_FOLDER [ANOTHER_FOLDER]: what goes now, and to where, after what the note says already, and what that of the other folder says
-    { still_away "$1"; [ -z "$4" ] || still_away "$4"; } > "$T/still"; [ -n "$2" ] || [ -s "$T/still" ] || return 0
+    { still_away "$1"; [ "${4:-$1}" = "$1" ] || still_away "$4"; } > "$T/still"; [ -n "$2" ] || [ -s "$T/still" ] || return 0
     { note "Written by $NAME, for the person whose computer this is. Nothing has to be done." \
         "What stood in the way of the author's files was moved out of this folder, not deleted. It is in the computer's folder for temporary files, which the system may clear at any time: what is not there any more is gone. This note may be deleted."
         while IFS='	' read -r at names_then at_now; do note "$at: $names_then" "$AT_NOW$at_now"; done < "$T/still"
@@ -1764,21 +1798,26 @@ exchange() {   # exchange FOLDER [PLAN]: ours comes in the place of what is ther
     if [ -n "$2" ]; then { place "$by/part" "$2" && mv "$by/part" "$by/new"; } 2>/dev/null || { rm -rf "${by:?}" 2>/dev/null; return 1; }; fi
     hold
     if mv "$1" "$by/old" 2>/dev/null; then go_on "$1"
-    else rm -rf "${by:?}" 2>/dev/null; why="it cannot be replaced: nothing may be written there, or something is at work in this folder" again=" "; false; fi
+    else rm -rf "${by:?}/new" 2>/dev/null; rmdir "$by" 2>/dev/null; why="it cannot be replaced: nothing may be written there, or something is at work in this folder" again=" "; false; fi
     result=$?; release; return $result
 }
 go_on() {   # go_on FOLDER: what is left of an exchange; no host is asked. Sets came, if ours has come there. 1: says why not
     by=$(beside "$1") why= again= came=; there "$by" || return 0
     hold; rm -rf "${by:?}/part" 2>/dev/null
+    was_full=; ! filled "$1" || was_full=1   # looked at once: if somebody fills the place while the former folder is on its way, ours waits, and the note in it
     at=$(ok_ones | head -n 1)   # where the note goes: into what is or will be in the place, else beside ours in another program
-    if [ -d "$1" ] && [ ! -L "$1" ] && filled "$1"; then at=$1; elif [ -d "$by/new" ] && ! filled "$1"; then at=$by/new; fi
+    if [ -n "$was_full" ] && [ -d "$1" ] && [ ! -L "$1" ]; then at=$1; elif [ -d "$by/new" ] && [ -z "$was_full" ]; then at=$by/new; fi
     if [ -L "$by/old" ]; then rm -f "${by:?}/old" 2>/dev/null
     elif [ -e "$by/old" ]; then
         names=$ALL_THERE; [ -d "$by/new" ] || names="$ALL_IN$(short "$1")"
-        away_whole "$1" || { release; return 1; }
+        why="it stays until the skill is in place elsewhere" again=" "; echo > "$T/goes"
+        if [ -z "$at" ] || ! move_away "$1" "$by/old" "$at" "$names" "$by"; then   # it comes back to its place
+            { ! filled "$1" && { ! there "$1" || rmdir "$1"; } && mv "$by/old" "$1"; } 2>/dev/null || why="$why; what was there before is in $(short "$by/old")"
+            rm -rf "${by:?}/new" "${by:?}/note" 2>/dev/null; rmdir "$by" 2>/dev/null; release; return 1
+        fi
     fi
     if [ -d "$by/new" ]; then
-        if filled "$1"; then [ -z "$at" ] || write_note "$at" "" "$by" "$by/new"   # somebody has put something there since, and it is theirs
+        if [ -n "$was_full" ]; then [ -z "$at" ] || write_note "$at" "" "$by" "$by/new"   # somebody has put something there since, and it is theirs
         else
             [ ! -d "$1" ] || { write_note "$by/new" "" "$by" "$1"; rm -f "${1:?}/${NOTE:?}" 2>/dev/null; rmdir "$1"; } 2>/dev/null
             { ! there "$1" && mv "$by/new" "$1"; } 2>/dev/null || { why="cannot write there" again=" "; release; return 1; }
@@ -1786,19 +1825,6 @@ go_on() {   # go_on FOLDER: what is left of an exchange; no host is asked. Sets 
         fi
     fi
     rm -rf "${by:?}/new" "${by:?}/note" 2>/dev/null; rmdir "$by" 2>/dev/null; release
-}
-away_whole() {   # away_whole FOLDER: what was there goes, and the note at the folder "at" says so. 1: it is back in its place, says why
-    rm -f "$T/note.was"; to=; [ ! -f "$at/$NOTE" ] || cp "$at/$NOTE" "$T/note.was"
-    if [ -z "$at" ]; then why="it stays until the skill is in place elsewhere" again=" "
-    elif away_for "$1"; then
-        write_note "$at" "$names" "$by" "$by/old" || why="cannot write there" again=" "
-        [ -n "$why" ] || send_away "$by/old" "$to" || why="it cannot be moved to $AWAY" again=" "
-    fi
-    [ -n "$why" ] || { printf '%s\t%s\t%s\n' "$1" "$names" "$to" >> "$T/moved"; return 0; }
-    if [ -n "$to" ] && [ -n "$(find "$to" ! -type d 2>/dev/null | head -n 1)" ]; then cp "$at/$NOTE" "$by/old/$NOTE"   # part of it has gone, and the note has to say so
-    elif [ -n "$at" ]; then note_as_before "$at"; fi 2>/dev/null
-    { ! filled "$1" && { ! there "$1" || rmdir "$1"; } && mv "$by/old" "$1"; } 2>/dev/null || why="$why; what was there before is in $(short "$by/old")"
-    rm -rf "${by:?}/new" 2>/dev/null; rmdir "$by" 2>/dev/null; return 1
 }
 go_on_all() {   # whatever was broken off comes to its end; no host is asked. What does not, into $T/stuck, for people
     : > "$T/stuck"; : > "$T/dir.new"
@@ -2071,7 +2097,9 @@ able() {   # whatever a silent run needs is checked before anything is installed
         Darwin) command -v launchctl >/dev/null 2>&1 || die "launchctl is missing. Nothing was installed." ;;
         Linux) systemctl --user show-environment >/dev/null 2>&1 ||
             die "updates in the background need systemd, and it is not running for this user. Nothing was installed." ;;
-        MINGW*|MSYS*|CYGWIN*) die "Windows has a script of its own. Nothing was installed. Run this instead: $(echo "powershell -c \"& ([scriptblock]::Create((irm ${WEB}raw.githubusercontent.com/$OWNER/$NAME/main/$NAME.ps1)))${typed:+ $typed}\"" | whole)" ;;
+        MINGW*|MSYS*|CYGWIN*) c="irm ${WEB}raw.githubusercontent.com/$OWNER/$NAME/main/$NAME.ps1"   # the command as in README: spelled otherwise it is a trojan for Windows Defender
+            if [ -n "$typed" ]; then c="& ([scriptblock]::Create(($c))) $typed"; else c="$c | iex"; fi
+            die "Windows has a script of its own. Nothing was installed. Run this instead: $(echo "powershell -NoProfile -Command \"$c\"" | whole)" ;;
         *) die "$OS is not supported. Nothing was installed." ;;
     esac
 }
@@ -2645,7 +2673,8 @@ tell_before() {   # tell_before INDENT: from where it was until now, and what is
     done < "$T/before"
     : > "$T/stays"; : > "$T/stays_yet"
     while read -r was with d; do
-        case $was/$with in in/*|out/*) known=$(whose_was "$d"); echo "$(short "$d")${known:+ ($known)}" >> "$T/stays_yet" ;; yes/*) short "$d" >> "$T/stays" ;; esac
+        case $was/$with in in/*|out/*) gives_way "$d" "$with" || continue   # it has gone, and ours could not come
+            known=$(whose_was "$d"); echo "$(short "$d")${known:+ ($known)}" >> "$T/stays_yet" ;; yes/*) short "$d" >> "$T/stays" ;; esac
     done < "$T/dir"
     [ ! -s "$T/stays_yet" ] || say "$1What lies there now stays until the new version can be put in its place, and is moved away then: $(listed_in "$T/stays_yet")."
     [ ! -s "$T/stays" ] || say "$1What lies there now stays until the new version can be put there: $(listed_in "$T/stays")."
@@ -2694,7 +2723,7 @@ report_places() {   # what is said when a new skill is installed. 1: it is in no
     # With another source than before, all its folders have changed.
     [ -z "$until_now" ] || { ok_ones | programs_with | grep -vxF -f "$T/names" > "$T/part"; cat "$T/part" >> "$T/names"; }
     if [ ! -s "$T/names" ]; then
-        [ -n "$waiting" ] && [ -z "$refused$error" ] && unfinished || { say "$skill: $(outcome)."; tell_before ""; return 1; }
+        [ -n "$waiting" ] && [ -z "$refused$error" ] && unfinished || { say "$skill: $(outcome)."; tell_before ""; cat "$T/notes" "$T/odd" | show; return 1; }
         say "Done. $skill will be there as soon as its version has waited, as in the other folders: $(outcome)."; tell_before ""; cat "$T/notes" "$T/odd" | show; left_alone ""; return 0
     fi
     say "Done. $skill is installed: $(listed_in "$T/names"). It will update itself from now on."
@@ -2792,11 +2821,11 @@ remove() {   # remove SKILL. Whatever moment it is killed at, "leaving" is still
     hold
     skill=$1 S=$ROOT/$1; [ ! -f "$S/state" ] || mv -f "$S/state" "$S/leaving"   # a run that is going on stops when it sees this
     i=0 quiet=; until { lock "$S" && quiet=1; } || [ ! -d "$S" ] || [ $i -ge 15 ]; do sleep 1; i=$((i + 1)); done
-    load "$S" leaving
+    load "$S" leaving; was_known=$?
     [ -z "$quiet" ] || { go_on_all; while IFS= read -r line; do say "$1: $line"; done < "$T/stuck"; }   # else somebody may be putting files there
     [ -z "$quiet" ] || folders_of "$T/dir" | while IFS= read -r d; do [ -e "$d/.git" ] || { rm -rf "${d:?}/.${NAME:?}" 2>/dev/null; rmdir "$d" 2>/dev/null; }; done
     grep -v -e '^in ' -e '^out ' "$T/dir" > "$T/part"
-    nowhere=; [ ! -s "$T/dir" ] || nowhere="It had not been installed yet."; ! grep -qv '^add ' "$T/part" || nowhere="It is in none of its folders any more."
+    nowhere="It is in none of its folders any more."; [ ! -s "$T/dir" ] || grep -qv '^add ' "$T/part" || nowhere="It had not been installed yet."; [ $was_known = 0 ] || nowhere=
     folders_of "$T/part" > "$T/names_there"; while IFS= read -r d; do [ ! -f "$d/SKILL.md" ] || nowhere=; done < "$T/names_there"
     unschedule "$1"
     # leaving last; and where another start is still at work the next command goes on from it.

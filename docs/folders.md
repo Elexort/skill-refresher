@@ -81,17 +81,19 @@ is one that the author never had there):
 
 ## What is moved away
 
-- First the note, then the move, then ours, so that nothing is ever moved without a note (`move_out` for single things,
-  `away_whole` for a folder). All or nothing: if one thing cannot be moved, the rest is put back, nothing is replaced in that
-  folder, and the reason is said.
+- First the note, then the move, then ours, so that nothing is ever moved without a note (`move_away`, for single things and for
+  a whole folder). All or nothing: if one thing cannot be moved, the rest is put back, nothing is replaced in that folder, and
+  the reason is said. What cannot be read counts as the person's, and cannot be moved.
 - The program reads its note again (`still_away`): what is not there any more is left out when it writes the next one, `status`
   tells the rest, and when nothing is left the note goes (`note_over`). So its words `AT_NOW`, `ALL_THERE`, `ALL_IN` have to be
   understood by later versions too.
 - One folder for each start, `skill-refresher-<skill>-<date>-XXXXXX/` in `AWAY`: `%TEMP%`, or `/var/tmp`, for `/tmp` is emptied at
   a restart. In it the names of the places, without blanks and without the dots that would hide them. What was moved is touched:
   the system clears by the last use, and what is old already would be gone tomorrow.
-- To another disk `mv` copies and then deletes; on Windows we do so ourselves (`Move-Folder`: copy, compare the hashes, delete).
-  Half a copy is deleted.
+- To another disk it is copied, the copy is held against what is there, and only then that is deleted (`copy_away`, `copied`;
+  `Copy-Folder`, `Test-Copied`); a copy that is not whole is deleted. Never by `mv` alone: after a failure nobody can tell whether
+  it had begun to delete, and a file that is missing by then may just as well have gone by itself. Whether it is another disk only a
+  hard link tells for certain (`far`): `df` does not know the subvolumes of btrfs.
 - `.git` holds read-only files, and paths in the folder for temporary files may get longer than 260 letters: on Windows go through
   `Move-Folder` and `Remove-Folder`.
 
@@ -103,9 +105,10 @@ is one that the author never had there):
   an address another skill never gives way. Where the dialogue proposes a source and a person says yes (`agree`), the skill's
   files go in, and whatever else lies there stays.
 - `exchange`: ours is built whole in `.skill-refresher.<skill>/new` beside the place, the note in it. The folder is renamed to
-  `old` there, which Windows refuses at once if a program is at work in it, and then nothing has changed; `old` goes to the folder
-  for temporary files; `new` is renamed into the place. What gives way with nothing in its place (`out`) goes last, when ours is
-  everywhere (`see_out`).
+  `old` there, which Windows refuses at once if a program is at work in it, and then nothing has changed; `old` goes to the
+  folder for temporary files; `new` is renamed into the place. That place is looked at once, before the move, which may take
+  minutes: if somebody fills it meanwhile, ours waits beside it with the note in it, and the folder does not count as `ok`.
+  What gives way with nothing in its place (`out`) goes last, when ours is everywhere (`see_out`).
 - What was put into the empty place between two starts is never written over: it is moved away if an address was given, else it is
   left and named.
 - A clone goes with `.git` and all new files, if `unsent` finds nothing in it that is nowhere else (see below).
@@ -128,7 +131,8 @@ finished.
   state is saved. Then, folder by folder, all files go into the working folder `<skill>/.skill-refresher/`, then the list of what
   is to be done (`place`). From there on `finish` does it, now or at the next start; without the list nothing had begun, and the
   working folder is thrown away. SKILL.md comes last, then the folder counts as `ok`. `finish` first sees whether every file can
-  be replaced (`can`), or touches nothing there.
+  be replaced (`can`), or touches nothing there. Right before a file is written over it is looked at once more (`theirs`): it may
+  have been edited while others were being moved. Then it stops there, and the next start moves that one too.
 - Of an exchange what lies beside the place tells what is left to do (`go_on`): `part` is thrown away, `old` goes, `new` comes.
 - The daily run, `add` with a name and the dialogue finish it with the host, even if a newer version has come out meanwhile.
   `remove`, and `install` and `add` with an address, first finish it without one (`go_on_all`), or, if not all files had come,

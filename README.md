@@ -32,7 +32,7 @@ curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-
 Windows 10 version 1809 and newer. Open PowerShell or the command prompt and paste:
 
 ```
-powershell -c "irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1 | iex"
+powershell -NoProfile -Command "irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1 | iex"
 ```
 
 The program finds your skills and explains at every step what to do. Until you turn something on, nothing on the computer
@@ -80,7 +80,7 @@ curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-
 Windows, from any terminal:
 
 ```
-powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) add exa-search --safe-days 2"
+powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) add exa-search --safe-days 2"
 ```
 
 `exa-search` stands for the name of an installed skill. The program finds out by itself where it is from and turns its updates
@@ -119,7 +119,7 @@ curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-
 Windows:
 
 ```
-powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search"
+powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search"
 ```
 
 The latest version is installed at once, only the later ones wait. If a program can already read the universal folder, no

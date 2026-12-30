@@ -6,7 +6,7 @@
                                          under the name test-skill
     AWK=mawk python3 tests/test.py       with another awk
 """
-import collections, concurrent.futures, datetime, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, textwrap, threading, time, traceback, urllib.parse
+import collections, concurrent.futures, contextlib, datetime, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, textwrap, threading, time, traceback, urllib.parse
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hosts, names, terminal
@@ -39,7 +39,7 @@ def check(what, ok, more=''):
 
 
 # The shell, or a tool that the script has started, complains: the script has tripped over its own text, even if what it did looks right.
-COMPLAINT = re.compile(r'(?m)^.*(Illegal number|integer expression|operator expected|unexpected operator|[Ss]yntax error|[Bb]ad substitution|: (command )?not found$|No such file or directory|Permission denied|'
+COMPLAINT = re.compile(r'(?m)^(?!.* cannot be moved to ).*(Illegal number|integer expression|operator expected|unexpected operator|[Ss]yntax error|[Bb]ad substitution|: (command )?not found$|No such file or directory|Permission denied|'
                        r'^(awk|sed|grep|cut|sort|cat|mv|cp|rm|tr|head|tail|date|wc|paste|find|mkdir|ls|ln|chmod): |CategoryInfo|FullyQualifiedErrorId).*$')
 
 
@@ -101,6 +101,8 @@ def patched(version=None, web=None, stubs=True):
     if stubs:
         was.update({'$SecondTry = 2 ': '$SecondTry = 0 '} if WINDOWS else {'\nSECOND_TRY=2 ': '\nSECOND_TRY=0 '})
         was.update({"$AwayTo = \"$([Environment]::GetFolderPath('LocalApplicationData'))\\Temp\"": '$AwayTo = $env:SR_AWAY'} if WINDOWS else {'\nAWAY=/var/tmp ': '\nAWAY=$SR_AWAY '})
+        if not WINDOWS:   # where git may lie although PATH does not say so: see without_git
+            was['PATH=$PATH:/opt/homebrew/bin:/usr/local/bin '] = 'PATH=$PATH${SR_PATH-:/opt/homebrew/bin:/usr/local/bin} '
     for k, v in was.items():
         assert t.count(k) == 1, k
         t = t.replace(k, v)
@@ -820,7 +822,7 @@ def without_git(h):
                 if not f.startswith('git') and not (bare / f).is_symlink():
                     (bare / f).symlink_to(os.path.join(d, f))
         path = f'{WORK / "bin"}:{bare}'
-    h.env = lambda: {**with_it(), 'PATH': path}
+    h.env = lambda: {**with_it(), 'PATH': path, 'SR_PATH': ''}
     return lambda: setattr(h, 'env', with_it)
 
 
@@ -977,6 +979,212 @@ def clones_with_commits_of_the_person():
     check('one that only a tag has goes along', h.code == 0 and h.has(CLAUDE, LATER) and '.git/refs/tags/mine' in h.moved(CLAUDE), h.out)
 
 
+@contextlib.contextmanager
+def another_disk():
+    """A folder on another disk than the home folders: in Linux in /dev/shm, on macOS on a small image, on Windows on drive D:, or else a path that counts as another disk for [IO.Directory]::Move. None if there is none."""
+    far = image = None
+    if WINDOWS:
+        there = pathlib.Path('D:/') if WORK.drive.upper() != 'D:' and os.path.isdir('D:/') and os.access('D:/', os.W_OK) else None
+    elif MAC:
+        image, there = WORK / 'disk.dmg', WORK / 'disk'
+        subprocess.run(['hdiutil', 'create', '-quiet', '-size', '24m', '-fs', 'HFS+', '-volname', 'sr', str(image)], check=True)
+        subprocess.run(['hdiutil', 'attach', '-quiet', '-nobrowse', '-mountpoint', str(there), str(image)], check=True)
+    else:
+        there = pathlib.Path('/dev/shm') if os.path.isdir('/dev/shm') and os.stat('/dev/shm').st_dev != os.stat(WORK).st_dev else None
+    try:
+        if there:
+            far = pathlib.Path(tempfile.mkdtemp(prefix='sr-', dir=there))
+        elif WINDOWS:
+            far = pathlib.Path(f'\\\\?\\{tempfile.mkdtemp(dir=WORK)}')
+        yield far
+    finally:
+        if far:
+            wipe(far)
+        if image:
+            subprocess.run(['hdiutil', 'detach', '-quiet', '-force', str(there)])
+
+
+@contextlib.contextmanager
+def meanwhile(when, do):
+    """While the program is at work: do() as soon as when() holds, once. What comes back is not empty then."""
+    over, done = threading.Event(), []
+
+    def watch():
+        while not over.is_set():
+            if when():
+                do()
+                done.append(1)
+                return
+            time.sleep(0)
+
+    t = threading.Thread(target=watch)
+    t.start()
+    try:
+        yield done
+    finally:
+        over.set()
+        t.join()
+
+
+def readable(path, yes):
+    """May the person themselves read this file or folder?"""
+    if WINDOWS:
+        subprocess.run(['icacls', str(path), *(['/remove:d', '*S-1-1-0'] if yes else ['/deny', '*S-1-1-0:(RD)'])], check=True, capture_output=True)
+    else:
+        path.chmod((0o755 if path.is_dir() else 0o644) if yes else 0)
+
+
+def all_in(folder):
+    """What lies there, folders and links too: {path: bytes, or what it is}"""
+    return {p.relative_to(folder).as_posix(): os.readlink(p) if p.is_symlink() else 'a folder' if p.is_dir() else p.read_bytes() for p in folder.rglob('*')}
+
+
+@scenario
+def to_another_disk():
+    with another_disk() as far:
+        if not far:
+            return print('skip  there is no other disk here')
+        no_links = str(far).startswith('\\\\?')
+        ours = {'SKILL.md': md('demo', 'one', 'two', 'three'), 'x.sh': 'x'}
+        theirs = {'SKILL.md': md('demo', 'quite', 'another', 'skill'), 'login.txt': 'key', 'deep/er/y': 'y', **{f'many/{n}': f'number {n}' for n in range(300)}}
+
+        def laid(**more):
+            h = Home()
+            h.away = far / f'away{Home.count}'
+            h.away.mkdir()
+            world.repo('maker/skills', under('skills/demo', ours), age=50)
+            d = h.put(AGENTS, {**theirs, **more})
+            (d / 'empty').mkdir()
+            if not no_links:
+                link(d / 'a link', h.put('elsewhere', {'z': 'z'}))
+            if not WINDOWS:
+                (d / 'two\nlines').write_text('a name with a line break')
+                (d / 'deep/er/y').chmod(0o755)
+                (d / 'deep/er').chmod(0o555)
+            return h, d
+
+        def copy_of(h, thing=''):
+            """something of the copy, if it is there already"""
+            return next(h.away.glob(f'*/agents-skills-demo/{thing}'), None)
+
+        def as_before(h, d, was):
+            return all_in(d) == was and [p.name for p in d.parent.iterdir()] == ['demo'] and not [p for p in h.away.rglob('*') if not p.is_dir()]
+
+        h, d = laid()
+        was = all_in(d)
+        h.do('install', PAGE, 'universal')
+        there = copy_of(h)
+        check('a whole folder goes to another disk with all that is in it', h.code == 0 and h.has(AGENTS, {**ours, 'login.txt': None}) and there and all_in(there) == was and str(there) in h.note(AGENTS) and [p.name for p in d.parent.iterdir()] == ['demo']
+              and (WINDOWS or os.access(there / 'deep/er/y', os.X_OK)), (h.out, there and set(all_in(there).items()) ^ set(was.items()), list(d.parent.iterdir())))
+
+        # Not all of it can be copied, and a program that is at work there deletes a file of its own meanwhile.
+        h, d = laid(secret='nobody can read it', **{'.lock': 'x'})
+        was = {k: v for k, v in all_in(d).items() if k != '.lock'}
+        readable(d / 'secret', False)
+        with meanwhile(lambda: copy_of(h, '.lock'), lambda: (d.parent / f'.{NAME}.demo/old/.lock').unlink()) as gone:
+            h.do('install', PAGE, 'universal')
+        if WINDOWS or os.geteuid():
+            check('one of its files cannot be read: nothing has gone and nothing is replaced', h.code == 1 and (d / 'secret').exists() and not (d / NOTE).exists() and re.search('it cannot be moved to [^\n]*: [^\n]*[^.\n][.]\n', h.out) and 'What lies there now stays' in h.out, (h.out, list(d.parent.iterdir())))
+            readable(d / 'secret', True)
+            (d / '.lock').unlink(missing_ok=True)   # it was there still
+            check('all is as it was, but for what has gone by itself', gone and as_before(h, d, was), (gone, set(all_in(d).items()) ^ set(was.items()), list(d.parent.iterdir()), list(h.away.rglob('*'))[:9]))
+            h.daily()
+            check('and it goes when it can', h.has(AGENTS, {**ours, 'login.txt': None}) and copy_of(h) and all_in(copy_of(h)) == was, h.do('status'))
+
+        # The disk is full: a small one, or no program may write a file of that size.
+        if not WINDOWS:
+            h, d = laid(**{'many/big': 'x' * 30000000, 'zz/last': 'the last one'})
+            was, cmd = all_in(d), h.cmd
+            if not MAC:
+                h.cmd = lambda *a, **k: ['sh', '-c', 'trap "" XFSZ; ulimit -f 4096; exec "$@"', '-', *cmd(*a, **k)]
+            h.do('install', PAGE, 'universal')
+            check('one that does not fit stays, and half of it does not lie about', h.code == 1 and as_before(h, d, was) and 'it cannot be moved to' in h.out, (h.out, list(d.parent.iterdir()), list(h.away.rglob('*'))[:9]))
+
+        # Somebody puts a folder of their own into the place while the former one is on its way.
+        h, d = laid()
+        was, mine = all_in(d), {'SKILL.md': md('demo', 'mine', 'alone'), 'mine.txt': 'mine'}
+        with meanwhile(lambda: copy_of(h, 'many'), lambda: h.put(AGENTS, mine)) as put:
+            h.do('install', PAGE, 'universal')
+        check('the place is filled meanwhile: what is there stays, and the skill does not pass for installed', put and h.code == 1 and h.has(AGENTS, {**mine, 'x.sh': None}) and 'cannot write there' in h.out and 'Done.' not in h.out and not [x for x in h.state()['dir'] if x.startswith('ok')], (put, h.out, h.state()))
+        check('it is said where the former one is, and not that it stays', f'all that was there, another skill of the same name or one changed by hand. Now in {copy_of(h)}' in h.out and 'What lies there now stays' not in h.out and all_in(copy_of(h)) == was, h.out)
+        h.daily()
+        check('the next start leaves a note for them, and nothing of ours', h.has(AGENTS, {**mine, 'x.sh': None}) and str(copy_of(h)) in h.note(AGENTS) and [p.name for p in d.parent.iterdir()] == ['demo'], (h.note(AGENTS), h.do('status'), list(d.parent.iterdir())))
+
+        # Nothing can be written beside the place any more.
+        if not WINDOWS and os.geteuid():
+            h, d = laid()
+            with meanwhile(lambda: copy_of(h, 'many'), lambda: d.parent.chmod(0o555)):
+                h.do('install', PAGE, 'universal')
+            check('ours cannot come after the former one has gone: the answer says so', h.code == 1 and not d.exists() and 'cannot write there' in h.out and f'Now in {copy_of(h)}' in h.out and 'What lies there now stays' not in h.out, h.out)
+            d.parent.chmod(0o755)
+            h.daily()
+            check('and the next start puts it there', h.has(AGENTS, {**ours, 'login.txt': None}) and str(copy_of(h)) in h.note(AGENTS) and 'up to date' in h.do('status'), h.out)
+
+        # A single thing that is in the way.
+        h, d = laid()
+        h.put(CLAUDE, ours)
+        wipe(h.path(AGENTS))
+        r = world.repo('maker/skills', under('skills/demo', ours), age=50)
+        h.do('add', PAGE)
+        d = h.put(CLAUDE, {'new/x': 'x', 'new/deep/y': 'y'})
+        (d / 'new/x').chmod(0o444)
+        (d / 'new/empty').mkdir()
+        if not no_links:
+            link(d / 'new/link', h.path('elsewhere/demo'))
+        was = all_in(d / 'new')
+        r.push(under('skills/demo', {'new': 'the author has a file of this name'}))
+        h.daily()
+        h.daily(2.1)
+        there = next(h.away.glob('*/*/new'), None)
+        check('a folder where the author has a file now goes there too', h.has(CLAUDE, {'new': 'the author has a file of this name'}) and there and all_in(there) == was and str(there.parent) in h.note(CLAUDE), (h.do('status'), list(h.away.rglob('*'))[:9]))
+
+
+@scenario
+def meanwhile_somebody_works_there():
+    # A file of the author's is edited while others go.
+    edited = {f'e{n:03}': 'mine' for n in range(400 if WINDOWS else 100)}
+    h = Home()
+    first = {'SKILL.md': md('demo', 'one', 'two'), 'z.sh': 'z 1', **dict.fromkeys(edited, 'one')}
+    r = world.repo('maker/skills', under('skills/demo', first), age=90)
+    h.put(AGENTS, first)
+    h.do('add', PAGE)
+    h.put(AGENTS, edited)
+    now = {**dict.fromkeys(edited, 'two'), 'z.sh': 'z 2'}
+    r.push(under('skills/demo', now))
+    h.daily()
+    with meanwhile(lambda: next(h.away.glob('*/*/e000'), None), lambda: h.path(AGENTS, 'demo/z.sh').write_text('mine too')) as done:
+        h.daily(2.1)
+    check('a file that is edited while others are moved is not written over', done and h.has(AGENTS, {'z.sh': 'mine too'}) and 'cannot replace z.sh' in h.do('status'), (done, h.out))
+    h.daily()
+    check('at the next start it is moved away like them', h.has(AGENTS, now) and h.noted(AGENTS, *edited, 'z.sh') and 'up to date' in h.do('status'), h.out)
+
+    # A folder that nobody can look into, where the author has a file now.
+    if WINDOWS or os.geteuid():
+        h = Home()
+        r = world.repo('maker/skills', under('skills/demo', first), age=90)
+        h.put(AGENTS, first)
+        h.do('add', PAGE)
+        d = h.put(AGENTS, {'n/closed/x': 'x'})
+        readable(d / 'n/closed', False)
+        r.push(under('skills/demo', {'n': 'a file', 'z.sh': 'z 2'}))
+        h.daily()
+        h.daily(2.1)
+        check('a folder that cannot be read is not taken for the author\'s: nothing is replaced, and it is said', h.has(AGENTS, {'z.sh': 'z 1', NOTE: None}) and (d / 'n/closed').is_dir() and [p.name for p in (d / 'n').iterdir()] == ['closed']
+              and re.search('n cannot be moved to [^\n]*: not all of it can be read', h.do('status')), (h.out, list(d.rglob('*'))[:9]))
+        readable(d / 'n/closed', True)
+        h.daily()
+        check('and it goes on when it can be', h.has(AGENTS, {'n': 'a file', 'z.sh': 'z 2'}) and h.noted(AGENTS, 'n/closed/x'), h.do('status'))
+
+    h = Home()
+    world.repo('maker/skills', under('skills/demo', first), age=90)
+    h.put(AGENTS, first)
+    h.do('add', PAGE)
+    wipe(h.path(AGENTS, 'demo'))
+    h.daily()
+    h.do('remove', 'demo')
+    check('turned off when its only folder is gone: it is not said that the skill stays', h.code == 0 and 'It is in none of its folders any more.' in h.out and 'stays where it is' not in h.out, h.out)
+
+
 @scenario
 def what_is_moved_away():
     first = {'SKILL.md': md('demo', 'one', 'two'), 'a.sh': 'a 1', 'lib/b': 'b 1'}
@@ -1028,24 +1236,6 @@ def what_is_moved_away():
     h.away = away
     h.daily()
     check('and it goes on when it can be', h.has(AGENTS, {'a.sh': 'a 2', 'lib/b': 'b 2'}) and h.noted(AGENTS, 'a.sh'), (h.do('status'), h.state()))
-
-    # The folder for temporary files is on another disk, and a whole folder has to go there. For a system that has none here a path that counts as one.
-    h, r = on(**{'new/x': 'x', 'new/deep/y': 'y'})
-    far = pathlib.Path(f'\\\\?\\{h.away}') if WINDOWS else pathlib.Path('/dev/shm')
-    if WINDOWS or far.is_dir() and far.stat().st_dev != WORK.stat().st_dev:
-        if not WINDOWS:
-            far = pathlib.Path(tempfile.mkdtemp(prefix='sr-', dir=far))
-        h.away = far
-        h.path(AGENTS, 'demo/new/x').chmod(0o444)
-        h.path(AGENTS, 'demo/new/empty').mkdir()
-        if not WINDOWS:   # no link can be made at such a path
-            link(h.path(AGENTS, 'demo/new/link'), h.put('elsewhere', {'z': 'z'}))
-        comes(h, r, new='the author has a file of this name')
-        there = next(iter(far.glob('*/*/new')), far)
-        check('to another disk a folder is copied and then deleted', h.has(AGENTS, {'new': 'the author has a file of this name'}) and (there / 'x').read_text() == 'x' and (there / 'deep/y').read_text() == 'y'
-              and (there / 'empty').is_dir() and (WINDOWS or (there / 'link/z').exists()) and str(there.parent) in h.note(AGENTS), (h.do('status'), list(far.rglob('*'))))
-        wipe(far)
-
 
 @scenario
 def a_whole_folder_is_moved():
@@ -4576,7 +4766,9 @@ def breaking_off():
     h.path('tmp').mkdir()
     mark = h.path('now')
     tmp = {} if WINDOWS else {'TMPDIR': str(h.path('tmp'))}
-    clean = lambda: h.out.restored is True and h.has(AGENTS, V1) and not h.root.exists() and not h.tasks() and not list(h.path('tmp').iterdir()) and 'Terminate' not in h.out and not re.search(r'[-\\|/] \w[^\n]*$', h.out)
+    # The sh of macOS, bash 3.2, complains by itself if the key catches it in the middle of an echo: a matter of chance, and nothing in the script can take it back.
+    seen = lambda: re.sub(r'[^\n]*: echo: write error: Interrupted system call\n?', '', h.out) if MAC else h.out
+    clean = lambda: h.out.restored is True and h.has(AGENTS, V1) and not h.root.exists() and not h.tasks() and not list(h.path('tmp').iterdir()) and 'Terminate' not in h.out and not re.search(r'[-\\|/] \w[^\n]*$', seen())
     h.talk(CTRL_C, env=tmp)
     check('Ctrl+C at a question', clean(), (h.out, h.out.restored, h.root.exists()))
     h.talk('1', when('looking for where', CTRL_C), env=tmp)
@@ -5371,7 +5563,30 @@ ONLY_SH = {'Or paste the address of the skill\'s page', 'Paste the address of th
            'there is no room for temporary files', 'they have been changed, or the file cannot be written to'}
 ONLY_PS = {'In WSL install the one for Linux', 'Keeps the agent skill', 'PowerShell is restricted on this machine', 'Repeat the command in a few minutes', 'Task Scheduler is not running', 'Type a number from the list',
            'Windows 10 version 1809 or newer is needed', 'a link to where somebody develops it', 'a policy forbids scripts on this machine', 'is too long for this Windows', 'links to where somebody develops them',
-           'the address of the skill\'s page', 'the copy is not the same', 'the path of', 'this one is for Windows', 'turn on automatic updates of'}
+           'the address of the skill\'s page', 'the path of', 'this one is for Windows', 'turn on automatic updates of'}
+
+
+@scenario
+def the_commands_that_are_shown():
+    """Those from the web are the same in the script's answers, in README and in the skill, but for what is asked of the program. How they are spelled matters: `powershell -c` is a trojan for Windows Defender."""
+    frame = lambda command: re.sub(r' (add|install) [^"\n]*', ' ...', command.replace(world.web, 'https://').strip())
+    written = [c for f in ('README.md', f'skills/{NAME}/SKILL.md') for c in re.findall(r'(?m)^(?:curl|powershell) .*raw\.githubusercontent\.com.*$', (HERE / f).read_text(encoding='utf-8'))]
+    known = {frame(c) for c in written}
+    check('README and the skill have one command of each kind for each system', len(written) == 8 and len(known) == 4, known)
+    shown = lambda out: {frame(c) for c in re.findall(r'(?m)(?:curl -|powershell )[^\n]*raw\.githubusercontent\.com[^\n]*', out)}
+    h = Home()
+    world.repo('maker/skills', under('skills/demo', V1), age=50)
+    h.path(AGENTS).mkdir(parents=True)
+    h.path(f'.{NAME}/.program/fresh').mkdir(parents=True)   # as a first start that was killed leaves it
+    shutil.copy(program(), h.installed())
+    out = h.do('status') + h.do('add', PAGE)
+    check('the script shows just these', shown(out) == {c for c in known if c.startswith('powershell') == WINDOWS}, (shown(out), out))
+    if not WINDOWS:
+        h.put('fake', {'uname': '#!/bin/sh\necho MINGW64_NT-10.0\n'}, '')
+        h.path('fake/uname').chmod(0o755)
+        path = {'PATH': f'{h.path("fake")}:{h.env()["PATH"]}'}
+        out = h.do('add', 'demo', '--safe-days', '3', env=path) + str(h.talk(env=path))
+        check('and those for Windows, started in Git Bash', shown(out) == {c for c in known if c.startswith('powershell')} and 'add demo --safe-days 3"' in out, out)
 
 
 @scenario

@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-
 Windows, from any shell, Git Bash too:
 
 ```
-powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) add <skill>"
+powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) add <skill>"
 ```
 
 ## Rules

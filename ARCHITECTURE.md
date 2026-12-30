@@ -122,7 +122,7 @@ The scheduler starts `run <skill>` at login and at noon.
 
 - **What is done to a skill's folder**: read `docs/folders.md` before any change there. Only a file that is exactly as the author
   once had it there, an empty one and our own are deleted or written over; whatever else has to go is moved away, first the note,
-  then the move, then ours (`plan` says it for each file, `place` does it, `move_out` moves). A folder that gives way goes as a
+  then the move, then ours (`plan` says it for each file, `place` does it, `move_away` moves). A folder that gives way goes as a
   whole (`exchange`, `go_on`). What was broken off is finished (`go_on_all`), and never taken back. Whether a copy is this very
   skill: `ours`, `edited`. Clones, which git updates: `pull`, `mend`; whether one may be moved: `unsent`. No answer is not a no.
 - **Installing** (`install`, `add` with an address; `name_new`, `targets`, `survey`, `turn_on`, `on_from`): one way for both, but

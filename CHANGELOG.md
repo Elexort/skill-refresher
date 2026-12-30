@@ -46,6 +46,7 @@ What changes for those who use it. Nothing has been released yet: the versions b
   off themselves, the next command finishes them. `add`, `add-all` and `install` finish first what was broken off.
 - A `git clone` with edits, commits or stashes that are nowhere else, or one that shares its repository with other folders, is
   never replaced.
+- Windows: the commands from the web are spelled otherwise, for Windows Defender took the old ones for a trojan.
 - Windows: large files are compared fast and in little memory.
 - Files of an older version are deleted also from a copy that something else has installed, if you have not changed them.
   Anything else that the version does not have stays; where it may be left over from an older one, it is named once in the
