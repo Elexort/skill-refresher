@@ -22,9 +22,11 @@ If they turn `browser-use` off and on while GitLab refuses, the program may ask 
 
 What has to go and is not certainly the author's moves to the folder for temporary files, with a note in the skill's folder; the critic's steps; `one-way-to-find`; `loose-ends`. The briefs hold all that is decided.
 
-- **The builder** is the agent `ad59e1c0c63ee9fc2` (the critic, Opus): `work/less-code/rework/brief.md`, `plan.md`, its own `state.md`. Started on 30 December, 15:45. It writes to me when the moving is in (step 3) and goes on.
-- **The chains:** the agent `aa74200665d69825e`: `work/less-code/rework/chains/brief.md`. Part 2 (a host that is silent at one question) and part 1 (the checks follow the new promises) on `7d1ce09`; then it reports. Part 3, random orders first, when I name a commit.
-- **The reviewer:** the agent `a4e513f8093e1aab2` (Opus). I start it at step 3, on what replaces, moves and deletes, and once more at the end.
+- **The builder** is the agent `ad59e1c0c63ee9fc2` (the critic, Opus): `work/less-code/rework/brief.md`, `plan.md`, its own `state.md`. **The moving is in: `64a584d`** (30 December, 19:15; the whole suite in WSL and the scenarios of this step on Windows without a failure; README held against the developer's decisions by me). It goes on with git (5), (6), (7), the wait by the log, `loose-ends`: written for both scripts, one commit
+  each as soon as it passes. Then it reports.
+- **The reviewer**, the agent `a4e513f8093e1aab2` (Opus), looks at `7d1ce09..64a584d` without clones since 19:20: `work/less-code/rework/review-1.md`. The rest at the end.
+- **The chains:** the agent `aa74200665d69825e`, `work/less-code/rework/chains/` (`brief.md`, `findings.md`, `state.md`). Parts 1 and 2 are done: a host silent at each of 1,040 questions, and refusing at each, changed nothing for the worse on `7d1ce09`. Since 19:20: 300 random orders on `64a584d`, and a host that falls silent and stays so. When the wait by the log is in: `BY_LOG = True`.
+- To tell the developer at the end: the command that takes back is still given in one case, where the skill was kept up to date from another source, for then only its own files go and nothing of it lies in Temp (they were told that there would be none).
 - Findings go to the builder in one batch each time. The long lines are broken in the very last commit. Then the whole suite here and at GitHub.
 - Then I do myself: a rehearsal with the real hosts on a copy of the developer's skills, every command that is not a dialogue; the item `antivirus` on one of GitHub's Windows machines with Defender switched on, which needs nobody; `ARCHITECTURE.md` and `docs/folders.md` rewritten to what is true then.
 
