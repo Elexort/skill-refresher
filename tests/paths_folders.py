@@ -18,11 +18,11 @@ LONG = [f'line {i} of the skill, as its author wrote it' for i in range(12)]
 
 def ours(n, name='demo', far=False):
     """far: of the text less than half is still in the next version"""
-    return {'SKILL.md': md(name, *(LONG[:3] + LONG_AGO[3:] if far else LONG), f'version {n}'), 'tool.sh': ('run', f'echo ours {n}\n'), 'lib/table.txt': f'table {n}\n', f'lib/part{n}.txt': f'part {n}\n', 'data/same.txt': 'same\n'}
+    return {'SKILL.md': md(name, *(LONG[:3] + LONG_AGO[3:] if far else LONG), f'version {n}'), 'tool.sh': ('run', f'echo ours, the tool of version {n}\n'), 'lib/table.txt': f'the table of version {n}\n', f'lib/part{n}.txt': f'only version {n} has this\n', 'data/same.txt': 'same\n'}
 
 
 def theirs(n):
-    return {'SKILL.md': md('demo', *[f'quite another text {i}' for i in range(12)], f'number {n}'), 'tool.sh': ('run', f'echo other {n}\n'), 'scripts/x.sh': ('run', f'echo x {n}\n'), f'gone/b{n}.txt': 'b\n'}
+    return {'SKILL.md': md('demo', *[f'quite another text {i}' for i in range(12)], f'number {n}'), 'tool.sh': ('run', f'echo other, the tool of version {n}\n'), 'scripts/x.sh': ('run', f'echo x, the script of version {n}\n'), f'gone/b{n}.txt': 'b\n'}
 
 
 # ---- The kill: every change to a file outside the temporary folder is counted, and before the one asked for everything is ended ----
@@ -970,7 +970,7 @@ class Folders(Case):
             row['places'][place]['kept'] = [x.split(' ', 1)[0] for x in kept]
             # A folder is one skill, whole, or it is not finished and that is said.
             changed = a != b
-            if changed and ta[1] is None and a[0] not in ('nothing',) and not all(v in self.precious for v in a[-1].values()) and not self.unfinished(status, said):
+            if changed and ta[1] is None and a[0] not in ('nothing',) and not all(v in self.precious for v in a[-1].values()) and not (self.after_break and a == self.whole_before[place]) and not self.unfinished(status, said):
                 self.note(f'{name}: {place} holds neither this skill nor what was there: {sorted(a[-1])[:8]}')
             if kept and 'up to date' in self.line(status, skill) and kept[0].startswith('ok') and not (a[0] == 'nothing' and 'are missing or empty' in status):
                 if ta[1] is None or b'a line of mine' in a[-1].get('SKILL.md', b'') and place in self.addressed(name, args) or ta[3] and a[0] == 'folder' and [x for x in ta[3] if a[-1][x] not in self.precious and x not in self.known_besides(place, b)]:
@@ -1207,7 +1207,7 @@ class Folders(Case):
             if self.after_break:   # by now it may be a mixture
                 b = self.whole_before[place]
             other = self.told(place, b)[1]
-            if name in ('add', 'install') and '://' in args[1] and b[0] in ('folder', 'git') and a != b and other != ta[1] and ta[1] and 'SKILL.md' in b[-1] and not re.search('was there before|In its place|Until now', said):
+            if name in ('add', 'install') and '://' in args[1] and b[0] in ('folder', 'git') and a != b and other != ta[1] and ta[1] and 'SKILL.md' in b[-1] and not re.search("was there before|In its place|Until now|were replaced by the author's: SKILL\\.md", said):
                 self.note(f'{name}: what was in {place} has given way, and the answer does not say so')
             if b[0] == 'link' and re.search(r'What was there before was [^|]*' + re.escape(short(place)) + r'(?![\w/])', said):
                 self.note(f'{name}: what was only a link in {place} is called another skill')

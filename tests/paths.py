@@ -44,8 +44,8 @@ PROBE = '[ -z "$SR_LINES" ] || { exec 9>>"$SR_LINES"; BASH_XTRACEFD=9; PS4=\'+$L
 
 
 def version(n, config):
-    """Every version changes SKILL.md, a tool and a table, takes a file away and brings one."""
-    return {'SKILL.md': md('demo', *'abcdefgh', f'version {n}'), 'tool.sh': ('run', f'echo {n}\n'), 'lib/table.txt': f'table {n}\n', f'lib/part{n}.txt': f'part {n}\n', 'data/same.txt': 'same\n', **config}
+    """Every version changes SKILL.md, a tool and a table, takes a file away and brings one. What changes is longer than TELLING in the scripts, or it would not count when they look for the version of a copy; what stays the same is shorter."""
+    return {'SKILL.md': md('demo', *'abcdefgh', f'version {n}'), 'tool.sh': ('run', f'echo the tool of version {n}\n'), 'lib/table.txt': f'the table of version {n}\n', f'lib/part{n}.txt': f'only version {n} has this\n', 'data/same.txt': 'same\n', **config}
 
 
 def plain(v):
@@ -1183,9 +1183,9 @@ AUTHOR = ['new version', 'theirs', 'same as mine', 'deletes', 'renames', 'folder
 def compare(one, other):
     """Do both scripts do and say the same? A command to be copied is written in another way on each system."""
     others, differ = {r['chain']: r for r in other}, 0
-    alike = lambda s: re.sub(r'(If you know it|To begin|To take that back[^:]*|To keep that one): .*?(?= \| |$)', r'\1', json.dumps(outcome(s, 0)[:3], ensure_ascii=False)) + str(outcome(s, 0)[3])
-    called = lambda s: re.sub(r"""("~/\.skill-refresher/skill-refresher\.sh"|'[A-Z]:/(?:[^']|'\\'')*?/\.bin/skill-refresher'|curl -fsSL \S+ \| sh -s --|powershell -c "& \(\[scriptblock\]::Create\(\(irm \S+\)\)\)) ?([^|"]*)"?""", r'PROGRAM \2',
-                              ' >> '.join([str(s['code']), s['said'], s['status']])) + json.dumps(outcome(s, 0)[3:])
+    program = lambda text: re.sub(r"""("~/\.skill-refresher/skill-refresher\.sh"|'[A-Z]:/(?:[^']|'\\'')*?/\.bin/skill-refresher'|curl -fsSL \S+ \| sh -s --|powershell -c "& \(\[scriptblock\]::Create\(\(irm \S+\)\)\)) ?([^|"]*)"?""", r'PROGRAM \2', text)
+    alike = lambda s: re.sub(r'(If you know it|To begin|To take that back[^:]*|To keep that one): .*?(?= \| |$)', r'\1', ' >> '.join(program(x) if isinstance(x, str) else str(x) for x in outcome(s, 0)[:3])) + str(outcome(s, 0)[3])
+    called = lambda s: program(' >> '.join([str(s['code']), s['said'], s['status']])) + json.dumps(outcome(s, 0)[3:])
     for r in one:
         for s, t in zip(r['seen'], others.get(r['chain'], r)['seen']):
             if (called(s) != called(t) if 'places' in s else alike(s) != alike(t)):

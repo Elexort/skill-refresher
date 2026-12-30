@@ -6,29 +6,13 @@
 import json, re, sys
 
 KINDS = {'plain': 'An ordinary folder', 'clone': 'A folder under git (a clone)', 'linked clone': 'A clone elsewhere, a link to it in the folder of skills', 'two plain': 'Ordinary folders in two programs, the config edited in the first',
-         'plain and clone': 'A clone in the shared folder and an ordinary folder in Claude Code, the config edited in both', 'windows clone': 'A clone with Windows line ends'}
+         'plain and clone': 'A clone in the shared folder and an ordinary folder in Claude Code, the config edited in both', 'windows clone': 'A clone with Windows line ends',
+         'two versions': 'Ordinary folders in two programs, one a version behind the other, which has another config; the older is edited', 'middle plain': 'An ordinary folder with a version that has the SKILL.md of the one before'}
 # By what a finding is recognised: number, kinds, chain, what is said, what is in the folder
-FINDINGS = [
-    (1, 'plain', r'own file', '', r'\*\*gone'),
-    (2, 'clone', r'broken off', 'you have changed|up to date', r'missing'),
-    (3, 'clone', r'commit, push, (wait|day)$', 'up to date', 'version 1'),
-    (4, 'clone', r'rewrites, days pass, on', 'never published|What was there', ''),
-    (5, 'plain', r'days pass, on', '', r'part1'),
-    (5, 'plain', r'^edit skill, folder there', '', ''),
-    (6, 'plain', r'^on, (?!rewrite).*(again|install|off, on)$|^edit, (own file, |no run bit, )?(on|install|on by all|on by name)$', 'installed', 'version 1, the config as it came'),
-    (7, 'plain', r'copy there, day$', '', ''),
-    (8, 'clone', r'', r'Done.*not pushed', ''),
-    (9, 'clone', r'commit, push, .*(comes|on|day|wait)$', '', r'version [23], (the config as it came|no config)'),
-    (11, 'clone', r'(?<!commit, )rewrites', 'not pushed', ''),
-    (12, 'clone', r'edit(?!.*(broken off|\bdelete\b)).*(theirs|config alone|folder there|deletes)', 'you have changed config.json', ''),
-    (13, 'clone', r'\bdelete\b', 'you have changed config.json|a new file of yours', ''),
-    (14, '', r'(rewrite skill, .*(comes|wait)|lose folder, .*|without git)$', 'waits until', ''),
-    (16, 'clone', r'\bdelete\b.*folder there|folder there.*\bdelete\b', 'could not be replaced', ''),
+FINDINGS = [   # the others of config.md are mended or decided and are seen in no row any more
     (15, 'clone', r'comes, withdrawn, comes$', 'up to date', r'version 2'),
+    (48, 'plain', r'own file, rewrites, days pass, on$', 'lib/part2.txt', ''),
 ]
-
-
-VERDICTS = {**dict.fromkeys(range(1, 6), 'no'), 16: 'no', 6: 'not clear', 7: 'README does not say', 8: 'but for what it said', 13: 'but for what it said'}   # else: yes, but
 
 SAYS = {   # the steps in words
     'edit': 'the config is edited', 'edit more': 'it is edited once more', 'edit skill': 'a line is added to SKILL.md', 'rewrite skill': 'SKILL.md is rewritten', 'delete': 'the config is deleted', 'line ends': 'an editor changes the line ends of the config',
@@ -41,6 +25,8 @@ SAYS = {   # the steps in words
     'undone': 'the author undoes it with a new version', 'withdrawn': 'the author withdraws it by force', 'moves': 'the author moves the skill to another folder', 'repository renamed': 'the author renames the repository',
     'on': '**turned on**', 'on by name': '**turned on** by name', 'on by address': '**turned on** by address', 'on by all': '**`add-all`**', 'install': '**`install`**', 'again': '**turned on once more**', 'off': '**turned off**', 'uninstall': '**`uninstall`**',
     'day': 'a day passes', 'wait': 'its days are over', 'comes': 'its days pass', 'no run bit': 'a tool may not be started any more', 'wait without answer to git': 'its days are over, but the site does not answer git', 'day without network': 'days without network', 'wait without git': 'its days are over, but git is not there', 'wait while in use': 'its days are over, but the file is in use (Windows) or the folder may not be written into',
+    'blank': 'the config is emptied, as by a sudden power-off', 'zeros': 'the config is filled with zero bytes, as by a sudden power-off', 'install shared': '**`install`** (shared)', 'part changes': 'a version that changes the file of that name', 'part stays': 'a version that leaves the file of that name alone',
+    'rewrites all': 'the history rewritten, no file as it was',
     'wait broken off': 'the update is broken off half way', 'lock left': 'git\'s lock is left', 'lock deleted': 'the lock is deleted by hand'}
 
 
@@ -139,10 +125,10 @@ def told_of_places(r):
         lies.append(f'{PLACES[p]}: {what}')
         if any(s['places'][p]['changed'] for s in step):
             did.append(f'{PLACES[p]}: ' + ('deleted' if now[0] == 'nothing' else f'brought {version(now[1], now[2])}' if now[1] and (was[1:3] != now[1:3]) else 'put right'))
-    return '; '.join(did) or 'nothing', '; '.join(lies) or 'nothing', told(step[-1]['said'] or step[-1]['status'])
+    return '; '.join(did) or 'nothing', '; '.join(lies) or 'nothing', as_said(step[-1]['said'] or step[-1]['status'])
 
 
-def told(said):
+def as_said(said):
     said = re.sub(r'"~/\.skill-refresher/skill-refresher\.sh"|curl -fsSL \S+ \| sh( -s --)?', '`skill-refresher`', said)
     said = re.sub(r'(demo|second)   (\S+ [^|]*)\| |; the wait is .*?last checked (DATE|never)', lambda m: f'{m[1]}: ' if m[1] == 'second' else '', said)
     said = re.sub(r'(^| \| )neighbour: not found where[^|]*', '', said) or ('(only a line about the neighbour, which belongs to the test: not found where it is from)' if 'neighbour: ' in said else '')
@@ -161,7 +147,7 @@ def folders(files):
                 see -= {21}
             verdict = f'{"yes, but" if see <= {26, 32} else "no, small" if see <= {21, 23, 24, 25, 26, 27, 28, 29, 30, 33, 34, 36, 38, 40, 41, 42, 47} else "no"}: see {" and ".join(map(str, sorted(see)))}' if see else 'yes' if not r['odd'] else '**?** ' + ' / '.join(r['odd'])[:300]
             if 'ends' in r:
-                said = f'({r["changes"]} places to break it off) ' + ' **or** '.join(dict.fromkeys(told(x) or 'nothing' for x in r['says']))
+                said = f'({r["changes"]} places to break it off) ' + ' **or** '.join(dict.fromkeys(as_said(x) or 'nothing' for x in r['says']))
                 did, lies = 'after every one of them, in the end', ' **or** '.join(sorted({'; '.join(f'{PLACES[x.split(": ", 1)[0]]}: ' + re.sub(r'(ours|theirs|second|stranger) (\d+)', lambda m: version(m[1], m[2]), {'folder': 'no version of either skill'}.get(x.split(': ', 1)[1], x.split(': ', 1)[1])) for x in e.split('; ') if x) for e in r['ends']}))
             table.setdefault((steps, did, lies, said, verdict), []).append(lies_there(kind))
         name = re.sub(r'.*[/\\]|\.json$', '', f)
@@ -192,9 +178,9 @@ def main():
         number += 1
         did, lies, said = told(r)
         see = sorted({n for n, k, c, s, f in FINDINGS if (not k or k in kind.split(' and ') or k == kind.split()[-1]) and re.search(c, chain) and re.search(s, said) and re.search(f, lies)})
-        verdict = f'{VERDICTS.get(see[0], "yes, but")}: see {" and ".join(map(str, see))}' if see else 'yes'
-        if not see and any(o.startswith('once all is pushed') for o in r['odd']):
-            verdict = 'yes; once it is pushed: see 3'
+        verdict = f'yes, but: see {" and ".join(map(str, see))}' if see else 'yes'
+        if not see and r['odd']:
+            verdict = '**?** ' + ' / '.join(r['odd'])[:300]
         print(f'| {number} | {", ".join(SAYS[s] for s in chain.split(", "))} | {did} | {lies} | {said} | {verdict} |')
 
 

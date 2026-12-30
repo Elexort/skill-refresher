@@ -1,10 +1,13 @@
 # What is odd
 
-Found by `tests/paths.py`, for the case of `config.md`: a file that comes with the skill and that the person has edited ("the config"). "A clone" is a skill's folder with `.git` in it. Every entry was seen in real runs with the stand-in for the hosts, first on
-35a62c3, then again on 5b3762f, which repairs some of them; each entry says how it stands there. Both scripts did and said the same in all chains, so every entry holds for both.
+Found by `tests/paths.py`. An entry tells what was seen on the commit it was found on, and "repaired" or "open" in it is of that time. **How each stands now is said only here**, tried on feb0b1b and 6fe3301, the last commits before the developer's trial. 1 to 16 are about the case of `config.md`: a file that comes with the skill and that the
+person has edited ("the config"); the rest about whatever else can lie there (`table.md`). "A clone" is a skill's folder with `.git` in it. Where nothing else is said, both scripts did and said the same.
 
-**Still there on 5b3762f:** 1, what is left of 4, 5, 6, 7, 9 to 12, 14, 15 and 16. **Repaired by it, tried:** 2, 3, 8, 13 (but for one reason given), and 4 for a clone without a commit of the person's. The worst first in each part.
-**How the entries from 17 on stand on 12a103c,** tried again in Linux. **35 (a loss) and 37 (half one skill, half the other) are open there and mended in 4e4c94f,** tried at every place of the break in Linux. Put right: 17 to 20, 22 to 25, 28 to 31, 33, 34, and 21 but for its second point; the answer of 32. Small and open: the second point of 21, 36, 38. Stay as they are: 26, 27, 32 as decided. **43 to 47** come from chains put together at random (`--random`); all are there on c261585, seen in Linux, open. **39 to 42** come from a reader who held the table against README (`second-look.md`); they are decided and not mended on 37f2bc6.
+- **Mended:** 1 to 8, 11, 13, 14, 16 to 20, 22 to 25, 28 to 31, 33 to 35, 37, 39 to 44, 46, and 32 since 6fe3301. 35, 37, 43, 44 and 46 were tried at every place of the break.
+- **Open, small, in `ROADMAP.md`:** 36, 38, 45, 47, and what is left of 21: the answer says that the former skill is still there, and a complaint of `mv` is on the screen, where a folder may not be written to (macOS and Linux). 45 (two places of 51) is the only one that leaves files of two skills in one folder.
+  Of 46 this is left: `install` killed before it has made its first folder, then `add NAME`: "is in no folder of a known program", though `status` says that it will be tried again; the next day's run installs it (`nothing, claude notes: install broken at 19, on`; not in `ROADMAP.md`).
+- **Open, not in `ROADMAP.md`:** 27 (after a break the answer does not say what was replaced; words), 15 and 26.
+- **As decided:** 9 and 10 (a commit of the person's in a clone now stays, pushed or not, until they give the address), 12 (the answer now says what helps), and **48: with an unknown version a file of the person's own is written over, and named.**
 
 ## Faults
 
@@ -157,6 +160,11 @@ Chains: `old: on, made anew the same, on`, `old: on, renamed and taken, on by ad
 - Expected, by part 6: "a copy of any version that the author ever had, unedited, becomes exactly the new version", and "if the base is not known …, the files of the version go in as now, and nothing is taken for the person's". Here the base is not known, but the newest version passes for it, because more than half of its SKILL.md is the same.
   Nobody can tell this copy from an edited one; but where SKILL.md is only *like* a version's and the other files fit no version either, the version is a guess. README names the case only for a copy that was "changed by hand since".
 - Whoever follows the answer (`install` with the address) gets the whole version. The first two sentences of the answer are wrong whatever is decided.
+
+**48. A new file of the person's own is written over at the first turning on, if the version of the copy is not found** (an ordinary folder; 6fe3301; on feb0b1b it stayed). No break is needed; it is by the rule "at least half of the other files fit, or the author's files go in and are named", and README says so.
+- The chain: an old copy lies there that is not on yet; the person has saved a file of their own in it, `lib/part2.txt`; the author has rewritten the history, and the version of now has a file of that name; `add demo`. The author's takes its place; no copy is kept.
+- What it says: "In ~/.agents/skills/demo files that somebody had changed were replaced by the author's: SKILL.md, lib/part2.txt, …". The name is there, but not that this one was the person's: without a known version the program cannot tell the two apart.
+- Rare: a rewritten history, the first turning on and the same name have to come together. The chains: `plain: own file, rewrites, days pass, on`, `plain: edit, own file, rewrites, days pass, on`.
 
 **33. The author's file does not come after the person has deleted their own of that name** (small; ordinary folder, a6d346c, .sh). A version brings `lib/part2.txt`, where the person has a file of their own: theirs stays, and `status` says so, as decided. They delete it. The daily run does not bring the author's, today or later, and `status` still says
 "these files are your own …: lib/part2.txt": the skill lacks a file. `add demo` (which `status` names) or the next version bring it. Expected, by part 6: what is missing is brought; the state remembers the person's file "until it is gone".
