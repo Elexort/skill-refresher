@@ -376,6 +376,7 @@ class World:
 
 def wipe(folder):   # git makes its objects read-only, and Windows does not delete such files
     def again(f, path, _):
+        os.chmod(os.path.dirname(path), stat.S_IRWXU)   # elsewhere it is the folder that has to be writable
         os.chmod(path, stat.S_IRWXU)
         f(path)
     if os.path.exists(folder):
