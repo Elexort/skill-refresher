@@ -672,29 +672,34 @@ function Find-Proof($Hashes) {
     $hit = @($past.All | Where-Object { $_.Hash -in $Hashes })
     if ($hit) { $hit[0] } else { $false }
 }
-# The folder of the skill in the list of a whole repository: the one written down, the same SKILL.md, a folder of its
-# name, the whole repository if it is one skill. $null: none of these.
-function Find-Folder($List, $Hashes, $Not, $First) {
-    $rows = @(foreach ($e in $List) {
+# The one way to find the skill in the list of a whole repository: the folders with a SKILL.md, the likeliest first, Rank and Folder.
+# 0, Known; 1, the same file in a folder of the skill's name, for the root that of the repository; 2, the same file; 3, a folder of its name; 4, any other.
+# What is taken of several that fit equally well, or whether any is, is for whoever asks.
+function Get-Ranked($List, $Hashes, $Known, $Not) {
+    $rows = foreach ($e in $List) {
         if ($e.File -cnotmatch '^(?:(.*)/)?SKILL\.md$') { continue }
-        $d = "$($Matches[1])"; if ($Not -and $d -ceq $Not) { continue }
-        $rank = if ($First -and $d -ceq $First) { 0 } elseif ($e.Hash -in $Hashes) { 1 } elseif (($d -split '/')[-1] -eq $X.Skill) { 2 } else { 3 }
-        [pscustomobject]@{ Rank = $rank; Length = $d.Length; Folder = $d }
-    })
-    $best = $rows | Sort-Object Rank, Length | Select-Object -First 1
-    if ($best -and ($best.Rank -lt 3 -or ($best.Folder -eq '' -and $rows.Count -eq 1 -and -not $Not))) { $best.Folder }
+        $d = "$($Matches[1])"; if ($null -ne $Not -and $d -ceq $Not) { continue }
+        $named = $(if ($d) { ($d -split '/')[-1] } else { ($X.repo -split '/')[-1] }) -eq $X.Skill
+        [pscustomobject]@{ Rank = $(if ($null -ne $Known -and $d -ceq $Known) { 0 } elseif ($e.Hash -in $Hashes) { 2 - $named } else { 4 - $named }); Length = $d.Length; Folder = $d }
+    }
+    $rows | Sort-Object Rank, Length, Folder
 }
-function Find-Skill($Hashes, $First) {   # sets path to where the skill is now; $false: it is not there, $G.TooMany: or was not found among too many files; $null: no answer
-    $all = Get-Moment ''; $G.TooMany = $false
+function Get-Equals($Rows) { $Rows | Where-Object { $_.Rank -eq $Rows[0].Rank } | ForEach-Object { $_.Folder } }   # the folders of the best rank
+function Find-Folder($List, $Hashes, $Known, $Not) {   # of those that fit equally well the one with the shortest path. $null: none fits
+    $rows = @(Get-Ranked $List $Hashes $Known $Not)
+    if ($rows -and ($rows[0].Rank -lt 4 -or (-not $rows[0].Folder -and $rows.Count -eq 1 -and $null -eq $Not))) { $rows[0].Folder }   # the whole repository is one skill
+}
+function Find-Skill($Hashes, $Known) {   # sets path to where the skill is now; $false: it is not there, $G.TooMany: or was not found among too many files; $null: no answer
+    $all = Get-Moment ''; $G.TooMany = $false; if (-not $Known) { $Known = $null }
     if ($null -eq $all -and $G.Cut) {
-        $in = Find-Folder $G.Cut $Hashes -First $First
-        if ($null -eq $in -and $First) { $then = Get-List 'HEAD' $First; if ($null -eq $then) { return $null }; if (@($then | Where-Object { $_.File -ceq 'SKILL.md' })) { $in = $First } }
+        $in = Find-Folder $G.Cut $Hashes $Known
+        if ($null -eq $in -and $Known) { $then = Get-List 'HEAD' $Known; if ($null -eq $then) { return $null }; if (@($then | Where-Object { $_.File -ceq 'SKILL.md' })) { $in = $Known } }
         if ($null -ne $in) { $X.path = $in; return $true }
         $G.TooMany = $true; return $false
     }
     if ($null -eq $all) { return $null }
     if (-not $all.Count) { $G.Missing = $true; return $false }
-    $in = Find-Folder $all $Hashes -First $First
+    $in = Find-Folder $all $Hashes $Known
     if ($null -ne $in) { $X.path = $in; return $true }
     # The folder may have another name than the skill: look inside, but not into what is younger than the wait.
     $in = Find-ByName $all
@@ -936,7 +941,7 @@ function Add-Proved($Found, [switch]$Few) {   # finds out which of them had the 
 }
 function Find-InOtherFolders($C) {   # does the repository keep the skill in other folders too, one of them with this text? $null: no answer
     $all = Get-Whole 'HEAD'   # not into the pipe at once: it would go there as one thing
-    $others = @($all | Where-Object { $_.File -cmatch '^(.*)/SKILL\.md$' } | ForEach-Object { $_.File -creplace '/SKILL\.md$' } | Where-Object { ($_ -split '/')[-1] -eq $X.Skill -and $_ -cne $C.path } | Select-Object -First 5)
+    $others = @(Get-Ranked $all $G.Wanted -Not "$($C.path)" | Where-Object { $_.Rank -in 1, 3 } | Select-Object -First 5 | ForEach-Object { $_.Folder })
     foreach ($d in $others) {
         $X.path = $d; $key = Get-PastKey
         if (-not $G.Past.ContainsKey($key)) { if (-not (Add-Past)) { return $null }; if ($null -eq (Read-Further $G.Past[$key] $G.Wanted)) { return $null } }
@@ -1377,7 +1382,13 @@ function Get-Touch {   # the last commit that touched the folder there: GitHub's
 function Test-Skill($List) { [bool]@($List | Where-Object { $_.File -ceq 'SKILL.md' }) }
 function Select-Newcomer($Folders) {   # those that were not there yet when the skill was last seen in its place: another skill of the name may have been beside it all along. $null: no answer
     $at = if ($X.waiting_at) { $X.waiting_at } else { $X.version_at }
-    if (-not $at) { return , @() }   # it was not on yet: nothing is known
+    if (-not $at) {   # it is not on yet: what was there before the commit that took it away?
+        $changes = Get-History 'HEAD' (Get-FileIn $X.there)
+        if ($null -eq $changes) { return $null } elseif (-not $changes) { return , @() }
+        $then = Get-List "$($changes[0].Commit)%5E" ''
+        if ($null -eq $then -and -not $G.Cut) { return $null } elseif (-not $then) { return , @() }
+        $were = @(Get-FoldersIn $then); return , @($Folders | Where-Object { $_ -cnotin $were })
+    }
     $was = if ($X.waiting_at) { $X.there } else { $X.path }
     $answers = @(Send-Many @(@($was) + $Folders | ForEach-Object { Get-Raw $at (Get-FileIn $_) }) -Method HEAD)
     if (@($answers | Where-Object { $_.Code -notin 200, 404 })) { $G.Limit = $null; return $null }
@@ -1390,21 +1401,13 @@ function Find-Moved {   # to where has its author moved the skill? Sets there an
     $all = Get-Moment ''
     if ($null -eq $all) { if ($G.Cut) { return $false } else { return $null } }
     $hashes = @($X.file | Where-Object { $_.File -ceq 'SKILL.md' } | ForEach-Object { $_.Hash })
-    $md = Join-Path $X.Folder 'SKILL.md'; if (-not (Test-File $md)) { $md = "$(Get-Copy $X.Skill)\SKILL.md" }
+    $md = "$($X.Folder)\SKILL.md"; if (-not $X.Folder -or -not (Test-File $md)) { $md = "$(Get-Copy $X.Skill)\SKILL.md" }
     if (-not $hashes -and (Test-File $md)) { try { $hashes = @(Get-Hashes $md) } catch { } }
-    # In its place after all, for the author was still pushing; the same file in a folder of its name; the same file; a folder of its name.
-    $best = 4; $found = @(); $files = 0
-    foreach ($e in $all) {
-        if ($e.File -cnotmatch '^(?:(.*)/)?SKILL\.md$') { continue }
-        $d = "$($Matches[1])"; $files++
-        $rank = 4 - 2 * ($e.Hash -in $hashes) - (($d -split '/')[-1] -eq $X.Skill)
-        if ($d -ceq $X.there) { $rank = 0 }
-        if ($rank -lt $best) { $best = $rank; $found = @() }
-        if ($rank -lt 4 -and $rank -eq $best) { $found += $d }
-    }
+    $rows = @(Get-Ranked $all $hashes "$($X.there)")   # in its place after all, for the author was still pushing?
+    $best = if ($rows) { $rows[0].Rank } else { 4 }; $found = @(if ($best -lt 4) { Get-Equals $rows })
     # The folder may have another name than the skill. In a big collection every push would have hundreds of files read.
     if ($best -eq 3) { $found = Select-Newcomer $found; if ($null -eq $found) { return $null } }
-    if (-not $found.Count -and $files -le 200) {
+    if (-not $found.Count -and $rows.Count -le 200) {
         $found = Find-ByName $all -Free; if ($null -eq $found) { return $null }
         if ($found.Count) { $found = Select-Newcomer $found; if ($null -eq $found) { return $null } }
     }
@@ -2442,26 +2445,26 @@ function Find-Given {   # the skill in hand at an address that a person has past
     } elseif (-not $all.Count) { return Set-Wrongness later (Get-WhyNot) }
     $G.Wrong = "$(Get-Label)$(if ($in) { ", folder $(Get-Shown $in)," }) has no skill $($X.Skill)"
     if ($in) { $all = @($all | Where-Object { $_.File.StartsWith("$in/", 'Ordinal') }) }
-    $wanted = @(Get-Hashes "$(Get-Copy $X.Skill)\SKILL.md"); $top = ($X.repo -split '/')[-1]
-    # The same file in a folder of its name; the same file; a folder of its name, the very one of the address first; any other.
-    $rows = @(foreach ($e in $all) {
-        if ($e.File -cnotmatch '^(?:(.*)/)?SKILL\.md$') { continue }
-        $d = "$($Matches[1])"; $named = $(if ($d) { ($d -split '/')[-1] } else { $top }) -eq $X.Skill
-        [pscustomobject]@{ Rank = $(if ($e.Hash -in $wanted) { 2 - $named } elseif (-not $named) { 5 } elseif ($d -ceq $in) { 3 } else { 4 }); Length = $d.Length; Folder = $d }
-    }) | Sort-Object Rank, Length, Folder
-    $rows = @($rows); if (-not $rows) { return $false }
+    $wanted = @(Get-Hashes "$(Get-Copy $X.Skill)\SKILL.md")
+    $rows = @(Get-Ranked $all $wanted)
+    if (-not $rows) {   # the address of before it was moved
+        if (-not $in) { return $false }
+        $X.there = $in; $now = Find-Moved; if ($null -eq $now) { return Set-Wrongness later (Get-WhyNot) }
+        if ($now) { $X.path = $X.there; $X.there = '' }
+        return [bool]$now
+    }
     $best = $rows[0].Rank; $X.path = $rows[0].Folder
-    if ($best -lt 4) { return $true }
-    $both = @($rows | Where-Object { $_.Rank -eq $best } | ForEach-Object { $_.Folder })
-    if ($best -eq 4 -and $both.Count -eq 1) { return $true }
+    if ($best -lt 3) { return $true }
+    $both = @(Get-Equals $rows)
+    if ($best -eq 3) { if ($in -cin $both) { $X.path = $in }; if ($X.path -ceq $in -or $both.Count -eq 1) { return $true } }
     # Which of them has ever had this text?
-    if ($best -eq 4 -or $both.Count -le 5) {
+    if ($best -eq 3 -or $both.Count -le 5) {
         foreach ($d in @($both | Select-Object -First 5)) {
             $X.path = $d; $proof = Find-Proof $wanted
             if ($null -eq $proof) { return Set-Wrongness later (Get-WhyNot) } elseif ($proof) { return $true }
         }
     }
-    if ($best -eq 5) {   # the folder may have another name than the skill
+    if ($best -eq 4) {   # the folder may have another name than the skill
         $both = Find-ByName $all; if ($null -eq $both) { return Set-Wrongness later (Get-WhyNot) }
         if (-not $both.Count) { return $false }
     }
@@ -2553,7 +2556,11 @@ function Set-NewName {   # the skill at the address, by one way for add and inst
     $now = Get-List 'HEAD' $X.path
     if ($null -eq $now) { Stop-Unchanged $(if ($G.Cut) { Get-TooMany } else { Get-WhyNot }) }
     if (-not (Test-Skill $now) -and (Test-ByFolder $now)) { return }   # the address of before it was moved
-    if (-not $now.Count) { Stop-Unchanged "there is no folder $(Get-Shown $X.path) at $(Get-Label)" }
+    if (-not $now.Count) {
+        $X.there = $X.path; $X.Skill = "$(($X.path -split '/')[-1])"; $now = if (Test-Name $X.Skill) { Find-Moved } else { $false }
+        if ($null -eq $now) { Stop-Unchanged (Get-WhyNot) } elseif (-not $now) { Stop-Unchanged "there is no folder $(Get-Shown $X.path) at $(Get-Label)" }
+        $X.path = $X.there; $X.there = ''; $X.Skill = ''; Write-Out "Its author has moved it: $(Get-SourceInFull)."
+    }
     if (-not (Test-Skill $now)) {   # the page of a whole collection, perhaps of one skill
         $names = @(Get-FoldersIn $now)
         if (-not $names) { Stop-Unchanged "the folder $(if ($X.path) { Get-Shown $X.path } else { 'of the repository' }) at $(Get-Label) has no SKILL.md, so it is no skill" }
@@ -2832,27 +2839,26 @@ function Get-WhyLeft($Result) {   # Result of Find-Source: why one without a pro
     elseif ($G.GoneFrom) { "$($G.GoneFrom) had it, but has no such skill now. Your copy stays as it is." }
     elseif ($null -eq $Result -or $null -ne $G.Limit) { "$(Get-WhyNot).$(if ($null -eq $G.Limit) { ' Try again later.' })" }
 }
+function Start-OneOf($Skill, $Nth) {   # one of many: what is written down of it if it is on, else its source. 'yes'; 'no': none, $G.Source has what Find-Source said; 'link': left out, which has been said; 'limit': GitHub's limit has come
+    Start-Skill $Skill; $G.Limit = $null
+    if (Test-On $Skill) { [void](Read-State "$Root\$Skill"); $X.id = ''; return 'yes' }
+    if (-not (Get-Copy $Skill -Straight)) { Write-Out "$($Skill): left out, it is a link to where somebody develops it."; return 'link' }
+    Show-Busy "$($Skill): looking for where to update it from$Nth"
+    $G.Source = Find-Source
+    if ($G.Source) { 'yes' } elseif (Test-Hourly $X.host $G.Limit) { 'limit' } else { 'no' }
+}
 function Add-All {
     $later = [ordered]@{}; $stopped = ''; $G.Patient = $true; $skills = @(Get-Skills)
     if (-not $skills) { Stop-Unchanged 'no skills were found in the folders of known programs' }
     foreach ($s in $skills) {
         if (-not (Test-Name $s)) { Write-Out "$($s): left out, its name has characters that are not allowed."; continue }
-        Start-Skill $s
-        if (Test-On $s) {
-            [void](Read-State "$Root\$s"); $X.id = ''
-            if (-not "$($G.Days)" -and -not (@($X.dir | Where-Object { $_.Was -ne 'ok' }) -and (-not $X.waiting -or "$($X.seen)" -eq '0'))) { Write-Out "$($s): is on already, from $(Get-Label)."; continue }   # else it was broken off
-        } elseif (-not (Get-Copy $s -Straight)) { Write-Out "$($s): left out, it is a link to where somebody develops it."; continue }
-        else {
-            $found = Find-Source
-            if ($null -eq $found -and $null -ne $G.Limit -and $X.host -notin 'gitlab.com', 'codeberg.org') { $stopped = "$($s): $(Get-WhyNot). The same command will go on from here."; break }   # the other skills hardly ever need those two
-            if (-not $found) {
-                $text = @(Get-WhyLeft $found); if (-not $text) { $text = @(Get-Unknown) }
-                # Of one that nobody was proved for it is said at the end: another skill's repository may have it.
-                if ($X.Elsewhere -or $G.Proved) { $text[0] = "$($s): $($text[0])"; Write-Out $text } else { $later[$s] = $text }
-                continue
-            }
-        }
-        Enable-OneOfAll
+        if ((Test-On $s) -and (Read-State "$Root\$s") -and -not "$($G.Days)" -and -not (@($X.dir | Where-Object { $_.Was -ne 'ok' }) -and (-not $X.waiting -or "$($X.seen)" -eq '0'))) { Write-Out "$($s): is on already, from $(Get-Label)."; continue }   # else it was broken off
+        $a = Start-OneOf $s
+        if ($a -eq 'yes') { Enable-OneOfAll } elseif ($a -eq 'limit') { $stopped = "$($s): $(Get-WhyNot). The same command will go on from here."; break }
+        if ($a -ne 'no') { continue }
+        $text = @(Get-WhyLeft $G.Source); if (-not $text) { $text = @(Get-Unknown) }
+        # Of one that nobody was proved for it is said at the end: another skill's repository may have it.
+        if ($X.Elsewhere -or $G.Proved) { $text[0] = "$($s): $($text[0])"; Write-Out $text } else { $later[$s] = $text }
     }
     foreach ($s in @($later.Keys)) {
         Start-Skill $s; $G.Limit = $null; $G.GoneFrom = ''; $found = Search-Again; $text = @()
@@ -3240,17 +3246,9 @@ function Enable-Many($Picked, $Before) {   # turns them on, by itself as far as 
     $G.Patient = $true; $G.StoppedBy = $null; $G.Turned = @(); $G.TurnedNew = $false; $unclear = @(); $nth = 0
     $G.Column = ($Picked | ForEach-Object { $_.Length } | Measure-Object -Maximum).Maximum; Write-Out ''
     foreach ($s in $Picked) {
-        $nth++; Start-Skill $s; $G.Limit = $null
-        if (Test-On $s) { [void](Read-State "$Root\$s"); $X.id = '' }
-        elseif (-not (Get-Copy $s -Straight)) { Write-Out "$($s): left out, it is a link to where somebody develops it."; continue }
-        else {
-            Show-Busy "$($s): looking for where to update it from, $nth of $($Picked.Count)"
-            $found = Find-Source
-            if (-not $found) {
-                if (Test-Hourly $X.host $G.Limit) { $G.StoppedBy = @{ Limit = $G.Limit }; break }
-                Save-Offers $found; $unclear += $s; continue
-            }
-        }
+        $nth++; $a = Start-OneOf $s ", $nth of $($Picked.Count)"
+        if ($a -eq 'limit') { $G.StoppedBy = @{ Limit = $G.Limit }; break } elseif ($a -eq 'no') { Save-Offers $G.Source; $unclear += $s }
+        if ($a -ne 'yes') { continue }
         if (-not (Start-OneOfMany)) { break }
     }
     Split-Unclear $unclear

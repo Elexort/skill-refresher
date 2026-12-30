@@ -2684,6 +2684,27 @@ def moved_and_added():
     r.push({**under('one/demo', V1), **under('two/demo', V1), **gone('other/demo', LATER), **gone('skills/demo')})
     h.do('add', 'https://github.com/maker/skills/tree/main/gone/demo')
     check('a wrong address, and it may be any of two: refused, nothing changed', h.code == 1 and 'removed it' in h.out and h.state()['path'] == 'other/demo', f'{h.out} {h.state()}')
+    # Turned on for the first time, by the address of before, and the text has changed since.
+    other = {'SKILL.md': md('demo', 'another', 'skill', 'of the name')}
+    for host in TREE:
+        old = f'https://{host}/maker/skills{TREE[host]}skills/demo'
+        for how, had in (['add', old], V1), (['install', old, 'universal'], {}):
+            h = Home()
+            r = world.repo('maker/skills', {**under('skills/demo', V1), **under('b/demo', other)}, host=host)
+            r.push({**gone('skills/demo'), **under('new/demo', LATER)}, ago=50)
+            r.push({'README.md': 'y'}, ago=1)
+            h.put(AGENTS, had)
+            h.do(*how)
+            check(f'{host}, {how[0]}: found where it is now, for that folder is new; one of its name that was beside it all along is not it', h.code == 0 and h.has(AGENTS, LATER) and h.state()['path'] == 'new/demo' and
+                  ('now in folder new/demo' if had else 'Its author has moved it: ') in h.out, h.out)
+    h = Home()
+    r = world.repo('maker/skills', {**under('skills/demo', V1), **under('b/demo', other)})
+    for folder in 'never/demo', 'never/there':
+        h.do('install', f'https://github.com/maker/skills/tree/main/{folder}', 'universal')
+        check('an address that never was one is refused', h.code == 1 and f'there is no folder {folder}' in h.out and not h.state() and not h.path(AGENTS).exists(), h.out)
+    r.push(gone('skills/demo'), ago=50)
+    h.do('install', PAGE, 'universal')
+    check('so is that of a skill which its author has removed, though another one has its name', h.code == 1 and 'there is no folder skills/demo' in h.out and not h.path(AGENTS).exists(), h.out)
 
 
 @scenario
@@ -4168,6 +4189,10 @@ def dialogue_addresses():
     r.push({'y/own/SKILL.md': md('own', 'b')}, ago=30)
     out = h.talk('1', 'https://github.com/maker/skills', '2', '2')
     check('the one that had this text once', (h.state('own') or {}).get('path') == 'y/own' and h.has(AGENTS, {'SKILL.md': md('own', 'b')}, 'own'), out)
+    h, r = paste(more={'x/own/SKILL.md': md('own', 'x')})
+    r.push({'x/own/SKILL.md': None, 'y/own/SKILL.md': md('own', 'b')}, ago=40)
+    out = h.talk('1', 'https://github.com/maker/skills/tree/main/x/own', '2', '2')
+    check('the address of before its author moved it', 'It fits: GitHub: maker/skills, folder y/own' in out and h.has(AGENTS, {'SKILL.md': md('own', 'b')}, 'own'), out)
     h, r = paste(copy=md('own', 'my change'), more={'x/other/SKILL.md': md('own', 'a')})
     out = h.talk('1', 'https://github.com/maker/skills')
     check('by the name inside the file, if the folder has another', 'it will be replaced: GitHub: maker/skills, folder x/other' in out, out)

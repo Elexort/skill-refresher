@@ -203,7 +203,8 @@ nothing of its own but a note, if something of yours had to be moved out of ther
 - The skills themselves are not sent anywhere: the search needs only their names and checksums.
 - GitHub answers a limited number of questions an hour, enough to find the sources of some 13 skills. If you have more, the
   program says when to come again, and goes on from there.
-- If the author has moved the skill to another folder of the repository, it is usually found there. If it is not certain
+- If the author has moved the skill to another folder of the repository, it is usually found there, also by
+  the address of its old folder. If it is not certain
   where it is now, or the author has removed it, your copy stays, and `status` tells you.
 
 **Where it installs a new skill, and what an address replaces**

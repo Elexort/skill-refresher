@@ -17,6 +17,7 @@ What changes for those who use it. Nothing has been released yet: the versions b
 - The address of a skill's page counts everywhere, in `add` and pasted in the dialogue too: a copy that is not from there is replaced without
   a question. The answer says what was there before and where it lies now. `add` with the name alone replaces nothing, as before.
 - An address that you paste is checked at once: only this very skill is looked for there.
+- The address of a skill's old folder works too after its author has moved it, in `install` and in the dialogue, even if it has been changed since.
 - If a site does not answer, the question is asked a second time before the program gives up.
 - Ctrl+C at any moment leaves the terminal as it was and nothing half done.
 - `add-all` and "choose all" take skills installed with `git clone` too. In a folder under git a file that you have edited stays,

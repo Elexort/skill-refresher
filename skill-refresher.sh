@@ -580,8 +580,8 @@ further() {   # further HASHES: reads one part more. 1: there is no more, 2: no 
     elif [ -s "$past.first" ]; then   # where was it before its first change here?
         read -r oldest from _ folder < "$past.first"
         list "$from%5E" '' "$T/then"; case $? in 1) : > "$past.first"; return 1 ;; 2) [ -n "$cut_short" ] || return 2 ;; esac
-        in=$(where "$T/then" "$1|$oldest" "$folder") || { [ -z "$cut_short" ] || : > "$past.cut"; : > "$past.first"; return 1; }   # cut: perhaps it was there, and was not named
-        : > "$past.first"; echo "- $from%5E ${in#/}"
+        likeliest "$T/then" "$1|$oldest" '' "/$folder" || { [ -z "$cut_short" ] || : > "$past.cut"; : > "$past.first"; return 1; }   # cut: perhaps it was there, and was not named
+        : > "$past.first"; echo "- $from%5E $likely"
     else return 1; fi > "$T/next"
     mv "$T/next" "$past.next"
 }
@@ -611,21 +611,24 @@ proved() {   # proved HASHES, with | between
     in_past "$1"
 }
 in_past() { hit=$(grep -E "^($1) " "$past" | head -n 1 | cut -d' ' -f2,4-); [ -n "$hit" ]; }
-# The folder of the skill in the list of a whole repository, after a slash: the one written down, the same SKILL.md,
-# a folder of its name, the whole repository if it is one skill.
-where() {   # where LIST HASHES [NOT THIS FOLDER [THIS ONE FIRST]]
-    r=$(awk -v h="|$2|" -v n="$skill" -v no="$3" -v first="$4" '
-        { p = substr($0, 49); if (p !~ /(^|\/)SKILL\.md$/) next; d = p; sub(/\/?SKILL\.md$/, "", d); if (no != "" && d == no) next
-          b = d; sub(/.*\//, "", b); rank = 3
-          if (first != "" && d == first) rank = 0; else if (index(h, "|" $2 "|")) rank = 1; else if (tolower(b) == tolower(n)) rank = 2
-          print rank, length(d), "/" d }' "$1" |
-        sort -k1,1n -k2,2n)
-    case $r in [012]*) ;; '3 0 /') [ -z "$3" ] || return 1 ;; *) return 1 ;; esac
-    printf '%s\n' "$r" | head -n 1 | cut -d' ' -f3-
+# The one way to find the skill in the list of a whole repository. Into $T/ranked the folders with a SKILL.md, the likeliest first, "rank length /folder":
+# 0, THIS ONE; 1, the same file in a folder of the skill's name, for the root that of the repository; 2, the same file; 3, a folder of its name; 4, any other.
+# What is taken of several that fit equally well, or whether any is, is for whoever asks.
+ranked() {   # ranked LIST HASHES [/THIS ONE [/NOT THIS ONE]]
+    FIRST=$3 NOT=$4 awk -v h="|$2|" -v n="$skill" -v top="${repo##*/}" '
+        { d = "/" substr($0, 49); if (d !~ /\/SKILL\.md$/) next
+          sub(/\/SKILL\.md$/, "", d); if (d == "") d = "/"; if (d == ENVIRON["NOT"]) next
+          b = d == "/" ? top : d; sub(/.*\//, "", b); named = tolower(b) == tolower(n); same = index(h, "|" $2 "|") > 0
+          print (d == ENVIRON["FIRST"] ? 0 : same ? 2 - named : 4 - named), length(d), d }' "$1" | sort -k1,1n -k2,2n
+}
+equals() { grep "^$1 " "$T/ranked" | cut -d' ' -f3- | cut -c2- > "$T/both"; }   # equals RANK: the folders of this rank
+likeliest() {   # likeliest, with the words of ranked: sets likely, of those that fit equally well the one with the shortest path. 1: none fits
+    ranked "$@" > "$T/ranked"; read -r rank _ likely < "$T/ranked" || return 1
+    likely=${likely#/}; [ "$rank" != 4 ] || { [ -z "$likely" ] && [ -z "$4" ] && ! several "$T/ranked"; }   # the whole repository is one skill
 }
 locate() {   # locate HASHES [FOLDER]: sets path to where the skill is now. 1: it is not there, 2: no answer, 3: it was not found among too many files
     moment '' "$T/all"; case $? in 1) return 1 ;; 2) [ -n "$cut_short" ] || return 2 ;; esac
-    if in=$(where "$T/all" "$1" '' "$2"); then path=${in#/}; return 0; fi
+    if likeliest "$T/all" "$1" ${2:+"/$2"}; then path=$likely; return 0; fi
     if [ -n "$cut_short" ]; then
         [ -n "$2" ] || return 3
         list HEAD "$2" "$T/then"; case $? in 0) grep -q ' SKILL\.md$' "$T/then" && path=$2 || return 3 ;; 1) return 3 ;; *) return 2 ;; esac
@@ -858,7 +861,7 @@ sift() {   # proves those of $T/maybe. 2: no answer, GitHub's limit of requests 
 }
 other_folders() {   # does the repository keep the skill in other folders too, one of them with this text? 1: no, 2: no answer
     main_folder=$path
-    N=$(echo "$skill" | tr A-Z a-z) awk '{ p = substr($0, 49) } sub(/\/SKILL\.md$/, "", p) { b = tolower(p); sub(/.*\//, "", b); if (b == ENVIRON["N"]) print p }' "$T/all" | grep -vxF "${path:-/}" | head -n 5 > "$T/others"
+    ranked "$T/all" "$wanted" '' "/$path" | grep '^[13] ' | cut -d' ' -f3- | cut -c2- | head -n 5 > "$T/others"
     while IFS= read -r path <&7; do
         past=$(past_of); [ -f "$past" ] || { begin && further "$wanted"; [ $? != 2 ] || return 2; }
         ! in_past "$wanted" || return 0
@@ -1273,11 +1276,18 @@ touch_of() {   # sets entry, the last commit that touched the folder there: GitH
 is_skill() { grep -q '^[0-9]* [0-9a-f]* SKILL\.md$' "$1"; }   # is_skill LIST
 newcomers() {   # leaves in $T/both what was not there yet when the skill was last seen in its place: another skill of the name may have been beside it all along. 2: no answer
     seen_at=${waiting_at:-$version_at} seen_in=$path; [ -z "$waiting_at" ] || seen_in=$there; : > "$T/part"
+    if [ -z "$seen_at" ]; then   # it is not on yet: what was there before the commit that took it away?
+        history HEAD "${there:+$there/}SKILL.md" || return 2
+        if read -r gone_at _ < "$T/changes"; then
+            list "$gone_at%5E" '' "$T/then" || { [ $? = 1 ] || [ -n "$cut_short" ] || return 2; : > "$T/both"; }
+            cut -c49- "$T/then" > "$T/names"; while IFS= read -r d; do grep -qxF "${d:+$d/}SKILL.md" "$T/names" || printf '%s\n' "$d"; done < "$T/both" > "$T/part"
+        fi
     # A host that has dropped the commit says 404 to everything.
-    [ -z "$seen_at" ] || web "$T/page" "$(raw "$seen_at" "${seen_in:+$seen_in/}SKILL.md")" -I || { [ "$code" = 404 ] || { limit=; return 2; }; seen_at=; }
-    [ -z "$seen_at" ] || while IFS= read -r d; do   # it was not on yet: nothing is known
-        web "$T/page" "$(raw "$seen_at" "${d:+$d/}SKILL.md")" -I || { [ "$code" = 404 ] || { limit=; return 2; }; printf '%s\n' "$d" >> "$T/part"; }
-    done < "$T/both"
+    elif web "$T/page" "$(raw "$seen_at" "${seen_in:+$seen_in/}SKILL.md")" -I; then
+        while IFS= read -r d; do
+            web "$T/page" "$(raw "$seen_at" "${d:+$d/}SKILL.md")" -I || { [ "$code" = 404 ] || { limit=; return 2; }; printf '%s\n' "$d" >> "$T/part"; }
+        done < "$T/both"
+    else [ "$code" = 404 ] || { limit=; return 2; }; fi
     mv "$T/part" "$T/both"
 }
 moved() {   # to where has its author moved the skill? Sets there and $T/now. 1: nowhere, or it may be any of several, 2: no answer
@@ -1287,15 +1297,10 @@ moved() {   # to where has its author moved the skill? Sets there and $T/now. 1:
     moment '' "$T/all"; case $? in 1) return 1 ;; 2) [ -n "$cut_short" ] || return 2; return 1 ;; esac
     f=$S/SKILL.md; [ -f "$f" ] || f=$(copy_of "$skill")/SKILL.md
     h=$(awk 'substr($0, 49) == "SKILL.md" { print $2 }' "$T/file"); [ -n "$h" ] || [ ! -f "$f" ] || h=$(hashes "$f" | paste -sd'|' -)
-    # In its place after all, for the author was still pushing; the same file in a folder of its name; the same file; a folder of its name.
-    R=$there awk -v h="|$h|" -v n="$skill" '
-        { p = substr($0, 49); if (p !~ /(^|\/)SKILL\.md$/) next; d = p; sub(/\/?SKILL\.md$/, "", d); b = d; sub(/.*\//, "", b)
-          same = index(h, "|" $2 "|"); named = (tolower(b) == tolower(n)); rank = 4 - named - 2 * (same > 0); if (d == ENVIRON["R"]) rank = 0
-          if (rank < 4 && (!c || rank < best)) { best = rank; c = 0 }
-          if (rank < 4 && rank == best) found[++c] = d }
-        END { for (i = 1; i <= c; i++) print found[i]; exit (c && best == 3) }' "$T/all" > "$T/both" || newcomers || return 2
+    ranked "$T/all" "$h" "/$there" > "$T/ranked"; best=$(head -c 1 "$T/ranked")   # in its place after all, for the author was still pushing?
+    : > "$T/both"; [ "${best:-4}" = 4 ] || equals "$best"; [ "$best" != 3 ] || newcomers || return 2
     # The folder may have another name than the skill. In a big collection every push would have hundreds of files read.
-    [ -s "$T/both" ] || [ "$(grep -c '[ /]SKILL\.md$' "$T/all")" -gt 200 ] || { by_name free && newcomers; } || return 2
+    [ -s "$T/both" ] || [ "$(wc -l < "$T/ranked")" -gt 200 ] || { by_name free && newcomers; } || return 2
     [ "$(wc -l < "$T/both")" -eq 1 ] || return 1
     IFS= read -r there < "$T/both"
     list HEAD "$there" "$T/now"
@@ -2340,20 +2345,21 @@ find_given() {   # the skill in hand at an address that a person has pasted: thi
     wrong="$(label)${within:+, folder $(shown "$within"),} has no skill $skill"
     W=$within awk 'BEGIN { w = ENVIRON["W"] } { p = substr($0, 49) } w == "" || index(p, w "/") == 1' "$T/all" > "$T/part"; mv "$T/part" "$T/all"
     wanted=$(hashes "$(copy_of "$skill")/SKILL.md" | paste -sd'|' -)
-    # The same file in a folder of its name; the same file; a folder of its name, the very one of the address first; any other.
-    W=$within awk -v h="|$wanted|" -v n="$skill" -v top="${repo##*/}" '
-        { p = substr($0, 49); if (p !~ /(^|\/)SKILL\.md$/) next; d = p; sub(/\/?SKILL\.md$/, "", d); b = d == "" ? top : d; sub(/.*\//, "", b)
-          named = tolower(b) == tolower(n); same = index(h, "|" $2 "|") > 0; print (same ? 2 - named : !named ? 5 : d == ENVIRON["W"] ? 3 : 4), length(d), "/" d }' "$T/all" | sort -k1,1n -k2,2n > "$T/there"
-    read -r best _ first < "$T/there" || return 1
-    path=${first#/}; [ "$best" = 4 ] || [ "$best" = 5 ] || return 0
-    grep "^$best " "$T/there" | cut -d' ' -f3- | sed 's,^/,,' > "$T/both"
-    [ "$best" = 5 ] || several "$T/both" || return 0
+    ranked "$T/all" "$wanted" > "$T/ranked"
+    [ -s "$T/ranked" ] || { [ -n "$within" ] || return 1   # the address of before it was moved
+        there=$within; moved; case $? in 0) path=$there there=; return 0 ;; 2) not_told; return ;; esac; return 1; }
+    read -r best _ path < "$T/ranked"; path=${path#/}; [ "$best" -gt 2 ] || return 0
+    equals "$best"
+    if [ "$best" = 3 ]; then
+        ! grep -qxF "$within" "$T/both" || path=$within
+        [ "$path" != "$within" ] && several "$T/both" || return 0
+    fi
     # Which of them has ever had this text?
-    if [ "$best" = 4 ] || [ "$(wc -l < "$T/both")" -le 5 ]; then
+    if [ "$best" = 3 ] || [ "$(wc -l < "$T/both")" -le 5 ]; then
         head -n 5 "$T/both" > "$T/look"
         while IFS= read -r path <&4; do proved "$wanted"; case $? in 0) return 0 ;; 2) not_told; return ;; esac; done 4< "$T/look"
     fi
-    [ "$best" = 4 ] || by_name || { not_told; return; }   # the folder may have another name than the skill
+    [ "$best" = 3 ] || by_name || { not_told; return; }   # the folder may have another name than the skill
     [ -s "$T/both" ] || return 1
     ! several "$T/both" || { kind=folder wrong="$(label) has $skill in several folders: $(whole < "$T/both" | paste -sd, - | sed 's/,/, /g'). Paste the address of one of them"; return 1; }
     IFS= read -r path < "$T/both"
@@ -2428,7 +2434,9 @@ name_new() {   # the skill at the address, by one way for add and install: sets 
     reach || die "$wrong. Nothing was changed."
     if [ -n "$ref" ]; then in_branch || die "$wrong. Nothing was changed."; fi
     list HEAD "$path" "$T/now"; case $? in 2) [ -n "$cut_short" ] || die "$(why_not). Nothing was changed."; too_many; die "$wrong. Nothing was changed." ;;
-        1) ! goes_by_folder || return 0; die "there is no folder $(shown "$path") at $(label). Nothing was changed." ;; esac   # the address of before it was moved
+        1) ! goes_by_folder || return 0   # the address of before it was moved
+            skill=${path##*/} there=$path; named "$skill" && moved; case $? in 0) ;; 2) die "$(why_not). Nothing was changed." ;; *) die "there is no folder $(shown "$path") at $(label). Nothing was changed." ;; esac
+            path=$there there= skill=; tell "Its author has moved it: $(source_in_full)." ;; esac
     if ! is_skill "$T/now"; then   # the page of a whole collection, perhaps of one skill
         ! goes_by_folder || return 0
         within=$path; cut -c49- "$T/now" | sed -n 's,/SKILL\.md$,,p' > "$T/names"
@@ -2703,26 +2711,24 @@ why_left() {   # why_left RESULT_OF_find_source: why one without a proved source
     elif [ "$1" = 2 ] || [ -n "$limit" ]; then note "$(why_not).$([ -n "$limit" ] || echo " Try again later.")"; fi
 }
 on_for_all() { (turn_on; say "$skill is kept up to date from $(label). $(standing)"; left_alone "    "); }
+one_of_many() {   # one_of_many SKILL: what is written down of it if it is on, else its source. 1 and 2: as find_source, 3: left out, which has been said, 4: GitHub's limit has come
+    take_up "$1"; limit=
+    if is_on "$skill"; then load "$ROOT/$skill"; id=; return 0; fi
+    [ -n "$(copy_of "$skill" own)" ] || { tell "$skill: left out, it is a link to where somebody develops it."; return 3; }
+    busy "$skill: looking for where to update it from${nth:+, $nth of $of}"
+    find_source; result=$?; [ $result = 0 ] || ! hourly || return 4
+    return $result
+}
 add_all() {
-    patient=1 stopped=; : > "$T/later"; skills > "$T/every"; [ -s "$T/every" ] || die "no skills were found in the folders of known programs. Nothing was changed."
+    patient=1 stopped= nth=; : > "$T/later"; skills > "$T/every"; [ -s "$T/every" ] || die "no skills were found in the folders of known programs. Nothing was changed."
     while read -r skill <&4; do
         named "$skill" || { say "$skill: left out, its name has characters that are not allowed."; continue; }
-        take_up "$skill"
-        if [ -f "$ROOT/$skill/state" ]; then
-            load "$ROOT/$skill"
-            [ -n "$want_days" ] || { unfinished && { [ -z "$waiting" ] || [ "$seen" = 0 ]; }; } || { say "$skill: is on already, from $(label)."; continue; }   # else it was broken off
-            id=
-        elif [ -z "$(copy_of "$skill" own)" ]; then say "$skill: left out, it is a link to where somebody develops it."; continue
-        else find_source; result=$?
-            if [ $result = 2 ] && [ -n "$limit" ]; then case $host in gitlab.com|codeberg.org) ;; *) stopped="$skill: $(why_not). The same command will go on from here."; break ;; esac; fi   # the other skills hardly ever need those two
-            if [ $result != 0 ]; then
-                text=$(why_left $result); [ -n "$text" ] || text=$(unknown)
-                # Of one that nobody was proved for it is said at the end: another skill's repository may have it.
-                if [ -n "$elsewhere" ] || [ -s "$T/proved" ]; then say "$skill: $text"; else echo "$skill" >> "$T/later"; note "$text" > "$T/asked.$skill.said"; fi
-                continue
-            fi
-        fi
-        on_for_all
+        if is_on "$skill" && load "$ROOT/$skill" && [ -z "$want_days" ] && ! { unfinished && { [ -z "$waiting" ] || [ "$seen" = 0 ]; }; }; then say "$skill: is on already, from $(label)."; continue; fi   # else it was broken off
+        one_of_many "$skill"; result=$?
+        case $result in 0) on_for_all; continue ;; 3) continue ;; 4) stopped="$skill: $(why_not). The same command will go on from here."; break ;; esac
+        text=$(why_left $result); [ -n "$text" ] || text=$(unknown)
+        # Of one that nobody was proved for it is said at the end: another skill's repository may have it.
+        if [ -n "$elsewhere" ] || [ -s "$T/proved" ]; then say "$skill: $text"; else echo "$skill" >> "$T/later"; note "$text" > "$T/asked.$skill.said"; fi
     done 4< "$T/every"
     while read -r skill <&4; do
         take_up "$skill"; limit=; look_again; result=$?
@@ -3091,17 +3097,8 @@ many_on() {   # many_on [LINES to be said before]: turns on the skills of $T/pic
     ask_days "$@" || return 1
     patient=1 nth=0 of=$(wc -l < "$T/picked" | tr -d ' ') stopped_by= column=$(awk '{ if (length > w) w = length } END { print w }' "$T/picked"); : > "$T/unclear"; : > "$T/turned"; turned_new=; tell ""
     while read -r skill <&4; do nth=$((nth + 1))
-        take_up "$skill"; limit=
-        if is_on "$skill"; then load "$ROOT/$skill"; id=
-        elif [ -z "$(copy_of "$skill" own)" ]; then tell "$skill: left out, it is a link to where somebody develops it."; continue
-        else
-            busy "$skill: looking for where to update it from, $nth of $of"
-            find_source; result=$?
-            if [ $result != 0 ]; then
-                if hourly; then stopped_by=$(when_over); break; fi
-                offers $result; echo "$skill" >> "$T/unclear"; continue
-            fi
-        fi
+        one_of_many "$skill"; result=$?
+        case $result in 0) ;; 3) continue ;; 4) stopped_by=$(when_over); break ;; *) offers $result; echo "$skill" >> "$T/unclear"; continue ;; esac
         put_on_one_of_many || break
     done 4< "$T/picked"
     sort_unclear
