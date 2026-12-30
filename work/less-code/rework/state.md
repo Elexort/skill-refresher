@@ -12,10 +12,9 @@ spelled `powershell -NoProfile -Command`, git hidden from the tests on macOS too
 
 ## Next
 
-1. The second batch, `brief-2.md` here (it decides on `review-2.md`): built and shown here on the three shells. Left: its run at GitHub on the three systems, then the report on both batches.
-2. The run of the first batch at GitHub (`b746a77`, run 52816809250): look above all at `to_another_disk` on macOS, whose small image could not be tried here. Ubuntu has failed only in the check of `moved_or_another_skill` that the second batch corrects.
-3. What the last chains of the tester find.
-4. Only then (8), the long lines, as the very last commit, with a check in the tests.
+1. Both batches and the additions are pushed (`2628a38`) and shown here on the three shells. GitHub's run 52837249751: Ubuntu, macos-15, Windows and the antivirus passed in full; macos-latest got no machine and was started again. Left: its result, then the report on both batches.
+2. What the reviewer finds in the mends, and the last chains of the tester.
+3. Only then (8), the long lines, as the very last commit, with a check in the tests.
 
 ## Decided
 
