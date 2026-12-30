@@ -1462,7 +1462,7 @@ first_look() {   # for each folder that is not known yet: what does it have? One
 what_it_has() {   # what_it_has FOLDER: which version did somebody else put there? By SKILL.md alone nobody can tell: authors change scripts without touching it. So of the versions with this text the one is taken that has most files in common with the folder, the latest
     # of equals. A file that does not fit is asked about by itself: whatever the author ever had there is an old version (into $T/old), the rest is the person's. 1: no answer, 3: nobody can tell while a version waits
     it=$1; busy "$skill: finding out which version you have"; [ -r "$it/SKILL.md" ] || return 3
-    : > "$T/its"; : > "$T/looked"; : > "$T/asked_of"; : > "$T/spans"; : > "$T/fits"; best=-1 lists=0 rows= only_like=
+    : > "$T/its"; : > "$T/looked"; : > "$T/asked_of"; : > "$T/spans"; : > "$T/fits"; best=-1 lists=0 rows= all_read= only_like=
     texts=$(hashes "$it/SKILL.md" | paste -sd'|' -)
     if by_gh "$it" && [ -n "$gh_tree" ]; then list "$gh_tree" '' "$T/try"; case $? in 0) set_base "$it" "$(version_of "$T/try")" edits "$T/try"; return 0 ;; 1) return 1 ;; esac; fi
     bare=; ! spoilt "$it/SKILL.md" - || bare=1   # then the other files have to tell
@@ -1590,8 +1590,8 @@ author_ever() {   # author_ever FILE: did the author ever have it as it is in th
             done
         done 5< "$T/spans_now"
         # Not in this folder. Was the skill in another one before, with the same text?
-        [ "$all_read" != "$it" ] || return 1
-        all_read=$it spans_read=$(($(wc -l < "$T/spans")))
+        [ -z "$all_read" ] || return 1
+        all_read=1 spans_read=$(($(wc -l < "$T/spans")))
         if [ -z "$rows" ]; then proved "$texts"; [ $? != 2 ] || return 2; fi
         if [ "$rows" != "$T/likely.all" ]; then past=$(past_of); until further "$texts"; result=$?; [ $result != 0 ]; do :; done; [ $result = 1 ] || return 2; fi
         spans; case $? in 1) return 2 ;; 3) return 1 ;; esac
@@ -2846,9 +2846,9 @@ status() {
 remove() {   # remove SKILL. Whatever moment it is killed at, "leaving" is still there, the state under another name, and the next command goes on from it: without it nobody would know of the task, nor of a folder put aside
     hold
     S=$ROOT/$1; [ ! -f "$S/state" ] || mv -f "$S/state" "$S/leaving"   # a run that is going on stops when it sees this
-    i=0; until lock "$S" || [ ! -d "$S" ] || [ $i -ge 15 ]; do sleep 1; i=$((i + 1)); done
+    i=0 quiet=; until { lock "$S" && quiet=1; } || [ ! -d "$S" ] || [ $i -ge 15 ]; do sleep 1; i=$((i + 1)); done
     load "$S" leaving
-    while read -r was d <&4; do [ "$was" = ok ] || [ -e "$d/.git" ] || finish "$was" "$d"; done 4< "$T/dir"
+    [ -z "$quiet" ] || while read -r was d <&4; do [ "$was" = ok ] || [ -e "$d/.git" ] || finish "$was" "$d"; done 4< "$T/dir"   # else somebody may be putting files there
     aside_again "$1"
     nowhere=; [ ! -s "$T/dir" ] || nowhere="It had not been installed yet."; ! grep -qv '^add ' "$T/dir" || nowhere="It is in none of its folders any more."
     while read -r _ d; do [ ! -f "$d/SKILL.md" ] || nowhere=; done < "$T/dir"

@@ -1127,6 +1127,22 @@ def what_a_folder_had_before():
     h.do('add', PAGE)
     check('a copy from before the skill was moved, not edited, becomes the new one', h.code == 0 and h.has(AGENTS, {**a, 'x.sh': 'x 2'}), (h.out, h.state()))
 
+    # The same, found by the daily run, and the host does not answer about the old folder until the second attempt: no answer is not a no.
+    h = Home()
+    r = world.repo('maker/skills', {**under('old/demo', {**a, 'x.sh': 'x 0'}), 'README.md': 'x'}, age=100)
+    for n in 1, 2:
+        r.push({'old/demo/x.sh': f'x {n}'}, ago=90 - n * 5)
+    r.push({**under('old/demo', dict.fromkeys(a)), **under('skills/demo', {**a, 'x.sh': 'x 2'})}, ago=60)
+    h.put(AGENTS, {**a, 'x.sh': 'x 2'})
+    h.do('add', PAGE)
+    h.put(CODEX, a)
+    mark, asked = h.path('second'), []
+    h.path('on-sleep.cmd' if WINDOWS else 'on-sleep').write_text(f'{"@chcp 65001 >nul{chr(10)}@" if WINDOWS else ""}echo x > "{mark}"\n'.replace('%', '%%' if WINDOWS else '%'), encoding='utf-8')
+    world.instead = lambda what: asked.append(what) or (503, b'down') if 'old/demo' in what and not mark.exists() else None
+    h.daily()
+    world.instead = None
+    check('no answer about the folder of before at the first attempt, and one at the second: a copy from there becomes the new one', asked and mark.exists() and h.has(CODEX, {**a, 'x.sh': 'x 2'}) and 'edited' not in h.do('status'), (asked, h.out, h.state()))
+
     # From another source: held against what was installed from the former one.
     h = Home()
     r, had = scripts()
@@ -1456,6 +1472,13 @@ def what_must_not_be_forgotten():
     check('(back to the version before)', h.daily() or True, h.out)
     check('and the next version comes to the one that has it', h.has(AGENTS, {'SKILL.md': md('demo', 'one', 'two'), 'big.bin': 'the real one'}), (h.out, h.state()))
 
+    if not WINDOWS:
+        h = Home()
+        files = {'SKILL.md': md('demo', 'one'), 'x.sh': 'x'}, {'SKILL.md': md('demo', 'one', 'two'), 'x.sh': 'x 2'}
+        world.repo('maker/skills', under('skills/demo', files[1]), age=50)
+        h.do('install', PAGE, 'universal')
+        held_by_another(h, files)
+
     # A folder in it that may not be read.
     h = Home()
     r = world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'one'), 'a': 'a'}), age=90)
@@ -1466,6 +1489,19 @@ def what_must_not_be_forgotten():
     h.do('add', PAGE)
     subprocess.run(['icacls', str(closed), '/remove:d', who.split(':')[0]], capture_output=True) if WINDOWS else closed.chmod(0o755)
     check('a folder in it that may not be read does not matter', h.code == 0 and h.has(AGENTS, {'SKILL.md': md('demo', 'one', 'two'), 'closed/x': 'x'}) and 'denied' not in h.out, h.out)
+
+
+def held_by_another(h, files):
+    """remove while a living process has the lock and is putting files into the folder: nothing there is touched, though the wait for the lock ends."""
+    broken_off(h, AGENTS, *files, [])
+    stage = h.path(AGENTS, 'demo', f'.{NAME}')
+    before = {f.name: f.read_bytes() for f in stage.iterdir()}
+    p = subprocess.Popen(['sh', '-c', 'sleep 300; :', NAME], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    (h.root / 'demo/lock').symlink_to(str(p.pid))
+    h.do('remove', 'demo')
+    check('remove while another start has the lock: what it is putting there is not touched', before and stage.is_dir() and {f.name: f.read_bytes() for f in stage.iterdir()} == before and h.has(AGENTS, files[0]) and not (h.root / 'demo').exists(), (h.out, h.code))
+    os.killpg(p.pid, 9)
+    p.wait()
 
 
 def broken_off(h, folder, before, now, moved, staged=True, installing=False):
@@ -4984,6 +5020,8 @@ def both_scripts():
         b = re.search(rf"(?mi)^\${n} = @'\n(.*?)^'@", ps, re.S)[1].splitlines()
         check(f'the {n} list is the same in both scripts', a == b and len(a) > 40)
     check('in the sh script no function reads a variable that another has overwritten', not list(names.overwritten(sh)), list(names.overwritten(sh)))
+    check('and none reads one that only its own last call can have set', not list(names.kept(sh)), list(names.kept(sh)))
+    check('which that check finds', [w.split(': ')[1] for w in names.kept(sh.replace('rows= all_read= only_like=', 'rows= only_like='))] == ['$all_read is what the last call has left'])
     check('in the .ps1 no function has a variable of its own with the name of a constant', not list(names.hidden(ps)), list(names.hidden(ps)))
     check('and that check finds one', list(names.hidden(ps.replace('\nfunction Get-Unbroken($Text)', '\nfunction Get-Unbroken($own)'))) == ['Get-Unbroken hides $own'])
     twice = [f for s, one in ((sh, r'(?m)^(\w+)\(\)'), (ps, r'(?m)^function ([\w-]+)')) for f, n in collections.Counter(re.findall(one, s)).items() if n > 1]
