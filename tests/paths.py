@@ -1456,7 +1456,7 @@ AUTHOR = ['new version', 'theirs', 'same as mine', 'deletes', 'renames', 'folder
 def compare(one, other):
     """Do both scripts do and say the same? A command to be copied is written in another way on each system."""
     others, differ = {r['chain']: r for r in other}, 0
-    program = lambda text: re.sub(r"""("~/\.skill-refresher/skill-refresher\.sh"|'[A-Z]:/(?:[^']|'\\'')*?/\.bin/skill-refresher'|curl -fsSL \S+ \| sh -s --|powershell -c "& \(\[scriptblock\]::Create\(\(irm \S+\)\)\)) ?([^|"]*)"?""", r'PROGRAM \2', text)
+    program = lambda text: re.sub(r"""("~/\.skill-refresher/skill-refresher\.sh"|'[A-Z]:/(?:[^']|'\\'')*?/\.bin/skill-refresher'|curl -fsSL \S+ \| sh -s --|powershell -NoProfile -Command "& \(\[scriptblock\]::Create\(\(irm \S+\)\)\)) ?([^|"]*)"?""", r'PROGRAM \2', text)
     alike = lambda s: re.sub(r'(If you know it|To begin|To take that back[^:]*|To keep that one): .*?(?= \| |$)', r'\1', ' >> '.join(program(x) if isinstance(x, str) else str(x) for x in outcome(s, 0)[:3])) + str(outcome(s, 0)[3])
     called = lambda s: program(' >> '.join([str(s['code']), s['said'], s['status']])) + json.dumps(outcome(s, 0)[3:])
     for r in one:
