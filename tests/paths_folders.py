@@ -1208,7 +1208,7 @@ class Folders(Case):
             files = {k: v for k, v in b[-1].items() if not k.endswith('/') and k != '.git'}
             if ta[3]:
                 self.note(f'{name}: another skill has come to {place}, and beside it there lies still {ta[3]}')
-            tops = {p for f in set(self.in_away()) - self.seen_away for p in f.parents}
+            tops = {p for f in set(self.in_away()) - self.seen_away for p in f.parents if any(d in p.parents for d in (self.h.near, self.h.far))}   # no further up: the folders are read whole
             unedited = not self.at_home(self.slots[place], b[-1], {})
             if not any(self.files_in(p) == files and (p / '.git').exists() == (b[0] == 'git') for p in tops) and not (place == 'codex' and unedited):   # a second copy, exactly the author's, may be deleted
                 self.note(f'{name}: what was in {place} is not in the folder for temporary files as a whole')
