@@ -71,6 +71,10 @@ Where a step would cost more than it wins, say so in the plan and leave it out.
 - **A folder that a person has put into the empty place** between two starts: never written over, moved away like any other thing that is in the way only if that start was told an address.
 - **Whoever reads the skill's folder:** agents list files; the note must not look like an instruction to them.
 
+## What should be gone afterwards
+
+The item `loose-ends` of `ROADMAP.md`: small faults of today, most of them of putting back and of what is said after a break. Do not mend them one by one; say in the report of each whether it is gone with the rework.
+
 ## Constraints
 
 - The computer is the developer's, and they work at it. One suite at a time, `--together 4`; WSL is faster than Windows. No windows, not even hidden ones. Nothing of the program is started in the real home folder.
