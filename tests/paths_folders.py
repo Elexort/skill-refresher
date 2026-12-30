@@ -2,9 +2,10 @@
 
 A chain is "LIES, claude LIES, codex LIES, second LIES: step, step": what lies in the shared folder, in that of Claude Code, in Codex's own, and as another skill called "second" in the shared folder; what is not named is not there.
 What can lie there is the functions of Folders beginning with lay_, with a blank for the underscore. A step "install broken at 7" is killed before the seventh change it makes to files; "install broken anywhere" is tried anew for every one of them.
+"install silent at 7": the seventh question of that start gets no answer, nor does the same one again within some seconds; "refused at 7": it gets a 429. "anywhere" as above, and each such run is held against the chain with all answers.
 What has to come of it is worked out in Folders.may from README and the decisions, not from the script.
 """
-import json, os, random, re, shutil, signal, subprocess, time
+import hashlib, json, os, random, re, shutil, signal, subprocess, threading, time
 import paths, test
 from paths import Case, Place, data, is_link
 from test import AGENTS, CLAUDE, CODEX, ME, WINDOWS, WORK, link, md, world
@@ -83,9 +84,30 @@ def killing():
     return where
 
 
+class Silence:
+    """The host does not answer one question of a start, the at-th that comes: no connection, or with `refused` a 429. Nor does it if the same is asked again at once; after some seconds, or once the program has paused, it does."""
+    SECONDS = 5
+
+    def __init__(self, at, refused, before):
+        self.at, self.refused, self.before = at, refused, before   # before: what else is wrong with the hosts
+        self.asked, self.question, self.since, self.lock = [], None, 0, threading.Lock()
+        self.paused = WORK / f'paused{test.Home.count}'
+        self.paused.unlink(missing_ok=True)
+
+    def __call__(self, asked):
+        with self.lock:   # many come at once
+            self.asked.append(asked)
+            if len(self.asked) == self.at:
+                self.question, self.since = asked, time.time()
+            if asked == self.question and time.time() - self.since < self.SECONDS and not self.paused.exists():
+                return (429, b'Too many requests') if self.refused else 'silent'
+        return self.before and self.before(asked)
+
+
 class Folders(Case):
     git_kind, half, hand, mine, hidden = False, {}, [], None, False
     kill_at = steps_done = None
+    muted, silence = False, None   # one question of the next start gets no answer
     after_break, gone = False, None   # gone: what has become of the author's
 
     def __init__(self, text):
@@ -167,6 +189,10 @@ class Folders(Case):
         files = ours(self.n['ours'] + 1)
         files['lib/Table.txt'] = files.pop('lib/table.txt')
         self.publish('ours', files=files)
+
+    def changes_tool(self):
+        """a new version whose SKILL.md is that of the one before"""
+        self.publish('ours', files={**self.versions['ours'][-1][0], 'tool.sh': ('run', f'echo ours, a better tool {self.n["ours"] + 1}\n')})
 
     def new_second(self):
         self.publish('second')
@@ -688,6 +714,12 @@ class Folders(Case):
         self.place_name, self.at = 'shared', self.slots['shared']
         self.own('added.txt')
 
+    def puts_former_in_claude(self):
+        """the version before the newest, from somewhere else"""
+        self.place_name, self.at = 'claude', self.slots['claude']
+        self.write(self.versions['ours'][-2][0])
+        self.beside = self.outside()
+
     def puts_unknown_in_claude(self):
         self.place_name, self.at = 'claude', self.slots['claude']
         self.take_away(self.at)
@@ -719,6 +751,9 @@ class Folders(Case):
         before = self.snapshot()
         world.asked.clear()
         self.started = world.now()
+        silence, self.silence = self.silence, None
+        if silence:
+            self.hush(silence)
         was_on = {k: self.h.state(k) for k in ('demo', 'second')}
         if daily is not None:
             world.later(daily)
@@ -735,9 +770,20 @@ class Folders(Case):
             self.h.do(*args)
         said, code = self.clean(self.h.out), self.h.code
         after = self.snapshot()
+        if silence:
+            world.instead = silence.before
+            self.sleeper.unlink()
+            self.steps_done, self.step_name = silence.asked, silence.question or ''
+        self.muted = bool(silence)
         self.h.do('status')
         status = self.clean(self.h.out)
         self.judge(name or args[0], args, before, after, said, code, status, was_on)
+        self.muted = False
+
+    def hush(self, silence):
+        """The stand-in for `sleep` starts a file of the home folder in place of a long pause: it says that there was one."""
+        world.instead, self.sleeper = silence, self.h.path('on-sleep.cmd' if WINDOWS else 'on-sleep')
+        self.sleeper.write_text(f'@echo x > "{silence.paused}"\n' if WINDOWS else f'echo x > "{silence.paused}"\n')
 
     def killed(self, *args, daily=False):
         """What it had to do is ended before the change number kill_at. If it comes to its end before that, it was the last."""
@@ -956,13 +1002,13 @@ class Folders(Case):
         self.now_seen = after
         self.answer = self.h.out if False else said
         now = {k: self.h.state(k) for k in ('demo', 'second')}
-        row = dict(step=name, at=getattr(self, 'at_step', 0), said=said, code=code, status=status, places={}, copies=[])
+        row = dict(step=name, muted=self.muted, at=getattr(self, 'at_step', 0), said=said, code=code, status=status, places={}, copies=[])
         broken = getattr(self, 'broken', False)
         for place in self.slots:
             b, a = before[place], after[place]
             tb, ta = self.told(place, b), self.told(place, a)
             skill = 'second' if place == 'second' else 'demo'
-            row['places'][place] = dict(was=list(tb), now=list(ta), changed=a != b, files=sorted(a[-1]) if ta[1] is None else [])
+            row['places'][place] = dict(was=list(tb), now=list(ta), changed=a != b, files=sorted(a[-1]) if ta[1] is None else [], sums=[digest(b), digest(a)])
             if broken:
                 continue
             real = os.path.realpath(self.slots[place])
@@ -990,7 +1036,7 @@ class Folders(Case):
             if did == 'folder' and may and 'nothing' in may and b[0] == 'git' and all(v in self.precious for v in a[-1].values()) and self.clean(str(self.slots[place])).replace('\\', '/') in said.replace('\\', '/'):
                 did = 'nothing'   # but new files of the person's stay, and it is said
             refused = did == 'left' and place not in self.addressed(name, args) and (code and 'Nothing was changed' in said or self.after_break and 'Left alone: ~/' + '/'.join(NAMES[place]) in said)   # where nothing could be put into the places asked for, the others stay too
-            if may is not None and did not in may and not refused and not self.unfinished(status, said) and not self.obstacle:
+            if may is not None and did not in may and not refused and not self.unfinished(status, said) and not self.obstacle and not self.muted:   # a silent start is held against one that is not, in together_silent
                 self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}): {did}, but by the promises: {" or ".join(may)}')
         # An ordinary folder with another skill is replaced whole, once the address of one has been given for its place.
         if name in ('add', 'install') and '://' in args[1]:
@@ -1264,7 +1310,7 @@ class Folders(Case):
         self.day()
         calm = lambda t: re.sub(r'last checked \S+', '', t).replace('The skill has only just been turned on. ', '')
         waits = (self.h.state() or {}).get('waiting')
-        hindered = self.steps[-1] in ('install', 'on', 'other by address', 'on by address', 'day', 'wait', 'comes', 'again', 'install other') and any(s in ('no network', 'files do not come', 'no git', 'in use') for s in self.steps) or 'broken' in self.text
+        hindered = self.steps[-1] in ('install', 'on', 'other by address', 'on by address', 'day', 'wait', 'comes', 'again', 'install other') and any(s in ('no network', 'files do not come', 'no git', 'in use') for s in self.steps) or re.search(' (broken|silent|refused) at', self.text)
         self.steps.append('(day)')
         if self.snapshot() != was and not hindered and not self.linked and 'deletes folder' not in self.text:
             self.note(f'the next day changes the folders although nothing has happened: {[p for p in was if was[p] != self.snapshot()[p]]}')
@@ -1282,6 +1328,13 @@ class Folders(Case):
             self.note(f'it does not come to an end: {self.seen[-1]["status"]}')
 
     def step(self, s):
+        m = re.fullmatch(r'(.*) (silent|refused) at (\d+)', s)
+        if m:
+            s = m[1]
+            if s == 'comes':
+                self.day()
+                s = 'wait'
+            self.silence = Silence(int(m[3]), m[2] == 'refused', world.instead)
         m = re.fullmatch(r'(.*) broken at (\d+)', s)
         self.broken = False
         if not m:
@@ -1331,7 +1384,7 @@ class Folders(Case):
         self.writable()
         wipe(self.h.dir)
         return dict(chain=self.text, rested=self.steps, ended=getattr(self, 'ended', 0), seen=self.seen, odd=self.odd, leftover=None, rest=self.read_lines(),
-                    **({'changes': len(self.steps_done), 'last': self.step_name} if self.steps_done is not None else {}))
+                    **({'changes': len(self.steps_done), 'last': self.step_name} if self.steps_done is not None else {}), **({'asked': self.steps_done} if re.search(' (silent|refused) at', self.text) else {}))
 
 
 WITH_A_SKILL = ['adds file', 'edits', 'adds next', 'puts other there']
@@ -1374,6 +1427,42 @@ def together(whole, broken):
             ends.setdefault('; '.join(f'{k}: ' + (f'{v["now"][1]} {v["now"][2]}' if v['now'][1] else 'an empty folder' if v['now'][0] == 'folder' and not v['now'][3] else v['now'][0]) + (f' and {v["now"][3]}' if v['now'][1] and v['now'][3] else '') for k, v in p.items() if v['now'][0] != 'nothing'), []).append(n)
     return {**whole, 'chain': whole['chain'].replace(' broken at 9999', ' broken anywhere'), 'ends': ends, 'says': says,
             'odd': whole['odd'] + [f'broken at {[x[0] for x in v][:12]}, the first before "{v[0][1]}": {v[0][2]}' for v in odd.values()]}
+
+
+def digest(what):
+    """What lies in a place, in short: two runs of a chain can be compared by it"""
+    return hashlib.md5(repr([what[0], sorted(what[-1].items()) if what[0] != 'link' else sorted(what[2].items())]).encode()).hexdigest()[:12]
+
+
+NOT_SO = re.compile(r"no longer|there is no |never published|none of the copies|in no folder|another skill|no SKILL\.md|not as the author|count as your own|perhaps left over|not in this version|is gone|not found|taken away|removed", re.I)   # what may be said only if it was answered
+plainly = lambda question: re.sub(r'[0-9a-f]{40}', 'HASH', re.sub(r'repositories/\d+|projects/\d+', 'NUMBER', question))
+calm = lambda t: re.sub(r'last checked \S+', '', t).replace('The skill has only just been turned on. ', '')
+
+
+def together_silent(whole, silent):
+    """One row for a chain in which each question of a start got no answer in turn, held against the same chain with all answers:
+    at that start a folder stays as it was or comes to the same, and nothing is said to be so that nobody has answered; in the end all is the same."""
+    odd, never = {}, {plainly(q) for q in whole['asked']}
+    whole_said = lambda row: re.split(r' \| |(?<=\.) ', re.sub('did not answer, or there is no network', 'did not answer', row['said'] + ' | ' + row['status']))
+    for r in silent:
+        n, notes = int(re.findall(r' (?:silent|refused) at (\d+)', r['chain'])[-1]), list(r['odd'])
+        never.discard(plainly(r['last']))
+        i = next((i for i, s in enumerate(r['seen']) if s['muted']), None)
+        if i is not None and len(whole['seen']) > i:
+            s, w = r['seen'][i], whole['seen'][i]
+            for p, v in s['places'].items():
+                if v['sums'][1] not in w['places'][p]['sums']:
+                    notes.append(f'{s["step"]}: {p} is neither as it was nor as with an answer: {v["now"]}')
+            notes += [f'{s["step"]}: says so without an answer: {x}' for x in whole_said(s) if NOT_SO.search(x) and x not in whole_said(w) + (whole_said(whole['seen'][i - 1]) if i else [])]   # or it was so before
+            a, b = r['seen'][-1], whole['seen'][-1]
+            notes += [f'in the end {p} is another than with all answers: {v["now"]}, not {b["places"][p]["now"]}' for p, v in a['places'].items() if v['sums'][1] != b['places'][p]['sums'][1]]
+            if calm(a['status']) != calm(b['status']):
+                notes.append(f'in the end it says something else than with all answers: {calm(a["status"])} >> {calm(b["status"])}')
+        for o in dict.fromkeys(notes):
+            if o not in whole['odd']:
+                odd.setdefault(re.sub(r'\d+', 'N', o), []).append((n, plainly(r['last']), o))
+    return {**whole, 'chain': re.sub(r' (silent|refused) at 9999', r' \1 anywhere', whole['chain']), 'never': sorted(never),
+            'odd': whole['odd'] + [f'no answer to {[x[0] for x in v][:12]}, {"; ".join(list(dict.fromkeys(x[1] for x in v))[:4])}: {v[0][2]}' for v in odd.values()]}
 
 
 def outcome(row):
@@ -1518,6 +1607,39 @@ for name in list(BROKEN):   # too many for ten minutes at once
     git = [c for c in BROKEN[name] if 'clone' in c]
     if git:
         BROKEN[name], BROKEN[name + '-git'] = [c for c in BROKEN[name] if c not in git], git
+
+
+SILENT = begun({   # each question of that start in turn gets no answer
+    # the first turning on
+    'nothing': ['install silent anywhere, again'],
+    'old': ['on by address silent anywhere, again', 'install silent anywhere, again', 'changes tool, days pass, on by address silent anywhere, again',
+            # an update, by the daily run
+            'on, new version, day silent anywhere, wait', 'on, new version, comes silent anywhere', 'on, edits, new version, comes silent anywhere', 'on, copies to claude, new version, comes silent anywhere',
+            'on, unfit version, comes silent anywhere', 'on, day silent anywhere',
+            'changes tool, changes tool, days pass, on by address, moves, comes, puts former in claude, day silent anywhere',   # what a new folder has: its version is older than the move
+            # moved, renamed, gone
+            'on, moves, comes silent anywhere', 'on, moves and changes, comes silent anywhere', 'on, moves near another, comes silent anywhere', 'on, repository renamed, new version, comes silent anywhere', 'on, removes, comes silent anywhere',
+            'on, repository deleted, comes silent anywhere', 'on, rewrites, comes silent anywhere',
+            *[f'on, {what}, day silent anywhere, wait' for what in ('moves', 'moves and changes', 'moves near another', 'repository renamed, new version', 'removes', 'repository deleted', 'renamed and taken', 'made anew the same', 'replaced by another', 'rewrites', 'unfit version')],   # the day on which it is seen
+            # another source, and none given
+            'on, other by address silent anywhere, again', 'on silent anywhere, again', 'moves, days pass, on silent anywhere, again', 'rewrites, days pass, on silent anywhere, again'],
+    'old edited with own': ['on by address silent anywhere, again', 'on silent anywhere, again', 'install silent anywhere, again'],
+    'far behind with own': ['on by address silent anywhere, again'],
+    'far behind edited with own': ['on by address silent anywhere, again', 'install silent anywhere, again'],
+    'other with own': ['on by address silent anywhere, again', 'install silent anywhere, again', 'on silent anywhere, again'],
+    'unknown': ['on by address silent anywhere, again', 'on silent anywhere, again'],
+    'old, claude other with own': ['on silent anywhere, again', 'on, install silent anywhere, again'],
+    'old, claude far behind edited with own': ['on, install claude silent anywhere, again'],
+    'old, second old': ['on by all silent anywhere, on by all'],
+    # clones
+    'its clone': ['on silent anywhere, again'],
+    'its clone with own': ['on, new version, day silent anywhere, wait', 'on, new version, comes silent anywhere', 'on, other by address silent anywhere, again', 'on, rewrites, comes silent anywhere'],
+    'its clone, claude old': ['on, rewrites, day silent anywhere, wait', 'on, new version, comes silent anywhere'],
+    'other clone': ['on by address silent anywhere, again', 'install silent anywhere, again', 'on silent anywhere, again'],
+    'other clone commit pushed': ['on by address silent anywhere, again'],
+    'fork': ['on silent anywhere, again', 'on by address silent anywhere, again']})
+for name, chains in (('silent', SILENT), ('refused', [c.replace(' silent ', ' refused ') for c in SILENT])):
+    BROKEN[name], BROKEN[name + '-git'] = [c for c in chains if 'clone' not in c and 'fork' not in c], [c for c in chains if 'clone' in c or 'fork' in c]
 
 
 CHAINS = {   # of all that groups() makes, the fewest that reach every line of the sh script that any of them reaches, and every end; "steps: lies | lies"

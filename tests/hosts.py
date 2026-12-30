@@ -3,7 +3,7 @@
 Answers from real git repositories, in the form in which the hosts were seen to answer (docs/research.md). The
 scripts reach it because the tests replace their one constant "https://" by the address of this server.
 """
-import datetime, http.server, json, os, re, shutil, socketserver, stat, subprocess, threading, time, urllib.parse
+import datetime, http.server, json, os, re, shutil, socket, socketserver, stat, subprocess, threading, time, urllib.parse
 
 DAY = 86400
 
@@ -187,7 +187,14 @@ class World:
         if self.hook:
             self.hook(self.asked[-1])
         code, data, more = 404, b'Not Found', {}
-        other = self.instead and self.instead(self.asked[-1])   # (code, body) or (code, body, headers), or 'half': the connection breaks off
+        other = self.instead and self.instead(self.asked[-1])   # (code, body) or (code, body, headers), 'half': the connection breaks off, or 'silent': no answer at all
+        if other == 'silent':
+            h.close_connection = True
+            try:
+                h.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:   # the client has gone already
+                pass
+            return
         try:
             if other and other != 'half':
                 code, data, *rest = other

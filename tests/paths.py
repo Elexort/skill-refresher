@@ -4,7 +4,7 @@ person's is lost, that the folder holds what it should, that nothing is left beh
     python tests/paths.py [WORD ...]     only the chains with one of the words in them, for instance "rewrites"; a whole
                                          chain, "clone: on, edit", is run even if it is not in the list
         --together 4                     so many at once
-        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, broken-day, broken-own, broken-person, broken-twice, broken-again, broken-off, of these also NAME-git (in paths_folders.py)
+        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, broken-day, broken-own, broken-person, broken-twice, broken-again, broken-off, silent, refused, of these also NAME-git (in paths_folders.py)
         --these FILE                     the chains of this list, in JSON
         --list                           only name them
         --out FILE                       write down everything seen, as JSON
@@ -1232,18 +1232,18 @@ def main():
         print('\n'.join(chains), len(chains), sep='\n')
         return test.clean()
     began = time.time()
-    rows = run_all([c.replace(' broken anywhere', ' broken at 9999') for c in chains], n, lines)
-    broken = {r['chain']: r for r in rows if ' broken at 9999' in r['chain']}   # it came to its end, so the changes could be counted; now it is broken off before each of them
+    rows = run_all([re.sub(r' (broken|silent|refused) anywhere', r' \1 at 9999', c) for c in chains], n, lines)
+    broken = {r['chain']: r for r in rows if ' at 9999' in r['chain']}   # it came to its end, so the changes could be counted; now it is broken off before each of them
     if broken and not part:
         step = int(os.environ.get('SR_STRIDE') or 1)
-        each = {c: [c.replace(' broken at 9999', f' broken at {i}') for i in range(1, r['changes'] + 1, step)] for c, r in broken.items()}
+        each = {c: [c.replace(' at 9999', f' at {i}') for i in range(1, r['changes'] + 1, step)] for c, r in broken.items()}
         ends = {r['chain']: r for r in run_all([c for v in each.values() for c in v], n, lines)}
-        rows = [paths_folders.together(r, [ends[c] for c in each[r['chain']]]) if r['chain'] in each else r for r in rows]
+        rows = [(paths_folders.together if ' broken at 9999' in r['chain'] else paths_folders.together_silent)(r, [ends[c] for c in each[r['chain']]]) if r['chain'] in each else r for r in rows]
     if out:
         json.dump(rows, open(out, 'w', encoding='utf-8'), ensure_ascii=False)
     if not part:
         for r in rows:
-            print(('odd   ' if r['odd'] else 'ok    ') + r['chain'] + (f' ({r["changes"]} places)' if 'changes' in r else '') + ''.join('\n      ' + o for o in r['odd']))
+            print(('odd   ' if r['odd'] else 'ok    ') + r['chain'] + (f' ({r["changes"]} places)' if 'changes' in r else '') + ''.join('\n      ' + o for o in r['odd']) + (f'\n      (always answered: {r["never"]})' if r.get('never') else ''))
         print(f'chains: {len(rows)} of {len(chains)}, odd: {sum(bool(r["odd"]) for r in rows)}, {time.time() - began:.0f} s')
     test.clean()
 
