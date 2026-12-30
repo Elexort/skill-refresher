@@ -1827,6 +1827,12 @@ def turned_off_after_a_break():
 
     h = Home()
     r = world.repo('maker/skills', under('skills/demo', now), age=50)
+    h.put(AGENTS, {f'.{NAME}/1': 'half'})
+    h.do('install', PAGE, 'universal')
+    check('nothing but our working folder is left there, and nobody knows of it any more: that is an empty folder', h.code == 0 and h.has(AGENTS, {**now, f'.{NAME}': None}), (h.out, list(h.path(AGENTS).rglob('*'))))
+
+    h = Home()
+    r = world.repo('maker/skills', under('skills/demo', now), age=50)
     h.put(AGENTS, now)
     h.do('add', PAGE)
     h.put(AGENTS, {'SKILL.md': md('demo', 'foreign')})

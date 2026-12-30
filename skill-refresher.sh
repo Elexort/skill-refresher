@@ -1252,7 +1252,7 @@ room() {   # room FOLDER_OF_SKILLS: can the skill be put into it? If not, says w
     return 1
 }
 there() { [ -e "$1" ] || [ -L "$1" ]; }
-empty() { [ ! -e "$1" ] || { [ -d "$1" ] && [ -z "$(ls -A "$1" 2>/dev/null | grep -vxF "$NOTE")" ]; }; }   # is there nothing, or an empty folder? Our note does not count
+empty() { [ ! -e "$1" ] || { [ -d "$1" ] && [ -z "$(ls -A "$1" 2>/dev/null | grep -vxF -e "$NOTE" -e ".$NAME")" ]; }; }   # is there nothing, or an empty folder? What is ours does not count: the note, and the working folder of a start that was killed
 filled() { [ -L "$1" ] || ! empty "$1"; }
 
 # ---- An update ----

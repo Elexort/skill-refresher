@@ -1342,7 +1342,7 @@ function Get-NoRoom($Skills) {   # why the skill cannot be put into this folder 
     if ($t -and (Test-ByLink (Get-RealPath $t.At) $t.Straight)) { "$(Get-Short $Skills) is a link into a git checkout, so it is left alone and $($X.Skill) is not there." }
 }
 function Test-There($Path) { (Test-File $Path) -or (Test-Folder $Path) -or (Test-LinkAt $Path) }
-function Test-Empty($Path) { try { -not (Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue) -or ((Test-Folder $Path) -and -not @([IO.Directory]::GetFileSystemEntries($Path) | Where-Object { [IO.Path]::GetFileName($_) -ne $NoteName })) } catch { $false } }   # is there nothing, or an empty folder? Our note does not count
+function Test-Empty($Path) { try { -not (Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue) -or ((Test-Folder $Path) -and -not @([IO.Directory]::GetFileSystemEntries($Path) | Where-Object { [IO.Path]::GetFileName($_) -notin $NoteName, ".$Name" })) } catch { $false } }   # is there nothing, or an empty folder? What is ours does not count: the note, and the working folder of a start that was killed
 function Test-Filled($Path) { (Test-LinkAt $Path) -or -not (Test-Empty $Path) }
 function Remove-Folder($Path) {   # does not follow links, unlike Remove-Item in 5.1
     if (-not (Test-Folder $Path)) { return }
