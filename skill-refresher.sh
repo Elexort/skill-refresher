@@ -2693,6 +2693,8 @@ tell_before() {   # tell_before INDENT: what was there before, and how to take i
         esac; fi
     done < "$T/before"
     [ ! -s "$T/part" ] || say "$1What was there before was another skill of the same name, or one changed by hand: $(listed_in "$T/part")."
+    # A copy of this very skill whose version nobody can tell before the wait is over goes then too, and the daily run is silent.
+    [ -z "$version" ] || [ -z "$waiting" ] || { sed -n 's/^new //p' "$T/dir" | while IFS= read -r d; do [ -e "$d/.git" ] || ! still_there "$d" || short "$d"; done; cat "$T/staying"; } | sort -u > "$T/told" && [ ! -s "$T/told" ] || cp "$T/told" "$T/staying"
     [ ! -s "$T/staying" ] || say "$1What lies there now stays until the new version can be put in its place: $(listed_in "$T/staying"). Until then you can move away what you want to keep."
 }
 no_address() { replacing= repair= from_there=; for k in agreed into gives before notes odd; do : > "$T/$k"; done; rm -f "$T/skill.md"; }   # the skill in hand is taken without one: nothing gives way

@@ -1221,6 +1221,24 @@ def a_version_that_is_not_found():
             check(f'{what}{" (CRLF)" if len(eol) > 1 else ""}: {"the edits stay" if stays else "the version is not known, so the author's come and are named"}', h.code == 0 and h.path(AGENTS, 'demo/new.txt').exists()
                   and all((is_now(k) == copy[k].encode()) == stays and (stays or re.search(f"replaced by the author's: .*{re.escape(k)}", h.out)) for k in edits) and h.path(AGENTS, 'demo/run.sh').read_bytes().strip(b'\0'), (edits, h.out, h.state()))
 
+    # Beside a skill that is on, while a version waits: what will go when the wait is over is named now, for the daily run is silent.
+    for how in ['add', PAGE], ['install', PAGE, 'claude-code']:
+        h = Home()
+        names = 'abcde'
+        first = {'SKILL.md': md('demo', 'one', 'two', 'three'), **{f: long(f) for f in names}}
+        r = world.repo('maker/skills', under('skills/demo', first), age=50)
+        h.put(AGENTS, first)
+        h.do('add', PAGE)
+        check('(nothing waits, so nothing of that is said)', 'What lies there now' not in h.out, h.out)
+        r.push({'skills/demo/new.txt': 'new'})
+        h.daily()
+        copy = {**first, 'SKILL.md': md('demo', 'one', 'two', 'three', 'mine'), **{f: long('mine ' + f) for f in names[1:]}}
+        h.put(CLAUDE, copy)
+        h.do(*how)
+        check(f'{how[0]}: a copy that nobody can tell the version of stays while one waits, and it is said that it goes then', h.code == 0 and h.has(CLAUDE, copy) and h.out.count('What lies there now stays until') == 1 and '.claude' in h.out.split('What lies there now')[1].split('\n')[0] and '.agents' not in h.out.split('What lies there now')[1].split('\n')[0], (h.out, h.state()))
+        h.daily(2.1)
+        check('(and then it goes)', h.has(CLAUDE, {**first, 'new.txt': 'new'}), (h.out, h.state()))
+
     # GitHub tells the size without the file: only what has the size of the file here is looked at.
     for size, by in (3000, 'the file'), (1500000, 'the list of the commit'):
         h = Home()

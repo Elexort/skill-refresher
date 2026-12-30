@@ -2856,6 +2856,8 @@ function Write-Before($Indent) {   # what was there before, and how to take it b
         else { $gone += Get-Short $b.Folder }
     }
     if ($gone) { Write-Out "${Indent}What was there before was another skill of the same name, or one changed by hand: $($gone -join ', ')." }
+    # A copy of this very skill whose version nobody can tell before the wait is over goes then too, and the daily run is silent.
+    if ($X.version -and $X.waiting) { $staying = @(@($staying) + @($X.dir | Where-Object { $_.Was -eq 'new' -and (Test-File "$($_.Path)\SKILL.md") -and -not (Test-Path -LiteralPath "$($_.Path)\.git") } | ForEach-Object { Get-Short $_.Path }) | Select-Object -Unique) }
     if ($staying) { Write-Out "${Indent}What lies there now stays until the new version can be put in its place: $($staying -join ', '). Until then you can move away what you want to keep." }
 }
 function Find-WhereItLies {   # an address was given, and it is the truth: ours goes wherever something of the skill's name lies. What is from there already goes on as it is. 'yes'; 'silent': no answer, 'nowhere': there is no place where it can go, $G.Taken says why
