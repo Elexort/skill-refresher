@@ -26,7 +26,7 @@ What has to go and is not certainly the author's moves to the folder for tempora
   each as soon as it passes. Then it reports.
 - **The reviewer**, the agent `a4e513f8093e1aab2` (Opus), looks at `7d1ce09..64a584d` without clones since 19:20: `work/less-code/rework/review-1.md`. The rest at the end.
 - **The chains:** the agent `aa74200665d69825e`, `work/less-code/rework/chains/` (`brief.md`, `findings.md`, `state.md`). Parts 1 and 2 are done: a host silent at each of 1,040 questions, and refusing at each, changed nothing for the worse on `7d1ce09`. Since 19:20: 300 random orders on `64a584d`, and a host that falls silent and stays so. When the wait by the log is in: `BY_LOG = True`.
-- To tell the developer at the end: the command that takes back is still given in one case, where the skill was kept up to date from another source, for then only its own files go and nothing of it lies in Temp (they were told that there would be none).
+- Told the developer on 30 December, 19:25: the command that takes back is still given in one case, where the skill was kept up to date from another source, for then only its own files go and nothing of it lies in Temp (they were told that there would be none).
 - Findings go to the builder in one batch each time. The long lines are broken in the very last commit. Then the whole suite here and at GitHub.
 - Then I do myself: a rehearsal with the real hosts on a copy of the developer's skills, every command that is not a dialogue; the item `antivirus` on one of GitHub's Windows machines with Defender switched on, which needs nobody; `ARCHITECTURE.md` and `docs/folders.md` rewritten to what is true then.
 
