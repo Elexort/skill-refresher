@@ -9,6 +9,7 @@ WEB=https://
 TASK=1                            # the form of the scheduler's task; another number has every task made anew
 WAIT=2                            # days, if nobody says otherwise
 TELLING=20                        # bytes. A shorter file, an empty one or a flag, is the same in every version: that it fits does not tell which one a copy is
+SECOND_TRY=2                      # seconds until a question that got no answer is asked once more
 PAUSES="60 600"                   # seconds before the second and the third attempt of a background run
 
 # The programs, a line for each: its folder of skills, relative to the home folder, and its name as people know it. The same in both
@@ -306,9 +307,13 @@ unlock() { [ "$(readlink "$S/lock")" != $$ ] || rm -f "${S:?}/lock"; }
 fetch() {   # fetch OPTION…: what is silent for half a minute is given up
     curl -sL --proto "=${WEB%%:*}" --proto-redir "=${WEB%%:*}" --connect-timeout 20 --speed-limit 1 --speed-time 30 --max-filesize 100000000 -A "$NAME" "$@"
 }
-web() {   # web FILE ADDRESS [OPTION…]: sets code; true if it is 200
-    f=$1 u=$WEB$2; shift 2; : > "$f"
-    code=$(fetch --max-time 120 -D "$T/headers" -o "$f" -w '%{http_code}' "$@" "$u" 2>/dev/null) || code=000   # half an answer is none
+web() {   # web FILE ADDRESS [OPTION…]: sets code; true if it is 200. No answer, or an error of the host's: once more
+    f=$1 u=$WEB$2; shift 2
+    for nth in 1 2; do
+        : > "$f"
+        code=$(fetch --max-time 120 -D "$T/headers" -o "$f" -w '%{http_code}' "$@" "$u" 2>/dev/null) || code=000   # half an answer is none
+        case $code in 000|5??) [ $nth = 2 ] || sleep $SECOND_TRY ;; *) break ;; esac
+    done
     limit=
     case $code in 403|429) limit=$(header x-ratelimit-reset) answered=$(seconds_of "$(header date)")   # told by this machine's clock: a person looks at that one, right or wrong
         limit=$((${limit:-0} ? ${limit:-0} - ${answered:-$(date +%s)} + $(date +%s) : 0)) ;; esac
@@ -316,14 +321,19 @@ web() {   # web FILE ADDRESS [OPTION…]: sets code; true if it is 200
 }
 header() { tr -d '\r' < "$T/headers" | awk -v h="$1:" 'tolower($1) == h { sub(/^[^ ]* */, ""); v = $0 } END { print v }'; }
 many() {   # many AT_ONCE [OPTION…]: takes every "FILE ADDRESS" of $T/get into $T, and into $T/codes "code FILE ADDRESS", 000 for no answer or half of one. Files are left only of code 200
-    n=$1; shift; : > "$T/codes"
-    [ -s "$T/get" ] || return 0
-    awk -v w="$WEB" '{ printf "url = \"%s%s\"\noutput = \"%s\"\n", w, $2, $1 }' "$T/get" > "$T/list"
+    n=$1; shift; sed 's/^/000 /' "$T/get" > "$T/codes"
     # One by one, curl's own result is that of the last file, unless it stops at the first that breaks off.
     if [ -n "$TOGETHER" ]; then set -- $TOGETHER "$n" "$@"; else set -- --fail-early "$@"; fi
-    (cd "$T" && fetch --max-time 300 "$@" -w '%{http_code} %{filename_effective} %{exitcode}\n' -K list 2>/dev/null) > "$T/part"; broken=$?
-    # A curl before 7.75 does not say which of them broke off: then none counts.
-    awk -v broken=$broken 'FILENAME == ARGV[1] { if ((NF > 2 ? $3 : broken) == 0) code[$2] = $1; next } { print (($1 in code) ? code[$1] : "000"), $0 }' "$T/part" "$T/get" > "$T/codes"
+    for nth in 1 2; do   # as in web, whatever has got no answer is asked for once more
+        awk -v w="$WEB" '/^(000|5)/ { printf "url = \"%s%s\"\noutput = \"%s\"\n", w, $3, $2 }' "$T/codes" > "$T/list"
+        [ -s "$T/list" ] || break
+        [ $nth = 1 ] || sleep $SECOND_TRY
+        (cd "$T" && fetch --max-time 300 "$@" -w '%{http_code} %{filename_effective} %{exitcode}\n' -K list 2>/dev/null) > "$T/part"; broken=$?
+        # A curl before 7.75 does not say which of them broke off: then none counts.
+        awk -v broken=$broken 'FILENAME == ARGV[1] { if ((NF > 2 ? $3 : broken) == 0) code[$2] = $1; next }
+            /^(000|5)/ { print (($2 in code) ? code[$2] : "000") substr($0, 4); next } { print }' "$T/part" "$T/codes" > "$T/answered"
+        mv "$T/answered" "$T/codes"
+    done
     (cd "$T" && awk '$1 != 200 { print $2 }' codes | xargs rm -f)
 }
 unanswered() { awk '$1 != 200 && $1 != 404' "$T/codes"; }
@@ -757,22 +767,17 @@ had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 1: r
     printf '%s\n' "$wanted" | tr '|' '\n' > "$T/hashes"
     while read -r h <&6; do
         printf '0012command=fetch\n00010010no-progress\n0032want %s\n0009done\n0000' "$h" > "$T/ask"
-        cp "$T/found" "$T/left"
-        for try in 1 2; do
-            n=100000; rm -f "${T:?}"/v1*; while read -r _ _ _ _ _ _ host repo; do n=$((n + 1)); echo "v$n $host/$repo.git/git-upload-pack"; done < "$T/left" > "$T/get"
-            many 20 -m 30 -H 'Git-Protocol: version=2' -H 'Content-Type: application/x-git-upload-pack-request' --data-binary @ask
-            n=100000; while read -r row; do n=$((n + 1)); head -c 64 "$T/v$n" 2>/dev/null | grep -aq PACK && echo "$row"; done < "$T/left" >> "$T/yes"
-            grep '^4' "$T/codes" > "$T/refused"
-            while read -r code _ u; do
-                u=${u%.git/*}; [ "$code" = 429 ] || ! no_repository "$u" || continue
-                host=${u%%/*} limit=0; u=${u#*/}; [ "$host" != github.com ] || return 1
-                # Left out, as GitLab's search is; but not one that SKILL.md links to, or that is known to have the file.
-                ! grep -qixF "$host $u" "$T/by.link" "$T/by.hand" || hush "$(grep -F " $host $u" "$T/left" | R=$u awk '$8 == ENVIRON["R"]')"; limit=
-            done < "$T/refused"
-            awk 'FILENAME == ARGV[1] { if ($1 !~ /^[24]/) { sub(/\.git\/git-upload-pack$/, "", $3); no[$3] = 1 } next } ($7 "/" $8) in no' "$T/codes" "$T/left" > "$T/still"
-            [ -s "$T/still" ] || break
-            cp "$T/still" "$T/left"
-        done
+        n=100000; rm -f "${T:?}"/v1*; while read -r _ _ _ _ _ _ host repo; do n=$((n + 1)); echo "v$n $host/$repo.git/git-upload-pack"; done < "$T/found" > "$T/get"
+        many 20 -m 30 -H 'Git-Protocol: version=2' -H 'Content-Type: application/x-git-upload-pack-request' --data-binary @ask
+        n=100000; while read -r row; do n=$((n + 1)); head -c 64 "$T/v$n" 2>/dev/null | grep -aq PACK && echo "$row"; done < "$T/found" >> "$T/yes"
+        grep '^4' "$T/codes" > "$T/refused"
+        while read -r code _ u; do
+            u=${u%.git/*}; [ "$code" = 429 ] || ! no_repository "$u" || continue
+            host=${u%%/*} limit=0; u=${u#*/}; [ "$host" != github.com ] || return 1
+            # Left out, as GitLab's search is; but not one that SKILL.md links to, or that is known to have the file.
+            ! grep -qixF "$host $u" "$T/by.link" "$T/by.hand" || hush "$(grep -F " $host $u" "$T/found" | R=$u awk '$8 == ENVIRON["R"]')"; limit=
+        done < "$T/refused"
+        awk 'FILENAME == ARGV[1] { if ($1 !~ /^[24]/) { sub(/\.git\/git-upload-pack$/, "", $3); no[$3] = 1 } next } ($7 "/" $8) in no' "$T/codes" "$T/found" > "$T/still"
         while read -r row; do limit=; hush "$row"; done < "$T/still"
     done 6< "$T/hashes"
     sort -u "$T/yes" | sort -k2,2nr -k8 > "$T/maybe"
@@ -1005,12 +1010,14 @@ had_then() {   # for each line "number minutes point" of $T/questions "number po
         cut -d' ' -f4- "$(past_of)" | sort -u > "$T/folders"
         while IFS= read -r d; do n=$((n + 1)); echo "v$n $(raw "$at" "${d:+$d/}SKILL.md")"; echo "v$n $i $p" >> "$T/map"; done < "$T/folders"
     done 5< "$T/asked" > "$T/wish"
-    for try in 1 2; do
-        rm -f "${T:?}"/v1*; cp "$T/wish" "$T/get"; many 20 -m 30
-        bad=$(unanswered | head -n 1); [ -n "$bad" ] || break
-        [ $try = 1 ] || { limit=; case $bad in 4*) limit=0 ;; esac; u=${bad##* }; host=${u%%/*}; case $host in raw.*) host=github.com ;; *) shy=$(echo "$bad" | awk 'NR == FNR { v = $2; next } $1 == v { print $2 }' - "$T/map") ;; esac; return 1; }
-        sleep 3
-    done
+    rm -f "${T:?}"/v1*; cp "$T/wish" "$T/get"; many 20 -m 30
+    bad=$(unanswered | head -n 1)
+    if [ -n "$bad" ]; then
+        limit=; case $bad in 4*) limit=0 ;; esac
+        u=${bad##* }; host=${u%%/*}
+        case $host in raw.*) host=github.com ;; *) shy=$(echo "$bad" | awk 'NR == FNR { v = $2; next } $1 == v { print $2 }' - "$T/map") ;; esac
+        return 1
+    fi
     while read -r v i p; do
         s=0; if [ -f "$T/$v" ]; then s=1; if cmp -s "$T/$v" "$T/want.a" || cmp -s "$T/$v" "$T/want.b"; then s=2; fi; fi
         echo "$i $p $s"

@@ -97,6 +97,8 @@ def patched(version=None, web=None, stubs=True):
     if WINDOWS and (stubs or not os.environ.get('CI')):
         was["'HKCU:\\Environment'"] = f"'HKCU:\\Software\\{KEY}'"
         was["'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'"] = f"'HKCU:\\Software\\{KEY}\\machine'"
+    if stubs:
+        was.update({'$SecondTry = 2 ': '$SecondTry = 0 '} if WINDOWS else {'\nSECOND_TRY=2 ': '\nSECOND_TRY=0 '})
     for k, v in was.items():
         assert t.count(k) == 1, k
         t = t.replace(k, v)
@@ -3210,6 +3212,29 @@ def the_choice_and_very_many_files():
         c.files, c.log = dict(r.files), [(world.now() - (60 + i) * hosts.DAY, r.head)]
         world.catalogue.append(('demo', c.name, 9))
     picks(h, 'maker/skills', 'more than a thousand versions are read at once')
+
+
+@scenario
+def a_question_without_an_answer():
+    for how in ('add', 'demo'), ('add', PAGE), ('install', PAGE, 'Claude', 'Code'):
+        for silent in (503, b''), 'half':
+            h = world_of(); author()
+            h.path('.claude/projects').mkdir(parents=True)
+            asked = collections.Counter()
+
+            def at_second(what):   # every question gets its answer only when it is asked again
+                asked[what] += 1
+                return silent if asked[what] == 1 else None
+            world.instead = at_second
+            h.do(*how)
+            check(f'{" ".join(how[:1])}{" by name" if how[1] == "demo" else ""}: whoever answers only the second time has answered: {silent}', h.code == 0 and h.state() and 'did not answer' not in h.out, h.out)
+    h = world_of(); author()
+    for answer in (429, b''), (403, b''):
+        asked = collections.Counter()
+        world.instead = lambda what: asked.update([what]) or answer if what.startswith('github.com/maker/skills.git/git-upload-pack') else None
+        h.do('add', PAGE)
+        check(f'a refusal is not answered by the same question again: {answer}', h.code == 1 and asked and max(asked.values()) == 1, asked)
+    world.instead = None
 
 
 @scenario

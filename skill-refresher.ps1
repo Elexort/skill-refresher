@@ -8,6 +8,7 @@ $Owner = 'Elexort'; $Number = 1513520631   # the repository the program renews i
 $Web = 'https://'
 $Task = '1'                                # the form of the scheduler's task; another number has every task made anew
 $Telling = 20                              # bytes. A shorter file, an empty one or a flag, is the same in every version: that it fits does not tell which one a copy is
+$SecondTry = 2                             # seconds until a question that got no answer is asked once more
 $Pauses = 60, 600                          # seconds before the second and the third attempt of a background run
 
 # The programs, a line for each: its folder of skills, relative to the home folder, and its name as people know it. The same in both
@@ -314,6 +315,18 @@ function Wait-Lock($Folder) {
 
 # ---- The hosts ----
 function Send-Many($Addresses, $AtOnce = 20, $Seconds = 300, $Method = 'GET', [byte[]]$Body, [switch]$Git) {   # an answer for each: Code, Bytes, Headers, and Path, from where it came in the end
+    $all = @($Addresses); $more = @{ AtOnce = $AtOnce; Seconds = $Seconds; Method = $Method; Body = $Body; Git = $Git }
+    $answers = @(Send-Once $all @more)
+    # No answer, or an error of the host's: once more.
+    $open = @(for ($i = 0; $i -lt $answers.Count; $i++) { if ($answers[$i].Code -eq 0 -or $answers[$i].Code -ge 500) { $i } })
+    if ($open.Count) {
+        Start-Sleep -Seconds $SecondTry
+        $second = @(Send-Once $all[$open] @more)
+        for ($i = 0; $i -lt $open.Count; $i++) { $answers[$open[$i]] = $second[$i] }
+    }
+    $answers
+}
+function Send-Once($Addresses, $AtOnce, $Seconds, $Method, [byte[]]$Body, [switch]$Git) {
     if (-not $G.Client) {
         Add-Type -AssemblyName System.Net.Http, System.Web.Extensions
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -836,24 +849,19 @@ function Get-Holders($Found) {   # which of them have a file that is wanted? $nu
     # The no is certain, the yes is not: GitHub keeps a repository's files together with those of its forks.
     $yes = @{}
     foreach ($h in $G.Wanted) {
-        $left = @($Found)
-        foreach ($try in 1, 2) {
-            if (-not $left) { break }
-            $a = @(Send-Many @($left | ForEach-Object { "$($_.host)/$($_.repo).git/git-upload-pack" }) -Seconds 30 -Body ([Text.Encoding]::ASCII.GetBytes("0012command=fetch`n00010010no-progress`n0032want $h`n0009done`n0000")))
-            $still = @()
-            for ($i = 0; $i -lt $left.Count; $i++) {
-                $c = $a[$i].Code; $of = "$($left[$i].host)/$($left[$i].repo)"
-                if ($c -eq 200) { if ($Latin.GetString($a[$i].Bytes, 0, [Math]::Min(64, $a[$i].Bytes.Length)) -cmatch 'PACK') { $yes[$of] = 1 } }
-                elseif ($c -lt 400 -or $c -ge 500) { $still += $left[$i] }
-                elseif ($c -eq 429 -or -not (Test-NoRepository $of)) {
-                    if ($left[$i].host -eq 'github.com') { $X.host = 'github.com'; $G.Limit = 0L; return $null }
-                    # Left out, as GitLab's search is; but not one that SKILL.md links to, or that is known to have the file.
-                    if ($left[$i].Link -or $left[$i].Hand) { Add-Muted $left[$i] 0L }
-                }
+        $a = @(Send-Many @($Found | ForEach-Object { "$($_.host)/$($_.repo).git/git-upload-pack" }) -Seconds 30 -Body ([Text.Encoding]::ASCII.GetBytes("0012command=fetch`n00010010no-progress`n0032want $h`n0009done`n0000")))
+        $still = @()
+        for ($i = 0; $i -lt $a.Count; $i++) {
+            $one = @($Found)[$i]; $c = $a[$i].Code; $of = "$($one.host)/$($one.repo)"
+            if ($c -eq 200) { if ($Latin.GetString($a[$i].Bytes, 0, [Math]::Min(64, $a[$i].Bytes.Length)) -cmatch 'PACK') { $yes[$of] = 1 } }
+            elseif ($c -lt 400 -or $c -ge 500) { $still += $one }
+            elseif ($c -eq 429 -or -not (Test-NoRepository $of)) {
+                if ($one.host -eq 'github.com') { $X.host = 'github.com'; $G.Limit = 0L; return $null }
+                # Left out, as GitLab's search is; but not one that SKILL.md links to, or that is known to have the file.
+                if ($one.Link -or $one.Hand) { Add-Muted $one 0L }
             }
-            $left = $still
         }
-        foreach ($c in $left) { Add-Muted $c $null }
+        foreach ($c in $still) { Add-Muted $c $null }
     }
     , @($Found | Where-Object { $yes["$($_.host)/$($_.repo)"] })
 }
@@ -1092,18 +1100,17 @@ function Get-Then($Pool, $Questions) {   # what had they so many Minutes ago? Ad
         }
         foreach ($d in @($G.Past[(Get-PastKey)].All | ForEach-Object { $_.Folder } | Sort-Object -Unique -CaseSensitive)) { @{ Of = $q; host = $c.host; Url = Get-Raw $at (Get-FileIn $d) } }
     })
-    foreach ($try in 1, 2) {
-        $a = @(if ($wish) { Send-Many @($wish | ForEach-Object { $_.Url }) -Seconds 60 }); $bad = $null; $still = @()
-        for ($i = 0; $i -lt $wish.Count; $i++) {
-            $q = $wish[$i].Of
-            if ($a[$i].Code -eq 200) { $q.State = [Math]::Max($q.State, $(if ((Get-Blob $a[$i].Bytes) -in $G.Wanted) { 2 } else { 1 })) }
-            elseif ($a[$i].Code -ne 404) { $still += $wish[$i]; if ($null -eq $bad) { $bad = $a[$i].Code; $X.host = $wish[$i].host; $G.Shy = if ($X.host -ne 'github.com') { $Pool[$q.Of] } } }
+    $a = @(if ($wish) { Send-Many @($wish | ForEach-Object { $_.Url }) -Seconds 60 })
+    for ($i = 0; $i -lt $wish.Count; $i++) {
+        $q = $wish[$i].Of; $c = $a[$i].Code
+        if ($c -eq 200) { $q.State = [Math]::Max($q.State, $(if ((Get-Blob $a[$i].Bytes) -in $G.Wanted) { 2 } else { 1 })) }
+        elseif ($c -ne 404) {
+            $X.host = $wish[$i].host; $G.Shy = if ($X.host -ne 'github.com') { $Pool[$q.Of] }
+            $G.Limit = if ($c -ge 400 -and $c -lt 500) { 0L }
+            return $null
         }
-        if (-not $still) { return , @($Questions) }
-        $G.Limit = if ($bad -ge 400 -and $bad -lt 500) { 0L }; $wish = $still
-        if ($try -eq 1) { Start-Sleep -Seconds 3 }
     }
-    $null
+    , @($Questions)
 }
 function Read-Moves($Pool, $A, $B) {   # looks where the folder was before, if that can matter: only a repository older than the first one's folder can have been earlier. $true: found something, $null: no answer
     $found = $false
