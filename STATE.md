@@ -6,11 +6,12 @@ developer's word («Для прогонов можем сделать репоз
 **Version 0.6.0** (the dialogue, the command `install`, clones in "all") is on the branch `dialogue`, where this checkout stands. Two rounds were accepted at `37afb45`; since then the **third round** (`work/second-version/third-round/`: `brief.md`, `report.md`, the reviews; the developer's fifth to sixteenth answers at the end of
 `work/second-version/menu/developer.md`). The developer tries 0.6.0 only when all of it is in and every chain of events has been tried. Everything decided is built (`37f2bc6`).
 
-- **The agent `ad201ed9a1552ecdf`** (the scripts): the last look of its reviewer, `menu/screens.md`, the whole suite on Windows, in WSL and on GitHub's four machines, the report with the commit. Since 6:15 on 30 December it knows where to stop: what happens without a break, or after one break and the next step, is mended if something is lost or half done; anything rarer goes
-  to `loose-ends` in `ROADMAP.md`. At most four runs at a time, its reviewer's included.
-- **The agent `aa74200665d69825e`** (the chains, by the developer's word «составить таблицу всех уникальных вариантов путей событий … не только данный кейс а все кейсы, если есть время»; brief `work/second-version/paths/brief.md`): done are `config.md` (254 chains, on 5b3762f), `table.md` (739, on 12a103c), `findings.md` (38 entries; 35 and 37 were serious, mended in 4e4c94f,
-  tried in Linux only). It waits for the finished commit: then both parts once more on both systems, on Windows the sample as before; I name it.
-- **The reader `a9de201219a38b618`** holds the verdicts of `table.md` against README and the decisions, without having seen the program: `work/second-version/paths/second-look.md`. What it finds in the way of a loss or a broken promise goes to the first agent before its last run.
+- **The agent `ad201ed9a1552ecdf`** (the scripts): the last look of its reviewer at 37f2bc6; five small mends from `work/second-version/paths/second-look.md` (end of part 6 of the brief; the main one: `install --all` passes over an edited copy of this very skill in Codex' own folder); `menu/screens.md`; the whole suite on Windows, in WSL and on GitHub's four machines; the report with
+  the commit. It knows where to stop: what happens without a break, or after one break and the next step, is mended if something is lost or half done; anything rarer goes to `loose-ends` in `ROADMAP.md`. At most four runs at a time, its reviewer's included.
+- **The agent `aa74200665d69825e`** (the chains, by the developer's word «составить таблицу всех уникальных вариантов путей событий … не только данный кейс а все кейсы, если есть время»; brief `work/second-version/paths/brief.md`): done are `config.md` (254 chains, on 5b3762f), `table.md` (739, on 12a103c), `findings.md` (38 entries; 35 and 37 were serious, mended: I ran their chains on
+  37f2bc6 in WSL at every place of the break, all in order; Windows is still to come). Now it repairs four faults of the tests themselves (a fork in the stand-in, what is said after a break, the day after a `remove` that was broken off) and adds `--random N` to `tests/paths.py`; at most two at a time. Then it waits for the finished commit: both parts once more on both systems, on
+  Windows the sample as before; I name it.
+- `table.md` was held against README by a reader who had not seen the program: `second-look.md`, 16 groups; two serious ones were the tests' own faults, the rest is with the first agent or in `ROADMAP.md`.
 
 **Nothing waits for the developer's answer now.** Told to them on 30 December: a copy none of whose files fits any version gets the author's; sizes are asked for before a download; going back to a former source keeps the person's own files; findings 28, 31, 35 and 37.
 
@@ -29,6 +30,8 @@ its newest version is of 9 December, and a repository on GitLab that is older th
 
 **README** they will read when the version in progress is finished: ask then whether its words about hacked skills ("With protection") are to be
 softened too, as they wanted in the dialogue.
+
+**To propose after the trial:** `seldom-on` in `ROADMAP.md`: count the wait from the host's own log, so that a computer that is on once a week gets its updates too. It changes a rule of `CLAUDE.md`, so it needs their word.
 
 **Then:** move what is lasting out of `work/second-version`, delete the folder and the item, `local/npx-skills` and `%TEMP%\answers` with it. Next is `first-real-use`, on the
 developer's word; they want to try the dialogue on the real program themselves.
