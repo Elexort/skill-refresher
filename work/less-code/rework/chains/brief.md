@@ -7,7 +7,7 @@ For the agent that has made `tests/paths.py` and `tests/paths_folders.py`. What 
 - *Nothing of the person's is lost* now means: it lies in the skill's folder as they left it, or in the folder for temporary files, whole, and the note in the skill's folder names it and the place. The note names nothing that is not there, and there is no note where nothing was moved.
 - An edited file that an update replaces, a file in the way of an unknown version, a skill or a clone that gives way: moved. A file of the person's own under a name that the author brings for the first time stays, and is from then on an edited file.
 - After a kill nothing goes back: a folder holds the former skill whole, or ours whole, or it is empty and the next start puts ours there.
-- The tests' folder for temporary files is their own, on the same disk and, in some chains, on another one (in WSL `/tmp` and `/mnt/c` are two disks; on Windows if you find a way without a second drive).
+- The tests' folder for temporary files is their own, on the same disk and, in some chains, on another one (in WSL `/tmp` and `/mnt/c` are two disks; on Windows a path with `\\?\` before the drive counts as another disk for `[IO.Directory]::Move`).
 - Your two false alarms from the random orders.
 
 ## 2. A new step: a host that is silent at one question

@@ -63,7 +63,7 @@ Where a step would cost more than it wins, say so in the plan and leave it out.
 
 ## Tricky places
 
-- **Another disk.** `%TEMP%`, `/var/tmp` or a folder of skills behind a link may lie on another one than the skill: `[IO.Directory]::Move` refuses, `mv` copies and then deletes. Killed in the middle, both must still be there. Hence the hidden name first.
+- **Another disk.** `%TEMP%`, `/var/tmp` or a folder of skills behind a link may lie on another one than the skill: `[IO.Directory]::Move` refuses (then copy, compare, delete: [D 6] at the end), `mv` copies and then deletes. Killed in the middle, both must still be there. Hence the hidden name first.
 - **Large files:** a skill may bring 10 GB of weights. A rename is nothing, a copy may fill the disk or the time. `Complete-Broken` reads whole files into memory today and cannot finish with one over 2 GB: hash them in pieces (`Get-BlobOf`).
 - **Windows:** paths longer than 260 letters in `%TEMP%`; read-only files in `.git`; a folder that a scanner holds for a moment (try again for some seconds); the short name of a user's folder (`USERNA~1`) in `%TEMP%`, which nobody finds again.
 - **The note must never be missing where something has moved,** and must not tell of a move that did not happen.
@@ -92,7 +92,10 @@ The plan is accepted, with [L 1] to [L 4] as proposed there, and with this:
 - [L 4]: with it a check in the tests that no line of code grows past the limit again.
 - **A question that gets no answer is asked a second time**, after some two seconds, where questions are sent (`web`, `many`; `Send-Many`) and nowhere else: when there was no answer or a code of 500 and more, never after a refusal (403, 429). On 30 December at 13:51 an `install` failed with "GitHub did not answer", though GitHub was only slow for a minute (a feed took 10 to over 20 seconds, usually 0.5); such a command asks some 22 questions one after the other, and today a single
   one without an answer ends it. curl's own `--retry` also repeats after 429, and waits as long as it is told to. In a commit of its own, before step (1) of the plan's order. The chains' step "silent at N" is silent the second time as well.
-- [D 2], [D 3], [D 5], [D 6], [D 7] as proposed, if the developer agrees; they have been asked.
+- [D 2], [D 3], [D 5], [D 7] as proposed: the developer has agreed.
+- **[D 6], otherwise, by the developer's word** («Мы же можем копировать в нужное место и если все после этого совпадает то удалять в изначальном?»): where the folder for temporary files lies on another disk, a whole folder is copied there, the copy is held against the original (the same files and folders, each file with the same size and hash), and only then the original is deleted. So all systems do the
+  same, and nobody has to move anything by hand. In sh `mv` does so itself, but for the comparing: it keeps the original if it could not copy all of it, and that is enough. What cannot be copied (no room, a link that Windows does not let us make) is an obstacle like any other: the half copy is deleted, nothing is replaced, and the reason is said. After a kill: as the plan has it for an `old` that
+  is half there. Tried on 30 December in PowerShell 5.1: `[IO.Directory]::Move` takes `\\?\C:\…` for another disk than `C:\…` and refuses, so no second disk is needed for a test; a copied file keeps its read-only sign; a junction can be made anew by everybody, a symbolic link only with a privilege.
 
 ## What the developer remarks at the trial
 

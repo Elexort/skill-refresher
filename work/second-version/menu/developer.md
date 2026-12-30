@@ -248,3 +248,11 @@ To the critic's main point (what gives way is deleted without a copy, so it has 
 To «От вас жду решения: перемещаем всё, что не точно авторское, в Temp с запиской в папке (на macOS и Linux в `/var/tmp`), а делаем это одной переделкой после вашей пробы 0.6.0?»:
 
 > Берём, после пробы
+
+## Their twenty-second answer, 30 December
+
+To the four changes that the plan of the rework brings: (1) a copy with an edited SKILL.md that is turned on for the first time gets the author's files, the edited ones move to Temp and are named; (2) after a replacement the answer says from where the former skill was and where it lies, without a command that takes it back; (3) on Windows, with Temp on another disk, another skill is not replaced, the person is
+asked to move it away; (4) a clone with commits in a fork moves as a whole when the address of the original is given, and so does a file edited after a broken-off update of a clone:
+
+> Не понимаю третий пункт. Мы же можем копировать в нужное место и если все после этого совпадает то удалять в изначальном?
+> Остальное ок.

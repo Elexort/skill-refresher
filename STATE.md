@@ -11,9 +11,9 @@
 install; `status`, `--help`, `uninstall`; at "GitHub did not answer" the command once more. Their remarks go into the last section of `work/less-code/rework/brief.md`.
 If they turn `browser-use` off and on while GitLab refuses, the program may ask where to update it from. That is by the rule: its newest version is of 9 December, and a repository on GitLab that is older gave no answer.
 
-**Waits for their answer** (asked on 30 December, 13:50, and in full again at 13:58, to be answered together with their remarks): «Согласны с этими четырьмя изменениями?» (1) a copy with an edited SKILL.md that is turned on for the first time: all edited files of the skill are moved to Temp at once and named, so the rule "at least half of the files" is not needed any more; today they stay until the author changes them;
-(2) the answer after a replacement says where the former skill lies now and from where it was, without the command that takes it back; (3) on Windows, if the folder of skills lies on another disk than Temp, another skill is not replaced but named, with the advice to move it away by hand; (4) the rare cases of git: a clone with commits of one's own in a fork moves as a whole if the address of the original is given; a file edited
-after a broken-off update of a clone moves too.
+**The four changes of the plan are decided** (30 December, 15:30: «Остальное ок», and for another disk: copy, compare, delete, instead of refusing; `developer.md`, the twenty-second answer). They are in the brief of the rework.
+
+**Waits for their answer** (asked on 30 December, 15:40): «Начинать переделку сейчас, не дожидаясь вашей пробы?» They had said «Берём, после пробы»; by 15:34 the program was not on their computer yet. I recommend to begin: in a worktree of its own on a branch from `dialogue`, so that the command for the trial stays as it is; their remarks go in as they come. On their yes: start the agent named below; on a no: wait for the trial.
 
 **To ask later:**
 - After the trial: `seldom-on` of `ROADMAP.md`, count the wait from the host's own log, so that a computer that is on once a week gets its updates too. It changes a rule of `CLAUDE.md`, so it needs their word.
@@ -24,8 +24,8 @@ after a broken-off update of a clone moves too.
 
 Decided by the developer on 30 December («Берём, после пробы»; their idea and my four points at the end of `work/second-version/menu/developer.md` and in `ROADMAP.md`, `less-code`). Order: their trial of 0.6.0 as it is; one rework of this, the critic's steps and their remarks; the chains once more, with a host that is silent at every question; only then `main`.
 
-- `work/less-code/rework/brief.md`, with my answers to the plan at its end; `plan.md` there is accepted. The agent `ad59e1c0c63ee9fc2` (the critic, Opus) builds it when the developer has answered. Its reviewer: `a4e513f8093e1aab2`.
-- `work/less-code/rework/chains/brief.md`, the agent `aa74200665d69825e`. **Part 2, a host that is silent at one question, is being done since 13:57**, on today's scripts, at most 2 runs at once while the developer tries the program. Parts 1 and 3 wait for the developer's answer and my word.
+- `work/less-code/rework/brief.md`, with my answers to the plan at its end; `plan.md` there is accepted. The agent `ad59e1c0c63ee9fc2` (the critic, Opus) builds it, when the developer says so. Its reviewer: `a4e513f8093e1aab2`.
+- `work/less-code/rework/chains/brief.md`, the agent `aa74200665d69825e`. **Part 2, a host that is silent at one question, is being done since 13:57**, on today's scripts, at most 2 runs at once while the developer tries the program; then part 1 (the checks follow the new promises), told to it at 15:40. Part 3 waits for a commit of the rework.
 
 ## After their yes to `main`
 
