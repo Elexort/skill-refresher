@@ -45,7 +45,8 @@ What changes for those who use it. Nothing has been released yet: the versions b
   the day of the last check, even if nothing could be put in place.
 - If a program has only a link to a folder where somebody develops the skill, `add` or `install` with the address puts a folder that can be
   updated in its place.
-- `add-all` names the folders that it leaves alone, as `add` does.
+- `add-all` names the folders that it leaves alone, and ends as failed if one of the skills could not be turned on, as `add` does.
+- A `git clone` is not taken for another skill, and does not drop out of the list, because git is missing for a while.
 - Windows: if you take the program's folder out of your PATH variable, it does not come back.
 - `--help` explains the commands. `add` with the name of a skill that you do not have says how to install it.
 - Long lines end between words, where the window ends.

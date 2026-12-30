@@ -794,6 +794,46 @@ def clones():
         check(f'{what}, and a rewritten history: it is left as it is, and said', (clone / 'same.txt').read_text() == 'mine' and (OWN if what == 'a commit' else 'you have changed same.txt in this folder') in h.do('status') and 'by itself' not in h.out, h.out)
 
 
+def without_git(h):
+    """From now on this home has all the programs but git; returns how to give it back."""
+    with_it = h.env
+    if WINDOWS:
+        path = os.pathsep.join(p for p in os.environ['PATH'].split(os.pathsep) if not os.path.exists(os.path.join(p, 'git.exe')))
+    else:
+        bare = h.path('no-git')
+        bare.mkdir(exist_ok=True)
+        for d in reversed(os.environ['PATH'].split(':')):
+            for f in os.listdir(d) if d.startswith(('/usr', '/bin')) and os.path.isdir(d) else ():
+                if not f.startswith('git') and not (bare / f).is_symlink():
+                    (bare / f).symlink_to(os.path.join(d, f))
+        path = f'{WORK / "bin"}:{bare}'
+    h.env = lambda: {**with_it(), 'PATH': path}
+    return lambda: setattr(h, 'env', with_it)
+
+
+@scenario
+def git_is_missing():
+    h, r, clone, git = clone_on()
+    r.push(V2)
+    back = without_git(h)
+    later(h)
+    check('a clone that is on stays in the list while git is missing, and the reason is said', len(h.state()['dir']) == 1 and not (clone / 'tool.sh').exists() and 'git is not installed' in h.do('status').lower(), (h.out, h.state()))
+    back()
+    h.daily()
+    check('and it goes on when git is there again', fine(h, r, git), (h.out, h.state()))
+    h.do('remove', 'demo')
+    r.push({'more.txt': 'a'})
+    world.later(3)
+    back = without_git(h)
+    h.do('add', 'https://github.com/maker/demo')
+    check('one that is to be turned on: nobody can tell, so nothing is done, and the reason is said', h.code == 1 and 'git is not installed' in h.out.lower() and not (clone / 'more.txt').exists(), h.out)
+    h.do('install', 'https://github.com/maker/demo', 'claude-code')
+    check('beside another folder too', h.code == 0 and h.has(CLAUDE, {**V2, 'more.txt': 'a'}) and re.search('Left alone: [^\n]*Git is not installed', h.out) and not (clone / 'more.txt').exists(), h.out)
+    back()
+    h.daily()
+    check('it is not taken for another skill for good: once git is there it is updated', fine(h, r, git) and (clone / 'more.txt').exists(), (h.out, h.state()))
+
+
 @scenario
 def clones_with_commits_of_the_person():
     # Theirs is pushed, but the source does not have it: nothing but an address makes the folder leave it.
@@ -1686,9 +1726,12 @@ def held_by_another(h, files):
     p = subprocess.Popen(['sh', '-c', 'sleep 300; :', NAME], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     (h.root / 'demo/lock').symlink_to(str(p.pid))
     h.do('remove', 'demo')
-    check('remove while another start has the lock: what it is putting there is not touched', before and stage.is_dir() and {f.name: f.read_bytes() for f in stage.iterdir()} == before and h.has(AGENTS, files[0]) and not (h.root / 'demo').exists(), (h.out, h.code))
+    check('remove while another start has the lock: what it is putting there is not touched', before and stage.is_dir() and {f.name: f.read_bytes() for f in stage.iterdir()} == before and h.has(AGENTS, files[0]), (h.out, h.code))
+    check('and what is known of the skill is kept for the next command', (h.root / 'demo/leaving').is_file() and not h.tasks(), list(h.root.rglob('*')))
     os.killpg(p.pid, 9)
     p.wait()
+    h.do('status')
+    check('which finishes what that start had begun, and turns the skill off for good', not (h.root / 'demo').exists() and not stage.exists() and h.has(AGENTS, files[1]), (h.out, list(h.root.rglob('*')), list(h.path(AGENTS).rglob('*'))))
 
 
 def blob_of(text):
@@ -1772,6 +1815,24 @@ def turned_off_after_a_break():
         h.do(*how)
         check('and if nothing of it was there yet: the person\'s stays, and it is said',
               h.code == 0 and (h.has(AGENTS, {**dict.fromkeys(now), 'own.txt': 'mine', f'.{NAME}': None}) if i else not h.path(AGENTS, 'demo').exists()) and 'had not been installed yet' in h.out, (h.out, list(h.path(AGENTS).rglob('*'))))
+
+        h = Home()
+        r = world.repo('maker/skills', under('skills/demo', now), age=50)
+        h.do('install', PAGE, 'universal')
+        broken_off(h, AGENTS, before, now, [], staged=False, installing=True)
+        wipe(h.path(AGENTS, 'demo'))
+        h.path(AGENTS, 'demo').mkdir()
+        h.do(*how)
+        check('killed when it had only made the folder: the empty folder goes', h.code == 0 and not h.path(AGENTS, 'demo').exists() and 'had not been installed yet' in h.out, (h.out, list(h.path(AGENTS).rglob('*'))))
+
+    h = Home()
+    r = world.repo('maker/skills', under('skills/demo', now), age=50)
+    h.put(AGENTS, now)
+    h.do('add', PAGE)
+    h.put(AGENTS, {'SKILL.md': md('demo', 'foreign')})
+    h.do('add', 'demo')
+    check('another skill lies in its place, and its name alone is given: the answer has the command that replaces it', h.code == 1 and 'none of the copies of demo is from GitHub: maker/skills. Nothing was changed. To have it replaced' in h.out and 'add https://github.com/maker/skills/tree/' in h.out
+          and h.has(AGENTS, {'SKILL.md': md('demo', 'foreign')}), h.out)
 
     h = Home()
     r = world.repo('maker/skills', under('skills/demo', now), age=50)
@@ -3564,6 +3625,21 @@ def add_all():
     world.asked.clear()
     h.do('add-all')
     check('the days of one skill are not taken for another', h.state()['days'] == '2' and not any('0.days' in a for a in world.asked) and not any(r.head in a for a in world.downloads()), h.out)
+
+    h, r = Home(), two_versions(5)
+    world.repo('maker/linked', {'SKILL.md': md('linked', 'x'), 'more': ('link', '../x')})
+    world.repo('maker/other', {'SKILL.md': md('other', 'x')})
+    for name in 'linked', 'other':
+        h.put(AGENTS, {'SKILL.md': md(name, 'x')}, name)
+        h.do('add', f'https://github.com/maker/{name}')
+    check('of a file that cannot be installed the name is said', h.state('linked') and 'it has a link in it (more)' in h.do('status'), h.out)
+    h.put(AGENTS, {'SKILL.md': md('other', 'foreign')}, 'other')
+    h.put(AGENTS, V1)
+    world.catalogue = [('demo', 'maker/skills', 300)]
+    h.do('add', 'other')
+    alone = h.code
+    h.do('add-all', '--safe-days', '3')
+    check('it fails if one of them cannot be turned on, as add does, and turns on the others all the same', alone == h.code == 1 and h.state() and h.state('linked')['days'] == '3' and 'none of the copies of other is from' in h.out, (alone, h.code, h.out))
 
     h = Home()
     for i in range(6):

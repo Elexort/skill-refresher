@@ -1223,8 +1223,9 @@ ours() {   # ours FOLDER: is the skill in it the one from the source? was and wi
     [ -r "$1/SKILL.md" ] || { its_hash=-; [ -n "$was" ]; return $?; }
     its_hash=$(hashes "$1/SKILL.md" | paste -sd'|' -) all=$its_hash its_hash=${its_hash%%|*}
     if [ -e "$1/.git" ]; then
-        [ -z "$path" ] && git_works || return 1
+        [ -z "$path" ] || return 1
         [ -z "$was" ] || return 0
+        git_works || { its_hash=-; return 1; }   # nobody can tell; without a hash it is asked about again when git is there
         all=$(clone_git "$1" rev-parse -q --verify HEAD:SKILL.md || echo "$its_hash")
     fi
     case $with in "~"*) any_source= ;; *) any_source='[^~]' ;; esac   # by a text of the source before, only a folder that is still to go over
@@ -1261,10 +1262,10 @@ unfit() {   # unfit LIST: why this version cannot be installed; nothing if it ca
         { p = substr($0, 49); l = tolower(p); q = "/" l "/" }
         p == "SKILL.md" { ok = 1 }
         NR > 2000 { print "it has too many files"; exit }
-        $1 == "120000" { print "it has a link in it, " p; exit }
-        $1 == "160000" { print "it has another repository in it, " p; exit }
-        p ~ /[\\[:cntrl:]]/ || q ~ /\/\.\.?\// || q ~ /\/\// || q ~ /\/\.git\// || index(l, ours) == 1 || l == note || p ~ /^ | $/ { print "it has a file with a name that is not allowed, " p; exit }
-        blind != "" && seen[l]++ { print "two of its files differ only in case, " p; exit }
+        $1 == "120000" { print "it has a link in it (" p ")"; exit }
+        $1 == "160000" { print "it has another repository in it (" p ")"; exit }
+        p ~ /[\\[:cntrl:]]/ || q ~ /\/\.\.?\// || q ~ /\/\// || q ~ /\/\.git\// || index(l, ours) == 1 || l == note || p ~ /^ | $/ { print "it has a file with a name that is not allowed (" p ")"; exit }
+        blind != "" && seen[l]++ { print "two of its files differ only in case (" p ")"; exit }
         END { if (!ok) print "it has no SKILL.md" }' "$1" | head -n 1 | tr -cs ' -~\n' '?'
 }
 first_commit() { grep -o 'Commit/[0-9a-f]\{40\}' "$1" 2>/dev/null | head -n 1 | cut -d/ -f2; }   # of a feed: the latest
@@ -1568,7 +1569,7 @@ author_ever() {   # author_ever FILE: did the author ever have it as it is in th
     while :; do
         tail -n +$((spans_read + 1)) "$T/spans" > "$T/spans_now"
         while read -r from in <&5; do
-            start=$from newer=
+            start=$from
             while :; do
                 history "$start" "${in:+$in/}$its_file" && versions "$in" "$its_file" > "$T/more" || return 2
                 found=$(F=$its_file awk 'FILENAME == ARGV[1] { h = $1; sub(/^[^ ]* /, ""); if ($0 == ENVIRON["F"]) its[h]; next } $1 in its { print $1, newer; exit } { newer = $2 }' "$T/its" "$T/more")
@@ -2117,7 +2118,7 @@ none_from_there() {   # none of the copies is from the source: says whose they a
     esac; done < "$T/other" >&2
     [ -z "$unasked" ] || no_answer
     [ -s "$T/other" ] || die "$skill is in no folder of a known program: install it first. Nothing was changed."
-    die "none of the copies of $skill is from $(label). Nothing was changed."
+    die "none of the copies of $skill is from $(label). Nothing was changed. To have it replaced by the one from there: $(how add "$(address)")"
 }
 turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its own: a refusal ends only this
     trap 'exit 1' HUP INT TERM
@@ -2740,7 +2741,7 @@ why_left() {   # why_left RESULT_OF_find_source: why one without a proved source
     elif [ -n "$gone_from" ]; then note "$gone_from had it, but has no such skill now. Your copy stays as it is."
     elif [ "$1" = 2 ] || [ -n "$limit" ]; then note "$(why_not).$([ -n "$limit" ] || echo " Try again later.")"; fi
 }
-on_for_all() { (turn_on; say "$skill is kept up to date from $(label). $(standing)"; left_alone "    "); }
+on_for_all() { (turn_on; say "$skill is kept up to date from $(label). $(standing)"; left_alone "    "; [ -z "$error" ] || [ -n "$(ok_ones)" ]) || failed=1; }
 one_of_many() {   # one_of_many SKILL: what is written down of it if it is on, else its source. 1 and 2: as find_source, 3: left out, which has been said, 4: GitHub's limit has come
     take_up "$1"; limit=
     if is_on "$skill"; then load "$ROOT/$skill"; id=; return 0; fi
@@ -2750,7 +2751,7 @@ one_of_many() {   # one_of_many SKILL: what is written down of it if it is on, e
     return $result
 }
 add_all() {
-    patient=1 stopped= nth=; : > "$T/later"; skills > "$T/every"; [ -s "$T/every" ] || die "no skills were found in the folders of known programs. Nothing was changed."
+    patient=1 stopped= nth= failed=; : > "$T/later"; skills > "$T/every"; [ -s "$T/every" ] || die "no skills were found in the folders of known programs. Nothing was changed."
     while read -r skill <&4; do
         named "$skill" || { say "$skill: left out, its name has characters that are not allowed."; continue; }
         if is_on "$skill" && load "$ROOT/$skill" && [ -z "$want_days" ] && ! { unfinished && { [ -z "$waiting" ] || [ "$seen" = 0 ]; }; }; then say "$skill: is on already, from $(label)."; continue; fi   # else it was broken off
@@ -2767,6 +2768,7 @@ add_all() {
         say "$skill: ${text:-$(cat "$T/asked.$skill.said")}"
     done 4< "$T/later"
     [ -z "$stopped" ] || { say "$stopped"; return 1; }
+    [ -z "$failed" ]   # as with add
 }
 status() {
     turned_on > "$T/names"
@@ -2787,12 +2789,13 @@ remove() {   # remove SKILL. Whatever moment it is killed at, "leaving" is still
     i=0 quiet=; until { lock "$S" && quiet=1; } || [ ! -d "$S" ] || [ $i -ge 15 ]; do sleep 1; i=$((i + 1)); done
     load "$S" leaving
     [ -z "$quiet" ] || { go_on_all; while IFS= read -r line; do say "$1: $line"; done < "$T/stuck"; }   # else somebody may be putting files there
-    [ -z "$quiet" ] || folders_of "$T/dir" | while IFS= read -r d; do [ -e "$d/.git" ] || rm -rf "${d:?}/.${NAME:?}" 2>/dev/null; done
+    [ -z "$quiet" ] || folders_of "$T/dir" | while IFS= read -r d; do [ -e "$d/.git" ] || { rm -rf "${d:?}/.${NAME:?}" 2>/dev/null; rmdir "$d" 2>/dev/null; }; done
     grep -v -e '^in ' -e '^out ' "$T/dir" > "$T/part"
     nowhere=; [ ! -s "$T/dir" ] || nowhere="It had not been installed yet."; ! grep -qv '^add ' "$T/part" || nowhere="It is in none of its folders any more."
     folders_of "$T/part" > "$T/names_there"; while IFS= read -r d; do [ ! -f "$d/SKILL.md" ] || nowhere=; done < "$T/names_there"
     unschedule "$1"
-    for f in "$S"/*; do [ "$f" = "$S/leaving" ] || rm -rf "${f:?}"; done; rm -rf "${S:?}"   # leaving last
+    # leaving last; and where another start is still at work the next command goes on from it.
+    [ -z "$quiet" ] || { for f in "$S"/*; do [ "$f" = "$S/leaving" ] || rm -rf "${f:?}"; done; rm -rf "${S:?}"; }
     release
 }
 bring_on() (   # bring_on SKILL: before an address is given what was broken off comes to its end. In a process of its own; no host is asked

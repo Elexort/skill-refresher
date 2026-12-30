@@ -693,7 +693,7 @@ function Find-Skill($Hashes, $Known) {   # sets path to where the skill is now; 
         $G.TooMany = $true; return $false
     }
     if ($null -eq $all) { return $null }
-    if (-not $all.Count) { $G.Missing = $true; return $false }
+    if (-not $all.Count) { return $false }
     $in = Find-Folder $all $Hashes $Known
     if ($null -ne $in) { $X.path = $in; return $true }
     # The folder may have another name than the skill: look inside, but not into what is younger than the wait.
@@ -1287,7 +1287,7 @@ function Update-Folders {   # sets Unasked, if there was no answer about a new o
         $mine = Test-Ours $real $was
         if ($null -eq $mine) { $X.Unasked = $true; continue }
         if ($mine) { $dir += if ($was) { New-Dir $was.Was $was.With $real } else { New-Dir 'new' '?' $real } }
-        else { $other += @{ Was = $(try { @(Get-Hashes "$real\SKILL.md")[0] } catch { '-' }); Path = $real } }
+        else { $other += @{ Was = $(if ((Test-Path -LiteralPath "$real\.git") -and -not (Test-Git)) { '-' } else { try { @(Get-Hashes "$real\SKILL.md")[0] } catch { '-' } }); Path = $real } }
     }
     $X.dir = $dir; $X.other = $other
 }
@@ -1300,7 +1300,7 @@ function Test-Copies {   # which copies of a skill that is not on are not from t
     if ($G.Strange -or -not $X.other) { return 'strange' }
     $o = $X.other[0]
     $G.Wrong = if ($o.Was -eq 'link') { "$(Get-Short $o.Path) is a link to where somebody develops the skill, so it is left alone." }
-        elseif (Get-Command git.exe -ErrorAction SilentlyContinue) { "$(Get-Short $o.Path) is a git clone of something else than $(Get-Label)$(if ($X.path) { ", folder $(Get-Shown $X.path)" })." }
+        elseif (Test-Git) { "$(Get-Short $o.Path) is a git clone of something else than $(Get-Label)$(if ($X.path) { ", folder $(Get-Shown $X.path)" })." }
         else { "$(Get-Short $o.Path) is a git clone, and git is not installed." }
     'none'
 }
@@ -1309,8 +1309,9 @@ function Test-Ours($Folder, $Was) {   # is the skill in it the one from the sour
     try { $all = @(Get-Hashes "$Folder\SKILL.md") } catch { return [bool]$Was }   # one that cannot be read is no reason to leave the others
     $hash = $all[0]
     if (Test-Path -LiteralPath "$Folder\.git") {
-        if ($X.path -or -not (Get-Command git.exe -ErrorAction SilentlyContinue)) { return $false }
+        if ($X.path) { return $false }
         if ($Was) { return $true }
+        if (-not (Test-Git)) { return $false }   # nobody can tell; without a hash it is asked about again when git is there
         $r = Invoke-Git $Folder 'rev-parse -q --verify HEAD:SKILL.md'; if ($r.Code -eq 0) { $all = @($r.Out.Trim()) }
     }
     $had = @($X.had | Where-Object { "$($Was.With)".StartsWith('~') -or -not $_.Version.StartsWith('~') })   # by a text of the source before, only a folder that is still to go over
@@ -1360,10 +1361,10 @@ function Get-Reason($List) {
     foreach ($e in $List) {
         $f = $e.File
         if ($f -ceq 'SKILL.md') { $ok = $true }
-        if ($e.Mode -eq '120000') { return "it has a link in it, $f" }
-        if ($e.Mode -eq '160000') { return "it has another repository in it, $f" }
-        if ($f -match '[\x00-\x1f\x7f\\<>:"|?*]' -or "/$f/" -match '/\.\.?/|//|/\.git/|[ .]/|/(con|prn|aux|nul|com\d|lpt\d)(\.[^/]*)?/' -or $f -like ".$Name/*" -or $f -eq $NoteName -or $f -match '^ ') { return "it has a file with a name that is not allowed, $f" }
-        if ($seen[$f]) { return "two of its files differ only in case, $f" }
+        if ($e.Mode -eq '120000') { return "it has a link in it ($f)" }
+        if ($e.Mode -eq '160000') { return "it has another repository in it ($f)" }
+        if ($f -match '[\x00-\x1f\x7f\\<>:"|?*]' -or "/$f/" -match '/\.\.?/|//|/\.git/|[ .]/|/(con|prn|aux|nul|com\d|lpt\d)(\.[^/]*)?/' -or $f -like ".$Name/*" -or $f -eq $NoteName -or $f -match '^ ') { return "it has a file with a name that is not allowed ($f)" }
+        if ($seen[$f]) { return "two of its files differ only in case ($f)" }
         $seen[$f] = 1
     }
     if (-not $ok) { 'it has no SKILL.md' }
@@ -1978,8 +1979,9 @@ function Get-GitLines($Clone, $Arguments) { @((Invoke-Git $Clone $Arguments).Out
 function Get-GitFile($Clone, $Kept) {   # where git keeps it; nothing if there is no answer
     $r = Invoke-Git $Clone "rev-parse --git-path $Kept"; if (-not $r.Code) { $f = $r.Out.Trim() -replace '/', '\'; if ([IO.Path]::IsPathRooted($f)) { $f } else { "$Clone\$f" } }
 }
+function Test-Git { [bool](Get-Command git.exe -ErrorAction SilentlyContinue) }   # is it installed?
 function Get-Unsent($Clone) {   # is there something in it that nobody else has, an edit of a file that git knows, a commit or a stash, or does another folder live from its repository? Then it stays where it is. New files do not count, they move with it. What git cannot tell counts. Returns the reason, or nothing
-    if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { return 'git is not installed, so nobody can tell whether all in this folder is pushed, and it is left as it is' }
+    if (-not (Test-Git)) { return 'git is not installed, so nobody can tell whether all in this folder is pushed, and it is left as it is' }
     $cut = if (Test-File "$Clone\.git\shallow") { [IO.File]::ReadAllLines("$Clone\.git\shallow") }   # a clone of one commit at a tag has no remote branch, but git notes where it was cut off
     $edits = Invoke-Git $Clone 'status --porcelain --untracked-files=no'; $commits = Invoke-Git $Clone "rev-list -n 1 HEAD --branches --not --remotes $cut --"; $trees = Invoke-Git $Clone 'worktree list --porcelain'
     if ($edits.Code -or $commits.Code -or $trees.Code) { return 'git gives no answer about this folder, so it is left as it is' }
@@ -2040,7 +2042,7 @@ function Get-ChangedByBoth($Clone) {   # a file that the version changes and the
     @(@(Get-GitLines $Clone 'diff --name-only HEAD' | Where-Object { $_ -cin $differ }) + $marked | Where-Object { $_ -and $_ -cin $new -and ((Test-Path -LiteralPath (Join-File $Clone $_)) -or (Test-LinkAt (Join-File $Clone $_))) })[0]
 }
 function Update-Clone($Folder) {   # a clone belongs to git: it brings the version, and what the person has edited stays, or it is refused. Returns why not
-    if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { return Get-Unsent $Folder }
+    if (-not (Test-Git)) { return Get-Unsent $Folder }
     $why = Restore-Clone $Folder; if ($why) { return $why }
     $at = $X.version_at
     # A clone is whole at any moment of this, so this one may be broken off.
@@ -2273,7 +2275,7 @@ function Stop-NoneThere {   # none of the copies is from the source: says whose 
     }
     if ($X.Unasked) { Stop-NoAnswer }
     if (-not $X.other) { throw "$($X.Skill) is in no folder of a known program: install it first. Nothing was changed." }
-    throw "none of the copies of $($X.Skill) is from $(Get-Label). Nothing was changed."
+    throw "none of the copies of $($X.Skill) is from $(Get-Label). Nothing was changed. To have it replaced by the one from there: $(Get-How add (Get-Page $X))"
 }
 function Add-Superfluous($Folder) {   # names what is in it and not in the version, whole folders by their own name: a file of an older version cannot be told from one that the person or the skill has saved, a login for example
     $files = @{}; $folders = @{ '' = 1 }; foreach ($e in $X.file) { $f = $e.File; $files[$f] = 1; while ($f.Contains('/')) { $f = $f.Substring(0, $f.LastIndexOf('/')); $folders[$f] = 1 } }
@@ -2536,7 +2538,7 @@ function Write-Result {   # what a command says when a skill is on
 }
 function Write-LeftAlone($Indent) {
     foreach ($o in $X.other) {
-        $why = if ($o.Was -ne 'link' -and (Test-Path -LiteralPath "$($o.Path)\.git") -and ($G.Replacing -or -not (Get-Command git.exe -ErrorAction SilentlyContinue) -or @(Get-RemotesThere $o.Path))) { Get-Unsent $o.Path }
+        $why = if ($o.Was -ne 'link' -and (Test-Path -LiteralPath "$($o.Path)\.git") -and ($G.Replacing -or -not (Test-Git) -or @(Get-RemotesThere $o.Path))) { Get-Unsent $o.Path }
         Write-Out "${Indent}Left alone: $(Get-Short $o.Path)$(if ($why) { ". $(Get-Capital $why)" } elseif ($o.Was -eq 'link') { ', a link to where somebody develops the skill' } else { ', another skill of the same name or one changed by hand' })."
     }
     if ($X.UntilNow -and -not $G.Replacing -and @($X.other | Where-Object { $_.Was -ne 'link' })) { Write-Out "${Indent}Until now $($X.Skill) was kept up to date from $($X.UntilNow). It can have one source only, so what is from there is not updated any more." }
@@ -2889,7 +2891,7 @@ function Add-All {
     if ($stopped) { Write-Out $stopped; $G.Exit = 1 }
 }
 function Enable-OneOfAll {
-    try { Enable-Skill; Write-Out "$($X.Skill) is kept up to date from $(Get-Label). $(Get-Standing)"; Write-LeftAlone '    ' } catch { Write-Refusal $_ }
+    try { Enable-Skill; Write-Out "$($X.Skill) is kept up to date from $(Get-Label). $(Get-Standing)"; Write-LeftAlone '    '; if ($X.error -and -not @($X.dir | Where-Object { $_.Was -eq 'ok' })) { $G.Exit = 1 } } catch { Write-Refusal $_; $G.Exit = 1 }
     Assert-NotBroken
 }
 function Show-Status {
@@ -2917,7 +2919,7 @@ function Remove-Skill($Skill) {
         [void](Read-State $folder 'leaving'); $X.Skill = $Skill
         if ($quiet) {   # else somebody may be putting files there
             foreach ($line in @(Resume-All)) { Write-Out "$($Skill): $line" }
-            foreach ($d in $X.dir) { if (-not (Test-Path -LiteralPath "$($d.Path)\.git")) { try { Remove-Folder "$($d.Path)\.$Name" } catch { } } }
+            foreach ($d in $X.dir) { if (-not (Test-Path -LiteralPath "$($d.Path)\.git")) { try { Remove-Folder "$($d.Path)\.$Name"; if (-not @(Get-ChildItem -LiteralPath $d.Path -Force)) { [IO.Directory]::Delete($d.Path) } } catch { } } }
         }
         $its = @($X.dir | Where-Object { $_.Was -notin 'in', 'out' })
         if ($X.dir -and -not @($its | Where-Object { Test-File "$($_.Path)\SKILL.md" })) { if (@($its | Where-Object { $_.Was -ne 'add' })) { 'It is in none of its folders any more.' } else { 'It had not been installed yet.' } }
