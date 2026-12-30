@@ -31,3 +31,22 @@ Cause: sh, `go_on`, `rm -rf "${by:?}/new"` after `move_away` has failed; ps1, `R
 A test in both scripts: killed in the middle of the deleting, then a failure, then success; the note names both places.
 
 Small, only if it takes a line: in the ps1, killed right before the emptied `old` is deleted, the next start moves the empty folder and writes a second line for it.
+
+## Added later still: the guard of the wait is the name of the main branch
+
+The clones, the root and the texts of `60d70f0` are accepted. The guard of the wait changes once more, and gets shorter: `looked` rested on a wrong picture of GitHub's log.
+
+**Found out on the real GitHub.** `HEAD@{…}` is HEAD's own log, not that of the branch that is the main one now: for the time before a switch it tells of the former main branch. `symfony/console` was switched from 8.2 to 8.3 in November (8.3 was made on 24 November): for 20 November at noon, given in seconds, and for 38, 40, 45 and 90 days ago HEAD names the commits of 8.2, while `8.3@{…}` names its oldest state, of 24 November. The same with `doctrine/orm` (3.7.x to 3.8.x) 90 days ago. So at GitHub another main branch cannot bring days of its own at all. By the way git works Codeberg should do the same; not tried. Only GitLab's list goes by the name of the branch and does not tell of a switch. What was left open (a side branch made before our last look) is therefore open at GitLab only, and the name closes it.
+
+**So, for all hosts alike:**
+
+- The state keeps the name of the main branch at the last answered look, one key, say `main`, in the place of `looked`. If the main branch has another name now, `lain` is 0: the wait starts from now. A state with a `version` and without the key: the same. That is all, and README says just this already.
+- What goes: the key `looked`, the bound by it (`lain_most` is the wait again), the question for the moment of the last look, `head_was` and what was only there for them (`adding` in `learn`, the long number in `logged`), in both scripts.
+- `refs` sets `branch`, a global: do not write it down when the repository gave no answer or is gone.
+- `moved_or_another_skill`: "one of them goes: the other is it, and has been there for its days" was right as it stood before; it comes back.
+
+**The stand-in has to answer as the real hosts do** (`tests/hosts.py`, commit by name): after a switch HEAD's log at GitHub and Codeberg keeps what the former main branch was before it; GitLab's events carry the name of the branch pushed to. Tests on all three: a side branch that has had a hacked version for long, made from the main one before our last look or after it, becomes the main one: it waits in full, after a gap of an hour, a day and three days; an honest version after three days without a look comes at once; a renamed main branch waits from now.
+
+`docs/research.md`: what is above, in a few lines, in the place of the exact moment, which nobody needs then (leave half a sentence that it works). `ARCHITECTURE.md`, "Since when has a version been there?": shorter by that much. `CHANGELOG.md` as it is.
+
+The reviewer looks at all mends after this commit: push as soon as it is through here. The tester's find (the note that goes with `new`) goes in with this one, and so does its next: `install` moves an edited old copy away as a whole although the same old version lies unedited in another program (`far behind, claude old edited with own: install`, first part of `chains/findings.md`). README is right there, and `add` does it: `install` and `add` have to judge a copy alike.

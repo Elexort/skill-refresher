@@ -77,11 +77,14 @@ the branch: if `HEAD@{9999.days.ago}` is the same commit, ask
 60). That log begins on 7 March 2023, older branches are not in it, nor those that a fork was made with: an empty answer for 5
 forks of 5 and 7 repositories of 7 from before. Of a version that has been replaced since, ask for a time between its commit
 and the next one. The Atom feed takes it too, uncounted:
-`https://github.com/{owner}/{repo}/commits/HEAD%40%7B3.days.ago%7D.atom`, the first commit in it. All of them take an exact
-moment as well, in seconds since 1970: `HEAD%40%7B1798481908%7D` named the same commit as `N.days.ago`, 3 and 40 days back
-(git takes a number of nine digits and more for a time). GitLab answers 404, but gives its list of pushes without a login,
-`/projects/…/events?action=pushed&per_page=100&before={YYYY-MM-DD}`: `created_at`, `push_data.ref`, `push_data.commit_to`, the
-pushes to other branches among them (tried on 4 projects).
+`https://github.com/{owner}/{repo}/commits/HEAD%40%7B3.days.ago%7D.atom`, the first commit in it. An exact moment, in seconds
+since 1970, works as well. The log is HEAD's own, not that of the branch that is the main one now: for the time before a switch
+GitHub tells of the former main branch. symfony/console went from 8.2 to 8.3 in November 2026 (8.3 was made on 24 November):
+38 to 90 days ago HEAD names the commits of 8.2, `8.3@{…}` its oldest state; so with doctrine/orm, 3.7.x to 3.8.x, 90 days
+ago. Codeberg should do the same, by the way git works; not tried. GitLab answers 404, but gives its list of pushes without a
+login, `/projects/…/events?action=pushed&per_page=100&before={YYYY-MM-DD}`: `created_at`, `push_data.ref`,
+`push_data.commit_to`, the pushes to other branches among them (tried on 4 projects): it goes by the name of the branch, and
+does not tell of a switch.
 
 The same for a single file, not counted in the 60: `https://raw.githubusercontent.com/{owner}/{repo}/HEAD@%7B30.days.ago%7D/{path}`,
 200 or 404. Minutes work too, `HEAD%40%7B43200.minutes.ago%7D`, and Codeberg takes both in its raw addresses. 371 such questions in ten seconds brought one 429, which is no answer, not a "no".

@@ -329,7 +329,7 @@ def a_version_waits():
 @scenario
 def the_wait_by_the_log():
     """For how many days a version has been there without a break the log of the host tells, not the program's first look."""
-    log = lambda asked: re.search(r'HEAD@\{\d+(\.days|\})', urllib.parse.unquote(asked)) or '/events' in asked
+    log = lambda asked: re.search(r'HEAD@\{\d+\.days', urllib.parse.unquote(asked)) or '/events' in asked
 
     def published(host):
         r = world.repo('maker/skills', {**under('skills/demo', V1), 'README.md': 'w'}, host=host)
@@ -343,7 +343,6 @@ def the_wait_by_the_log():
         check('(it is on)', h.state() and h.state()['version'], h.out)
         r.push({'README.md': 'y'})
         h.daily()
-        world.later(0.01)   # what is pushed in the very second of the look passes for another log
         return h, r
     for host in TREE:
         h, r = is_on(host)
@@ -354,7 +353,6 @@ def the_wait_by_the_log():
         h.daily(4)
         check(f'{host}: one that came and lay there while the computer was off is put in at the first check', h.has(AGENTS, LATER) and not h.state()['waiting'], h.state())
         check(f'{host}: that costs one counted question more than another version', host != 'github.com' or len(counted()) == 2, world.asked)
-        world.later(0.01)
         r.push({'skills/demo/new.txt': '1'})
         h.daily(1.2)
         check(f'{host}: one of yesterday waits the day that is left', h.state()['waiting'] and h.has(AGENTS, {'new.txt': None}), h.state())
@@ -364,7 +362,6 @@ def the_wait_by_the_log():
         h.daily(0.1)
         check(f'{host}: then it comes', h.has(AGENTS, {'new.txt': '1'}), h.state())
         for n in '234':
-            world.later(0.01)
             r.push({'skills/demo/new.txt': n})
             h.daily(7)
             check(f'{host}: a version every week and a start every week: each comes', h.has(AGENTS, {'new.txt': n}), h.state())
@@ -407,37 +404,34 @@ def the_wait_by_the_log():
             check(f'{host}: as long as another', h.has(AGENTS, V1), h.state())
             h.daily(0.1)
             check(f'{host}: and no longer', h.has(AGENTS, LATER), h.state())
-        # Another branch becomes the main one, and has had the version for long.
-        for gap, known in (0.9, True), (1.1, True), (3, True), (3, False):   # known: the state says when we last looked
-            h, r = is_on(host)
-            world.later(gap)
-            r.push(under('skills/demo', V2))
-            r.log[:] = [(world.now() - 60 * 86400, r.log[0][1]), (world.now() - 50 * 86400, r.head)]
-            if not known:
-                h.edit(looked='')
-            world.asked.clear()
-            h.daily(0)
-            after = f'{host}: another branch is the main one, {gap} days after the last look{"" if known else ", which the state does not know of"}'
-            check(f'{after}: its log does not count, the version waits', h.has(AGENTS, V1) and h.state()['waiting'], h.state())
-            check(f'{after}: the log is asked only if a day has gone by, and one question tells', len([a for a in world.asked if log(a)]) == (gap > 1 and known), world.asked)
-            h.daily(1.8)
-            check(f'{after}: for all its days', h.has(AGENTS, V1), h.state())
-            h.daily(0.1)
-            check(f'{after}: and no longer', h.has(AGENTS, LATER), h.state())
-        # The main branch only has another name.
-        h, r = is_on(host)
-        world.later(0.5)
-        r.push(under('skills/demo', V2))
-        world.later(2.5)
-        r.rename('trunk')
-        r.push({'README.md': 'trunk'})
-        h.daily(0)
-        came = h.has(AGENTS, LATER)
-        check(f'{host}: a main branch that has another name now: its log goes on, but for GitLab, where the version waits', came == (host != 'gitlab.com') and (came or h.state()['waiting']), h.state())
+        # A branch beside the main one has had a hacked version for long, since before our last look or after it, and becomes the main one. GitLab's log goes by the name.
+        for gap in 1 / 24, 1, 3:
+            for ago in 40, gap:
+                h, r = is_on(host)
+                r.others.append((world.now() - 60, r.head, 'side'))   # made from the main one before our last look: then both had the same
+                world.later(gap + 0.01)
+                r.push(under('skills/demo', V2), ago=ago, to='side')
+                r.switch('side')
+                world.asked.clear()
+                h.daily(0)
+                after = f'{host}: a branch that has had the version for {ago:.2f} days is the main one, {gap:.2f} days after the last look'
+                check(f'{after}: it waits from now', h.has(AGENTS, V1) and h.state()['waiting'] and abs(int(h.state()['seen']) - world.now()) < 60 and h.state().get('main') == 'side', h.state())
+                check(f'{after}: the log is not asked', not [a for a in world.asked if log(a)], world.asked)
         h.daily(1.8)
-        check(f'{host}: for all its days', h.has(AGENTS, LATER) == came, h.state())
+        check(f'{host}: for all its days', h.has(AGENTS, V1), h.state())
         h.daily(0.1)
         check(f'{host}: and no longer', h.has(AGENTS, LATER), h.state())
+        r.push({'skills/demo/new.txt': 'n'})
+        h.daily(3)
+        check(f'{host}: the next version of that branch comes by the log again', h.has(AGENTS, {'new.txt': 'n'}), h.state())
+        # The main branch only has another name now; or the state does not tell which one it was.
+        for what in 'renamed', 'not known':
+            h, r = is_on(host)
+            r.push(under('skills/demo', V2))
+            world.later(3)
+            r.rename('trunk') if what == 'renamed' else h.edit(main='')
+            h.daily(0)
+            check(f'{host}: the main branch is {what}: the version waits from now', h.has(AGENTS, V1) and h.state()['waiting'] and abs(int(h.state()['seen']) - world.now()) < 60, h.state())
     # The day of the first question that gets no answer ends the count.
     h, r = is_on()
     h.do('add', 'demo', '--safe-days', '7')
@@ -464,22 +458,11 @@ def the_wait_by_the_log():
     h, r = is_on()
     r.new_branch(under('skills/demo', V2))
     h.daily(1.5)
-    check('a branch made anew yesterday: its log is not the one that we have been looking at, the version waits', h.has(AGENTS, V1) and h.state()['waiting'], h.state())
-    h.daily(1.8)
-    check('for all its days', h.has(AGENTS, V1), h.state())
-    h.daily(0.1)
-    check('and no longer', h.has(AGENTS, V2), h.state())
-    h, r = Home(), published('github.com')
-    r.push(under('skills/demo', V2))
-    r.log[:] = r.log[-1:]
-    h.put(AGENTS, V1)
-    world.later(1.5)
-    h.do('add', PAGE)
-    check('turned on when the branch is a day old: the version has been there for that day, not for two', h.has(AGENTS, V1) and h.state()['waiting'], (h.out, h.state()))
+    check('a branch made anew yesterday: it has been there for a day, not for two', h.has(AGENTS, V1) and h.state()['waiting'], h.state())
     h.daily(0.8)
     check('one is left', h.has(AGENTS, V1), h.state())
     h.daily(0.1)
-    check('and no more', h.has(AGENTS, LATER), h.state())
+    check('and no more', h.has(AGENTS, V2), h.state())
     # Changed first, moved later: it is the same version.
     h, r = is_on()
     r.push(under('skills/demo', V2))
@@ -1143,6 +1126,51 @@ def to_another_disk():
         check('it is said where the former one is, and not that it stays', f'all that was there, another skill of the same name or one changed by hand. Now in {copy_of(h)}' in h.out and 'What lies there now stays' not in h.out and all_in(copy_of(h)) == was, h.out)
         h.daily()
         check('the next start leaves a note for them, and nothing of ours', h.has(AGENTS, {**mine, 'x.sh': None}) and str(copy_of(h)) in h.note(AGENTS) and [p.name for p in d.parent.iterdir()] == ['demo'], (h.note(AGENTS), h.do('status'), list(d.parent.iterdir())))
+
+        # Killed while the original is deleted, when a part of it has gone. What says so then is the note in the new version, which has not come yet.
+        for then in ['run', 'demo'], ['remove', 'demo'], None:
+            if not WINDOWS and not os.geteuid():
+                break
+            h, d = laid()
+            files, by = {k for k, v in all_in(d).items() if not (d / k).is_dir()}, d.parent / f'.{NAME}.demo'
+            p = subprocess.Popen(h.cmd('install', PAGE, 'universal'), env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **({} if WINDOWS else {'start_new_session': True}))
+            while p.poll() is None and not copy_of(h, 'many'):
+                pass
+            subprocess.run(['taskkill', '/F', '/T', '/PID', str(p.pid)], capture_output=True) if WINDOWS else os.killpg(p.pid, signal.SIGKILL)   # on Windows the copy that has just been installed goes on as a process of its own
+            p.wait()
+            there, unlink = copy_of(h), os.rmdir if WINDOWS else os.unlink
+            # The copy is finished by hand, over what is there of it.
+            for x in [there, *there.rglob('*')]:
+                if x.is_dir() and x.name != 'a link':
+                    x.chmod(0o755)
+            if not no_links and os.path.lexists(there / 'a link'):
+                unlink(there / 'a link')
+            shutil.copytree(by / 'old', there, dirs_exist_ok=True, ignore=shutil.ignore_patterns('a link'))
+            if not no_links:
+                link(there / 'a link', h.path('elsewhere/demo'))
+            if then:   # and the rest cannot go for once
+                (by / 'old/login.txt').unlink()
+                (by / 'old/secret').write_text('nobody can read it')
+                readable(by / 'old/secret', False)
+                h.daily() if then[0] == 'run' else h.do(*then)
+                check(f'killed when a part has gone, then {then[0]}, and the rest cannot go: it is back in its place, and the note there says where the part is', (d / 'secret').exists() and not (d / 'login.txt').exists() and str(there) in h.note(AGENTS) and [x.name for x in d.parent.iterdir()] == ['demo']
+                      and 'it cannot be moved to' in (h.do('status') if then[0] == 'run' else h.out), (h.out, h.note(AGENTS), list(d.parent.iterdir())))
+                readable(d / 'secret', True)
+                if then[0] == 'run':
+                    h.daily()
+                    check('and when it can, the note names both places', h.has(AGENTS, ours) and len(set(re.findall('(?m)^is now in (.*)$', h.note(AGENTS)))) == h.note(AGENTS).count('is now in') == 2 and h.noted(AGENTS, *files, 'secret', NOTE), (h.do('status'), h.note(AGENTS)))
+                continue
+            for f in files:   # all of it, but for the empty folders; and then somebody puts a link into the place, where no note can be
+                (by / 'old' / f).parent.chmod(0o755)
+                (by / 'old' / f).unlink()
+            if not no_links:
+                unlink(by / 'old/a link')
+                link(d, h.put('elsewhere', {'z': 'z'}))
+                h.daily()
+                check('killed when all has gone, and a link is in the place: ours stays beside it with the note, and it is said where', [x.name for x in (h.path('elsewhere/demo')).iterdir()] == ['z'] and str(there) in (by / 'new' / NOTE).read_text(encoding='utf-8') and f'{NAME}.demo{os.sep}new{os.sep}{NOTE}' in h.do('status'), (h.out, list(d.parent.iterdir())))
+                unlink(d)
+            h.daily()
+            check('killed when all has gone: ours comes, and the note names one place', h.has(AGENTS, ours) and h.note(AGENTS).count('is now in') == 1 and h.noted(AGENTS, *files) and [x.name for x in d.parent.iterdir()] == ['demo'], (h.do('status'), h.note(AGENTS)))
 
         # Nothing can be written beside the place any more.
         if not WINDOWS and os.geteuid():
@@ -1870,6 +1898,20 @@ def a_break_and_what_the_person_does_then():
         check('(it could not be put in place)', h.code == 0 and h.has(AGENTS, {**old, 'y.sh': None}) or h.code == 1, (h.out, h.state()))
         h.do(*how)
         check(f'a wrong address, then {how[0]} with the right one: the old copy becomes the new version', h.code == 0 and h.has(AGENTS, {**ours, 'y.sh': None, 'login.txt': 'key'}) and 'count as your own' not in h.out, (h.out, h.state()))
+
+    # An edited old copy has hardly anything of the latest version in it: it is known by the same old version, unedited in another program, whichever that is.
+    first, second = ({**ours, 'SKILL.md': md('demo', *lines)} for lines in (('a', 'b', 'c'), ('p', 'q', 'r')))
+    for how in ['install', PAGE, 'claude-code'], ['add', PAGE]:
+        for base in first, second, None:
+            h = Home()
+            r = world.repo('maker/skills', under('skills/demo', first), age=90)
+            r.push(under('skills/demo', second), ago=70)
+            r.push(under('skills/demo', ours), ago=50)
+            h.put(AGENTS, first)
+            h.put(CODEX, second)
+            h.put(CLAUDE, {**(base or theirs), 'SKILL.md': (base or theirs)['SKILL.md'] + 'mine\n', 'login.txt': 'key'})
+            h.do(*how)
+            check(f'{how[0]}: an old copy edited in one program, unedited in {"the shared folder" if base is first else "Codex" if base else "none"}', h.code == 0 and h.has(CLAUDE, {**ours, 'y.sh': None, 'login.txt': 'key' if base else None}) and set(h.moved(CLAUDE)) == ({'SKILL.md'} if base else {'SKILL.md', 'y.sh', 'login.txt'}), (h.out, h.moved(), h.state()))
 
     # A change of source was broken off, and the person goes back: nothing of the other one stays.
     for moved in ['y.sh'], ['x.sh', 'y.sh', 'SKILL.md']:
@@ -3037,9 +3079,7 @@ def moved_or_another_skill():
     check('and it is not looked for again without a new commit', not counted(), counted())
     r.push({'b/demo/SKILL.md': None})
     h.daily()
-    check('one of them goes: the other is it, and waits for the rest of its days: from before the last look, when it was none, nothing counts', h.state()['there'] == 'a/demo' and h.state()['waiting'] and h.has(AGENTS, V1) and not h.state()['gone'], h.state())
-    h.daily()
-    check('the next day it is in', h.state()['path'] == 'a/demo' and h.has(AGENTS, V2), h.state())
+    check('one of them goes: the other is it, and has been there for its days', h.state()['path'] == 'a/demo' and h.has(AGENTS, V2) and not h.state()['gone'], h.state())
 
     h, r = on()
     r.push({**gone('skills/demo'), **under('a/one', V1), **under('b/two', V1)})

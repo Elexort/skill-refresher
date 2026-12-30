@@ -34,6 +34,7 @@ spelled `powershell -NoProfile -Command`, git hidden from the tests on macOS too
 - No function for the patterns of BASE: each use is one short comparison, so it would be neither shorter nor clearer.
 - 200 random chains (seed 4711): 5 odd, the same five with the scripts before the mends, nothing lost in any of them.
 - Second batch. A link in the place of a folder that the former version needs: the clone stays between two versions, and the answer says to put a folder there, as everywhere. In the place of what only the new version brings a thing of the person's stays, and git names it.
-- Second batch, left open: a side branch made from the main one before our last look, given a hacked version after it and then made the main one, still answers the question about that look rightly. The branch's name in the state would close it.
-- Second batch: a version pushed in the very second of our look counts as of another log, and waits in full: the safe side.
+- Added to the second batch: the note that goes with `new` (`clear_beside`); the name of the main branch in the place of `looked`; `install` and `add` hold an edited copy against every unedited one (`texts_of_it`).
+- Left open: `add`, an edited copy of the latest version beside an unedited old one: it is held against the old one only and goes as a whole, though `install` keeps it. The latest text may not be read before it is known whether that version has to wait, and that is found out later.
+- The chain `other with own: temp on another disk, install broken at 96 to 99, other disk full, off` is odd with the former script too: all is in place then, the note says it, the answer of `remove` does not.
 - For the tester: the made-up `mv` for another disk in `tests/paths_folders.py` (`SR_FAR`) is not reached any more, sh copies with `cp -RPp` and deletes with `rm`; `ln`, `cp` and `rm` shift the numbers of "broken at N".

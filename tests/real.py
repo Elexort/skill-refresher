@@ -74,14 +74,14 @@ def the_hosts(check):
               and f'name: {name}' in h.path(t.AGENTS, name, 'SKILL.md').read_text(encoding='utf-8'), h.out)
         if not s:
             continue
-        for looked in s['looked'], '':   # as if it were another version: one that was not there a minute ago, then one that we have not looked for before
-            h.edit(name, day='2000-01-01', version='0' * 40, head='', touched='', looked=looked, waiting='', waiting_at='', seen='')
+        for main in 'another branch', s['main']:   # as if it were another version: one that is there because another branch is the main one now, then one of the same branch
+            h.edit(name, day='2000-01-01', version='0' * 40, head='', touched='', main=main, waiting='', waiting_at='', seen='')
             h.do('run', name)
             now = h.state(name)
             if 'too many requests' in now['error'] or 'did not answer' in now['error']:
                 print(f'skip  {page}: {now["error"]}')
-            elif looked:
-                check(f'{host}: a version that is new waits', h.code == 0 and now['waiting'] == s['version'] and abs(int(now['seen']) - time.time()) < 600, now)
+            elif main != s['main']:
+                check(f'{host}: a version of another main branch waits', h.code == 0 and now['waiting'] == s['version'] and abs(int(now['seen']) - time.time()) < 600, now)
             else:
                 check(f'{host}: one that has been there for long by its own log does not (unless the author changed the skill in the last two days)', h.code == 0 and now['version'] == s['version'] and not now['waiting'], now)
         h = t.Home()

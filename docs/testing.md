@@ -81,7 +81,8 @@ command than the dialogue. The window is 300 columns wide, so that a paragraph i
 - `world.instead`: a function that answers in place of the stand-in, for a host that is silent or refuses; `the_wait_by_the_log` has one that
   knows the questions to the log. A version that is pushed and first seen a day later has lain there for a day: write `h.daily(0.1)`
   where a count is to begin at the first look.
-- `r.push(files, new=True)` rewrites the history: give it all files, `{**r.files, …}`.
+- `r.push(files, new=True)` rewrites the history: give it all files, `{**r.files, …}`. `r.push(files, to='side')` pushes to another branch,
+  `r.switch('side')` makes that the main one, `r.rename(name)` gives the main one another name; the logs then answer as those of the real hosts.
 - `real.py` starts the commands of README as they are, and what is on `main` answers: a command there must be one that changes nothing in
   an empty home folder, so `install` stands there without programs in the commands for the web.
 - In PowerShell compare with `-cmatch` when looking for `PACK` in a host's answer: a refusal holds the words `upload-pack`.

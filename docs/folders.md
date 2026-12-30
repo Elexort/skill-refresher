@@ -24,11 +24,11 @@ Above all else:
   has noted the source in it (it writes lines of its own into the file, so its hash is in no history). A folder that is kept up to
   date already stays ours while more than half of the last SKILL.md is in it (`alike`), or while its SKILL.md is empty or all
   zeros. Anything else is left alone, and with its hash noted it is not asked about again until it changes.
-- **`edited`**, before something would give way to an address: is more than half of the SKILL.md that is to come, or of the one
-  installed last, in it? If an unedited copy from there lies in another folder, its text stands for the one to come
-  (`text_of_it`), for the latest version may still have to wait. It is not held against older versions, by the developer's word:
-  an old copy that somebody has edited is moved as a whole then, a login beside it too; so is one with an empty SKILL.md, if the
-  folder is not kept up to date already.
+- **`edited`**, before something would give way to an address: is more than half of the SKILL.md that is to come, of the one
+  installed last, or of any copy from there that lies unedited in another folder, in it (`texts_of_it`)? With such a copy
+  `add` does not read the one to come, for the latest version may still have to wait. It is not held against other older
+  versions, by the developer's word: an old copy that somebody has edited is moved as a whole then, a login beside it too; so
+  is one with an empty SKILL.md, if the folder is not kept up to date already.
 - A clone, while git is missing: nobody can tell. One that is on stays in the list; another is written down without a hash (`-`),
   so that it is asked about again and does not pass for another skill for good.
 - A folder without a SKILL.md of its own is not touched, for other skills may lie in it. It drops out of the list of those kept up
@@ -109,6 +109,9 @@ is one that the author never had there):
   folder for temporary files; `new` is renamed into the place. That place is looked at once, before the move, which may take
   minutes: if somebody fills it meanwhile, ours waits beside it with the note in it, and the folder does not count as `ok`.
   What gives way with nothing in its place (`out`) goes last, when ours is everywhere (`see_out`).
+- A start that is killed while `old` is on its way may have moved a part of it, and only the note in `new` says to where. So before
+  `new` goes for another reason than that it is in its place, that note goes over to the folder that comes back or is there now
+  (`clear_beside`). Where no note can be written, `new` stays, and the answer says where the note is.
 - What was put into the empty place between two starts is never written over: it is moved away if an address was given, else it is
   left and named.
 - A clone goes with `.git` and all new files, if `unsent` finds nothing in it that is nowhere else (see below).
