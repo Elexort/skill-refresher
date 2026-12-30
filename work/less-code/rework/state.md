@@ -12,7 +12,7 @@ spelled `powershell -NoProfile -Command`, git hidden from the tests on macOS too
 
 ## Next
 
-1. Both batches and the additions are pushed (`2628a38`) and shown here on the three shells. GitHub's run 52837249751: Ubuntu, macos-15, Windows and the antivirus passed in full; macos-latest got no machine and was started again. Left: its result, then the report on both batches.
+1. Both batches and the additions are pushed (`2628a38`) and shown here on the three shells. GitHub's run 52837249751 passed on all five machines. Reported.
 2. What the reviewer finds in the mends, and the last chains of the tester.
 3. Only then (8), the long lines, as the very last commit, with a check in the tests.
 
