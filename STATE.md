@@ -4,16 +4,20 @@
 developer's word («Для прогонов можем сделать репозиторий публичным, но не релиз»): no release, no tag, no announcement.
 
 **Version 0.6.0** (the dialogue, the command `install`, clones in "all") is on the branch `dialogue`, where this checkout stands. Two rounds were accepted at `37afb45`; since then the **third round** (`work/second-version/third-round/`: `brief.md`, `report.md`, the reviews; the developer's fifth to sixteenth answers at the end of
-`work/second-version/menu/developer.md`). The developer tries 0.6.0 only when all of it is in and every chain of events has been tried. Everything decided is built (`37f2bc6`).
+`work/second-version/menu/developer.md`). The developer tries 0.6.0 only when all of it is in and every chain of events has been tried. Everything decided is built (`6fe3301`).
 
-- **The agent `ad201ed9a1552ecdf`** (the scripts): the last batch is in (43, 44, 46; `feb0b1b`), the whole suite is through on Windows here and at GitHub on Windows, Ubuntu and macOS 15; it waits for macos-latest and then reports. **The scripts are frozen for the trial;** only the rule below goes in, and a loss that needs no break.
+- **The agent `ad201ed9a1552ecdf`** (the scripts): the last batch (43, 44, 46; `feb0b1b`) passed the whole suite on Windows and in WSL here and at GitHub on all four machines; the rule below is in too (`6fe3301`), GitHub's four machines are to pass on that commit, then it reports. **The scripts are frozen for the trial;** only a loss that needs no break opens them again.
 - **The agent `aa74200665d69825e`** (the chains, by the developer's word «составить таблицу всех уникальных вариантов путей событий … не только данный кейс а все кейсы, если есть время»; brief `work/second-version/paths/brief.md`): since 11:20 on 30 December the final run on `feb0b1b`, Linux whole, Windows a sample, 360 random orders; then `config.md`, `table.md` and `findings.md` anew and its report.
-- **A critic of the code** (Opus, started 30 December, 11:40; the developer: «критика запустить можно, но объединить вряд ли получится, два языка для нативной поддержки двух систем»): brief and result in `work/less-code/critique/`. It changes nothing. What follows from it is put to the developer after their trial, item `less-code`.
+- **A critic of the code** (Opus, started 30 December, 11:33; the developer: «критика запустить можно, но объединить вряд ли получится, два языка для нативной поддержки двух систем»): brief and result in `work/less-code/critique/`. It changes nothing. What follows from it is put to the developer after their trial, item `less-code`.
 - `table.md` was held against README by a reader who had not seen the program: `second-look.md`, 16 groups; what is left of them is in `ROADMAP.md`.
 - I ran the chains of 35 and 37 on 37f2bc6 in WSL at every place of the break: all in order. Windows is still to come.
 
-**Nothing waits for the developer's answer now.** Their last one (30 December): «Берём правило», a version counts as found if at least half of the files fit, those of less than 20 bytes not counted; at the end of the brief. The first agent builds it, the last change before the trial; then only the chains that it concerns are run once more, by the second agent, on the commit
+**Nothing waits for the developer's answer now.** Their last one (30 December): «Берём правило», a version counts as found if at least half of the files fit, those of less than 20 bytes not counted; at the end of the brief. It is built (`6fe3301`); only the chains that it concerns are run once more, by the second agent, on the commit
 I name to it (its contents have to be longer than 20 bytes for that), and the whole suite at GitHub.
+
+**Promised to the developer, 30 December:** a line in README that the program updates the skill, not the program that the skill teaches to use (`browser-use` is the case); to be added when the first agent has reported, for README is in its hands. GitHub's bar of languages shows the program alone (`.gitattributes`) only once `dialogue` is in `main`.
+
+**The rehearsal on a copy of the developer's skills:** done are the first screen, "Choose all", several skills at once, changing the wait, `status`, `uninstall`, all right. Left, on the final commit and with at least 30 of GitHub's 60 requests: `install` asked in a terminal and with programs named, `add ADDRESS` from another source and back, turning off in the dialogue.
 
 **When the agent reports:** look at the edit of the shell's profile and at the change of source first, then README and the skill for agents; go through the dialogue and `install` on the copy of the developer's
 skills; `ARCHITECTURE.md`, `docs/choice.md`, `ROADMAP.md` (the addition to `one-way-to-find` is built in part 2), `dialogue-ru.md` and the Russian README; tell the developer that "Choose all" now takes `read-page` too;
