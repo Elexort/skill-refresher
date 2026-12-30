@@ -1251,6 +1251,8 @@ class Folders(Case):
             return False
         if b[0] == 'git':
             return True
+        if target == 'stranger' and self.gone == 'anew':
+            target = 'ours'   # another repository, but the same text
         give_way = 'in', 'out'   # it has been written down that this one goes as a whole
         if self.is_kept(place, was_on['demo'], tb[1], give_way) or self.is_kept(place, was_on['demo'], but=give_way) and self.came_from.get(place) == tb[1]:   # or the new version of the other source has to wait
             return False
@@ -1550,7 +1552,7 @@ class Folders(Case):
         waits = (self.h.state() or {}).get('waiting')
         hindered = self.steps[-1] in ('install', 'on', 'other by address', 'on by address', 'day', 'wait', 'comes', 'again', 'install other') and any(s in ('no network', 'files do not come', 'no git', 'in use') for s in self.steps) or re.search(' (broken|silent|refused|cut off) at', self.text)
         self.steps.append('(day)')
-        if self.snapshot() != was and not hindered and not self.linked and 'deletes folder' not in self.text:
+        if self.snapshot() != was and not hindered and not (paths.BY_LOG and waits) and not self.linked and 'deletes folder' not in self.text:
             self.note(f'the next day changes the folders although nothing has happened: {[p for p in was if was[p] != self.snapshot()[p]]}')
         if waits:
             self.steps.append('(wait)')

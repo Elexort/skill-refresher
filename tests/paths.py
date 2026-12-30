@@ -4,7 +4,7 @@ person's is lost, that the folder holds what it should, that nothing is left beh
     python tests/paths.py [WORD ...]     only the chains with one of the words in them, for instance "rewrites"; a whole
                                          chain, "clone: on, edit", is run even if it is not in the list
         --together 4                     so many at once
-        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, moved, broken-day, broken-own, broken-person, broken-twice, broken-again, broken-off, broken-moved, silent, refused, cut-off, of these also NAME-git (in paths_folders.py)
+        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, moved, broken-day, broken-own, broken-person, broken-twice, broken-again, broken-off, broken-moved, silent, refused, cut-off, late, broken-late, log, log-refused, log-cut-off, of these also NAME-git (in paths_folders.py)
         --these FILE                     the chains of this list, in JSON
         --list                           only name them
         --out FILE                       write down everything seen, as JSON
@@ -163,6 +163,7 @@ class Case:
         self.mending = False   # an update has been broken off, and is not finished yet
         self.forgotten = []
         self.agreed = set()   # the commits of the person's that were there when an address was given
+        self.by_its_log, self.looked = {}, None   # by_its_log: {commit: since when it has been there by the log of a branch that was not the main one then}; looked: when a check last had an answer
         self.noted = {}                        # commit: from when its days are counted
         self.half = {}                         # what an update that was broken off has put there
         self.warned = set()
@@ -318,6 +319,15 @@ class Case:
         else:
             self.author(self.back)
             self.there_before[self.versions[-1][0]] = self.versions[-3][2]
+
+    def another_branch(self):
+        """Another main branch from now on, with a new version and a log of its own: in that the version has lain for five days"""
+        n = self.n
+        self._new(new=True)
+        assert self.n == n + 1
+        c, files, now = self.versions[-1]
+        self.r.log = [(now - 5 * 86400, c)]
+        self.by_its_log[c] = now - 5 * 86400
 
     def rewrites(self):
         self._new(new=True)
@@ -546,6 +556,8 @@ class Case:
             self.h.do('status')
         status = self.clean(self.h.out) if ask else 'a new version waits'
         self.judge(name or args[0], before, at, old, away, asked, after, said, code, status)
+        if not world.down:
+            self.looked = world.now()
         self.moved(name or args[0], {c: self.at_home(c, before[c], after[c]) for c in self.copies}, raw, self.h.out if ask else None, daily is None)
         self.mending = self.mending and 'not finished' in status
 
@@ -958,7 +970,7 @@ class Case:
 
     def may_come(self, ripe):
         """The commits of the versions that need not wait any more, by either count"""
-        return {v[0] for v in ripe} | {v[0] for v in self.versions if BY_LOG is None and world.now() - self.there_before.get(v[0], v[2]) >= WAIT or world.now() - self.since(v) >= WAIT}
+        return {v[0] for v in ripe} | {v[0] for v in self.versions if BY_LOG is None and world.now() - self.there_before.get(v[0], v[2]) >= WAIT or world.now() - self.since(v) >= WAIT} | {c for c, t in self.by_its_log.items() if world.now() - max(t, self.looked or 0) >= WAIT}   # nobody has looked for so long: only that log can tell
 
     def note(self, what):
         if what not in self.odd:
@@ -1238,6 +1250,9 @@ WAITS = """
     on, new version, comes, undone, day, published again, day, wait                                   | on, edit, new version, days pass, withdrawn, one day, published again, half a day, day, wait
     on, new version, one day, withdrawn, half a day, day, published again, day, day, wait             | on, new version, comes, withdrawn, comes, published again, comes
     new version, on                             | edit skill, new version, on                       | edit skill, new version, on by name                  | edit skill, new version, on by address"""
+BRANCHES = """
+    on, another branch, day, day, wait          | on, days pass, another branch, day                | on, day, another branch, half a day, day, wait      | another branch, on, wait
+    on, new version, day, another branch, day, wait                                                  | on, edit, another branch, day, wait"""
 MOVES = """
     on, new version, day, moves, day, wait      | on, new version, days pass, moves, day, wait      | on, new version, moves, days pass, day, wait         | new version, moves, days pass, on, comes"""   # not a clone: where the skill is the whole repository, it cannot be led on into a folder of it
 
@@ -1290,7 +1305,7 @@ def every():
 
 
 def by_file():
-    return [f'plain: {c}' for c in split(HELD)] + [f'{k}: {c}' for k in ('two versions', 'middle plain') for c in split(FIRSTS) if k == 'middle plain' or 'copy there' not in c] + [f'{k}: {c}' for k in ('plain', 'clone') for c in split(WAITS)] + [f'plain: {c}' for c in split(MOVES)]
+    return [f'plain: {c}' for c in split(HELD)] + [f'{k}: {c}' for k in ('two versions', 'middle plain') for c in split(FIRSTS) if k == 'middle plain' or 'copy there' not in c] + [f'{k}: {c}' for k in ('plain', 'clone') for c in split(WAITS)] + [f'plain: {c}' for c in split(MOVES) + split(BRANCHES)]
 
 
 def listed():
