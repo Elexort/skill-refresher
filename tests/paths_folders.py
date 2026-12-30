@@ -35,15 +35,28 @@ if [ -z "$mine" ]; then
     echo "NAME $*" >> "$SR_KILL/done"; n=$(wc -l < "$SR_KILL/done")
     [ $((n)) != "$SR_AT" ] || kill -9 0
     for to; do :; done; [ "$to" != "$SR_AT" ] || kill -9 0
-    if [ NAME = mv ] && [ -n "$SR_FAR" ]; then   # to another disk mv copies and then deletes: it can be broken off between the two
-        for from; do case $from in -*) ;; *) break ;; esac; done
-        case $to in "$SR_AWAY"*) if [ -d "$from" ]; then
-            echo "NAME, broken off in the middle: $*" >> "$SR_KILL/done"; n=$(wc -l < "$SR_KILL/done")
-            [ $((n)) != "$SR_AT" ] || { /bin/cp -Rp "$from" "$to"; find "$from" -type f | head -n 2 | while read -r x; do /bin/rm -f "$x"; done; kill -9 0; }
-        fi ;; esac
+    # What goes to another disk is copied and then deleted: a folder can be broken off in the middle of either.
+    if [ -n "$SR_FAR" ] && case "NAME $1" in "cp -RPp"|"rm -rf") [ -d "$to" ] || [ -d "$2" ] ;; *) false ;; esac; then
+        echo "NAME, broken off in the middle: $*" >> "$SR_KILL/done"; n=$(wc -l < "$SR_KILL/done")
+        if [ $((n)) = "$SR_AT" ]; then
+            if [ NAME = cp ]; then /bin/cp -RPp "$2" "$to"; half=$to; else half=$2; fi
+            find "$half" -type f | head -n 2 | while read -r x; do /bin/rm -f "$x"; done; kill -9 0
+        fi
     fi
 fi
 exec REAL "$@"
+'''
+FAR_COPY = r'''#!/bin/sh
+# cp to another disk: that is full, or what comes out is not the same
+if [ "$1" = -RPp ]; then case $3 in "$SR_AWAY"*)
+    if [ -e "$HOME/other-disk-is-full" ]; then
+        if [ -d "$2" ]; then mkdir -p "$3"; f=$(cd "$2" && find . -type f | head -n 1); mkdir -p "$(dirname "$3/$f")"; head -c 3 "$2/$f" > "$3/$f"; else head -c 3 "$2" > "$3"; fi
+        echo "cp: error writing '$3': No space left on device" >&2; exit 1
+    elif [ -e "$HOME/copies-differ" ]; then
+        /bin/cp "$@" || exit; find "$3" -type f | tail -n 1 | while IFS= read -r x; do chmod u+w "$x"; echo x >> "$x"; done; exit 0
+    fi ;; esac
+fi
+exec "$0.suite" "$@"
 '''
 CLASS = r'''
 using System; using System.IO; using System.Text;
@@ -1051,7 +1064,32 @@ class Folders(Case):
         self.h.away.write_text('')
         self.obstacle = self.refuses = True
 
+    def far_fault(self, what):
+        cp = WORK / 'bin/cp'
+        if not cp.with_name('cp.suite').exists():
+            cp.rename(cp.with_name('cp.suite'))
+            cp.write_text(FAR_COPY)
+            cp.chmod(0o755)
+        self.h.path(what).write_text('')
+        self.beside = self.outside()
+        self.obstacle = self.refuses = True
+
+    def other_disk_full(self):
+        """the one with the folder for temporary files (sh only)"""
+        self.far_fault('other-disk-is-full')
+
+    def copies_differ(self):
+        """what is copied to the other disk is not the same there, and cp says nothing (sh only)"""
+        self.far_fault('copies-differ')
+
     def temp_is_back(self):
+        faults = [f for f in (self.h.path('other-disk-is-full'), self.h.path('copies-differ')) if f.exists()]
+        if faults:
+            for f in faults:
+                f.unlink()
+            self.beside = self.outside()
+            self.obstacle = self.refuses = False
+            return
         self.h.away.unlink()
         self.h.away = self.h.near
         self.obstacle = self.refuses = False
@@ -1909,6 +1947,16 @@ FAR = begun({   # and that broken off: file by file, whole, by copying and delet
     'other clone new file': ['temp on another disk, install broken anywhere, day'],
     'fork': ['on by address broken anywhere, day', 'temp on another disk, on by address broken anywhere, day']})
 BROKEN['moved'] = MOVED
+FAULTS = 'other disk full', 'copies differ'
+BROKEN['far'] = begun({} if WINDOWS else {   # the copying to another disk goes wrong
+    'old': [f'temp on another disk, on, edits, new version, {x}, comes, temp is back, day' for x in FAULTS] + [f'temp on another disk, on, edits, {x}, other by address, temp is back, again' for x in FAULTS],
+    'other with own': [f'temp on another disk, {x}, install, temp is back, again' for x in FAULTS], 'far behind edited with own': [f'temp on another disk, {x}, on by address, temp is back, again' for x in FAULTS],
+    'old, claude other with own': [f'temp on another disk, on, {x}, install, temp is back, day' for x in FAULTS], 'codex other with own': [f'temp on another disk, {x}, install codex, temp is back, again' for x in FAULTS],
+    'other clone new file': [f'temp on another disk, {x}, install, temp is back, day' for x in FAULTS], 'fork': [f'temp on another disk, {x}, on by address, temp is back, again' for x in FAULTS]})
+BROKEN['broken-far'] = begun({} if WINDOWS else {
+    'old': [f'temp on another disk, on, edits, new version, {x}, comes broken anywhere, temp is back, day' for x in FAULTS],
+    'other with own': [f'temp on another disk, {x}, install broken anywhere, temp is back, day' for x in FAULTS] + [f'temp on another disk, install broken anywhere, {x}, day, temp is back, day' for x in FAULTS],
+    'other clone new file': [f'temp on another disk, install broken anywhere, {x}, day, temp is back, day' for x in FAULTS]})
 BROKEN['broken-moved'], BROKEN['broken-moved-git'] = [c for c in FAR if 'clone' not in c and 'fork' not in c], [c for c in FAR if 'clone' in c or 'fork' in c]
 
 
