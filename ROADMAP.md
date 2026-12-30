@@ -19,37 +19,17 @@ renewed with it.
 If it often says that nobody could be chosen because of a collection with too many files: such a one matters only if its repository is
 older than the time since when the found one has had the skill. For a source that gave no answer this is done already.
 
-## loose-ends
-
-In this version too, by the developer's word, at the end of `less-code`, which will do away with most of them. Small faults of 0.6.0: `work/loose-ends/list.md`. Two of them are more than words: where the version of a copy is not found, a file of the person's own of the same name is replaced; and after a rare break the files of two skills lie in one folder.
-
 ## antivirus
 
 After `second-version`. Try it on a machine with an active antivirus: a script that comes from the web and
 puts itself into the scheduler may be taken for malware.
 
-## one-way-to-find
-
-Debt, being done with `less-code`. Which SKILL.md of a repository is meant is decided in three places by nearly the same ranking (`where`, `moved`, `find_given`); `name_it` and
-`name_new` overlap, and so do the loops of `add_all` and `many_on`. Whoever changes one has to think of the others, in both scripts. Make one of
-each; the tests hold the behaviour. At the latest before the next change of the search or of `install`.
-And: a skill that its author has moved is followed while it is on, but not found when it is turned on for the first time, by name or by the address of its old folder
-("has moved it and it is not certain where"); the search could look for it as `moved` does.
-
 ## less-code
 
-In progress since 30 December; 0.6.0 goes into `main` only with it. Both scripts have doubled with 0.6.0, to 3,400 and 3,600 lines. A critic who had not seen the work read both on 30 December (`work/less-code/critique/critique.md`: the lines that each capability costs, seven steps in order): the structure is right and the twins have not
-drifted apart; what makes the program hard is that whatever gives way is deleted without a copy, so it has to be certain first.
-
-**Decided by the developer:** what has to go and is not certainly the author's is not deleted but moved to the folder for temporary files, and a loud note in the skill's folder says where to; the system clears it away some day. So an ordinary update keeps the edit that it replaces, too. Windows `%TEMP%`, macOS and Linux `/var/tmp` (`/tmp` goes at a restart). Only what is in the way moves. The program
-deletes the note once the files are gone. A folder under git with changes that are not pushed is still not replaced, but asked in a simple way. An old copy with an edited SKILL.md, given an address, moves as a whole, with a login beside it: the price for not holding it against all old versions.
-
-With it, in one go: the critic's steps 2 to 6 (one form of "no answer" and of rows about a folder in sh; shorter lines; a test that compares the texts of both scripts; `one-way-to-find`; a folder that gives way is built beside its place and renamed; the state with one record for each folder, for after `release` its form is dear to change), and what the developer remarks at the end. Sources in
-parts: afterwards, if still wanted. The brief: `work/less-code/rework/brief.md`.
-
-## seldom-on
-
-In this version, by the developer's word (30 December); the last step of `less-code`, its brief says how. On a computer that is on once a week a version that has been public for weeks waits two days more from the check that first sees it, and if the author publishes something every week it never comes. The host's own log tells whether it has lain there for that long already.
+In progress since 30 December; 0.6.0 goes into `main` only with it. Both scripts had doubled with 0.6.0. A critic who had not seen the work read them (`work/less-code/critique/critique.md`) and has reworked them since
+(`work/less-code/rework/`: `brief.md`, `plan.md`): what has to go in a skill's folder is moved to the folder for temporary files, so nothing has to be certain any more before it is deleted; one form of "no answer"; one record for each folder in the state; one
+way to find a skill's folder in a repository; the wait counted by the site's own log; the small faults of 0.6.0, but for those that `work/loose-ends/list.md` leaves on purpose.
+All of it is on the branch `dialogue`. Left: the review and the chains of events, what they find, the long lines of the scripts as the very last commit.
 
 ## release
 

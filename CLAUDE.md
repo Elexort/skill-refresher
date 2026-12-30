@@ -29,8 +29,10 @@ there two days later. A tag publishes nothing.
 - `ROADMAP.md`: planned work. `STATE.md`: what is in progress. `CHANGELOG.md`: what changed for users.
 - `docs/testing.md`: how to run the tests, their traps, what they do not cover.
 - `docs/choice.md`: how the source of an installed skill is found and chosen, and why so. Read it before changing the search.
-- `docs/folders.md`: what is done to a skill's folder, and why so: what stays, what gives way, breaks, folders under git. Read it before changing
+- `docs/folders.md`: what is done to a skill's folder, and why so: what stays, what is moved away, breaks, folders under git. Read it before changing
   anything that writes, replaces or deletes there.
+- `docs/dialogue.md`: how the program asks a person, and what is seen meanwhile. Read it before changing the dialogue.
+- `docs/program.md`: how the program itself is installed, called by its name, started and scheduled. Read it before changing that.
 - `docs/research.md`: what was found out about git hosts, the origin of a skill, the wait, schedulers and
   other tools. Look here before asking a host for anything.
 - `tests/`, `.github/workflows/`: the tests and their run on GitHub.

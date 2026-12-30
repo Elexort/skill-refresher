@@ -20,6 +20,8 @@ after the command runs only the scenarios with it in their names; a whole name r
   `--first`, `--many` and `--install` show other screens; its head says more.
 - `AWK=mawk python3 tests/test.py`: with another awk, by name or path. Debian and Ubuntu have mawk, others gawk, macOS the
   one that Debian packs as `original-awk`: run it before a push, it wants parentheses around a comparison in `print`.
+- `SH=…/bash-3.2 python3 tests/test.py`: with another sh, by name or path. That of macOS is bash 3.2, which stumbles over things that every
+  later shell understands: run it before a push that changes the sh script, for the machines of GitHub with macOS are long in coming.
 
 `tests/paths.py` tries whole chains of events on a skill's folder ("clone: on, edit, new version, comes"): what the author, the person and the program
 do, in many orders. After every step it checks what README promises: nothing of the person's lost, the version's files exact, nothing left behind, the answer true. It is not part of the
@@ -69,6 +71,10 @@ command than the dialogue. The window is 300 columns wide, so that a paragraph i
 - A clone of a stand-in's repository needs the address of the real host as its remote afterwards (`clone_on`), or its source is not known.
 - Some of git's answers differ by system, so a scenario about clones must run on both: a file that is open in another program cannot be replaced on
   Windows, elsewhere one in a folder that may not be written to; git reports success in both cases.
+- `without_git(h)`: from then on this home has every program but git; it returns how to give it back.
+- `world.instead`: a function that answers in place of the stand-in, for a host that is silent or refuses; `the_wait_by_the_log` has one that
+  knows the questions to the log. A version that is pushed and first seen a day later has lain there for a day: write `h.daily(0.1)`
+  where a count is to begin at the first look.
 - `r.push(files, new=True)` rewrites the history: give it all files, `{**r.files, …}`.
 - `real.py` starts the commands of README as they are, and what is on `main` answers: a command there must be one that changes nothing in
   an empty home folder, so `install` stands there without programs in the commands for the web.

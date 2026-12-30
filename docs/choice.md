@@ -20,7 +20,8 @@ copy must never win: it would then replace the user's skill in silence. So whate
    among GitHub's 60 requests an hour. It only fills what `locate` and `proved` would read one by one; without it the result is the
    same, but slower and dearer. A repository may keep the skill in several folders, each with its own text: all folders of its
    name are looked at (`other_folders` does it for the unusual ones).
-5. **Proof** (`sift`, `proved`): is this SKILL.md a version that the source ever had? What was read of a history stays (`$T/past.*`)
+5. **Proof** (`sift`, `proved`): is this SKILL.md a version that the source ever had? Which SKILL.md of a repository is meant is said
+   by `ranked` (`ARCHITECTURE.md`). What was read of a history stays (`$T/past.*`)
    and is read on from there (`further`).
 6. **The choice** (`choose`, `by_log`) among the proved ones.
 
