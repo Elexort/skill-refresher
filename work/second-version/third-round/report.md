@@ -14,7 +14,7 @@ Parts 1 to 6 of `brief.md` are built, with what was decided on 30 December. Bran
 | 17 | `finish`, `aside_again` ↔ `Complete-Broken`, `Restore-Aside`; some 20 lines each |
 | 18 | `remove` renames `state` to `leaving` and deletes that last; every command first goes on from it (`go_on_leaving` ↔ `Complete-Leaving`) |
 | 21, 22 | the answer looks at what is there; `begun_only` ↔ `Get-BegunWays`, `Get-BegunAdds` |
-| 32 (your b) | `none_fits` |
+| 32 (your b), and when a version counts as found | `half_fits` ↔ `Test-HalfFits`, `TELLING` ↔ `$Telling` (20 bytes); for a damaged SKILL.md too, and there it no longer stops when nothing of the latest version fits: each file is asked about in its own history first |
 | Sizes first | `by_size` ↔ `Get-BySize` |
 | 25 | `goes_over` in `change_source`: what this program has put there goes over by its list, not as a whole |
 | 28, 23, 29, 30, 33, 34 | done; 24 took five lines: `status` says "it is in no folder now" |
@@ -32,6 +32,8 @@ Parts 1 to 6 of `brief.md` are built, with what was decided on 30 December. Bran
 | 43 | `lets_go` ↔ `Add-LetsGo`, asked by `ours_so_far` ↔ `Get-OursSoFar`: with another source a link to a folder elsewhere gives way in every folder that the skill was in, and that is said. `review-6.md` 36, the same loss by a link that still waits to give way, is mended with it |
 | 46 | `add`: a skill that is on and has no SKILL.md anywhere is first finished or put back (`put_back`) |
 | 44 | `wish_over` ↔ `Clear-Wish`: "the author's files in place of edited ones" holds for the start that it was said to, and while a version waits. After a break an edited file stays, and `status` names it; `install` given again brings the author's |
+| `review-6.md` 37 | `tell_before` ↔ `Write-Before`: a copy of this very skill that waits for its version is named under "What lies there now stays until …" |
+| The critic's two, sh only | `all_read` is cleared by each `what_it_has`: no answer about an older folder is not a no; `remove` calls `finish` only with the lock. `kept` in `tests/names.py` finds the first kind: `all_read` in the script of before, nothing now, no exceptions needed |
 | `review-6.md` 18, 19, 20 | a new folder with a Git LFS pointer is refused before anything is written down; "I want the author's files" is kept (`base ? all`) until the version is known; what may not be read does not count |
 
 ## What it costs at GitHub
@@ -44,6 +46,7 @@ Parts 1 to 6 of `brief.md` are built, with what was decided on 30 December. Bran
 
 - While a version waits, a copy with a file that fits no older version is left alone until the wait is over: the waiting one may have had it so, and may not be downloaded.
 - An edit in a file that came in without a change of SKILL.md counts as a file of the person's own if it was made before the first `add`: it stays also when the author changes the file, and `status` names it with what helps. The other way round a file of theirs was written over. One counted request more, two at most, and only if there is such a file.
+- If SKILL.md is damaged, an edited file cannot be told from one of the person's own, for nobody knows since when the copy is there. If the version is found, it counts as their own: it stays, also when the author changes it, and is named.
 - If such a file is kept by Git LFS, the next version comes beside it, where one with another pointer is refused else.
 - Two programs, one with the real file of Git LFS and one without, while a version waits: a new folder is taken, and when the version comes it is refused for both (`review-6.md` 18 is mended where the skill has a version already).
 - Before the first `add`, and after off and on, a person's own file of the name of one that the skill has cannot be told from an edited one: it stays while the author does not change theirs.
@@ -76,7 +79,18 @@ Parts 1 to 6 of `brief.md` are built, with what was decided on 30 December. Bran
 
 ## Checked
 
-The scripts of **feb0b1b**, the last commit that changes them:
+The last commit that changes the scripts is **7d1ce09** (`review-6.md` 37); before it dc5cf62 (sh only: `all_read`; `remove` without the lock) and 6fe3301 (when a version counts as found).
+
+| Commit | Where | Outcome |
+|---|---|---|
+| 6fe3301 | GitHub, run 52704029033, whole suite with `--real`: ubuntu 22 min, windows 49, macos-15 39, macos-latest 45 | 0 failures on all four |
+| 6fe3301 | here, both systems: `edits_in_an_ordinary_folder`, `a_version_that_is_not_found`; Windows also `which_version_a_copy_is` | 0 failures |
+| **7d1ce09** | GitHub, run 52717650938, whole suite with `--real` | LASTCHECK |
+| 7d1ce09 | Windows and WSL: `a_version_that_is_not_found`, `files_that_an_older_version_had`; WSL also the scenarios of `install`, `dialogue_addresses`, `edits_in_an_ordinary_folder`, `both_scripts` | 0 failures |
+| dc5cf62 | GitHub, run 52709410067, whole suite with `--real` | ubuntu 26 min, windows 38, macos-latest: 0 failures; macos-15 got no machine |
+| dc5cf62 | WSL: `what_a_folder_had_before`, `what_must_not_be_forgotten`, `turned_off_after_a_break`, `a_break_and_what_the_person_does_then`, `both_scripts` | 0 failures; the new checks fail with the script of 6fe3301 |
+
+The whole suite and the chains here were not run again on these three, as you said. The breaks at every place on Windows were on **feb0b1b**, before the rule (43, 44, 46, 36):
 
 | Where | What | Outcome |
 |---|---|---|
@@ -101,20 +115,28 @@ The screens of the dialogue have not changed but for the clock, so `menu/screens
 
 ## Review
 
-Opus, the same as mine: `review-5.md`, then `review-6.md` with six looks, each at the fixes of the one before: the fifth at 0bf99b8, the sixth at 43 in 66cd355. Not looked at again: the mends of 34 and 35 (three lines a script); that of 36, which is the reviewer's own line, tried by them; 44 and 46. All of them have scenarios.
-Not mended, with the reason beside each there or above: 8, 13, 14, 21, 27, 28, 30, 31, 32.
+Opus, the same as mine: `review-5.md`, then `review-6.md` with six looks, each at the fixes of the one before: the fifth at 0bf99b8, the sixth at 43 in 66cd355. Then one look at 6fe3301 (220 random copies held against the rule, none differs; 60 of them in both scripts) and one at dc5cf62. Not looked at again: the mends of 34 and 35 (three lines a script); that of 36, which is the reviewer's own line, tried by them; 44 and 46. All of them have scenarios.
+Not mended, with the reason beside each there or above: 8, 13, 14, 21, 27, 28, 30, 31, 32; and of the last look (37 is mended in 7d1ce09 by your word: in a narrower form than the one the reviewer tried, for theirs also spoke where nothing was edited, and not looked at by them again; 38 is in README):
+
+- 39, for `ROADMAP.md`: `remove` that did not get the lock deletes the state in sh, where ps1 keeps "leaving". It matters only if the start that has the lock is then killed.
+- A damaged copy of which nothing fits stays as it is while a version waits; before it was put right at once with the installed one. The answer says so.
 
 ## Lines for your documents
 
 `ARCHITECTURE.md`, Mechanisms:
 
 - **What a folder had before: its base** (`based`, `set_base`, `first_look`, `what_it_has`; the state's `base`, `base_files`, `own`): the only way to tell an edit of the person's from a change of the author's, for each ordinary folder by itself. It is written before the first file is replaced and goes when the folder is up to date: so it survives a break.
+  If SKILL.md is only like that of a version, or damaged, the version is found only if at least half of the other files were ever so (`half_fits`; files under 20 bytes, damaged ones and the person's own are not counted); else `-`.
   Of a folder that is up to date it is the installed version. Of a copy from elsewhere it is the version with its SKILL.md that has most files in common with it, and each file that does not fit is looked up in its own history (`author_ever`). `-`: nobody can tell, the author's files go in. No base: not known yet, nothing is touched there.
 - **What is to be done in a folder** (`plan`): the table of README's "What it updates", nowhere else. `edits` keeps an edited file that the author has not changed, `all` (only `install`, and an address pasted for a copy that is not from there) does not.
 - **Another skill, or an edited copy of this one?** (`edited`, `like_what`, `older_ones`): held against every version, not only the latest. While a version waits only older ones are read, and what is like none is put off (`put_off`), not replaced. No answer is not a no.
 - **What the source has published** (`unpublished CLONE source|anywhere`): what its main branch has or had, and what this program has brought. The only place that asks whether a commit is anywhere else.
+- **What a function keeps for itself in sh** (`tests/names.py`, `kept`): a variable that only one function sets and that it reads before it sets it is a fault, for the attempts of `run` are one process. The suite looks for it.
 - **Turning off** (`remove`, `finish`, `aside_again`, `put_back`): what was broken off is finished from the working folder, without a host, or put back; `add` and `install` with an address do the same first. `leaving` is the state of a skill that is being turned off: whoever finds it goes on.
 - **The size before the file** (`by_size`): GitHub's `raw` tells it in a HEAD, uncounted. Of a file of the person's no version of another size is ever downloaded.
+
+- **With another source** (`ours_so_far`, `lets_go`): in every folder that the skill was in, whichever program is named, the old skill goes over; a link to a folder elsewhere only gives way.
+- **The wish for the author's files** (`all` in the state's `base`; `wish_over`): holds for the start that it was said to, and while a version waits; not after a break.
 
 In "Placing": files whose edits stay are left out of the plan. In "Installing": a new folder gets what the others have, but what may be a changed copy of a version that waits stays until then. In "Clones": `fast-forward only` holds; tags made here count as commits of one's own when a clone is replaced.
 "Whether it was edited" is to go from "Which copies are ours".

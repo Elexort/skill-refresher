@@ -349,3 +349,58 @@ Only finding 43 (`lets_go`, `ours_so_far` ↔ `Add-LetsGo`, `Get-OursSoFar`). **
 - ps1: the 22 with `install B claude-code`, 10 of them with `add B`, the link that waits (5, and the 3 of (a)), the link changed since (9).
 
 Not checked: breaks in the middle of such a change; symbolic links on Windows (only junctions); `CODEX_HOME` and the like; 36 (b) with the remedy in ps1; the suite with the remedy on Windows; the rest of this commit (44, 46); macOS.
+
+# 6fe3301
+
+"A version counts as found if at least half of the other files fit" (`half_fits`, the end of `what_it_has`, `TELLING` ↔ `Test-HalfFits`, `Find-Base`, `$Telling`). **It does what is decided, and both scripts do the same. One way remains in which something of the person's is replaced and named neither before nor after (37); this commit makes it more frequent. It wants mending. 38 is a sentence of README.**
+
+- **37. A copy whose SKILL.md is only like the author's, put beside a skill that is on while a new version waits: its files go when the wait is over, and nobody is told.** No break is needed. Both scripts.
+  - How to see it: the skill is on, a new version waits. Into `~/.claude/skills/demo` comes a copy with a line of one's own in SKILL.md and four of the five other files edited. `add ADDRESS` (or `install ADDRESS claude-code`). The answer: "demo is kept up to date from GitHub: maker/demo. A new version waits until …", nothing of that folder. When the wait is over, the daily run replaces SKILL.md and the four files. It is silent, as it has to be, and neither `status` nor a later `add` names them.
+  - With a *damaged* SKILL.md the same answer has the sentence that is missing here: "What lies there now stays until the new version can be put in its place: … Until then you can move away what you want to keep." (28 in the brief: whatever is going to give way later is named at once.)
+  - New with this commit: with `add`, a copy of which one or two of five files fit. There the edited files stayed before. Not new: none of five fits; `install`, which replaces edits anyway; and the edited SKILL.md alone, if at least half fit (its place is taken without a word as well).
+  - Weight: a loss without a word, but only in that window of some days, and only with an address.
+  - Cause: `tell_before` ↔ `Write-Before` goes only by `$T/before` ↔ `$G.WasThere`, the copies that give way as another skill or a damaged one. One that is this skill, but whose version nobody can tell while another waits (3 ↔ `$false`), is only "new" in the state.
+  - Remedy, tried in both scripts, one line before "What lies there now stays". sh: `sed -n 's/^new //p' "$T/dir" | while IFS= read -r d; do [ ! -e "$d/.git" ] && still_there "$d" && short "$d"; done >> "$T/staying"; sort -u "$T/staying" > "$T/part"; cp "$T/part" "$T/staying"`. ps1: add to `$staying` the `$X.dir` with `Was -eq 'new'`, not in `$done`, with a SKILL.md and without `.git`, each once. Then the sentence comes in every case above. It also comes for a skill that is not on yet and whose first version waits, even if the copy is not edited: true, but more than is needed; `[ -z "$version" ] ||` before it would leave that out (not tried).
+- **38. README says the rule only for a rewritten history; it holds for every copy with an edited SKILL.md.** "If the author has rewritten the history of the repository since, … If then fewer than half of the other files …". With the history whole, a line of one's own in SKILL.md and four of six other files edited, `add` now replaces all five and names them; before this commit the four stayed. With SKILL.md untouched they stay. This is what is decided, but whoever reads README expects by "A file of the skill that you have edited stays as long as the author does not change it" that they stay.
+  Remedy: say it without the condition, for example: "If you have edited `SKILL.md` too, or it is empty or damaged, the other files have to tell the version: if fewer than half of them are as in some version, the author's take their place and are named." It can also say that a damaged SKILL.md with only very small files beside it counts as not found (one that is like it: as found); now "the same holds" for both.
+
+## The questions
+
+- *What is counted:* right in both. Each file once; exactly half is enough; 19 bytes are not counted and 20 are, as the file lies here (19 and a CR are counted); a file of the author's of 20 bytes that is 3 bytes here is not; empty and zero-filled ones, SKILL.md and the person's own are not; `x/SKILL.md` is.
+- *Nothing left to count:* with a like SKILL.md found (the edits stay and are named), with a damaged one unknown (the author's come and are named), also for a skill of SKILL.md alone.
+- *A file that may be the person's own* (a name that came in later): with a like SKILL.md it is taken out before the count, with a damaged one the count comes first. Either way what is replaced is named and what stays too.
+- *A damaged SKILL.md that goes on to each file's history:* right, and the counted requests are the same: 5 with 3 files as with 30. In all, the uncounted ones too, they rise from 52 to 70 and from 79 to 205, once. With a like one: 9 counted before and now, 130 and 211 in all as before.
+- *A version that waits:* a damaged copy of which nothing fits was put right at once with the installed version, and is now left until the wait is over, SKILL.md still damaged. The answer says so, and README does ("If something does not fit any version and a newer one still waits …"). For a copy of which some files fit it was so before. Only named. While it waits each day costs 5 counted requests more, as before.
+- *Is anything of the person's replaced without being named otherwise:* no.
+- *Does anything that was right go wrong:* of 80 random copies 13 end otherwise than on the commit before, each as the decision has it.
+
+## How it was tried
+
+- 220 random copies in sh, the first 60 of them in ps1: one to eight files, each as in one of three versions, edited, very small, damaged or missing; SKILL.md like, empty or zeros; histories whole and rewritten; names that came in later; CRLF; `add` and `install`. Each held against the rule computed apart, and against what the answer names; then a day later. None differs from the rule. ps1 has the same folders and the same number of counted requests as sh in all 60.
+- By hand: ten cases at the edges, both scripts; a version that waits, 44 in sh, on this commit and on the one before; 12 with and without the remedy for 37, both scripts.
+
+Not checked: GitLab and Codeberg; a file that may not be read, and links among the files (only read); the whole suite, with the remedy or without; macOS.
+
+# dc5cf62
+
+"sh: no answer about an older folder is not a no; remove touches nothing while another start has the lock". **Both do what the line says. Nothing that was right goes wrong. `remove` is not yet quite like ps1 (39): only named, by the lead's line about breaks.**
+
+- **39. `remove` without the lock leaves the folder alone now, but still throws the state away; ps1 keeps it.** In sh the last lines delete `~/.skill-refresher/<skill>` with "leaving" and the other start's lock whether `quiet` or not; in `Remove-Skill` they stand under `if ($quiet)`, so that the next command goes on from "leaving".
+  - What follows: if the start that has the lock comes to its end by itself, nothing. If it is ended instead (it hung, or was suspended with Ctrl+Z), the folder stays half done, with `.skill-refresher/` in it, and nothing knows of it. A later `add` clears that away, but takes the old files for edits and leaves them. Before this commit `remove` finished them itself, at the risk that this commit rightly removes.
+  - Weight: small. It needs a start that holds the lock for more than 15 seconds and is then killed.
+  - Remedy, tried: before the line that deletes, `[ -n "$quiet" ] || [ ! -d "$S" ] || { release; return 0; }`. After the other one was killed, the next command that goes on from "leaving" finished the folder. The new test's `not (h.root / 'demo').exists()` then has to go: it asks for just this deletion. Not tried: a real run that is downloading and goes on to its end beside the "leaving" that is left.
+
+## The questions
+
+- *`all_read`:* right. It is set only in `author_ever` and cleared by each `what_it_has`, as `AllRead` in `Find-Base`, where `$c` is new with each call. A second attempt, and a second folder, ask again; within one folder the older ones are still read once. The commit's own case fails with the script of before and passes now.
+- *`remove` after a break, no lock or that of a dead process:* as before, byte for byte: what was all there is finished, what was not is put back.
+- *With the lock of a living one:* after 15 seconds nothing in the folder is touched. A folder that was put aside is put back in both scripts even then, as before.
+- *Does a caller have the lock itself, so that `remove` would now skip its work:* no, by reading: `run`, `go_on_leaving`, `remove_all` and the dialogue call it without.
+- *`kept` in `tests/names.py`:* finds `all_read` in the script of before, and nothing in this one.
+
+## How it was tried
+
+- sh in WSL: nothing moved, one file moved, and not all prepared, each with no lock, a dead one and a living one, on this commit, the one before and with the remedy for 39; then `status`, `remove` and `add`.
+- The scenarios `what_a_folder_had_before`, `what_must_not_be_forgotten`, `turned_off_after_a_break`, `both_scripts`: no failure here; three with the script of 6fe3301, the ones that the commit adds.
+
+Not checked: 39 in ps1 by a run (only read); macOS; the whole suite.
