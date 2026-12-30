@@ -25,11 +25,11 @@ def asked(h, *args, script=None):
     """Runs the command; false if the host would not answer: the machines of GitHub share their addresses with others,
     and Codeberg is often overloaded. That is said, not passed over. One that takes its time is not asked again: it could use up the hour of the job."""
     start = time.time()
-    while time.time() - start < 60:
+    for _ in range(3):
         h.do(*args, script=script)
         if 'too many requests' not in h.out and 'did not answer' not in h.out:
             return True
-        if 'too many' in h.out:
+        if 'too many' in h.out or time.time() - start > 60:
             break
     print(f'skip  {args[1]}: {h.out.strip()}')
     return False
