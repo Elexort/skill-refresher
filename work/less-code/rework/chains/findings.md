@@ -1,6 +1,8 @@
 # What the chains found for the rework
 
-## On the finished rework: `99791ea`, `484f5a2`, `b746a77` (part 3)
+## On the finished rework: `99791ea`, `484f5a2`, `b746a77`, `2628a38` (part 3)
+
+0, 1 and 3 were found on `b746a77`; 0 and 1 are mended in `2628a38` and were run again there: gone.
 
 For the builder, worst first:
 
@@ -9,7 +11,11 @@ For the builder, worst first:
 1. **`install` moves an edited old copy away as a whole although the same old version lies unedited in another program.** README: "A copy counts as this skill if … more than half of it is as in the version that is being installed, was installed last, or lies unedited in another of your programs". `far behind, claude old edited with own: install`: `login.txt` and `notes/` go with it. `add` with the address does as README says. Nothing is lost, all is in the folder for temporary files and named.
 2. Not a fault: `SKILL.md` of a version that waits anew is read if this very text lay on the main branch before the wait began, by the site's own log (`plain: new version, days pass, withdrawn, one day, published again, half a day, on`). A version pushed just now whose commit bears an old date is not downloaded, neither by `on`, `on by address` nor `install`: 82 chains, the steps `old date`.
 3. Small, ps1: killed right before the emptied `old` is deleted, the next start moves the empty folder as well, and the note has a second line that leads to nothing. `other with own: temp on another disk, install broken at 54, day`.
-4. Small, for the lead: an unedited old copy that another program has only through a link does not count as one that "lies unedited in another of your programs", neither for `install` nor for `add`. `far behind edited with own, claude link into checkout: install`: the edited copy goes as a whole, and the link too.
+4. Stays, by the lead's word: an unedited old copy that another program has only through a link *into a repository* (`far behind edited with own, claude link into checkout: install`) does not count as one that "lies unedited in another of your programs"; through a link to a plain folder it does (`…, claude link to old: install`). The same for `install` and `add`; nothing is lost.
+5. Stays: after a replacement that was broken off when all was in its place already, `remove` and `uninstall` say nothing of the former skill (`other with own: temp on another disk, install broken at 96, other disk full, off`, 96 to 99). The disk was read: `WHERE_ARE_MY_OLD_FILES.txt` lies in the skill's folder and names the place, and there the former skill is whole; `status` had said so too, before `remove`. Only the answer is silent.
+6. Small: a clone that the person has left in the middle of a merge or a rebase, with conflict marks in a file of the skill, is called "up to date" as long as its commit is the latest (`other clone rebasing: install other, day`). Nothing in it is touched.
+7. Small: another skill that the person puts into a folder that is kept up to date is called "up to date" until the next check, with every file named as missing or edited.
+8. Small: a clone whose skill is the whole repository is not led on when the skill moves into a folder of it: "it has no SKILL.md".
 
 What stays, by the lead's word, and the checks allow: a version that the author has withdrawn by force stays in a clone (`clone: on, new version, comes, withdrawn, comes`); one that was away between two looks goes in by the day on which it was first seen (`plain: on, new version, day, withdrawn, half a day, published again, look, day`: back for a day only); an edited `SKILL.md` and an address bring the latest version at once; after a break nothing tells of the former source.
 

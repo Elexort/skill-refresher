@@ -1195,11 +1195,11 @@ class Folders(Case):
         row = dict(step=name, muted=self.muted, says_new=getattr(self, 'says_new', False), at=getattr(self, 'at_step', 0), said=said, code=code, status=status, places={}, copies=[])
         broken = getattr(self, 'broken', False)
         if broken and not self.after_break:
-            self.on_at_first = was_on
+            self.on_at_first, self.away_at_first = was_on, self.seen_away
         if broken or not self.after_break:   # what a break has left in the middle of the work is no skill of anybody's that could go as a whole
             self.half_done = {p for p, b in before.items() if self.after_break and self.at_kill.get(p) == b and b[0] == 'folder' and not self.told(p, b)[1]}
         if broken and (not self.after_break or self.target_of(args, was_on) != self.broken_target):
-            self.on_before, self.broken_target, self.whole_before = was_on, self.target_of(args, was_on), before
+            self.on_before, self.broken_target, self.whole_before = was_on, self.target_of(args, was_on if was_on['demo'] else now), before   # `on` without an address: the source that it has found
         for p, b in before.items():   # taken on now: is its version told by SKILL.md?
             if not self.is_kept(p, was_on['second' if p == 'second' else 'demo']):
                 self.unsure.pop(p, None)
@@ -1219,6 +1219,8 @@ class Folders(Case):
             if (a != b or self.after_break) and a[0] in ('git', 'link') and ta[1] in self.versions and not self.muted:   # a clone is told by its commit, and has to have the files too
                 files = {k: data(v) for k, v in self.versions[ta[1]][ta[2] - 1][0].items()}
                 half = [k for k, v in files.items() if a[-1].get(k) != v and k not in self.touched and a[-1].get(k) not in self.precious and (k in a[-1] or k in b[-1] or self.after_break and k in self.whole_before[place][-1]) and b'a line of mine' not in (a[-1].get(k) or b'')]
+                if self.after_break and self.told(place, self.whole_before[place])[2] == ta[2]:   # the same commit as before the break: what differed then is the person's
+                    half = [k for k in half if a[-1].get(k) != self.whole_before[place][-1].get(k)]
                 if half and not self.unfinished(status, said):
                     self.note(f'{name}: {place} is at version {ta[2]} by its commit, but these are not as in it: {half}')
             kept = row['places'][place]['kept'] = [word for word, f in self.dirs(now[skill]) if f == os.path.normcase(real)]
@@ -1298,6 +1300,17 @@ class Folders(Case):
         first = {k: data(v) for k, v in self.versions['ours'][0][0].items()}
         return any(p != place and p != 'second' and all(v[-1].get(k) == x for k, x in first.items()) for p, v in (self.whole_before if self.after_break else self.row_before).items() if v[0] in ('folder', 'git'))   # a link is only on the way to a copy, and may give way itself
 
+    def either_way(self, name, place, b):
+        """May this edited copy go as a whole as well as file by file? An old one, if the same old version is in another program only through a link;
+        and one of the latest version beside an old one that is not edited: `add` must not read the text of a version that may have to wait, `install` knows it"""
+        text = b[-1].get('SKILL.md', b'') if b[0] == 'folder' else b''
+        if b'a line of mine' not in text:
+            return False
+        first, last = (data(self.versions['ours'][i][0]['SKILL.md']) for i in (0, -1))
+        row = (self.whole_before if self.after_break else self.row_before).items()
+        beside = {v[0] for p, v in row if p not in (place, 'second') and v[-1].get('SKILL.md') == first}
+        return first in text and 'link' in beside or name.startswith('add') and first != last and last in text and bool(beside)
+
     def hardly_ours(self, place, b):
         """An old version that the person has edited, with hardly anything in common with the ones to be installed: it counts as another skill"""
         text = b[-1].get('SKILL.md', b'') if b[0] == 'folder' else b''
@@ -1327,12 +1340,14 @@ class Folders(Case):
         """Another skill goes with all that lies in its folder; in a copy of this one, what is the person's own stays"""
         if a == b or ta[1] is None and self.unfinished(status, said) or a[0] == 'link' or b[0] == 'git' == a[0]:
             return
+        if tb[1] == ta[1] and self.either_way(name, place, b):
+            return
         if self.goes_whole(name, args, place, b, tb, ta[1], was_on) or place == 'codex' and a[0] == 'nothing' and b[0] in ('folder', 'git'):
             self.former[place] = b
             files = {k: v for k, v in b[-1].items() if not k.endswith('/') and k != '.git'}
             if ta[3]:
                 self.note(f'{name}: another skill has come to {place}, and beside it there lies still {ta[3]}')
-            tops = {p for f in set(self.in_away()) - self.seen_away for p in f.parents if any(d in p.parents for d in (self.h.near, self.h.far))}   # no further up: the folders are read whole
+            tops = {p for f in set(self.in_away()) - (self.away_at_first if self.after_break else self.seen_away) for p in f.parents if any(d in p.parents for d in (self.h.near, self.h.far))}   # no further up: the folders are read whole
             unedited = not self.at_home(self.slots[place], b[-1], {})
             if not any(self.files_in(p) == files and (p / '.git').exists() == (b[0] == 'git') for p in tops) and not (place == 'codex' and unedited):   # a second copy, exactly the author's, may be deleted
                 self.note(f'{name}: what was in {place} is not in the folder for temporary files as a whole')
@@ -1351,6 +1366,8 @@ class Folders(Case):
         if self.after_break:   # the second in a row: what was there before the first, if that was to bring the same skill
             b, was_on = self.whole_before[place], self.on_before
             tb = self.told(place, b)
+        if tb[1] == target and self.either_way(name, place, b):
+            return
         if (b[0] == 'nothing' or self.goes_whole(name, args, place, b, tb, target, was_on)) and not (b[0] == 'git' and tb[1] == target and 'fork' not in self.lies.get(place, '')) and (ta[1] is None or ta[3]):
             self.note(f'{name}: broken off, and {place} is neither what it was nor ours, nor empty')
 
