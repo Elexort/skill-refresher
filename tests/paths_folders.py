@@ -586,7 +586,7 @@ class Folders(Case):
         """a file that the next version leaves alone, and one that it changes"""
         self.place_name, self.at = self.first()
         self.own('data/same.txt')
-        if (self.at / 'lib').exists():
+        if (self.at / 'lib').is_dir():
             (self.at / 'lib/table.txt').write_text('mine too\n')
         self.touched |= {'data/same.txt', 'lib/table.txt'}
 

@@ -1,6 +1,6 @@
 # When a file that comes with the skill has been edited
 
-Every order of events with such a file ("the config", `config.json`), each one really run. NUMBER rows, on commit 6fe3301, in Linux (WSL, git 2.47); every third of them on Windows (git 2.50) too, on feb0b1b, the commit before it: the same in every row. Made by `tests/paths.py`; what is odd is explained in `findings.md`, "see 48" is its number 48.
+Every order of events with such a file ("the config", `config.json`), each one really run. NUMBER rows, on commit 6fe3301, in Linux (WSL, git 2.47); every third of them on Windows (git 2.50) too, on feb0b1b, the commit before it: the same in every row; and 15 with an unknown version on 6fe3301. Made by `tests/paths.py`; what is odd is explained in `findings.md`, "see 48" is its number 48.
 
 **How it was tried.** A skill in a made-up home folder and a stand-in for GitHub with real git repositories and a clock that can be moved. Each version of the author's changes `SKILL.md`, `tool.sh` and `lib/table.txt`, brings `lib/part<number>.txt` and takes the one before away,
 so that anything left over is seen. Version 1 is what lies there at the start, and it is old enough to be installed at once.
