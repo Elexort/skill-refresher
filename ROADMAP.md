@@ -19,6 +19,13 @@ renewed with it.
 If it often says that nobody could be chosen because of a collection with too many files: such a one matters only if its repository is
 older than the time since when the found one has had the skill. For a source that gave no answer this is done already.
 
+## loose-ends
+
+After `second-version`. Small faults seen when every chain of events was tried (`tests/paths.py`). None of them loses anything or leaves a skill half done:
+- a folder that is rightly left alone, because another skill was put into it after the person had agreed that it may give way: `status` does not name it, as it does in every other such case;
+- `install` killed right after it has made the skill's folder, then `remove` or `uninstall`: the empty folder stays;
+- macOS and Linux, a folder that may not be written to: `install` says that the former skill is still there, though the new one is in its place and only the person's new files wait beside it, and a complaint of `mv` is seen on the screen.
+
 ## antivirus
 
 After `second-version`. Try it on a machine with an active antivirus: a script that comes from the web and
