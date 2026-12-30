@@ -3600,6 +3600,71 @@ def every_program_and_what_is_said():
 
 
 @scenario
+def the_last_before_the_trial():
+    OTHER = PAGE.replace('maker', 'other')
+    ours = {'SKILL.md': md('demo', 'one', 'two', 'three'), 'x.sh': 'x'}
+    theirs = {'SKILL.md': md('demo', 'quite', 'another', 'skill'), 'y.sh': 'y'}
+
+    def both():
+        h = Home()
+        world.repo('maker/skills', under('skills/demo', ours), age=50)
+        world.repo('other/skills', under('skills/demo', theirs), age=50)
+        return h
+    # Kept up to date through a link, and then it gets another source: what the link leads to is not touched, whichever program is named.
+    for how in ['install', PAGE, 'claude-code'], ['install', PAGE, 'universal'], ['add', PAGE]:
+        for edit in None, 'my y':
+            h = both()
+            h.put('Documents', theirs)
+            link(h.path(AGENTS, 'demo'), h.path('Documents/demo'))
+            h.do('install', OTHER, 'claude-code')
+            check('(it is on, through the link)', h.state() and any('Documents' in d for d in h.state()['dir']) and h.has('.claude/skills', theirs), (h.out, h.state()))
+            if edit:
+                h.put('Documents', {'y.sh': edit})
+            h.do(*how)
+            check(f'{how[0]} {how[2:]}: what the link leads to stays{" with the edit" if edit else ""}, the link gives way, and that is said once', h.code == 0 and h.has('Documents', {**theirs, 'y.sh': edit or 'y', 'x.sh': None}) and all(h.has(d, {**ours, 'y.sh': None}) for d in (AGENTS, '.claude/skills'))
+                  and h.path(AGENTS, 'demo').resolve() == h.path(AGENTS).resolve() / 'demo' and h.out.count('was only a link to') == 1, (h.out, h.state()))
+            h.daily()
+            check('and the next day', h.has('Documents', {**theirs, 'y.sh': edit or 'y', 'x.sh': None}) and h.has(AGENTS, {**ours, 'y.sh': None}) and 'up to date' in h.do('status'), (h.out, h.state()))
+    # Two links to one folder.
+    h = both()
+    h.put('Documents', theirs)
+    for d in AGENTS, '.claude/skills':
+        link(h.path(d, 'demo'), h.path('Documents/demo'))
+    h.do('add', OTHER)
+    h.do('install', PAGE, 'claude-code')
+    check('two links to one folder: both give way', h.has('Documents', {**theirs, 'x.sh': None}) and all(h.has(d, {**ours, 'y.sh': None}) and h.path(d, 'demo').resolve() == h.path(d).resolve() / 'demo' for d in (AGENTS, '.claude/skills')), (h.out, h.state()))
+
+    # The first install was broken off after the old skill was put aside: SKILL.md is not there yet.
+    for staged in True, False:
+        h = both()
+        h.do('install', PAGE, 'universal')
+        path, state = h.path(AGENTS, 'demo'), h.root / 'demo/state'
+        text = theirs['SKILL.md'].encode()
+        t = state.read_text(encoding='utf-8').replace('dir ok ', 'dir add ').replace('\nend\n', f'\nway in {hashlib.sha1(b"blob %d" % len(text) + bytes(1) + text).hexdigest()} {path}\nend\n')
+        state.write_text(t, encoding='utf-8', newline='\n')
+        wipe(path)
+        h.put(AGENTS, theirs, name=f'.{NAME}.demo')
+        h.put(AGENTS, {'x.sh': 'x', **({f'.{NAME}/2': ours['SKILL.md']} if staged else {})})
+        h.do('add', 'demo')
+        check(f'add with the name goes on from an install that was broken off half way{"" if staged else ", though the files are not all there"}', h.code == 0 and 'no folder' not in h.out and h.has(AGENTS, {**ours, 'y.sh': None}) and not h.path(AGENTS, f'.{NAME}.demo').exists() and 'up to date' in h.do('status'), (h.out, h.state()))
+
+    # An edit made after an install that was broken off before the first file.
+    for how in ['run', 'demo'], ['add', 'demo'], ['add', PAGE], ['remove', 'demo'], ['install', PAGE, 'universal']:
+        h = Home()
+        r = world.repo('maker/skills', under('skills/demo', {**ours, 'z': 'z'}), age=50)
+        r.push({'skills/demo/z': 'z 2'}, ago=30)
+        h.put(AGENTS, {**ours, 'z': 'z'})
+        h.do('install', PAGE, 'universal')
+        broken_off(h, AGENTS, {**ours, 'z': 'z'}, {**ours, 'z': 'z 2'}, [])
+        state = h.root / 'demo/state'
+        state.write_text(state.read_text(encoding='utf-8').replace(' edits ', ' all ').replace('day ' + h.state()['day'], 'day 2000-01-01'), encoding='utf-8', newline='\n')
+        h.put(AGENTS, {'x.sh': 'edited since'})
+        h.do(*how)
+        ends = 'x' if how[0] == 'install' else 'edited since'
+        check(f'{" ".join(how[:1])}: what was edited after the break {"is replaced, for it was asked for again" if ends == "x" else "stays"}, and the rest comes', h.has(AGENTS, {**ours, 'x.sh': ends, 'z': 'z 2'}) and (how[0] in ('remove', 'install') or 'x.sh' in h.do('status')), (h.out, h.code))
+
+
+@scenario
 def renamed_and_taken_over():
     h, r = on()
     world.rename(r, 'better/name')

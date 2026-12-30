@@ -1407,6 +1407,9 @@ ready() {   # the same without writing anything down. What was downloaded stays 
 }
 # ---- What a folder had before: its base. By it an edit of the person's is told from a change of the author's ----
 based() { D=$1 awk '{ p = $0; sub(/^[^ ]* [^ ]* /, "", p) } p == ENVIRON["D"] { if ($1 != "?") print $1, $2; exit }' "$T/base"; }   # based FOLDER: "version edits|all", nothing if it is not known yet. "? all" is kept until it is: the person wants the author's files
+wish_over() {   # that the author's files are wanted in place of edited ones holds for the start that it was said to, and while a version waits. Was that start broken off, the person may have edited something since: that stays
+    [ -n "$error$refused" ] || { [ -n "$waiting" ] && [ "$seen" != 0 ]; } || { sed -e '/^? /d' -e 's/^\([^ ]*\) all /\1 edits /' "$T/base" > "$T/part"; mv "$T/part" "$T/base"; }
+}
 set_base() {   # set_base FOLDER [VERSION edits|all [LIST]]: what the state says of its base; the files of the version are in LIST. Without VERSION it is not needed any more
     how_much=$3; ! grep -qxF "? all $1" "$T/base" || how_much=all
     D=$1 awk '{ p = $0; sub(/^[^ ]* [^ ]* /, "", p) } p != ENVIRON["D"]' "$T/base" > "$T/part"; [ -z "$2" ] || echo "$2 $how_much $1" >> "$T/part"; mv "$T/part" "$T/base"
@@ -2044,6 +2047,7 @@ run() {   # what the scheduler calls
         load "$S" && [ "$day" != "$today" ] || exit 0
         rm -f "${T:?}"/tree.* "${T:?}"/past.* "${T:?}"/before.* "${T:?}"/repo.* "${T:?}"/branch.* "${T:?}/likely.for"   # what was read a while ago
         if [ "$task" != $TASK ]; then schedule quiet && task=$TASK; save; fi
+        wish_over
         if learn && { first_look; settle; } && [ -z "$unasked" ]; then
             if [ -n "$missing" ] && [ $((host_now - missing)) -ge $MONTH ]; then mv -f "$S/state" "$S/leaving"; unschedule "$skill"; rm -rf "${S:?}"; exit 0; fi
             day=$today; save; exit 0
@@ -2098,6 +2102,7 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
     if [ -z "$was_on" ]; then
         change_source
     fi
+    [ -z "$was_on" ] || wish_over
     days=${want_days:-$days} head= touched=
     while IFS= read -r d; do echo "$(hashes "$d/SKILL.md" | head -n 1) $d" >> "$T/yes"; done < "$T/agreed"
     if [ -n "$replacing" ]; then   # what is agreed to now takes the place of what was before
@@ -2182,15 +2187,23 @@ begun_only() {   # the agreement that a folder may give way was for the source o
     while read -r in_or_out kind d; do if [ -e "$(aside_of "$d")" ] || [ -L "$(aside_of "$d")" ]; then echo "$in_or_out $kind $d"; else echo "add $d" >> "$T/part"; fi; done < "$T/way" > "$T/way.was"
     awk 'FILENAME == ARGV[1] { not_yet[$0]; next } /^add / && !($0 in not_yet)' "$T/part" "$T/dir" > "$T/add.was"
 }
-ours_so_far() {   # the folders of the state at hand that still have the skill of its source, as we put it there or with a few changes: into $T/agreed, clones into $T/gives
+lets_go() {   # lets_go FOLDER: it lies in one of the known folders, or a link leads there from one: into $T/gives. Of a link only the link goes, and that is told
+    folders | while IFS= read -r f; do
+        [ "$(real_path "$f/$skill")" = "$1" ] || continue
+        if [ -L "$f/$skill" ]; then f=$(real_path "$f")/$skill gives="in link $f"; printf 'link\t%s\t%s\n' "$f" "$1" > "$T/part"; grep -qxF -f "$T/part" "$T/before" || cat "$T/part" >> "$T/before"
+        else gives="in $(hashes "$1/SKILL.md" | head -n 1) $1"; fi
+        grep -qxF "$gives" "$T/gives" || echo "$gives" >> "$T/gives"
+    done
+}
+ours_so_far() {   # the folders of the state at hand that still have the skill of its source, as we put it there or with a few changes: into $T/agreed; clones, and links to a folder elsewhere, into $T/gives
+    folders | while IFS= read -r f; do echo "$(real_path "$f")/$skill"; done > "$T/known"
     while read -r was mine_at; do
         [ -f "$mine_at/SKILL.md" ] || continue; has_version "$was $mine_at"
-        if [ -e "$mine_at/.git" ]; then [ "$was" = add ] || unpushed "$mine_at" || tied "$mine_at" || folders | while IFS= read -r f; do
-                [ "$(real_path "$f/$skill")" = "$mine_at" ] || continue
-                if [ -L "$f/$skill" ]; then echo "in link $(real_path "$f")/$skill"; else echo "in $(hashes "$mine_at/SKILL.md" | head -n 1) $mine_at"; fi
-            done >> "$T/gives"; continue; fi
+        if [ -e "$mine_at/.git" ]; then [ "$was" = add ] || unpushed "$mine_at" || tied "$mine_at" || lets_go "$mine_at"; continue; fi
         h=$(hashes "$mine_at/SKILL.md" | paste -sd'|' -)
-        if grep -qE "(^| )($h) SKILL\.md$" "$T/file" "$T/old" || alike "$S/SKILL.md" "$mine_at/SKILL.md"; then echo "$mine_at" >> "$T/agreed"; echo "$mine_at" >> "$T/goes_over"; fi
+        if grep -qE "(^| )($h) SKILL\.md$" "$T/file" "$T/old" || alike "$S/SKILL.md" "$mine_at/SKILL.md"; then
+            if grep -qxF "$mine_at" "$T/known"; then echo "$mine_at" >> "$T/agreed"; echo "$mine_at" >> "$T/goes_over"; else lets_go "$mine_at"; fi
+        fi
     done < "$T/dir"
 }
 programs_with() {   # the names of the programs whose copies of the skill lie in the folders that come in
@@ -2373,6 +2386,7 @@ add() {   # add ADDRESS|NAME
             where_it_lies; case $? in 1) die "$(why_not). Nothing was changed." ;; 2) show < "$T/taken" >&2; die "$skill cannot be kept up to date from $(label). Nothing was changed." ;; esac ;;
         *)  named "$1" || die "$1 is neither the name of a skill nor an address, which begins with https://. Nothing was changed."
             take_up "$(skills | grep -ixF "$1" | head -n 1)"
+            [ -n "$skill" ] || { put_back "$1"; take_up "$(skills | grep -ixF "$1" | head -n 1)"; }   # broken off half way it has no SKILL.md
             if [ -z "$skill" ]; then
                 ! is_on "$1" || (S=$ROOT/$1; lock "$S" && load "$S" && { : > "$T/dir"; missing=${missing:-$(date +%s)}; save; unlock; })   # so that status does not call it up to date
                 not_installed "$1" "<address of its page>"
@@ -2885,6 +2899,7 @@ put_back() (   # put_back SKILL: before an address is given, for the last word o
 )
 finish() {   # finish new|add FOLDER: an update that was broken off there comes to its end, without a host: before the first file is moved all of them lie in the working folder. If they do not, the old version is still whole; of one that was only being installed nothing of ours stays
     stage=$2/.$NAME; [ -d "$stage" ] && { ! aside_there "$2" || only_ours "$2"; } || return 0
+    [ -n "$repair" ] || wish_over
     rm -rf "${T:?}/got"; mkdir "$T/got"; : > "$T/replaced"
     for f in "$stage"/*; do   # under its hash each stays there until all is done, for this may be broken off too
         [ ! -f "$f" ] || { h=$(blob "$f"); cp "$f" "$T/got/$h" || rm -f "$T/got/$h"; [ "${f##*/}" = "$h" ] || mv -f "$f" "$stage/$h"; }
