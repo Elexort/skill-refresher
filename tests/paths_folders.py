@@ -210,6 +210,7 @@ class Folders(Case):
         self.seen_away, self.unnoted, self.former = set(), set(), {}   # former: {place: what lay there when it was last moved away whole}
         self.stays = {}   # {place: what nothing may change there}
         self.in_the_way = set()   # files of the person's own where a file or a folder of a later version has no room beside them
+        self.unanswered = []
         self.touched = set()   # files of the version that the person has edited, or has one of the same name of
         h.put(AGENTS, {'SKILL.md': md('neighbour', 'not concerned'), 'config.json': 'x'}, name='neighbour')
         h.put(AGENTS, {'loose.txt': 'x'}, name=None)
@@ -348,6 +349,10 @@ class Folders(Case):
 
     def half_a_day(self):
         world.later(.5)
+
+    def look(self):
+        """the daily start, now"""
+        self.program(daily=0, name='day')
 
     # ---- what can lie there ----
     def write(self, files, at=None):
@@ -1165,6 +1170,11 @@ class Folders(Case):
                 self.at_kill[place] = a
                 continue
             real = os.path.realpath(self.slots[place])
+            if a != b and a[0] in ('git', 'link') and ta[1] in self.versions and not self.muted:   # a clone is told by its commit, and has to have the files too
+                files = {k: data(v) for k, v in self.versions[ta[1]][ta[2] - 1][0].items()}
+                half = [k for k, v in files.items() if a[-1].get(k) != v and k not in self.touched and a[-1].get(k) not in self.precious and (k in a[-1] or k in b[-1]) and b'a line of mine' not in (a[-1].get(k) or b'')]
+                if half and not self.unfinished(status, said):
+                    self.note(f'{name}: {place} is at version {ta[2]} by its commit, but these are not as in it: {half}')
             kept = row['places'][place]['kept'] = [word for word, f in self.dirs(now[skill]) if f == os.path.normcase(real)]
             # A folder is one skill, whole, or it is not finished and that is said.
             changed = a != b
@@ -1196,8 +1206,10 @@ class Folders(Case):
             else:
                 self.whole_or_not(name, args, place, b, a, tb, ta, was_on, status, said)
             files, since = (self.versions.get(ta[1]) or [({}, 0)])[-1]
-            if changed and name in ('day', 'wait', 'month') and not self.after_break and self.slots[place] in self.knew and ta[1] and ta[1] == tb[1] and ta[2] == len(self.versions[ta[1]]) != tb[2] and world.now() - since < paths.WAIT and [f for f, _ in self.versions[ta[1]]].count(files) == 1:
+            if changed and name in ('day', 'wait', 'month') and not self.after_break and self.slots[place] in self.knew and ta[1] and ta[1] == tb[1] and ta[2] == len(self.versions[ta[1]]) != tb[2] and world.now() - since < paths.WAIT and self.versions[ta[1]][-2][0] != files:
                 self.note(f'{name}: version {ta[2]} was put into {place} before its time')
+            if changed and name in ('day', 'wait', 'month') and not self.after_break and ta[1] in ('ours', 'theirs') and place != 'second' and (ta[1], ta[2]) != (tb[1], tb[2]) and self.slots[place] in self.knew and (self.gone or self.versions[ta[1]][ta[2] - 1][0] != files):
+                self.note(f'{name}: version {ta[2]} was put into {place}, but the author has {"none" if self.gone else "another one"} there now')
             if self.refuses and place != 'second' and 'SKILL.md' in b[-1]:
                 mine = [k for k in b[-1] if k in self.touched | self.in_the_way] or self.goes_whole(name, args, place, b, tb, ta[1] if changed else 'ours', was_on)   # something would have to be moved
                 if changed and mine and b[0] != 'link':
@@ -1215,6 +1227,8 @@ class Folders(Case):
         if not broken:   # a kill may have left something of another skill there
             self.besides |= {p: a[3] for p in self.slots if (a := self.told(p, after[p]))[1]}
             for p in [p for p in self.unsure if self.is_theirs('SKILL.md', after[p][-1].get('SKILL.md', b''))]:
+                files = self.versions['ours'][-1][0]
+                self.leftover[p] = {k for k in self.leftover.get(p, ()) if k not in files}
                 del self.unsure[p]   # the program has put a version there, and knows it from now on
         self.came_from = self.came_from if broken else {p: a[1] for p in self.slots if (a := self.told(p, after[p]))[1] and self.is_kept(p, now['demo'], but=('in', 'out')) and (self.is_kept(p, now['demo'], a[1]) or self.came_from.get(p) == a[1])}
         row['on'] = {k: dict(repo=v.get('repo'), waiting=bool(v.get('waiting')), dirs=len(v['dir']), begun=self.begun(v)) for k, v in now.items() if v}
@@ -1233,11 +1247,16 @@ class Folders(Case):
         here = os.path.normcase(os.path.realpath(self.slots[place]))
         return any(f == here and word not in but for word, f in self.dirs(was)) and who in ('any', 'theirs' if was['repo'] == THEIRS else 'ours')
 
+    def beside_unedited(self, place):
+        """Does the first version lie unedited in another program? Then an edited copy of it is known by that"""
+        first = {k: data(v) for k, v in self.versions['ours'][0][0].items()}
+        return any(p != place and p != 'second' and all(v[-1].get(k) == x for k, x in first.items()) for p, v in self.row_before.items() if v[0] in ('folder', 'git', 'link'))
+
     def hardly_ours(self, place, b):
         """An old version that the person has edited, with hardly anything in common with the ones to be installed: it counts as another skill"""
         text = b[-1].get('SKILL.md', b'') if b[0] == 'folder' else b''
         first = self.versions['ours'][0][0]['SKILL.md']
-        return 'far behind' in self.kind and b'a line of mine' in text and data(first) in text and self.versions['ours'][-1][0]['SKILL.md'] != first
+        return 'far behind' in self.kind and not self.beside_unedited(place) and b'a line of mine' in text and data(first) in text and self.versions['ours'][-1][0]['SKILL.md'] != first
 
     @staticmethod
     def target_of(args, was_on):
@@ -1490,7 +1509,7 @@ class Folders(Case):
             if self.after_break:   # by now it may be a mixture
                 b = self.whole_before[place]
             other = self.told(place, b)[1]
-            if name in ('add', 'install') and '://' in args[1] and b[0] in ('folder', 'git') and a != b and other != ta[1] and ta[1] and 'SKILL.md' in b[-1] and not (self.after_break and (self.note_in(self.slots[place]) or self.is_kept(place, self.on_before['demo']))) and not re.search("was there before|In its place|Until now|AWAY|were replaced by the author's: SKILL\\.md", said):
+            if name in ('add', 'install') and '://' in args[1] and b[0] in ('folder', 'git') and a != b and other != ta[1] and ta[1] and 'SKILL.md' in b[-1] and not (self.after_break and (self.note_in(self.slots[place]) or self.is_kept(place, self.on_before['demo'], other))) and not re.search("was there before|In its place|Until now|AWAY|were replaced by the author's: SKILL\\.md", said):
                 self.note(f'{name}: what was in {place} has given way, and the answer does not say so')
             if b[0] == 'link' and re.search(r'What was there before was [^|]*' + re.escape(short(place)) + r'(?![\w/])', said):
                 self.note(f'{name}: what was only a link in {place} is called another skill')
@@ -1546,13 +1565,14 @@ class Folders(Case):
                 self.set_free()
         was, seen = self.snapshot(), self.seen[-1]['status']
         self.at_step = len(self.steps) + 1
+        waited = (self.h.state() or {}).get('waiting')
         self.day()
         self.after_break = self.after_break and 'it was broken off' in self.seen[-1]['status']
         calm = lambda t: re.sub(r'last checked \S+', '', t).replace('The skill has only just been turned on. ', '')
         waits = (self.h.state() or {}).get('waiting')
         hindered = self.steps[-1] in ('install', 'on', 'other by address', 'on by address', 'day', 'wait', 'comes', 'again', 'install other') and any(s in ('no network', 'files do not come', 'no git', 'in use') for s in self.steps) or re.search(' (broken|silent|refused|cut off) at', self.text)
         self.steps.append('(day)')
-        if self.snapshot() != was and not hindered and not (paths.BY_LOG and waits) and not self.linked and 'deletes folder' not in self.text:
+        if self.snapshot() != was and not hindered and not (paths.BY_LOG and waited and not waits) and not self.linked and 'deletes folder' not in self.text:
             self.note(f'the next day changes the folders although nothing has happened: {[p for p in was if was[p] != self.snapshot()[p]]}')
         if waits:
             self.steps.append('(wait)')
@@ -1705,6 +1725,8 @@ def together_silent(whole, silent):
                 if v['sums'][1] not in w['places'][p]['sums']:
                     notes.append(f'{s["step"]}: {p} is neither as it was nor as with an answer: {v["now"]}')
             notes += [f'{s["step"]}: says so without an answer: {x}' for x in whole_said(s) if NOT_SO.search(x) and x not in whole_said(w) + (whole_said(whole['seen'][i - 1]) if i else [])]   # or it was so before
+            if 'up to date;' in s['status'] and 'up to date;' not in w['status'] and whole['seen'][i - 1 if i else i]['status'] != s['status']:
+                notes.append(f'{s["step"]}: says "up to date" without an answer: {s["status"][:200]}')
             a, b = r['seen'][-1], whole['seen'][-1]
             notes += [f'in the end {p} is another than with all answers: {v["now"]}, not {b["places"][p]["now"]}' for p, v in a['places'].items() if v['sums'][1] != b['places'][p]['sums'][1]]
             if calm(a['status']) != calm(b['status']):
@@ -1922,16 +1944,16 @@ SILENT = begun({   # each question of that start in turn gets no answer
 AGAIN = ['days pass, withdrawn, one day, published again, half a day', 'days pass, undone, one day, published again, half a day']   # a version that is an hour old, and yet was there two days ago
 LOG = begun({   # the questions to the site's own log: since when has this version been there
     'old': ['on, new version, days pass, day silent anywhere, wait', 'on, new version, one day, day silent anywhere, wait', 'new version, one day, on by address silent anywhere, again, wait', 'new version, days pass, on by address silent anywhere, again, wait',
-            *[f'on, new version, {x}, day silent anywhere, wait' for x in AGAIN], *[f'new version, {x}, on by address silent anywhere, again, wait' for x in AGAIN],
+            *[f'on, new version, {x}, look silent anywhere, wait' for x in AGAIN], *[f'new version, {x}, on by address silent anywhere, again, wait' for x in AGAIN],
             'on, new version, day, moves, day silent anywhere, wait', 'on, new version, day, moves and changes, day silent anywhere, wait', 'on, new version, day, moves near another, day silent anywhere, wait', 'on, new version, days pass, moves, day silent anywhere, wait'],
-    'its clone with own': ['on, new version, days pass, day silent anywhere, wait', *[f'on, new version, {x}, day silent anywhere, wait' for x in AGAIN], 'on, new version, day, moves, day silent anywhere, wait']})
+    'its clone with own': ['on, new version, days pass, day silent anywhere, wait', *[f'on, new version, {x}, look silent anywhere, wait' for x in AGAIN], 'on, new version, day, moves, day silent anywhere, wait']})
 for name, chains in (('log', LOG), ('log-refused', [c.replace(' silent ', ' refused ') for c in LOG]), ('log-cut-off', [c.replace(' silent ', ' cut off ') for c in LOG])):
     BROKEN[name] = chains
 BROKEN['late'] = begun({   # a version that waits meets something else; and a clone whose update was broken off, and then something else
     'old': [f'on, edits, new version, day, {x}, day, wait' for x in ('moves', 'moves and changes', 'moves near another', 'withdrawn', 'undone', 'removes', 'repository renamed')],
     'its clone with own': [f'on, new version, day, {x}, day, wait' for x in ('moves', 'moves and changes', 'withdrawn', 'undone', 'removes', 'repository renamed')]})
 BROKEN['broken-late'] = begun({
-    'old': ['on, edits, new version, day, moves, day, wait broken anywhere, day', 'on, new version, days pass, day broken anywhere, day', 'on, edits, new version, comes broken anywhere, withdrawn, day', 'on, edits, new version, comes broken anywhere, moves, day']})
+    'old': ['on, edits, new version, day, moves, wait broken anywhere, day', 'on, new version, days pass, day broken anywhere, day', 'on, edits, new version, comes broken anywhere, withdrawn, day', 'on, edits, new version, comes broken anywhere, moves, day']})
 BROKEN['broken-late-git'] = begun({
     'its clone with own': [f'on, new version, comes broken anywhere, {x}' for x in ('on by address', 'install', 'other by address', 'off', 'day', 'withdrawn, day', 'moves, day', 'edits, day', 'adds file, on by address')],
     'its clone far behind edited with own': ['on broken anywhere, on by address'],

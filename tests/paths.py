@@ -302,6 +302,8 @@ class Case:
         """main is set back by force to the commit before"""
         self.back = self.versions.pop()
         c, files, _ = self.versions[-1]
+        self.versions[-1] = c, files, world.now()   # it is there anew, and waits anew
+        self.noted.pop(c, None)
         self.head_is(c, files)
 
     def head_is(self, c, files):
@@ -518,6 +520,10 @@ class Case:
     def half_a_day(self):
         world.later(.5)
 
+    def look(self):
+        """the daily start, now"""
+        self.program(daily=0, name='day')
+
     # ---- the program ----
     def program(self, *args, daily=None, name=None, ask=True):
         before = {c: self.tree(c) for c in self.copies}
@@ -556,7 +562,7 @@ class Case:
             self.h.do('status')
         status = self.clean(self.h.out) if ask else 'a new version waits'
         self.judge(name or args[0], before, at, old, away, asked, after, said, code, status)
-        if not world.down:
+        if not world.down and (name or args[0]) not in ('remove', 'uninstall'):
             self.looked = world.now()
         self.moved(name or args[0], {c: self.at_home(c, before[c], after[c]) for c in self.copies}, raw, self.h.out if ask else None, daily is None)
         self.mending = self.mending and 'not finished' in status
@@ -954,6 +960,8 @@ class Case:
 
     def since(self, v):
         """When was this version pushed? If it has only been moved, counted from the first of the same files in a row"""
+        if v[0] in self.by_its_log:
+            return max(self.by_its_log[v[0]], self.looked or 0)   # for the days on which nobody has looked, only that log can tell
         i = self.versions.index(v)
         while i and self.versions[i - 1][1] == v[1]:
             i -= 1
@@ -962,7 +970,7 @@ class Case:
     def ripe(self, name):
         """The versions whose time has come, so that they have to be put in: counted from when the program first saw each, less the whole days that it had lain there by then (BY_LOG); if it is being turned on, from the push"""
         now = world.now()
-        for c in set(self.noted) - {v[0] for v in self.versions}:
+        for c in set(self.noted) - {v[0] for v in self.versions} if not world.down else ():
             del self.noted[c]   # withdrawn, and a check has seen that
         for v in self.versions if not world.down else ():
             self.noted.setdefault(v[0], self.since(v) if name in ('add', 'add-all', 'install') else now - (now - self.since(v)) // 86400 * 86400 if BY_LOG else now)
@@ -970,7 +978,7 @@ class Case:
 
     def may_come(self, ripe):
         """The commits of the versions that need not wait any more, by either count"""
-        return {v[0] for v in ripe} | {v[0] for v in self.versions if BY_LOG is None and world.now() - self.there_before.get(v[0], v[2]) >= WAIT or world.now() - self.since(v) >= WAIT} | {c for c, t in self.by_its_log.items() if world.now() - max(t, self.looked or 0) >= WAIT}   # nobody has looked for so long: only that log can tell
+        return {v[0] for v in ripe} | {v[0] for v in self.versions if BY_LOG is None and world.now() - self.there_before.get(v[0], v[2]) >= WAIT or world.now() - self.since(v) >= WAIT}
 
     def note(self, what):
         if what not in self.odd:
@@ -1018,8 +1026,9 @@ class Case:
                 self.note(f'{name}: says "up to date", but these differ from what was to be: {sorted(k for k in {**want, **a} if want.get(k) != a.get(k))}')
             elif self.half and self.copies[c] == 'clone' and not edits.keys() - {CONFIG} and not [x for x in extra if x in self.half]:
                 pass   # what had been put there half has been taken back
-            elif self.mending and name in ('remove', 'uninstall') and is_at == self.versions[-1][0]:
-                pass   # it finishes what was broken off
+            elif self.mending and name in ('remove', 'uninstall') and is_at == self.versions[-1][0]:   # it finishes what was broken off
+                if not self.same_tree(a, b) and (want := self.should(c, b, old[c], is_at, away[c])[0]) is not None and not self.same_tree(want, a):
+                    self.note(f'{name}: finished what was broken off, but these differ from what was to be: {sorted(k for k in {**want, **a} if want.get(k) != a.get(k))}')
             elif not self.same_tree(a, b):
                 k = sorted(k for k in {**b, **a} if a.get(k) != b.get(k))
                 self.note(f'{name}: no new version, but it has changed {k}')
@@ -1031,7 +1040,12 @@ class Case:
                 differs = [k for k in has if k in a and a[k] != has[k] and k not in self.half]
                 if fine and [k for k in differs if k not in status]:
                     self.note(f'{name}: `status` does not name what differs from the version: {[k for k in differs if k not in status]}')
+            if is_at and self.all.get(was) != self.all[is_at] and self.all[is_at] != self.versions[-1][1] and not self.mending:
+                self.note(f'{name}: version {self.number(is_at)} was put there, but the author has another one there now')
             lost = [k for k, v in self.at_home(c, b, a).items() if v not in self.in_away().values()]   # moved says so
+            older = [k for k in extra if k in b and any(k in x for x in self.all.values()) and k not in said + status]
+            if older and name in ('add', 'add-all', 'install') and now and c not in self.knew and is_at and self.copies[c] == 'plain' and fine:
+                self.note(f'{name}: perhaps left over from an older version, and not named: {older}')
             if lost:
                 row['copies'][-1]['lost'] = lost[0]
             newest = self.versions[-1] if self.versions[-1] in ripe else None   # another one that comes out meanwhile starts the wait anew
@@ -1053,6 +1067,8 @@ class Case:
         # A version that waits is not downloaded.
         old = self.may_come(ripe) | {c for c in self.all if c not in [v[0] for v in self.versions]}
         young = [v[0] for v in self.versions if v[0] not in old]
+        if self.by_address and name == 'add' and not any(data(x['SKILL.md']) == b.get('SKILL.md') for b in before.values() for x in self.all.values()):
+            young = []   # an address, and no copy with a SKILL.md as the author once had it: the latest version comes at once
         if name not in ('install',) and (any(y in q for y in young for q in asked) or self.versions[-1][0] in young and self.git_kind and any(' fetch' in q for q in asked)):
             self.note(f'{name}: a version that waits was downloaded: {[self.clean(q) for q in asked][:3]}')
         # Nothing left behind, nothing else touched.
@@ -1242,16 +1258,17 @@ FIRSTS = """
 # A version that comes while no check looks, stays, or is withdrawn for a while: a hacked one does so just while somebody fights over the repository
 WAITS = """
     on, new version, days pass, day, wait       | on, new version, one day, day, day        | on, new version, days pass, new version, day, wait    | on, new version, half a day, day, wait
-    on, new version, days pass, withdrawn, one day, published again, half a day, day, wait            | on, new version, days pass, undone, one day, published again, half a day, day, wait
+    on, new version, days pass, withdrawn, one day, published again, half a day, look, day, wait      | on, new version, days pass, undone, one day, published again, half a day, look, day, wait
     on, new version, day, withdrawn, day, published again, day, wait                                  | on, new version, day, undone, day, published again, day, wait
     new version, days pass, withdrawn, one day, published again, half a day, on, comes                | new version, days pass, undone, one day, published again, half a day, on, comes
     on, new version, days pass, day without network, day, wait
     on, new version, day, withdrawn, published again, day, wait                                       | on, new version, comes, withdrawn, day, published again, day, wait
-    on, new version, comes, undone, day, published again, day, wait                                   | on, edit, new version, days pass, withdrawn, one day, published again, half a day, day, wait
+    on, new version, comes, undone, day, published again, day, wait                                   | on, edit, new version, days pass, withdrawn, one day, published again, half a day, look, day, wait
     on, new version, one day, withdrawn, half a day, day, published again, day, day, wait             | on, new version, comes, withdrawn, comes, published again, comes
     new version, on                             | edit skill, new version, on                       | edit skill, new version, on by name                  | edit skill, new version, on by address"""
 BRANCHES = """
     on, another branch, day, day, wait          | on, days pass, another branch, day                | on, day, another branch, half a day, day, wait      | another branch, on, wait
+    on, days pass, another branch, look         | on, new version, day, withdrawn, day            | on, new version, day, undone, day, wait
     on, new version, day, another branch, day, wait                                                  | on, edit, another branch, day, wait"""
 MOVES = """
     on, new version, day, moves, day, wait      | on, new version, days pass, moves, day, wait      | on, new version, moves, days pass, day, wait         | new version, moves, days pass, on, comes"""   # not a clone: where the skill is the whole repository, it cannot be led on into a folder of it
