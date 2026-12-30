@@ -907,7 +907,7 @@ class Folders(Case):
         self.muted = bool(silence)
         self.h.do('status')
         status = self.clean(self.h.out)
-        self.says_new = bool(silence) and 'up to date;' in status and 'last checked 2000-01-01' not in self.h.out
+        self.says_new = bool(silence) and 'up to date;' in self.line(status, 'demo') and 'last checked 2000-01-01' not in self.h.out
         self.judge(name or args[0], args, before, after, said, code, status, was_on)
         at_home = {self.slots[p]: self.at_home(self.slots[p], before[p][-1], after[p][-1]) for p in self.slots if before[p][0] in ('folder', 'git', 'link')}
         kept = [f for _, f in self.dirs(self.h.state())]
@@ -1296,7 +1296,7 @@ class Folders(Case):
     def beside_unedited(self, place):
         """Does the first version lie unedited in another program? Then an edited copy of it is known by that"""
         first = {k: data(v) for k, v in self.versions['ours'][0][0].items()}
-        return any(p != place and p != 'second' and all(v[-1].get(k) == x for k, x in first.items()) for p, v in (self.whole_before if self.after_break else self.row_before).items() if v[0] in ('folder', 'git', 'link'))
+        return any(p != place and p != 'second' and all(v[-1].get(k) == x for k, x in first.items()) for p, v in (self.whole_before if self.after_break else self.row_before).items() if v[0] in ('folder', 'git'))   # a link is only on the way to a copy, and may give way itself
 
     def hardly_ours(self, place, b):
         """An old version that the person has edited, with hardly anything in common with the ones to be installed: it counts as another skill"""
@@ -1617,11 +1617,12 @@ class Folders(Case):
                 self.set_free()
         was, seen = self.snapshot(), self.seen[-1]['status']
         self.at_step = len(self.steps) + 1
-        waited = (self.h.state() or {}).get('waiting')
+        waiting = lambda: any((self.h.state(k) or {}).get('waiting') for k in ('demo', 'second'))
+        waited = waiting()
         self.day()
         self.after_break = self.after_break and 'it was broken off' in self.seen[-1]['status']
         calm = lambda t: re.sub(r'last checked \S+', '', t).replace('The skill has only just been turned on. ', '')
-        waits = (self.h.state() or {}).get('waiting')
+        waits = waiting()
         hindered = self.steps[-1] in ('install', 'on', 'other by address', 'on by address', 'day', 'wait', 'comes', 'again', 'install other') and any(s in ('no network', 'files do not come', 'no git', 'in use') for s in self.steps) or re.search(' (broken|silent|refused|cut off) at', self.text)
         self.steps.append('(day)')
         if self.snapshot() != was and not hindered and not (paths.BY_LOG and waited and not waits) and not self.linked and 'deletes folder' not in self.text:
@@ -1777,7 +1778,7 @@ def together_silent(whole, silent):
                 if v['sums'][1] not in w['places'][p]['sums']:
                     notes.append(f'{s["step"]}: {p} is neither as it was nor as with an answer: {v["now"]}')
             notes += [f'{s["step"]}: says so without an answer: {x}' for x in whole_said(s) if NOT_SO.search(x) and x not in whole_said(w) + (whole_said(whole['seen'][i - 1]) if i else [])]   # or it was so before
-            if s['says_new'] and (not w['says_new'] or any(v['was'][:3] == v['now'][:3] != w['places'][p]['now'][:3] for p, v in s['places'].items())):   # it has looked today, it says, and yet a folder has not what it has with all answers
+            if s['says_new'] and (not w['says_new'] or any(v['was'][:3] == v['now'][:3] != w['places'][p]['now'][:3] for p, v in s['places'].items() if p != 'second')):   # it has looked today, it says, and yet a folder has not what it has with all answers
                 notes.append(f'{s["step"]}: says "up to date" without an answer: {s["status"][:200]}')
             a, b = r['seen'][-1], whole['seen'][-1]
             notes += [f'in the end {p} is another than with all answers: {v["now"]}, not {b["places"][p]["now"]}' for p, v in a['places'].items() if v['sums'][1] != b['places'][p]['sums'][1]]
