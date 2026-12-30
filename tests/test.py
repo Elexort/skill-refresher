@@ -1074,12 +1074,22 @@ def edits_in_an_ordinary_folder():
     h.daily()
     h.do('add', 'demo')
     check('a SKILL.md of zero bytes is put right', h.has(AGENTS, {'SKILL.md': had[4]['SKILL.md']}), (h.out, h.state()))
+    first = {'SKILL.md': md('demo', 'one', 'two'), 'run.sh': long('run'), 'old.sh': long('old'), 'conf': long('conf')}
     for empty in (b'', bytes(100)):
-        h = Home()
-        r, had = scripts()
-        h.put(AGENTS, {**had[2], 'SKILL.md': empty, 'conf': 'mine', '.env': 'key'})
-        h.do('add', PAGE)
-        check('a copy whose SKILL.md is empty, not known so far: with the address it is put right, and nothing in it is lost', h.code == 0 and h.has(AGENTS, {**had[4], 'conf': 'mine', '.env': 'key'}), (h.out, h.state()))
+        for what, mine, changed, found in (('one file of three is edited', ['conf'], ['old.sh'], True), ('all the others have been changed by the author since', ['conf'], ['old.sh', 'run.sh', 'conf'], True), ('two of three are edited', ['conf', 'old.sh'], ['new.txt'], False)):
+            h = Home()
+            r = world.repo('maker/skills', under('skills/demo', first), age=60)
+            now = {**first, **{f: long(f + ' 2') for f in changed}, 'SKILL.md': md('demo', 'one', 'two', 'three')}
+            r.push(under('skills/demo', now), ago=30)
+            h.put(AGENTS, {**first, 'SKILL.md': empty, **{f: long('mine') for f in mine}, '.env': 'key'})
+            h.do('add', PAGE)
+            stays = {f: long('mine') for f in mine if found}   # nobody can tell an edit from a file of one's own without the text of SKILL.md
+            check(f'a copy whose SKILL.md is empty, not known so far, {what}: with the address it is put right, and what is lost is named', h.code == 0 and h.has(AGENTS, {**now, **stays, '.env': 'key'}) and all((f in stays) != bool(re.search(f"replaced by the author's: .*{f}", h.out)) for f in mine), (h.out, h.state()))
+    h = Home()
+    world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'one', 'two'), 'flag': '', 'v': '1'}), age=60)
+    h.put(AGENTS, {'SKILL.md': b'', 'flag': '', 'v': '0'})
+    h.do('add', PAGE)
+    check('and with nothing but very small files beside it nobody can tell: the author\'s come', h.code == 0 and h.has(AGENTS, {'SKILL.md': md('demo', 'one', 'two'), 'v': '1'}) and "replaced by the author's: v" in h.out, h.out)
 
 
 @scenario
@@ -1151,11 +1161,14 @@ def what_a_folder_had_before():
     check('one that changes the pointer is refused, with the reason', h.has(AGENTS, {'conf': 'conf 2', 'big.bin': 'the real one'}) and 'Git LFS pointer in place of a file, big.bin' in h.do('status'), h.out)
 
 
+long = lambda text: f'{text}: a line as long as those of a script'
+
+
 @scenario
 def a_version_that_is_not_found():
     # The author has rewritten the history: SKILL.md is much like that of today, but nothing else ever was so.
-    was = {'SKILL.md': md('demo', 'one', 'two', 'three', 'of before'), 'run.sh': 'before', 'conf': 'before'}
-    now = {'SKILL.md': md('demo', 'one', 'two', 'three', 'of today'), 'run.sh': 'today', 'conf': 'today', 'new.txt': 'new'}
+    was = {'SKILL.md': md('demo', 'one', 'two', 'three', 'of before'), 'run.sh': long('before'), 'conf': long('before')}
+    now = {'SKILL.md': md('demo', 'one', 'two', 'three', 'of today'), 'run.sh': long('today'), 'conf': long('today'), 'new.txt': 'new'}
     h = Home()
     world.repo('maker/skills', under('skills/demo', now), age=50)
     h.put(AGENTS, {**was, 'own.txt': 'mine'})
@@ -1163,14 +1176,34 @@ def a_version_that_is_not_found():
     check('a copy from before a rewritten history becomes the new version, and what was replaced is named', h.code == 0 and h.has(AGENTS, {**now, 'own.txt': 'mine'}) and "replaced by the author's: " in h.out and 'run.sh' in h.out and 'another skill' not in h.out, h.out)
     h = Home()
     world.repo('maker/skills', under('skills/demo', now), age=50)
-    h.put(AGENTS, {**was, 'conf': 'today'})
+    h.put(AGENTS, {**was, 'conf': long('today')})
     h.do('add', PAGE)
-    check('if one file fits it is an edited copy: the edits stay, and the answer does not call it the latest version', h.code == 0 and h.has(AGENTS, {**was, 'conf': 'today', 'new.txt': 'new'}) and "but not all its files are the author's" in h.out and 'another skill' not in h.out, h.out)
+    check('if half of the files fit it is an edited copy: the edits stay, and the answer does not call it the latest version', h.code == 0 and h.has(AGENTS, {**was, 'conf': long('today'), 'new.txt': 'new'}) and "but not all its files are the author's" in h.out and 'another skill' not in h.out, h.out)
     h = Home()
     world.repo('maker/skills', under('skills/demo', {'SKILL.md': now['SKILL.md']}), age=50)
     h.put(AGENTS, {'SKILL.md': was['SKILL.md']})
     h.do('add', PAGE)
     check('so it is if there is nothing but SKILL.md', h.has(AGENTS, {'SKILL.md': was['SKILL.md']}), h.out)
+    # What is the same in every version tells little, and very small files tell nothing.
+    now = {**now, 'LICENSE': long('do what you like'), 'empty': '', 'flag': '1'}
+    a, b, licence = long('mine a'), long('mine b'), now['LICENSE']
+    for eol in '\n', '\r\n':
+        for what, copy, stays in (
+                ('a licence and an empty file fit, two scripts do not', {'run.sh': a, 'conf': b, 'LICENSE': licence, 'empty': ''}, False),
+                ('a licence and one script fit, the other does not', {'run.sh': now['run.sh'], 'conf': b, 'LICENSE': licence}, True),
+                ('a licence fits, one script does not', {'conf': b, 'LICENSE': licence}, True),
+                ('nothing but very small files', {'run.sh': 'mine', 'empty': '', 'flag': '2'}, True),
+                ('one script does not fit, and a damaged file and a small one', {'conf': b, 'run.sh': bytes(100), 'flag': '1'}, False)):
+            h = Home()
+            world.repo('maker/skills', under('skills/demo', {k: v + '\n' if len(v) >= 20 else v for k, v in now.items()}), age=50)
+            text = lambda v: v if isinstance(v, bytes) else (v + '\n' if len(v) >= 20 else v).replace('\n', eol)
+            copy = {'SKILL.md': text(was['SKILL.md']), **{k: text(v) for k, v in copy.items()}}
+            h.put(AGENTS, copy)
+            h.do('add', PAGE)
+            edits = [k for k in ('SKILL.md', 'run.sh', 'conf', 'flag') if k in copy and copy[k] != bytes(100) and (copy[k] if isinstance(copy[k], bytes) else copy[k].replace('\r', '')) not in (now[k], now[k] + '\n')]
+            is_now = lambda k: h.path(AGENTS, 'demo', k).read_bytes()
+            check(f'{what}{" (CRLF)" if len(eol) > 1 else ""}: {"the edits stay" if stays else "the version is not known, so the author's come and are named"}', h.code == 0 and h.path(AGENTS, 'demo/new.txt').exists()
+                  and all((is_now(k) == copy[k].encode()) == stays and (stays or re.search(f"replaced by the author's: .*{re.escape(k)}", h.out)) for k in edits) and h.path(AGENTS, 'demo/run.sh').read_bytes().strip(b'\0'), (edits, h.out, h.state()))
 
     # GitHub tells the size without the file: only what has the size of the file here is looked at.
     for size, by in (3000, 'the file'), (1500000, 'the list of the commit'):

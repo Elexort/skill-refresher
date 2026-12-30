@@ -221,9 +221,10 @@ something of the skill's name lies already.
   it back; else that it was another skill of the name, or one changed by hand.
 - In programs that you have not chosen, another skill of the name is left alone, and you are told.
 - A copy counts as this skill if more than half of the `SKILL.md` of any version is in yours. If the author has rewritten the history of
-  the repository since, the versions of before are gone from it. If then none of the files in your copy is as in any version, the author's
-  take their place and are named; if some are, the rest count as edited. If its `SKILL.md` has too little in common with those of today, it
-  counts as another skill.
+  the repository since, the versions of before are gone from it. If then fewer than half of the other files in your copy are as in some
+  version, the author's take their place and are named; else those that are not count as edited. Files of less than 20 bytes, and those
+  that are your own, are not counted. The same holds if its `SKILL.md` is empty or damaged. If its `SKILL.md` has too little in common with
+  those of today, it counts as another skill.
 - If the skill is kept up to date already, the new program gets the version that the others have, and a newer one goes on waiting. What
   lies there under the skill's name and is no known version stays until that one has waited, because it may be a changed copy of it.
 - If it is kept up to date from another source, the address you give takes its place: the latest version from there goes into all

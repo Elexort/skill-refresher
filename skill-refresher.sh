@@ -8,6 +8,7 @@ OWNER=Elexort NUMBER=1513520631   # the repository the program renews itself fro
 WEB=https://
 TASK=1                            # the form of the scheduler's task; another number has every task made anew
 WAIT=2                            # days, if nobody says otherwise
+TELLING=20                        # bytes. A shorter file, an empty one or a flag, is the same in every version: that it fits does not tell which one a copy is
 PAUSES="60 600"                   # seconds before the second and the third attempt of a background run
 
 # The programs, a line for each: its folder of skills, relative to the home folder, and its name as people know it. The same in both
@@ -1474,7 +1475,7 @@ what_it_has() {   # what_it_has FOLDER: which version did somebody else put ther
     if [ -n "$bare" ]; then
         before || return 1
         [ -z "$old" ] || echo "$old $path" >> "$T/spans"
-        [ $best -gt 0 ] || { set_base "$it" - edits; return 0; }
+        [ $best -ge 0 ] || { set_base "$it" - edits; return 0; }
     fi
     if [ $best -lt 0 ]; then
         proved "$texts"; case $? in 2) return 1 ;; 1)
@@ -1504,9 +1505,10 @@ what_it_has() {   # what_it_has FOLDER: which version did somebody else put ther
             2) return 1 ;;
         esac
     done
+    # If SKILL.md is only like it, or damaged, and most of the other files were never so, the version is not found: perhaps the author has rewritten the history.
+    [ -z "$bare" ] || half_fits || { set_base "$it" - edits; return 0; }   # before the next step: without its text any file that does not fit would pass for one of the person's own
     perhaps_own || return 1
-    # If SKILL.md is only like it and none of the other files was ever so, the version is not found: perhaps the author has rewritten the history.
-    if [ -n "$only_like" ] && none_fits; then set_base "$it" - edits; else set_base "$it" "$(version_of "$T/fits")" edits "$T/fits"; fi
+    if [ -n "$only_like" ] && ! half_fits; then set_base "$it" - edits; else set_base "$it" "$(version_of "$T/fits")" edits "$T/fits"; fi
 }
 perhaps_own() {   # a file that the author never had like that, under a name that came in after this text of SKILL.md: a changed one, or one of the person's own that was there before? Nobody can tell, so it counts as theirs. 1: no answer
     awk 'FILENAME == ARGV[1] { known[$0]; next } FILENAME == ARGV[2] { name[substr($0, 49)]; next } FILENAME == ARGV[3] { f = $0; sub(/^[^ ]* /, "", f); if ($0 in known) fits[f]; next } ($0 in name) && !($0 in fits)' "$T/known" "$T/fits" "$T/its" "$T/asked_of" > "$T/perhaps"
@@ -1523,9 +1525,15 @@ perhaps_own() {   # a file that the author never had like that, under a name tha
     grep -vxF -f "$T/part" "$T/perhaps" | while IFS= read -r f; do printf '%s\n' "$it/$f"; done >> "$T/own"
     return 0
 }
-none_fits() {
+half_fits() {   # were at least half of the files, each counted once, ever so? Only those count that tell something: not SKILL.md, the person's own, damaged and very small ones. If there are none, SKILL.md decides, unless it is damaged
     { cut -c 8- "$T/fits"; cut -c 8- "$T/file"; cut -c 8- "$T/now"; cat "$T/old"; } > "$T/known"
-    awk 'FILENAME == ARGV[1] { known[$0]; next } { f = $0; sub(/^[^ ]* /, "", f) } f != "SKILL.md" { n++; if ($0 in known) fits++ } END { exit !(n && !fits) }' "$T/known" "$T/its"
+    awk 'FILENAME == ARGV[1] { known[$0]; next } { f = $0; sub(/^[^ ]* /, "", f); if (!(f in is)) is[f] = 0; if ($0 in known) is[f] = 1 } END { for (f in is) if (f != "SKILL.md") print is[f], f }' "$T/known" "$T/its" > "$T/part"
+    telling=0 so_far=0
+    while read -r was_so f; do
+        [ -r "$it/$f" ] && [ "$(($(wc -c < "$it/$f")))" -ge $TELLING ] && ! grep -qxF "$it/$f" "$T/own" && ! spoilt "$it/$f" - || continue
+        telling=$((telling + 1)) so_far=$((so_far + was_so))
+    done < "$T/part"
+    if [ $telling = 0 ]; then [ -z "$bare" ]; else [ $((so_far * 2)) -ge $telling ]; fi
 }
 unnamed() { (cd "$it" && find . -name .git -prune -o -name ".$NAME" -prune -o -type f -print 2>/dev/null) | sed 's,^\./,,' | grep -qvxF -f "$T/looked"; }   # is there a file that no list read so far names?
 by_gh() {   # by_gh FOLDER: gh writes lines of its own into the file, so its hash is in no history, but these lines tell where it is from. Sets gh_tree, the hash of its folder

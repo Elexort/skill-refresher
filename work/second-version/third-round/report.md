@@ -27,6 +27,11 @@ Parts 1 to 6 of `brief.md` are built, with what was decided on 30 December. Bran
 | `review-6.md` 24 | the end of `put_back`: "there was nothing before" is taken back for a folder that keeps, or has again, what lay there. Without it a wrong address that could not be followed, then the right one, left the old files for good |
 | `review-6.md` 25 | `bring_back` ↔ `Restore-Former`: what a person has put into the half empty folder goes into what comes back; an `install` or `add` with the address leaves such a folder alone, says so, and replaces it when given once more |
 | `review-6.md` 26 | `finish`, `place … keep` ↔ `Set-Files -Keep`: the prepared files stay in the working folder until the last is in place |
+| `review-6.md` 29, 33 | `put_back`: a folder that has lost its agreement counts as `new`, not as begun by us; `finish`: half a copy is not kept |
+| `review-6.md` 34, 35 | `--all` takes an edited copy only of a program that is on this computer, as README says; no answer to the second question of `add NAME` is not "there is no such repository" |
+| 43 | `lets_go` ↔ `Add-LetsGo`, asked by `ours_so_far` ↔ `Get-OursSoFar`: with another source a link to a folder elsewhere gives way in every folder that the skill was in, and that is said. `review-6.md` 36, the same loss by a link that still waits to give way, is mended with it |
+| 46 | `add`: a skill that is on and has no SKILL.md anywhere is first finished or put back (`put_back`) |
+| 44 | `wish_over` ↔ `Clear-Wish`: "the author's files in place of edited ones" holds for the start that it was said to, and while a version waits. After a break an edited file stays, and `status` names it; `install` given again brings the author's |
 | `review-6.md` 18, 19, 20 | a new folder with a Git LFS pointer is refused before anything is written down; "I want the author's files" is kept (`base ? all`) until the version is known; what may not be read does not count |
 
 ## What it costs at GitHub
@@ -50,6 +55,13 @@ Parts 1 to 6 of `brief.md` are built, with what was decided on 30 December. Bran
 - Zero-filled files come again with the next version or `add`, missing and empty ones at the next check: to look into every file every day would cost more than it gives.
 - The verdict of the chain "own file, new version, days pass, install" in `tests/paths.py` should follow the brief: a file of the person's own stays with `install` too.
 
+- A journal of git expires (90 and 30 days): what it no longer has counts as not published, so the clone is left alone.
+- A clone of one commit at a tag, after a rewritten history, is left alone without an address.
+- A clone with the latest version and the person's commits on top is "up to date".
+- The remote of a clone whose repository has been renamed stays under the old name; GitHub leads on from it.
+- A skills folder that is itself a link into a checkout is left alone. With an address a link to an ordinary folder outside goes too; what it leads to is untouched.
+- `add ADDRESS` with nothing but an edited copy installs the latest version at once, like `install`.
+
 ## Debt, for `ROADMAP.md`
 
 - `old`, `base` with `base_files`, and `own` say in three ways what a folder may have. If the files that were asked about one by one were written into the base of their folder, `old` could go (`review-6.md` 14).
@@ -57,7 +69,40 @@ Parts 1 to 6 of `brief.md` are built, with what was decided on 30 December. Bran
 - An author who pushes every day keeps a new folder waiting for good (`review-5.md` 13).
 - `Complete-Broken` reads whole files: over 2 GB it cannot finish, and the update stays as it was broken off until the next run.
 - `review-6.md` 21, 27, 28: files that the author has removed may stay behind and are named; an edit of SKILL.md between a break and the same `install` stays; an empty working folder may stay inside a skill that is turned off at one moment of a break. Finding 38: an empty folder of the skill may be left behind.
+- `review-6.md` 30 to 32: small things after breaks, only named there.
+- A break, and then words that say too little: what has given way is not named again by the command after the break (seven of the random chains below).
+- The points of the batch of 30 December are in one commit each time, not one by one.
 - `add-all` gives 0 where `add NAME` gives 1 for a skill that is refused (`review-4.md` 10); a squashed pull request stops a clone like any commit of one's own (9).
+
+## Checked
+
+The scripts of **feb0b1b**, the last commit that changes them:
+
+| Where | What | Outcome |
+|---|---|---|
+| Windows 11, PowerShell 5.1 | the whole suite | 1138 checks, 0 failures |
+| WSL, dash | the whole suite | 1125 checks, 0 failures |
+| GitHub, run 52688393343, with `--real` | ubuntu, windows (48 min), macos-15 (39 min), macos-latest | 0 failures on all four (macos-latest at the second attempt, 43 min) |
+| Windows, a break at every place | 'other with own: install broken anywhere, puts mine there, day' (52 places), 'old: on, other by address broken anywhere, on by address' (20), 'old, claude other with own: on, install broken anywhere, other by address' (26); for 43, 46 and 44: 'link to other: install other claude, install claude', 'old: install other broken anywhere, on' (50), 'old: install broken anywhere, edits, day' (40) | nothing odd |
+| WSL, `tests/paths.py --random 150 --seed 4` | 150 chains | ten odd, no loss; see below |
+
+In WSL on 66cd355, at every place, nothing odd: the chains for 43, 46 (68 places) and 44 (65, with `day` and with `on`), 'old with own: install broken anywhere, day' (65), 'old: on, other by address broken anywhere, on by address' (46).
+Before that c261585, on which the five points were: Windows 1100 checks, WSL 1087, ubuntu, windows and macos-latest at GitHub, 0 failures; macos-15 got no machine there.
+
+The ten odd ones of seed 4:
+
+- Seven: after a break the next command does not name again what has given way. Only words.
+- "its clone, claude link to other: …, off, edits, install other": the verdict is wrong. The clone has an edit that is not pushed by then, so it stays and the reason is given.
+- "link to nothing, claude file: …, deletes folder, other by address broken at 32, install other claude": the verdict is wrong, or a question for you: the person has deleted the shared folder, and `install … claude-code` does not make it anew.
+- "unknown, claude link to other: install other broken at 28, off, …": the verdict is wrong. What it finds after `remove` (`SKILL.md`, `my.sh`) is what was there before the break: it has come back, as it should.
+
+Two more were odd on 66cd355: `mv` complained where a clone that has given way may not be written. Only that line went to the screen; it is silenced (3414243).
+The screens of the dialogue have not changed but for the clock, so `menu/screens.md` stays (made on c261585; what came after it changes no text of the dialogue).
+
+## Review
+
+Opus, the same as mine: `review-5.md`, then `review-6.md` with six looks, each at the fixes of the one before: the fifth at 0bf99b8, the sixth at 43 in 66cd355. Not looked at again: the mends of 34 and 35 (three lines a script); that of 36, which is the reviewer's own line, tried by them; 44 and 46. All of them have scenarios.
+Not mended, with the reason beside each there or above: 8, 13, 14, 21, 27, 28, 30, 31, 32.
 
 ## Lines for your documents
 

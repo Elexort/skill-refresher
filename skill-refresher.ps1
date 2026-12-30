@@ -7,6 +7,7 @@ $Name = 'skill-refresher'
 $Owner = 'Elexort'; $Number = 1513520631   # the repository the program renews itself from; the number outlives a renaming
 $Web = 'https://'
 $Task = '1'                                # the form of the scheduler's task; another number has every task made anew
+$Telling = 20                              # bytes. A shorter file, an empty one or a flag, is the same in every version: that it fits does not tell which one a copy is
 $Pauses = 60, 600                          # seconds before the second and the third attempt of a background run
 
 # The programs, a line for each: its folder of skills, relative to the home folder, and its name as people know it. The same in both
@@ -1664,7 +1665,7 @@ function Find-Base($Folder, [switch]$Careful) {
     if ($bare) {
         $old = Get-Before; if ($null -eq $old) { return $null }
         if ($old) { $c.Spans += @{ From = $old; Folder = $X.path } }
-        if ($c.Best -le 0) { Set-Base $Folder '-'; return $true }
+        if ($c.Best -lt 0) { Set-Base $Folder '-'; return $true }
     }
     if ($c.Best -lt 0) {
         $hit = Find-Proof $texts; if ($null -eq $hit) { return $null }
@@ -1696,11 +1697,19 @@ function Find-Base($Folder, [switch]$Careful) {
         if (-not $ever -and $Careful) { return $false }   # a version that still waits may have had it so
         if ($ever -and $c.Lists -lt 5 -and -not (Join-FitOf $c $c.From $c.In)) { return $null }
     }
+    # If SKILL.md is only like it, or damaged, and most of the other files were never so, the version is not found: perhaps the author has rewritten the history.
+    if ($bare -and -not (Test-HalfFits $c $bare)) { Set-Base $Folder '-'; return $true }   # before the next step: without its text any file that does not fit would pass for one of the person's own
     if (-not (Add-PerhapsOwn $c)) { return $null }
-    # If SKILL.md is only like it and none of the other files was ever so, the version is not found: perhaps the author has rewritten the history.
-    $known = Get-Known $c; $others = @($c.Names | Where-Object { $_ -cne 'SKILL.md' })
-    if ($c.Like -and $others -and -not @($others | Where-Object { $f = $_; @($c.Its[$f] | Where-Object { $known["$_ $f"] }) })) { Set-Base $Folder '-' } else { Set-Base $Folder (Get-Version $c.Fits) 'edits' $c.Fits }
+    if ($c.Like -and -not (Test-HalfFits $c)) { Set-Base $Folder '-' } else { Set-Base $Folder (Get-Version $c.Fits) 'edits' $c.Fits }
     $true
+}
+function Test-HalfFits($C, $Bare) {   # were at least half of the files, each counted once, ever so? Only those count that tell something: not SKILL.md, the person's own, damaged and very small ones. If there are none, SKILL.md decides, unless it is damaged (Bare)
+    $known = Get-Known $C; $all = 0; $so = 0
+    foreach ($f in $C.Names) {
+        $p = Join-File $C.Folder $f; if ($f -ceq 'SKILL.md' -or '-' -in $C.Its[$f] -or $p -in $X.own -or (New-Object IO.FileInfo $p).Length -lt $Telling -or (Test-Spoilt $p)) { continue }
+        $all++; if (@($C.Its[$f] | Where-Object { $known["$_ $f"] })) { $so++ }
+    }
+    if ($all) { $so * 2 -ge $all } else { -not $Bare }
 }
 function Add-PerhapsOwn($C) {   # a file that the author never had like that, under a name that came in after this text of SKILL.md: a changed one, or one of the person's own that was there before? Nobody can tell, so it counts as theirs. $false: no answer
     $known = Get-Known $C; $names = @{}; foreach ($e in $C.Fits) { $names[$e.File] = 1 }
