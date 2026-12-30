@@ -11,12 +11,11 @@ developer's word («Для прогонов можем сделать репоз
 - **The critic of the code has finished** (`work/less-code/critique/critique.md`; the developer: «критика запустить можно, но объединить вряд ли получится, два языка для нативной поддержки двух систем»). I promised to bring its conclusions after their trial: what they decide stands in `ROADMAP.md`, `less-code`. Two faults of the sh script that it found are mended (`dc5cf62`).
 - **A gap in the chains** (nowhere does a host fail at every single question; just there the critic found a fault against the project's first rule) is closed with the rework: part 2 of that brief.
 - `table.md` was held against README by a reader who had not seen the program: `second-look.md`, 16 groups; what is left of them is in `ROADMAP.md`.
-- I ran the chains of 35 and 37 on 37f2bc6 in WSL at every place of the break: all in order. Windows is still to come.
 
 **Decided by the developer on 30 December** («Берём, после пробы»; their idea and my four points in full at the end of `work/second-version/menu/developer.md` and in `ROADMAP.md`, `less-code`): what has to go and is not certainly the author's is moved to the folder for temporary files, and a loud note in the skill's folder says where to.
-Order: their trial of 0.6.0 as it is; then one rework of this, the critic's steps and their remarks; the chains once more, with a host that fails at every question; only then `main`. The brief of the rework is being written: `work/less-code/rework/brief.md`.
+Order: their trial of 0.6.0 as it is; then one rework of this, the critic's steps and their remarks; the chains once more, with a host that fails at every question; only then `main`. The brief: `work/less-code/rework/brief.md`.
 
-**The developer tries 0.6.0 now** (`7d1ce09`; the command was sent on 30 December, about 13:25, with: do not choose `browser-use` before its program is updated, "Choose all" takes `read-page` too, `unity-cli` is not found, `pdf` as a skill to install, `uninstall` at the end). Told as not finished: the chains with a break on Windows. Their remarks go into the last section of the rework's brief.
+**The developer tries 0.6.0 now** (`7d1ce09`; the command was sent on 30 December, about 13:25, with: do not choose `browser-use` before its program is updated, "Choose all" takes `read-page` too, `unity-cli` is not found, `pdf` as a skill to install, `uninstall` at the end). The chains with a break on Windows, told as not finished then, are through since 13:45. Their remarks go into the last section of the rework's brief.
 
 **The plan of the rework is accepted** (`work/less-code/rework/plan.md`; my answers at the end of `brief.md` there). The agent `ad59e1c0c63ee9fc2` (the critic) builds it when the developer has tried 0.6.0 and answered; its reviewer is to be `a4e513f8093e1aab2`; `tests/paths*.py` are brought in line with the new README by `aa74200665d69825e`, before it is built.
 
@@ -24,14 +23,13 @@ Order: their trial of 0.6.0 as it is; then one rework of this, the critic's step
 (2) the answer after a replacement says where the former skill lies now and from where it was, without the command that takes it back; (3) on Windows, if the folder of skills lies on another disk than Temp, another skill is not replaced but named, with the advice to move it away by hand; (4) the rare cases of git: a clone with commits of one's own in a fork moves as a whole if the address of the original is given; a file edited
 after a broken-off update of a clone moves too.
 
-**Decided before:** their answer of 30 December, «Берём правило», a version counts as found if at least half of the files fit, those of less than 20 bytes not counted; at the end of the brief. It is built (`6fe3301`); only the chains that it concerns are run once more, by the second agent, on the commit
-I name to it (its contents have to be longer than 20 bytes for that), and the whole suite at GitHub.
+**Decided before:** their answer of 30 December, «Берём правило», a version counts as found if at least half of the files fit, those of less than 20 bytes not counted; at the end of the brief. It is built (`6fe3301`) and tried.
 
 README says now, as promised on 30 December, that the program updates skills and not the programs they teach to use (`browser-use` is the case), and that a file of the person's own goes too where the version of a copy is not found (finding 48; left as it is, the developer was told).
 GitHub's bar of languages shows the program alone (`.gitattributes`) only once `dialogue` is in `main`.
 
 **The rehearsal on a copy of the developer's skills is done** (Windows, `6fe3301`, real hosts but for the last): the first screen, "Choose all", several at once, changing the wait, `install` asked and with programs named, `add ADDRESS` from another source and back (the same text again), turning off one and two in the dialogue, `status`, `uninstall`: all right.
-The first `install` took 54 seconds while the tests ran beside it, the second 15: look once more on an idle computer.
+The first `install` took 54 seconds while the tests ran beside it; on the idle computer 20 (`pdf`, real GitHub, 22 questions of about 0.4 s each). One attempt before it failed, GitHub being slow for a minute: the rework asks a second time (its brief).
 
 **When the agent reports:** look at the edit of the shell's profile and at the change of source first, then README and the skill for agents; go through the dialogue and `install` on the copy of the developer's
 skills; `ARCHITECTURE.md`, `docs/choice.md`, `ROADMAP.md` (the addition to `one-way-to-find` is built in part 2), `dialogue-ru.md` and the Russian README; tell the developer that "Choose all" now takes `read-page` too;

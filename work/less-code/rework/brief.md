@@ -90,6 +90,8 @@ The plan is accepted, with [L 1] to [L 4] as proposed there, and with this:
 - **[D 4], otherwise:** the answer says where what was there lies now, and from where it was if that is written down on the computer (this was the developer's wish: whoever gave a wrong address has to notice it). Without the command that takes it back: the folder itself is the better way.
 - No blanks in the names that we give in the folder for temporary files, so that the path can be typed.
 - [L 4]: with it a check in the tests that no line of code grows past the limit again.
+- **A question that gets no answer is asked a second time**, after some two seconds, where questions are sent (`web`, `many`; `Send-Many`) and nowhere else: when there was no answer or a code of 500 and more, never after a refusal (403, 429). On 30 December at 13:51 an `install` failed with "GitHub did not answer", though GitHub was only slow for a minute (a feed took 10 to over 20 seconds, usually 0.5); such a command asks some 22 questions one after the other, and today a single
+  one without an answer ends it. curl's own `--retry` also repeats after 429, and waits as long as it is told to. In a commit of its own, before step (1) of the plan's order. The chains' step "silent at N" is silent the second time as well.
 - [D 2], [D 3], [D 5], [D 6], [D 7] as proposed, if the developer agrees; they have been asked.
 
 ## What the developer remarks at the trial

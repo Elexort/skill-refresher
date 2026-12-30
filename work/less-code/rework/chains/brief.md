@@ -12,7 +12,7 @@ For the agent that has made `tests/paths.py` and `tests/paths_folders.py`. What 
 
 ## 2. A new step: a host that is silent at one question
 
-`silent at N` and `silent anywhere`, built like `broken at N`: the Nth question of that start gets no answer, all others do. Two kinds: no connection, and a refusal (429). The start goes on, with its second and third attempt; then the chain goes on with hosts that answer. What must hold: no answer is never taken for a no, so nothing is replaced, moved or deleted because of it, no skill is
+`silent at N` and `silent anywhere`, built like `broken at N`: the Nth question of that start gets no answer, nor does the same one when it is asked again within some seconds (the rework will do that); all others do. Two kinds: no connection, and a refusal (429). The start goes on, with its second and third attempt; then the chain goes on with hosts that answer. What must hold: no answer is never taken for a no, so nothing is replaced, moved or deleted because of it, no skill is
 "gone", no file of the author's passes for an edit, and in the end the folder is the same as in the chain without the silence. The critic found such a fault (`all_read`, mended in `dc5cf62`) that no chain had shown; put that line back in a copy, and see that the new step finds it.
 
 Chains for it: one of each kind of first turning on, of an update, of a skill that has moved, of an address over another skill, of a clone, of the search without an address.
