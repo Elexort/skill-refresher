@@ -143,7 +143,8 @@ nothing of its own but a note, if something of yours had to be moved out of ther
 
 - Checks once a day: at 12:00 or after login. Days that were missed are made up by one start.
 - When you turn a skill on, it is updated at once if its latest version is older than the wait. Otherwise that version waits
-  the days that are left.
+  the days that are left. What `install` brings, and what comes by an address in the place of another skill or of a copy whose
+  `SKILL.md` has been edited, is the latest version, at once; only those after it wait.
 - The days are counted by the site's own log, which an author cannot forge: a version that has been there unchanged for so
   long is put in at the first check, also after the computer has been off for a while. If the site has no such log or does not
   answer, they are counted from the check that first saw the version, by the clock of the site: this is more common on GitLab
@@ -238,8 +239,8 @@ something of the skill's name lies already.
   says so. If the skill was kept up to date from another source, it says from which, with the command that goes back to it.
 - In programs that you have not chosen, another skill of the name is left alone, and you are told.
 - A copy counts as this skill if its `SKILL.md` is that of any version, or if more than half of it is as in the version that
-  is being installed or was installed last. Any other counts as another skill: an old version that somebody has edited, or one
-  whose `SKILL.md` is empty, too.
+  is being installed, was installed last, or lies unedited in another of your programs. Any other counts as another skill: an
+  old version that somebody has edited, or one whose `SKILL.md` is empty, too.
 - If the skill is kept up to date already, the new program gets the version that the others have, and a newer one goes on waiting.
 - If it is kept up to date from another source, the address you give takes its place: the latest version from there goes into
   all the programs that had the skill from the old one, and the wait stays as you have set it. Only the files of the old skill
