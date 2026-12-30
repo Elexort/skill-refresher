@@ -2109,7 +2109,8 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
         if [ "$was" = ok ] && [ -f "$d/SKILL.md" ] && { [ ! -e "$d/.git" ] || same "$d/SKILL.md" "${h:--}"; }; then has_version "$was $d"; was=new; fi; echo "$was $d"
     done < "$T/dir" > "$T/dir.new"; mv "$T/dir.new" "$T/dir"
     [ -n "$id" ] && [ -n "$created" ] || about known || { [ "$code" = 404 ] || no_answer
-        [ -z "$id" ] || ! (id=; about) || die "the repository that $skill is from has the name $repo no longer: another one on $host has it now. Nothing was changed."
+        [ -z "$id" ] || { (id=; about || { [ "$code" != 404 ] || exit 4; exit 1; }); case $? in
+            0) die "the repository that $skill is from has the name $repo no longer: another one on $host has it now. Nothing was changed." ;; 1) no_answer ;; esac; }
         die "there is no public repository $repo on $host. Nothing was changed."; }
     learn || no_answer
     [ -z "$gone" ] || die "there is no such skill at $(label)${path:+, folder $(shown "$path")}: $gone. Nothing was changed."
@@ -2537,7 +2538,7 @@ survey() {   # what is in the folders of $T/into already? Those that ours can go
         in_dir "$real" || edited "$real"; same_one=$?; [ $same_one != 2 ] || return 1
         if [ $same_one = 3 ]; then note "$(short "$place/$skill"): $uncertain." >> "$T/odd"
         elif [ $same_one = 0 ]; then   # this very skill: that copy is meant. With another one in the shared folder it would show twice, so what is there is brought to the same
-            goes_into "$name" "$place"
+            [ $has = all ] && ! is_here "$place" || goes_into "$name" "$place"   # all are those that are on this computer
             [ $has != none ] || [ ! -f "$HOME/$SHARED/$skill/SKILL.md" ] || goes_into "$UNIVERSAL" "$HOME/$SHARED"
         else
             [ $has != none ] || goes_into "$UNIVERSAL" "$HOME/$SHARED"

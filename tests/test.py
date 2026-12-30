@@ -609,7 +609,7 @@ def clones():
             r.push({'more.txt': 'a'})
             later(h)
             check('and the next one too', (clone / 'more.txt').exists() and (clone / 'same.txt').read_text() == 'mine' and 'up to date' in h.do('status'), h.out)
-    BOTH = 'you have changed SKILL.md in this folder and the new version changes it too, so it is left as it is; take your change back, for example with git stash'
+    BOTH = 'you have changed SKILL.md in this folder and the new version changes it too, so it is left as it is; take your change back first, for example with git stash'
     refused = {
         'an edit of a file that the version changes': (edit('SKILL.md'), BOTH, lambda c, g: g('checkout', '--', 'SKILL.md')),
         'the same, and git was told to pass over it': (hide('SKILL.md', '--skip-worktree'), BOTH, lambda c, g: (g('update-index', '--no-skip-worktree', 'SKILL.md'), g('checkout', '--', 'SKILL.md'))),
@@ -3560,6 +3560,14 @@ def every_program_and_what_is_said():
             h.do('install', PAGE, *how)
             check(f'{how[0]}: a link gives way, what it leads to is not touched, and only that is said', h.code == 0 and h.has('Documents', text()) and not h.path(CODEX_OWN, 'demo').is_symlink() and 'was only a link to' in h.out and 'What was there before' not in h.out, h.out)
 
+    h = two()
+    h.path('.codex/settings').unlink()
+    h.put(AGENTS, text())
+    edited = {**text(), 'SKILL.md': md('demo', 'one', 'two', 'three', 'mine')}
+    h.put(CODEX_OWN, edited)
+    h.do('install', PAGE, '--all')
+    check('--all: an edited copy of a program that is not on this computer stays', h.code == 0 and h.has(CODEX_OWN, edited) and h.has(AGENTS, text('four')) and 'Left alone' in h.out, h.out)
+
     # Whose a folder under git is comes first.
     h = two()
     h.put(AGENTS, text())
@@ -3579,6 +3587,11 @@ def every_program_and_what_is_said():
     world.repo('maker/skills', under('skills/demo', LATER), age=10)
     h.do('add', 'demo')
     check('add with the name: another repository has the name now', h.code == 1 and 'has the name maker/skills no longer: another one' in h.out and 'no public repository' not in h.out, h.out)
+    world.hook = lambda what: world.down.add('github.com') if 'repos/maker/skills' in what else None
+    h.do('add', 'demo')
+    world.hook = None
+    check('(no answer to that question is not "there is none")', h.code == 1 and 'github.com' in world.down and 'no public repository' not in h.out and 'Nothing was changed' in h.out, h.out)
+    world.down.clear()
     h.do('add', PAGE)
     check('add with the address says that it is another repository', h.code == 0 and 'another repository, which has this name no longer' in h.out and 'take that back' not in h.out, h.out)
     world.delete(world.names['github.com', 'maker/skills'])

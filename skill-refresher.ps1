@@ -2324,7 +2324,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         foreach ($d in $X.dir) { if ($d.Was -eq 'ok' -and (Test-File "$($d.Path)\SKILL.md") -and (-not (Test-Path -LiteralPath "$($d.Path)\.git") -or (Test-Same "$($d.Path)\SKILL.md" $md))) { Set-HasVersion $d; $d.Was = 'new' } }
         if (-not ($X.id -and $X.Created) -and -not (Get-About -Known)) {
             if ($G.Code -eq 404) {
-                if ($X.id) { $X.id = ''; if (Get-About) { throw "the repository that $($X.Skill) is from has the name $($X.repo) no longer: another one on $($X.host) has it now. Nothing was changed." } }
+                if ($X.id) { $X.id = ''; if (Get-About) { throw "the repository that $($X.Skill) is from has the name $($X.repo) no longer: another one on $($X.host) has it now. Nothing was changed." }; if ($G.Code -ne 404) { Stop-NoAnswer } }
                 throw "there is no public repository $($X.repo) on $($X.host). Nothing was changed."
             }
             Stop-NoAnswer
@@ -2745,7 +2745,7 @@ function Test-Targets {   # what is in the folders of $G.Into already? Those tha
         $real = Get-RealPath "$($c.Folder)\$($X.Skill)"
         $same = if ($real -in $kept) { $true } else { & $edited $real }; if ($null -eq $same) { if (-not $G.Uncertain) { return $false }; $G.Odd += "$(Get-Short "$($c.Folder)\$($X.Skill)"): $($G.Uncertain)."; continue }
         if ($same) {   # this very skill: that copy is meant. With another one in the shared folder it would show twice, so what is there is brought to the same
-            Add-Into $c.Name $c.Folder
+            if ($c.Has -ne 'all' -or (Test-Here $c.Folder)) { Add-Into $c.Name $c.Folder }   # all are those that are on this computer
             if ($c.Has -eq 'none' -and (Test-File "$Common\$($X.Skill)\SKILL.md")) { Add-Into $Universal $Common }
         } else {
             if ($c.Has -eq 'none') { Add-Into $Universal $Common }

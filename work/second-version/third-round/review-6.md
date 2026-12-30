@@ -287,3 +287,35 @@ At commit `37f2bc6`, only its difference from `4e4c94f`. **18, 24, 25 and 26 are
 - `finish`, sh: an update, then `remove` (45); an installation, then `remove`, or the same again (49 each): right.
 
 Not checked: 26 by a kill of `remove` after a broken change (two breaks; by reading it is right); 25 in ps1 by kills; the remedy of 29 in PowerShell; the whole suite; macOS.
+
+# 0bf99b8
+
+Only its difference from `d4b3521`. **No loss that the program named would not bring too, no half-done folder, and both scripts do and say the same.** One sentence of README does not hold (34); 35 is only words.
+
+- **34. `--all` also replaces what was edited in the folder of a program that is not on this computer.** A broken promise of README, or a word missing there; new with this commit.
+  See it: `~/.codex` holds nothing but `skills/demo`, an older copy with changes of the person's in `SKILL.md` and `x.sh`; the shared folder has the skill, or is empty; `install U --all`. Both changed files become the author's and are named, "installed: Universal, Codex", and nothing says that Codex was not found. On `d4b3521` the copy was left alone, and it was said. Seen in both scripts. "Choose all" goes the same way by reading.
+  README: `--all` is "every program found", and a program counts as found if its folder has something besides skills. That another skill goes from there too was so before, and README says so ("goes from there too"); for an edited copy it says nothing of the kind.
+  Lost: the person's changes, as with `install U Codex`, but here nobody named Codex.
+  Remedy, not tried, either: `copies_beside all` / `Add-Copies … 'all'` takes only programs for which `is_here` is true; the others go on as `none`, as before. Or README says that `--all` means the folders of programs that are not found too, if the skill is in them.
+- **35. "There is no public repository maker/demo", though there is one.** Only words. The skill's repository is gone, another one has its name, and the second question of `turn_on` (`id=; about`) gets no answer: `add demo` then says that there is none, instead of that the host did not answer. Seen in both scripts with GitHub and GitLab, with a 503 to the second question; Codeberg says it rightly. Nothing is changed on the disk. Remedy, not tried: after the second question "there is none" only if its own `code` is 404, else `no_answer`.
+
+## The questions
+
+- *Does `--all` do and say what the program named does:* yes. 22 things in `~/.codex/skills/demo`: nothing; an older copy; an edited one; another skill; no SKILL.md; an empty one; a file; a dead link; a link to an edited copy, to another skill, to the shared copy, to a clone of the skill, to a clone of another; the skills folder a link to the shared one; a clone with a new file, with a commit, with a change; a clone of a fork, one that knows ours too; a clone of another skill; an edited copy and another skill with Codex not found. `--all` was held against `Codex`, or `Universal Codex` where the shared folder had no copy of the skill. The same files, the same exit code, the same folders in the state each time. The words differ in this only:
+  - the order, "Universal, Codex" or "Codex, Universal";
+  - with the name it is also said that Codex reads the universal folder, where nothing of the skill's lay in its own;
+  - if the shared folder has the name without a SKILL.md, `--all` says so, `Codex` alone does not: it was not chosen.
+- *Can something be lost with `--all` that would not be lost with the name:* no. An edited copy: `login.txt` stays and is named, the changed files are named. What is not pushed stays, with the reason. What a link leads to is untouched, but for a clone of the skill itself, which git updates, as README says. New files in a clone of another skill stay.
+- *Choose all:* the same as `--all` for an edited copy, another skill and no SKILL.md, in both scripts.
+- *An empty shared folder:* `--all` fills it as well, `Codex` alone does not, if its own copy is this skill. So Codex shows the skill twice after `--all`; it was so before.
+- *Programs with two folders* (OpenClaw, Antigravity; sh only): if only the second, older folder shows that the program is here, `--all` does not make the first one, and the name does. What lies in the second one ends the same.
+- *Point 2, 3 and 5:* right. *Point 4:* right on the three hosts for a repository that is gone, taken over, renamed, renamed and then taken over, but for 35.
+- *29 and 33:* right by reading in both scripts. For 29 the same remedy was tried in sh on `37f2bc6` (0 of 39 moments for `add A` and for `add B`); this commit was not tried with breaks.
+
+## How it was tried
+
+- The table above, sh: the shared folder with an older copy, empty, with another skill, with an edited copy, without a SKILL.md; with an older copy also when the skill is on already, when it is on and a new version waits, and when a version waits and it is not on. ps1: the first three and the one without a SKILL.md. The clones of a fork: sh with an older copy and with nothing in the shared folder, ps1 with an older copy.
+- The answers and folders of ps1 were held against those of sh, line by line: they differ only in the program's own path and in the line about a new terminal window.
+- Four of the cases on `d4b3521` as well, in sh, to see what is new.
+
+Not checked: an edited shared copy and a waiting version in ps1; `--all` with several programs at once that have copies of their own; `install A universal` for 29, and 29 in ps1; the whole suite; macOS.
