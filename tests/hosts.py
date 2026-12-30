@@ -28,6 +28,7 @@ class Repo:
     def __init__(self, world, host, name, number, age, stars, parent=None):
         self.world, self.host, self.name, self.id, self.stars, self.parent = world, host, name, number, stars, parent
         self.mute = False   # GitHub does not say when its branch was made
+        self.main, self.renamed = 'main', None   # the main branch, and when it was given another name
         self.shown = None   # so many files GitHub names of a whole repository that has too many
         self.created, self.files, self.log = world.now() - age * DAY, {}, []
         self.dir = world.root / f'{len(os.listdir(world.root))}.git'
@@ -54,7 +55,7 @@ class Repo:
         who = {f'GIT_{a}_{b}': v for a in ('AUTHOR', 'COMMITTER') for b, v in (('NAME', 'x'), ('EMAIL', 'x@x'), ('DATE', t))}
         parent = ['-p', self.head] if self.log and not new else []
         commit = git(self.dir, 'commit-tree', tree, *parent, '-m', 'change', env=who).decode().strip()
-        git(self.dir, 'update-ref', 'refs/heads/main', commit)
+        git(self.dir, 'update-ref', f'refs/heads/{self.main}', commit)
         self.log.append((self.world.now() - ago * DAY, commit))
         return commit
 
@@ -63,16 +64,21 @@ class Repo:
         self.push(files, new=True)
         self.log = self.log[-1:]
 
+    def rename(self, name):
+        """The main branch has another name from now on. For GitHub and Codeberg it is the same one, its log goes along; GitLab knows of a push to a new one."""
+        git(self.dir, 'branch', '-m', self.main, name)
+        self.main, self.renamed = name, (len(self.log), self.world.now(), self.head)
+
     @property
     def head(self):
         return self.log[-1][1]
 
     def resolve(self, ref):
-        m = re.fullmatch(r'HEAD@\{(\d+)\.(days|minutes)\.ago\}(.*)', ref)
+        m = re.fullmatch(r'HEAD@\{(\d+)(?:\.(days|minutes)\.ago)?\}(.*)', ref)   # without a unit: in seconds since 1970
         if m:
             if self.host == 'gitlab.com':
                 return None
-            then = [c for t, c in self.log if t <= self.world.now() - int(m[1]) * (DAY if m[2] == 'days' else 60)] or [self.log[0][1]]
+            then = [c for t, c in self.log if t <= (self.world.now() - int(m[1]) * (DAY if m[2] == 'days' else 60) if m[2] else int(m[1]))] or [self.log[0][1]]
             ref = then[-1] + m[3]
         try:
             return git(self.dir, 'rev-parse', '--verify', '-q', ref + '^{commit}').decode().strip()
@@ -295,7 +301,7 @@ class World:
         rest = m[3] or ''
         if not rest:
             return self.json('api.github.com', dict(id=repo.id, full_name=repo.name, owner=dict(id=7, login='x'), created_at=iso(repo.created),
-                                                    default_branch='main', fork=bool(repo.parent), stargazers_count=repo.stars,
+                                                    default_branch=repo.main, fork=bool(repo.parent), stargazers_count=repo.stars,
                                                     parent=repo.parent and dict(id=repo.parent.id, full_name=repo.parent.name, owner=dict(id=8, login='y'), stargazers_count=repo.parent.stars,
                                                                                 created_at=iso(repo.parent.created), fork=bool(repo.parent.parent))))
         if rest.startswith('git/trees/'):
@@ -331,7 +337,9 @@ class World:
         if not rest:
             return self.json('gitlab.com', dict(id=repo.id, description='x "y"', path_with_namespace=repo.name, created_at=iso(repo.created), namespace=dict(id=3)))
         if rest == 'events':   # of all branches, the newest first; its own days are whole ones
-            events = [e for t, c in repo.log if iso(t)[:10] < q.get('before', '9') for e in ((t, c, 'main'), (t - 60, '3' * 40, 'other'))]
+            n, since, head = repo.renamed or (0, 0, 0)
+            pushes = [*((t, c, 'main') for t, c in repo.log[:n]), *([(since, head, repo.main)] if n else []), *((t, c, repo.main) for t, c in repo.log[n:])]
+            events = [e for t, c, b in pushes if iso(t)[:10] < q.get('before', '9') for e in ((t, c, b), (t - 60, '3' * 40, 'other'))]
             n, k = int(q['per_page']), int(q['page']) - 1
             return self.json('gitlab.com', [] if repo.stars == 0 else [
                 dict(id=1, project_id=repo.id, action_name='pushed to', target_type=None, author=dict(id=3, username='x'), created_at=iso(t).replace('Z', '.123Z'),
