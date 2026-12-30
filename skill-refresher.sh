@@ -1707,7 +1707,7 @@ let_go() {   # let_go FOLDER: deletes what was put aside for it. The new files o
             if [ -e "$away/$f" ] || [ -L "$away/$f" ]; then mkdir -p "$(dirname "$1/$f")" && mv "$away/$f" "$1/$f"; fi
         done
         left=$(clone_git "$away" ls-files -o) && [ -z "$left" ] || { why="new files of yours are still in $(short "$away")"; return 1; }
-        mv "$away/.git" "$away/.$NAME"   # broken off from here on, it is not asked for new files any more
+        mv "$away/.git" "$away/.$NAME" 2>/dev/null   # broken off from here on, it is not asked for new files any more
     fi
     rm -rf "${away:?}" 2>/dev/null || { chmod -R u+w "$away" 2>/dev/null; rm -rf "${away:?}" 2>/dev/null; } || { why="what was there before could not be deleted: $(short "$away")" again=" "; return 1; }
 }
