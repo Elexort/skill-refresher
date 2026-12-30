@@ -10,10 +10,14 @@ Decided by the developer on 30 December 2026, after the critique (`../critique/c
 
 ## The order
 
-1. **A plan first**, in `plan.md` here, at most 150 lines, resting on `7d1ce09`. Change no code before the lead has accepted it: the developer is trying that very version, and their remarks come into this brief (last section). The plan says: how the moving works, with its states after a kill; the form of the state; which functions go, which change, which are new, with the lines won for each script;
-   the new text of README for every promise that changes, word for word; which tests change their expectation and why; the order of the commits; what you would do otherwise than this brief, and why.
-2. Then build, in commits each of which passes the tests that concern it. Both scripts in every commit.
-3. Your reviewer is the agent that has reviewed the third round; the lead names it to you. The chains (`tests/paths*.py`) are brought in line with the new README by the agent that made them, not by you: what is right has to be taken from the promises, not from the code.
+1. The plan is written and accepted: `plan.md`. Where the lead's answers at the end of this brief say otherwise, they count.
+2. **Build it now**, on `dialogue`, in this checkout (the developer, 30 December: the rework and all that is planned for this version; they look only at the dialogue, when the version is finished). First the second question to a silent host, then (1) to (7) of the plan's order: both scripts in every commit, with its part of README and `CHANGELOG.md`; each commit passes the tests that concern it.
+3. **After (3)**, when the moving is in: write to `main` with SendMessage what is in, what the tests showed and what has come out otherwise than planned, name the commit, and go on with (4) without waiting. The reviewer of the third round and some hundred random orders of the chains look at that commit meanwhile; what they find comes to you in one batch.
+4. What `work/loose-ends/list.md` still has after (7) belongs to this version too: mend it. What would cost more than it is worth stays there, with the reason.
+5. Then report. The review, the whole table of the chains and your mends follow, and only then (8), the long lines, as the very last commit.
+
+You may start workers of your own, for example to carry a finished step over into the other script or to run a suite. Another agent works in this checkout at the same time: `tests/hosts.py`, `tests/paths*.py` and `chains/` here are theirs (a host that is silent at one question; the checks for the new promises, which are taken from README and not from the code). If you need something in `tests/hosts.py`, add it in a few lines and
+commit it at once. They take the scripts from a commit, never from the working files.
 
 ## The rule
 
@@ -73,11 +77,14 @@ Where a step would cost more than it wins, say so in the plan and leave it out.
 
 ## What should be gone afterwards
 
-`work/loose-ends/list.md`: small faults of today, most of them of putting back and of what is said after a break. Do not mend them one by one; say in the report of each whether it is gone with the rework.
+`work/loose-ends/list.md`: small faults of today, most of them of putting back and of what is said after a break. Do not mend them before (7); say in the report of each whether it is gone with the rework, mended afterwards, or left.
+
+And the item `one-way-to-find` of `ROADMAP.md`, with step (7). Its last paragraph is a small new thing: a skill that its author has moved is to be found also when it is turned on for the first time, by name or by the address of its old folder. See first which of these cases work already (`moved_and_added` and the scenarios before it); if the one way
+does not bring the others nearly for nothing, say what they would cost instead of building them.
 
 ## Constraints
 
-- The computer is the developer's, and they work at it. One suite at a time, `--together 4`; WSL is faster than Windows. No windows, not even hidden ones. Nothing of the program is started in the real home folder.
+- The computer is the developer's, and they work at it, with Unity open: on 30 December 2 of 32 GB were free. One suite at a time, `--together 4`, 2 while less than 1 GB is free; WSL is faster than Windows. No windows, not even hidden ones. Nothing of the program is started in the real home folder.
 - GitHub's 60 requests an hour from this address belong to the developer. The stand-in needs none.
 - Commit by name on `dialogue`, push with `[skip ci]` while it is unfinished. `ARCHITECTURE.md`, `docs/`, `ROADMAP.md` and `STATE.md` are the lead's: give the lines in the report.
 - The order of the checks, learnt from the last round: your own tests; then some hundred random orders; only then the whole table; findings come to you in one batch; the whole suite once at the end.
@@ -97,6 +104,6 @@ The plan is accepted, with [L 1] to [L 4] as proposed there, and with this:
   same, and nobody has to move anything by hand. In sh `mv` does so itself, but for the comparing: it keeps the original if it could not copy all of it, and that is enough. What cannot be copied (no room, a link that Windows does not let us make) is an obstacle like any other: the half copy is deleted, nothing is replaced, and the reason is said. After a kill: as the plan has it for an `old` that
   is half there. Tried on 30 December in PowerShell 5.1: `[IO.Directory]::Move` takes `\\?\C:\…` for another disk than `C:\…` and refuses, so no second disk is needed for a test; a copied file keeps its read-only sign; a junction can be made anew by everybody, a symbolic link only with a privilege.
 
-## What the developer remarks at the trial
+## What the developer remarks
 
-To come.
+They look at the dialogue when the version is finished. What comes of it is added here then.
