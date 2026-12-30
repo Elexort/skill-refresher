@@ -322,6 +322,33 @@ class Folders(Case):
         """a new version with the files of the one before"""
         self.publish('ours', files=self.versions['ours'][-2][0])
 
+    def withdrawn(self):
+        """main is set back by force to the version before"""
+        self.taken_back = self.pushed['ours'][-1], self.versions['ours'][-1][0]
+        self.main_is(self.pushed['ours'][-2], self.versions['ours'][-2][0])
+
+    def undone(self):
+        """the same by a commit"""
+        self.taken_back = None, self.versions['ours'][-1][0]
+        self.goes_back()
+
+    def published_again(self):
+        c, files = self.taken_back
+        self.main_is(c, files) if c else self.publish('ours', files=files)
+
+    def main_is(self, c, files):
+        at_host(self.r.dir, 'update-ref', 'refs/heads/main', c)
+        self.r.files = {**{k: v for k, v in self.r.files.items() if not k.startswith(self.under)}, **{self.under + k: v for k, v in files.items()}}
+        self.r.log.append((world.now(), c))
+        self.versions['ours'].append((files, world.now()))
+        self.pushed['ours'].append(c)
+
+    def one_day(self):
+        world.later(1)
+
+    def half_a_day(self):
+        world.later(.5)
+
     # ---- what can lie there ----
     def write(self, files, at=None):
         at = at or self.at
@@ -1177,7 +1204,7 @@ class Folders(Case):
                     self.note(f'{name}: nothing can be moved away from {place}, and yet something was replaced there')
                 elif not changed and mine and name in ('wait', 'add', 'install') and tb[1] == 'ours' and tb[2] < len(self.versions['ours']) and place in self.lies and re.search(r'up to date;', self.line(status, 'demo')) and '~/' + '/'.join(NAMES[place]) not in said + status:
                     self.note(f'{name}: nothing can be moved away from {place}, so it was left alone, and nobody says so')
-            if b[0] == 'git' and a[0] == 'folder' and tb[1] and tb[1] == ta[1] and 'fork' not in self.lies.get(place, ''):
+            if b[0] == 'git' and a[0] == 'folder' and tb[1] and tb[1] == ta[1] and not re.search('fork|commit pushed', self.lies.get(place, '')):
                 self.note(f'{name}: {place} was a clone of this very repository, now it is an ordinary folder')
             waits = did == 'left' and 'waits until' in said and any(word != 'ok' and f == os.path.normcase(real) for word, f in self.dirs(now[skill]))   # it comes with the version
             refused = waits or did == 'left' and place not in self.addressed(name, args) and (code and 'Nothing was changed' in said or self.after_break and 'Left alone: ~/' + '/'.join(NAMES[place]) in said)   # where nothing could be put into the places asked for, the others stay too
@@ -1356,9 +1383,11 @@ class Folders(Case):
                 return [*new, *(['left'] if kept and who == target and n in self.newest(target, name) else [])]
             if lies == 'git':
                 if self.unpushed(place) or 'with worktree' in kind or 'other worktree' in kind:
-                    return ['left'] if not re.search('tag only|lock', kind) else ['left', *new]   # git's own lock, and a commit that only a tag has: the promises leave it open, and it goes along
+                    return ['left'] if not re.search('tag only|lock|hidden', kind) else ['left', *new]   # git's own lock, a commit that only a tag has, an edit that git was told to pass over: what git does not tell by itself is not asked about, and goes along
                 if kind.startswith('fork') and target == 'ours':
                     return new   # commits of another branch or of the person's own, pushed: moved away as a whole
+                if who == target and 'commit pushed' in kind:
+                    return new   # a commit that the main branch of the source never had, and that is pushed somewhere: moved away as a whole
                 if who == target or target == 'ours' and kind.startswith(('its clone', 'its worktree')):
                     return [x + ' under git' for x in new] + (['left'] if n in self.newest(target, name) else [])
                 return new + (['left'] if 'nothing committed' in kind else [])
@@ -1459,7 +1488,7 @@ class Folders(Case):
             if self.after_break:   # by now it may be a mixture
                 b = self.whole_before[place]
             other = self.told(place, b)[1]
-            if name in ('add', 'install') and '://' in args[1] and b[0] in ('folder', 'git') and a != b and other != ta[1] and ta[1] and 'SKILL.md' in b[-1] and not (self.after_break and self.note_in(self.slots[place])) and not re.search("was there before|In its place|Until now|AWAY|were replaced by the author's: SKILL\\.md", said):
+            if name in ('add', 'install') and '://' in args[1] and b[0] in ('folder', 'git') and a != b and other != ta[1] and ta[1] and 'SKILL.md' in b[-1] and not (self.after_break and (self.note_in(self.slots[place]) or self.is_kept(place, self.on_before['demo']))) and not re.search("was there before|In its place|Until now|AWAY|were replaced by the author's: SKILL\\.md", said):
                 self.note(f'{name}: what was in {place} has given way, and the answer does not say so')
             if b[0] == 'link' and re.search(r'What was there before was [^|]*' + re.escape(short(place)) + r'(?![\w/])', said):
                 self.note(f'{name}: what was only a link in {place} is called another skill')
@@ -1609,7 +1638,7 @@ WITH_A_SKILL = ['adds file', 'edits', 'adds next', 'adds folder next', 'adds ext
 
 
 def at_random(n, seed):
-    """Chains that nobody has thought of: two folders, two to four steps with two sources, half of the commands broken off at a place taken at random (beyond the last one: not at all), some with a host that is silent at one question, in one chain of five the folder for temporary files on another disk; a last command; settle lets two days pass.
+    """Chains that nobody has thought of: two folders, two to four steps with two sources, half of the commands broken off at a place taken at random (beyond the last one: not at all), some with a host that is silent at one question or from one on, in one chain of five the folder for temporary files on another disk; a last command; settle lets two days pass.
     Chain i of a seed is always the same, however many are asked for."""
     commands = ['on', 'on by address', 'other by address', 'install', 'install shared', 'install claude', 'install other', 'install other claude', 'off']
     doings = ['new version', 'new other version', 'days pass', 'day', 'puts mine there', 'clones there', 'deletes folder', *WITH_A_SKILL]
@@ -1626,7 +1655,7 @@ def at_random(n, seed):
             elif r.random() < 0.2:
                 steps += ['in use', r.choice(commands), 'set free']
             else:
-                steps.append(r.choice(commands) + (f' broken at {r.randint(1, 50)}' if r.random() < 0.5 else f' {r.choice(["silent", "refused"])} at {r.randint(1, 30)}' if r.random() < 0.3 else ''))
+                steps.append(r.choice(commands) + (f' broken at {r.randint(1, 50)}' if r.random() < 0.5 else f' {r.choice(["silent", "refused", "cut off"])} at {r.randint(1, 30)}' if r.random() < 0.3 else ''))
         if r.random() < 0.2:
             steps.insert(0, 'temp on another disk')
         chains.append(f'{lies[0]}, claude {lies[1]}: ' + ', '.join([*steps, r.choice(commands)]))
@@ -1888,6 +1917,23 @@ SILENT = begun({   # each question of that start in turn gets no answer
     'other clone': ['on by address silent anywhere, again', 'install silent anywhere, again', 'on silent anywhere, again'],
     'other clone commit pushed': ['on by address silent anywhere, again'],
     'fork': ['on silent anywhere, again', 'on by address silent anywhere, again']})
+AGAIN = ['days pass, withdrawn, one day, published again, half a day', 'days pass, undone, one day, published again, half a day']   # a version that is an hour old, and yet was there two days ago
+LOG = begun({   # the questions to the site's own log: since when has this version been there
+    'old': ['on, new version, days pass, day silent anywhere, wait', 'on, new version, one day, day silent anywhere, wait', 'new version, one day, on by address silent anywhere, again, wait', 'new version, days pass, on by address silent anywhere, again, wait',
+            *[f'on, new version, {x}, day silent anywhere, wait' for x in AGAIN], *[f'new version, {x}, on by address silent anywhere, again, wait' for x in AGAIN],
+            'on, new version, day, moves, day silent anywhere, wait', 'on, new version, day, moves and changes, day silent anywhere, wait', 'on, new version, day, moves near another, day silent anywhere, wait', 'on, new version, days pass, moves, day silent anywhere, wait'],
+    'its clone with own': ['on, new version, days pass, day silent anywhere, wait', *[f'on, new version, {x}, day silent anywhere, wait' for x in AGAIN], 'on, new version, day, moves, day silent anywhere, wait']})
+for name, chains in (('log', LOG), ('log-refused', [c.replace(' silent ', ' refused ') for c in LOG]), ('log-cut-off', [c.replace(' silent ', ' cut off ') for c in LOG])):
+    BROKEN[name] = chains
+BROKEN['late'] = begun({   # a version that waits meets something else; and a clone whose update was broken off, and then something else
+    'old': [f'on, edits, new version, day, {x}, day, wait' for x in ('moves', 'moves and changes', 'moves near another', 'withdrawn', 'undone', 'removes', 'repository renamed')],
+    'its clone with own': [f'on, new version, day, {x}, day, wait' for x in ('moves', 'moves and changes', 'withdrawn', 'undone', 'removes', 'repository renamed')]})
+BROKEN['broken-late'] = begun({
+    'old': ['on, edits, new version, day, moves, day, wait broken anywhere, day', 'on, new version, days pass, day broken anywhere, day', 'on, edits, new version, comes broken anywhere, withdrawn, day', 'on, edits, new version, comes broken anywhere, moves, day']})
+BROKEN['broken-late-git'] = begun({
+    'its clone with own': [f'on, new version, comes broken anywhere, {x}' for x in ('on by address', 'install', 'other by address', 'off', 'day', 'withdrawn, day', 'moves, day', 'edits, day', 'adds file, on by address')],
+    'its clone far behind edited with own': ['on broken anywhere, on by address'],
+    'fork': ['on by address broken anywhere, off'], 'other clone new file': ['install broken anywhere, off', 'install broken anywhere, install other']})
 for name, chains in (('silent', SILENT), ('refused', [c.replace(' silent ', ' refused ') for c in SILENT]), ('cut-off', [c.replace(' silent ', ' cut off ') for c in SILENT])):
     BROKEN[name], BROKEN[name + '-git'] = [c for c in chains if 'clone' not in c and 'fork' not in c], [c for c in chains if 'clone' in c or 'fork' in c]
 

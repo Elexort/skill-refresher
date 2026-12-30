@@ -43,7 +43,7 @@ PAGE = {'plain': 'https://github.com/maker/skills/tree/main/skills/demo', 'clone
 PROBE = '[ -z "$SR_LINES" ] || { exec 9>>"$SR_LINES"; BASH_XTRACEFD=9; PS4=\'+$LINENO \'; set -x; }'
 
 
-BY_LOG = None   # The wait is counted by the site's log (README, "When it updates"): None, not built yet, so a version may come by either count; True, by the log alone
+BY_LOG = True   # the wait is counted by the site's own log: a version that has lain there for days before the program first saw it waits only for the rest. None: it may come by that count or by the one from the first look
 
 
 def version(n, config):
@@ -940,18 +940,25 @@ class Case:
     def folders(self):
         return list(self.copies)
 
+    def since(self, v):
+        """When was this version pushed? If it has only been moved, counted from the first of the same files in a row"""
+        i = self.versions.index(v)
+        while i and self.versions[i - 1][1] == v[1]:
+            i -= 1
+        return self.versions[i][2]
+
     def ripe(self, name):
         """The versions whose time has come, so that they have to be put in: counted from when the program first saw each, less the whole days that it had lain there by then (BY_LOG); if it is being turned on, from the push"""
         now = world.now()
         for c in set(self.noted) - {v[0] for v in self.versions}:
             del self.noted[c]   # withdrawn, and a check has seen that
         for v in self.versions if not world.down else ():
-            self.noted.setdefault(v[0], v[2] if name in ('add', 'add-all', 'install') else now - (now - v[2]) // 86400 * 86400 if BY_LOG else now)
+            self.noted.setdefault(v[0], self.since(v) if name in ('add', 'add-all', 'install') else now - (now - self.since(v)) // 86400 * 86400 if BY_LOG else now)
         return [v for v in self.versions if v[0] in self.noted and now - self.noted[v[0]] >= WAIT]
 
     def may_come(self, ripe):
         """The commits of the versions that need not wait any more, by either count"""
-        return {v[0] for v in ripe} | {v[0] for v in self.versions if BY_LOG is None and world.now() - self.there_before.get(v[0], v[2]) >= WAIT or world.now() - v[2] >= WAIT}
+        return {v[0] for v in ripe} | {v[0] for v in self.versions if BY_LOG is None and world.now() - self.there_before.get(v[0], v[2]) >= WAIT or world.now() - self.since(v) >= WAIT}
 
     def note(self, what):
         if what not in self.odd:
@@ -999,13 +1006,15 @@ class Case:
                 self.note(f'{name}: says "up to date", but these differ from what was to be: {sorted(k for k in {**want, **a} if want.get(k) != a.get(k))}')
             elif self.half and self.copies[c] == 'clone' and not edits.keys() - {CONFIG} and not [x for x in extra if x in self.half]:
                 pass   # what had been put there half has been taken back
+            elif self.mending and name in ('remove', 'uninstall') and is_at == self.versions[-1][0]:
+                pass   # it finishes what was broken off
             elif not self.same_tree(a, b):
                 k = sorted(k for k in {**b, **a} if a.get(k) != b.get(k))
                 self.note(f'{name}: no new version, but it has changed {k}')
             if self.copies[c] == 'plain' and is_at and name not in ('remove', 'uninstall') and now:
                 has = {k: data(v) for k, v in self.all[is_at].items()}
-                replaced = [k for k in has if k in b and a.get(k) == has[k] != b[k] and k in old[c] and b[k] != old[c][k] and k not in self.half]
-                if c in self.repairs and [k for k in replaced if k not in said] and 'was there before' not in said:
+                replaced = [k for k in has if k in b and a.get(k) == has[k] != b[k] and k in old[c] and b[k] != old[c][k] and k not in self.half and not (self.mending and self.is_theirs(k, b[k]))]
+                if c in self.repairs and [k for k in replaced if k not in said] and not re.search('was there before|all that was there', said):
                     self.note(f'{name}: replaced and not named: {[k for k in replaced if k not in said]}')
                 differs = [k for k in has if k in a and a[k] != has[k] and k not in self.half]
                 if fine and [k for k in differs if k not in status]:
@@ -1224,7 +1233,13 @@ WAITS = """
     on, new version, days pass, withdrawn, one day, published again, half a day, day, wait            | on, new version, days pass, undone, one day, published again, half a day, day, wait
     on, new version, day, withdrawn, day, published again, day, wait                                  | on, new version, day, undone, day, published again, day, wait
     new version, days pass, withdrawn, one day, published again, half a day, on, comes                | new version, days pass, undone, one day, published again, half a day, on, comes
-    on, new version, days pass, day without network, day, wait"""
+    on, new version, days pass, day without network, day, wait
+    on, new version, day, withdrawn, published again, day, wait                                       | on, new version, comes, withdrawn, day, published again, day, wait
+    on, new version, comes, undone, day, published again, day, wait                                   | on, edit, new version, days pass, withdrawn, one day, published again, half a day, day, wait
+    on, new version, one day, withdrawn, half a day, day, published again, day, day, wait             | on, new version, comes, withdrawn, comes, published again, comes
+    new version, on                             | edit skill, new version, on                       | edit skill, new version, on by name                  | edit skill, new version, on by address"""
+MOVES = """
+    on, new version, day, moves, day, wait      | on, new version, days pass, moves, day, wait      | on, new version, moves, days pass, day, wait         | new version, moves, days pass, on, comes"""   # not a clone: where the skill is the whole repository, it cannot be led on into a folder of it
 
 
 def split(text):
@@ -1275,7 +1290,7 @@ def every():
 
 
 def by_file():
-    return [f'plain: {c}' for c in split(HELD)] + [f'{k}: {c}' for k in ('two versions', 'middle plain') for c in split(FIRSTS) if k == 'middle plain' or 'copy there' not in c] + [f'{k}: {c}' for k in ('plain', 'clone') for c in split(WAITS)]
+    return [f'plain: {c}' for c in split(HELD)] + [f'{k}: {c}' for k in ('two versions', 'middle plain') for c in split(FIRSTS) if k == 'middle plain' or 'copy there' not in c] + [f'{k}: {c}' for k in ('plain', 'clone') for c in split(WAITS)] + [f'plain: {c}' for c in split(MOVES)]
 
 
 def listed():
