@@ -1,25 +1,17 @@
 # State: the chains for the rework
 
-- Scripts are taken from a commit only, never from the working files: they are being rebuilt in this checkout. `tests/hosts.py`, `tests/paths*.py` and this folder are ours; `tests/test.py`, `tests/names.py`, README, CHANGELOG and the scripts are the builder's.
-- Parts 1 and 2 of `brief.md` are done: `findings.md`. Reviewed twice by a separate agent; its findings are mended. The lead has accepted part 2; part 1 is not reported yet.
-- At most 2 runs at once together with the builder's and the reviewer's, one while less than 1 GB is free. WSL first.
+- Scripts are taken from a commit only. `tests/hosts.py`, `tests/paths*.py` and this folder are ours; `tests/test.py`, `tests/names.py`, README, CHANGELOG and the scripts are the builder's.
+- Parts 1 and 2 of `brief.md` and the lead's five orders on `64a584d` are done and in `findings.md`. The checks were reviewed three times by separate agents; all findings are mended.
+- What became of the four findings on `64a584d`: 1 mended in `d47eaf6`; 2 stays (README will say that a copy is also held against the version that is there until now, in whatever folder); 3 stays (the promise is about the answer of the command that changes the source, and a killed one gives none: the checks must allow it after a break); 4 stays (the link leads to a clone of this very repository, which git updates).
 
-## In progress: the lead's orders on `64a584d` (single files, whole folders, new form of the state; clones and the wait by the log are not reworked yet)
+## In progress: part 3 on `99791ea`, with `BY_LOG = True` (all of the rework is in)
 
-1. 300 random orders on it in WSL, seeds of our own, not 77 (the builder's). Breaks, silence and another disk are among the steps. **Open.**
-2. A new step: a host that falls silent at the Nth question and stays so until the program pauses. Run it over the chains of the silent groups; put back the fault of `unanswered`, or that of the counted lookup (`dc5cf62`), in a copy to see that it finds what the single silence cannot. **Open.**
-3. Four places where the checks and the program differ (the builder holds the program to be right). Decide from the promises alone, and tell the lead where they do not decide. **Open.**
-   a) "was moved away without need: lib/table.txt, tool.sh" after a kill, with an edited SKILL.md: the version is not known, so nobody can tell that these are older ones of the author's. Without the kill the check takes the same result.
-   b) "login.txt … in nobody's way, and it has gone from claude": `claude old edited` beside a `far behind` shared copy, with an address. Its text is far from the version at hand in both places, so it is an old one that somebody has edited, and goes as a whole.
-   c) "neither what it was nor ours, nor empty", with only an empty `.skill-refresher/` in the place after a second kill.
-   d) "is not in the folder for temporary files as a whole", with `maker` -> `other` by address and a version that waits: a change of the source, where only the former skill's files go.
-4. `wait broken off` used a folder in the way as its obstacle; such a folder moves now, so it needs another one. **To be checked: it is a real kill before SKILL.md since `a0b9b40`.**
-5. An option that `tests/paths.py` does not know starts the whole table: let it say what it knows and end. **Open.**
+1. The builder's five places, each to be decided from the promises: a clone with an edit that git was told to pass over moves along (only what git itself tells counts); a worktree or a submodule stays and is named; `is_kept` takes the state's words `in` and `new` for kept; a change is reported on the day after `in use` / `set free`; an unedited skill of the former source is called "given way" where it was replaced file by file after a break. **Open.**
+2. The whole table in Linux without a break; with a break at every place where something is moved, put in place or deleted; silence, refusal and `cut off` at every question in the groups of part 2, and for the questions to the log as well (some days answered, some not). A sample of each on Windows. **Open.**
+3. 300 random orders with new seeds (used: 101 to 104, the builder's 77 and 91); `cut off` may be among the steps from now on. **Open.**
+4. Of 15, 21, 26, 27, 36, 38, 45 to 48 in `work/second-version/paths/findings.md`: is it gone? One line each. **Open.**
+5. Look especially at: a version that is withdrawn and comes again, by a commit and by force, on a computer that is on every day and on one that was off; a skill that moves while its version waits; a clone whose update breaks off, and then an address, `remove`, or another day. **Open.**
 
-The findings of 1 and 2 go into `findings.md` under the commit's name, worst first, each with the shortest chain that shows it; then report to the lead (parts 1 and 2 of the brief too).
+Findings into `findings.md` under the commit's name, worst first, the shortest chain for each. One report when all is through (it covers the orders on `64a584d` too); at once only if something of the person's is lost. At most 2 runs at once, one while less than 1 GB is free: the reviewer tests in WSL too. Time until the morning.
 
-## Later
-
-- When the lead says that the wait by the site's own log is in: `BY_LOG = True` in `tests/paths.py`, group `config`.
-- Then say of each of 15, 21, 26, 27, 36, 38, 45 to 48 in `work/second-version/paths/findings.md` whether it is gone.
-- Our copies are in `%TEMP%\sr-silent` and, in WSL, `/tmp/sr-silent`: delete them at the end by name.
+At the end: delete our own folders in WSL's `/tmp` and `%TEMP%` by exact name, those of killed runs too (`tmp.*`, `sr-*`; look into each first; what is not from our tests stays and is named). Ours for sure: `%TEMP%\\sr-silent`, WSL `/tmp/sr-silent`.

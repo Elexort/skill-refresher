@@ -1,5 +1,26 @@
 # What the chains found for the rework
 
+## On `64a584d`: single files and whole folders are moved (clones and the wait by the log are not reworked yet)
+
+Run in Linux: 420 random orders (seeds 101 and 102, 150 each, 103 and 104, 60 each; breaks, one silent question and another disk among the steps), the group `moved` (57 chains), and the groups `cut-off` and `cut-off-git`: 61 chains, the network gone from each of 957 questions on until the program pauses or ends. **Nothing of the person's was lost, no folder stayed half done, and no skill was mixed with another. The network that goes changed nothing in any chain:** each folder was as before or as with all answers, and in the end all was the same.
+
+For the builder, worst first:
+
+0. **A version that is an hour old is put in at once if the copy's `SKILL.md` has been edited and the address is given.** README, "When it updates": "When you turn a skill on, it is updated at once if its latest version is older than the wait. Otherwise that version waits its time." `plain: edit skill, new version, on by address`: downloaded and installed the same minute. An unedited copy waits (`plain: new version, on by address`), and so does the edited one by its name (`plain: edit skill, new version, on by name`). The same on `7d1ce09`, so it is older than the rework. The part for whole folders has no check for this, only the one for edited files.
+1. **A worktree of another repository is moved away as a whole; by the brief it is left alone and named** ("a repository that … is itself only a worktree or a submodule"). `other worktree: install`. Belongs to the clones, step 5; its files are all in the folder for temporary files.
+2. **An old copy that somebody has edited is taken for this skill if another folder has just the same old version.** `far behind, claude old edited with own: on by address`: the copy in `~/.claude` is updated file by file and `login.txt` stays; the same beside a clone at that version. With `install` instead, or if the shared folder has an edited copy too, or none, it goes as a whole. README compares with two texts only, "the version that is being installed or was installed last"; nothing was installed here before. Less is moved than promised, so the harm is small: either README says so, or the script compares otherwise.
+3. **After a break the answer does not say from which source the skill was kept up to date before, nor the command that goes back to it**, as README promises without a condition: the state names the new source already. `old: on, other by address broken at 40, other by address`; found as `other with own, claude link to other clone: other by address, install shared broken at 19, install shared`. An unedited skill leaves nothing in the folder for temporary files, so nothing at all tells of it.
+4. A fetch is made in the repository that a link leads to, and in the main one of a worktree, by an `install` or `add` that is about other folders: only `FETCH_HEAD` changes. `link to other clone, claude other worktree: install other claude, install shared, install`. Step 5.
+
+**The four places where checks and program differed**, decided from the promises:
+
+- a) Older files of the author's are moved instead of deleted after a break, with an edited `SKILL.md`: the program is right. README limits what may be deleted, and says of an unknown version only that what has the same names is moved. The check goes by what was known before the first break.
+- b) `claude old edited` beside a `far behind` copy goes as a whole: the program is right, README decides it ("Any other counts as another skill: an old version that somebody has edited"). But see 2: it does not always do so.
+- c) Only an empty `.skill-refresher/` after a second kill: **the promises do not decide.** The brief says "or it is empty". The check takes a place where nothing was as empty as long as there is no `SKILL.md`: a new place is filled file by file, `SKILL.md` last, so no program sees half a skill.
+- d) Another source by address, and its version waits: the program is right, README decides it ("Only the files of the old skill go").
+
+**The step `cut off at N`** finds what one silent question cannot. A fault was put into a copy: no answer to the list of files counts as "its author has removed it", but only if the feed has not answered either. `old: on, new version, day silent anywhere, wait` passes, `old: on, new version, day cut off anywhere, wait` names it at question 4. It is not among the random orders yet, so that the chains of a seed stay the same.
+
 ## A host that is silent at one question (part 2), on the scripts of 7d1ce09
 
 Nothing was found: no folder was replaced, moved or changed because of a silence, no skill passed for gone, no file of the author's for an edit, and in the end each folder and `status` were those of the same chain with all answers. What was run, in Linux: the groups `silent` and `silent-git` (61 chains, no connection at each of 1,040 questions) and `refused` and `refused-git` (61 chains, a 429 at each of 1,040). Windows: 6 of these chains, 113 questions, with the same result.
@@ -11,7 +32,7 @@ The step does find such faults. Two were put into copies of the sh script:
 
 **Limits of the step, for whoever relies on it:**
 
-1. *One silent question is often got round:* where the feed of GitHub does not answer, the script asks the counted lookup instead, and learns the same. So a fault behind both is reached only by a neighbouring question. A host that falls silent at the Nth question **and stays so** until the program pauses (the network goes in the middle of a start) would reach it, and is the commoner case in life. Not built: it was not asked for; it is a few lines in `Silence`.
+1. *One silent question is often got round:* where the feed of GitHub does not answer, the script asks the counted lookup instead, and learns the same. So a fault behind both is reached only by a neighbouring question. The step `cut off at N` reaches it: see above.
 2. Questions that are sent together come in another order each time, so of these now and then one is never silent in a run; it is then named under the chain, "always answered".
 3. GitHub alone: the chains have no skill from GitLab or Codeberg.
 4. The program's own renewal is asked for in these starts too, but the stand-in has no such repository, so only "there is none" and silence are seen there.

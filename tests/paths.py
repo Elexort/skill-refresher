@@ -767,7 +767,7 @@ class Case:
                     want[k] = b      # a file of the person's own under a name that the author brings for the first time: from now on an edited one
                 else:
                     want[k] = b if b != old[k] and v == old[k] else v
-            stay = {k: v for k, v in before.items() if k not in new and k not in self.half and (k not in old or v.replace(b'\r\n', b'\n') != old[k] and not ((first or self.mending) and ever(k, v)) or gone and not any(k in x for x in self.all.values() if x not in gone))}   # nothing is lost with other line ends
+            stay = {k: v for k, v in before.items() if k not in new and k not in self.half and (k not in old or unknown or v.replace(b'\r\n', b'\n') != old[k] and not ((first or self.mending) and ever(k, v)) or gone and not any(k in x for x in self.all.values() if x not in gone))}   # nothing is lost with other line ends; which version it was is not known: an older file of the author's stays and is named
             in_the_way = lambda k: any(n.startswith(k + '/') or k.startswith(n + '/') for n in new)   # a file where a folder comes, or a folder where a file comes
             return {**want, **{k: v for k, v in stay.items() if not in_the_way(k)}}, None
         ends = (lambda v: v and v.replace(b'\r\n', b'\n')) if self.kind == 'windows clone' else (lambda v: v)
