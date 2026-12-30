@@ -18,6 +18,8 @@ PATH: `research.md`.
 
 Easy to break:
 
+- The command from the web is `powershell -NoProfile -Command "…"` on Windows, in README, in the skill and wherever the program shows it. Do not shorten it: Windows Defender takes
+  `powershell -c "irm … | iex"` for a trojan when it is typed into the command prompt (`research.md`). The job `defender` at GitHub starts README's commands with Defender on; if it fails, look for another spelling at once.
 - On Windows only the starters may lie in the PATH folder. Not the script: PowerShell takes a `.ps1` of the same name first, and
   the usual policy forbids it. Not the skills' folders: one of them has the program's name, and so has the starter for Git Bash,
   which finds no `.cmd` by its bare name. WSL sees that one too, through Windows's PATH, and it refuses there. The `.cmd` begins

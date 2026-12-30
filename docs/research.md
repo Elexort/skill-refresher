@@ -209,9 +209,17 @@ So a single file that fits does not tell which version a copy is.
   there is no file to copy.
 - `/usr/bin/git` on a Mac without the developer tools is a stub that opens a window; `xcode-select -p` tells.
 - Codeberg is often slow (12 s for the latest commit) or answers 504: no answer from it is an everyday thing.
-- Windows Defender has nothing against the program (30 December 2026, 0.6.0, Windows Server 2025, signatures of that day, all protection on and no exceptions, a test virus found at once): installed
-  by the command from the web, started by the scheduler, called by its name, removed; a scan of its folder too. Six rules that companies switch on besides (scripts that download, commands from WMI and others), set to report only,
-  reported nothing. On GitHub's machines it is off, with the whole disks as exceptions; `Set-MpPreference` and `Remove-MpPreference` switch it on. Other antiviruses: not tried.
+- **Windows Defender** (30 December 2026, 0.6.0, Windows Server 2025, signatures of that day, all protection on, no exceptions, a test virus found at once). It has nothing
+  against the script itself, its start by the scheduler and by its name, its removal, its folder; six rules that companies switch on besides, set to report only, reported nothing.
+- **Defender and a command from the web.** It guesses by the words of a command line, by the program that starts it and by how well it knows the address, calls the command
+  `Trojan:Win32/Commando.B!ml` and refuses to start it: "Access is denied". Tried on some forty clean machines, with our address on `raw.githubusercontent.com`:
+  - `powershell -c "irm … | iex"`: refused when typed into cmd, by `cmd /c` and from Git Bash; from PowerShell it passes. The same with `-ExecutionPolicy Bypass -c`, with `Invoke-RestMethod … | Invoke-Expression`, and with
+    `& ([scriptblock]::Create((irm …)))` without arguments. With `add …` behind it only `cmd /c` is refused.
+  - `powershell -NoProfile -c` is refused by `cmd /c` only. **`powershell -NoProfile -Command "…"` passes from everywhere**, with every command of README, with `-ExecutionPolicy Bypass` too; so do `irm … | iex` typed into an
+    open PowerShell, and a file that is downloaded first and started by `-File`.
+  - Others fare alike: Bun's `powershell -c "irm bun.sh/install.ps1 | iex"` is refused by `cmd /c`; those of uv and Scoop pass, their addresses are known better.
+  - The verdict may change with every update of Defender. Other antiviruses: not tried.
+- On GitHub's machines Defender is off, with the whole disks as exceptions; `Set-MpPreference` and `Remove-MpPreference` switch it on (`.github/workflows/test.yml`).
 
 ## Terminals
 

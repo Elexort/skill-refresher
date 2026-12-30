@@ -29,7 +29,9 @@ All of it is on the branch `dialogue`. Left: the review and the chains of events
 ## release
 
 After `first-real-use`; the developer decides. The repository has been public since December 2026, for the free
-test runs, and README says that nothing is released yet: take that line out, put the badge of the tests in. From then on a push
+test runs, and README says that nothing is released yet: take that line out, put the badge of the tests in. Antiviruses, with the developer: tell Microsoft of
+the false alarm (`docs/research.md`), have both scripts looked at by the many antiviruses of virustotal.com, and run the job `defender` once a week, for its verdict changes
+without us (GitHub writes them a mail when it fails). From then on a push
 to `main` that changes a script is an update for everybody who has the program: agree with the developer how work is kept away
 from `main` until it is accepted. Look at `npx skills` once more (`work/release/competitors/competitors.md`): its wait is ready
 and not released; if it learns to start by itself too, discuss with the developer whether releasing still makes sense.

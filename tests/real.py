@@ -40,11 +40,18 @@ def the_readme(check):
                 if 'raw.githubusercontent.com' in c and ('powershell' in c) == t.WINDOWS]
     check('README has a command for a person, one for an agent and one for authors', len(commands) == 3, commands)
     for command, answer in zip(commands, ('only in a terminal', 'exa-search is in no folder of a known', 'where to install exa-search?')):
-        for shell in ([['cmd', '/c'], ['powershell', '-c'], ['pwsh', '-c'], [t.git_bash(), '-c']] if t.WINDOWS else [['sh', '-c'], ['bash', '-c'], ['zsh', '-c']]):
+        # ['cmd'] alone: typed into its window. An antivirus judges that, `cmd /c` and Git Bash each in another way.
+        for shell in ([['cmd', '/c'], ['cmd'], ['powershell', '-c'], ['pwsh', '-c'], [t.git_bash(), '-c']] if t.WINDOWS else [['sh', '-c'], ['bash', '-c'], ['zsh', '-c']]):
             if shutil.which(shell[0]):
                 h = t.Home()
-                line = f'cmd /c {command}' if shell[0] == 'cmd' else [*shell, command]   # a list would be quoted once more
-                p = subprocess.run(line, env=h.env(), cwd=t.WORK, stdin=subprocess.DEVNULL, capture_output=True, start_new_session=True)
+                name = f"the command for {('a person', 'an agent', 'authors')[commands.index(command)]}, in {pathlib.Path(shell[0]).stem}{' /c' if shell == ['cmd', '/c'] else ''}"
+                line = shell[0] if len(shell) == 1 else f'cmd /c {command}' if shell[0] == 'cmd' else [*shell, command]   # a list would be quoted once more
+                typed = {'input': f'{command}\r\n'.encode()} if len(shell) == 1 else {'stdin': subprocess.DEVNULL}
+                try:
+                    p = subprocess.run(line, env=h.env(), cwd=t.WORK, capture_output=True, start_new_session=True, **typed)
+                except OSError as e:
+                    check(f'{name}: the system lets it start', False, e)
+                    continue
                 out = (p.stdout + p.stderr).decode('utf-8', 'replace')
                 if 'install' in command and 'usage: ' in out and ' install <' not in out:
                     print('skip  the program on main does not know `install` yet')
@@ -52,8 +59,7 @@ def the_readme(check):
                 if 'too many requests' in out or 'did not answer' in out:
                     print(f'skip  {command}: {out.strip()}')
                     continue
-                name = ('a person', 'an agent', 'authors')[commands.index(command)]
-                check(f'the command for {name}, in {pathlib.Path(shell[0]).stem}', answer in out and not h.root.exists(), p)
+                check(name, answer in out and not h.root.exists(), p)
 
 
 def the_hosts(check):
