@@ -213,3 +213,10 @@ From here on only a loss, a folder left half done or a promise of README that is
 5. **README.** "anything else that the version does not have stays, and is named once in the answer": the program names it only where it is not certain whether it is the person's or left over from an older version; that is better, so mend the sentence. "When it updates": the days are counted from the check that first saw the version.
 
 If one of 1 to 4 turns out to need more than some twenty lines a script, leave it out and tell me. The rest of that list goes to `ROADMAP.md`; I write it there.
+
+**Findings 43 to 47, from random orders of commands** (`tests/paths.py --random`; I ran 43, 44 and 46 again on c261585, they hold). **The last batch: after it the scripts are frozen for the developer's trial;** only a loss that needs no break would still open them.
+- **43, to be mended:** no break is needed. A skill kept up to date through a link (`~/.agents/skills/demo` leads to a folder outside) gets another source by `install … claude-code`: the files behind the link are deleted and the other skill's written there. README: "If there is only a link to a folder elsewhere, the link goes, and what it leads to is not touched". `add` with an address does it so; `install`
+  has to come out the same in every folder that the skill was in, whichever programs are named.
+- **46, if it is a few lines:** the first `install` is killed in the middle, then `add NAME`: "is in no folder of a known program. Nothing was changed", and `status`: "it is in no folder now; after a month this turns itself off", though the folder is half done. By 31 it finishes, or puts back, first. The next day's run does put it right, so it is not worth more than that.
+- **44, if it is a few lines:** an edit made after `install` was killed is written over the next day and nobody says so. The safe side is enough: what the next run finds edited stays and `status` names it with the command for the author's; whoever wanted the author's repeats `install`. If the wish has to hold for a copy that waits for its version, leave that as it is.
+- **45 and 47:** `ROADMAP.md`.

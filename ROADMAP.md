@@ -29,6 +29,8 @@ After `second-version`. Small faults seen when every chain of events was tried (
 - a clone of another repository gives way with commits of the person's that are pushed: nothing is lost, but the answer does not say where they are, as it does of a clone that stays;
 - `add NAME` where another skill lies in the place of one that is on: "none of the copies … is from …", without what helps (`add` with an address);
 - after a break in the middle of a replacement empty folders of the former skill stay in the new one;
+- `add` with an address killed at the very end of a replacement, the person puts the former skill back by hand, then `add NAME`: files of the new one are written beside it (two places of 51; `other: on by address broken at 44, puts other there, on`);
+- a replacement killed half way and then given another source: files of the skill that had to give way stay beside the new one, and are named (`unknown: on by address broken at 30, other by address`);
 - a version refused for a link in it: "it has a link in it, more", where `more` is the link's name; and one case in which the command that takes back stands twice in the answer.
 
 ## antivirus
