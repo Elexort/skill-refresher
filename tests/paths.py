@@ -1017,7 +1017,9 @@ class Case:
                 self.note(f'{name}: says "up to date", but the version is {self.number(is_at)} and {self.number(newest[0])} has waited long enough')
             if name != 'remove' and not self.h.no_git and now and newest and is_at != newest[0] and self.all.get(is_at) != newest[1]:
                 want, why = self.should(c, b, old[c], newest[0], away[c])
-                if want is not None and is_at in [v[0] for v in self.versions[:-1]]:
+                if self.mending and self.copies[c] == 'clone' and self.edits(c, b, old[c]) and 'you have changed' in status:
+                    pass   # after a break an edit may be moved away, or git refuses because of it as ever
+                elif want is not None and is_at in [v[0] for v in self.versions[:-1]]:
                     row['copies'][-1]['refused'] = True
                     self.note(f'{name}: version {self.number(newest[0])} was not put there, though nothing of the promises stands against it')
                 elif why and not re.search('not pushed|in its way|edited|your|changed|could not be replaced|git cannot|could not fetch|in use|index.lock|not finished in this folder|a new version waits|in the place of', status):
