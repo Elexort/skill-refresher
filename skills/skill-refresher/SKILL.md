@@ -55,9 +55,10 @@ powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/E
 - After `add` and `install` tell the user what the program answered: from where the skill is updated, what waits until when, and what was
   there before. If that was from another source, the answer has the command that takes it back: run it if the address was a mistake.
 - In a folder kept up to date a file that the user has edited stays until the author changes that file; then the author's takes its
-  place. If the user wants to keep an edit for good, it belongs in a file of another name. To repair a skill, or to undo edits, run
-  `install` with its address and the program: the author's files come back, files that the skill does not have stay. Run it only if the user wants
-  their edits gone.
+  place, and the user's is moved to the folder for temporary files, which the system clears some day. `WHERE_ARE_MY_OLD_FILES.txt` in the
+  skill's folder, `status` and the answers say where it is. If the user wants to keep an edit for good, it belongs in a file of another name. To repair a skill, or to undo edits, run
+  `install` with its address and the program: the author's files come back, edited ones are moved away, files that the skill does not have stay. Run it only
+  if the user wants their edits out of there.
 - No copy is kept of another skill that an address replaces. If one of this name may be the user's own work, tell them before you
   run `install`, or `add` with an address.
 - When `add` or `install` refuses, tell the user why. Do not look for a way around it. "Changes that are not pushed" are the user's

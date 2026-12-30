@@ -21,6 +21,7 @@ SCRIPT = HERE / (NAME + ('.ps1' if WINDOWS else '.sh'))
 WORK = pathlib.Path(tempfile.mkdtemp(prefix='sr-')).resolve()
 POWERSHELL = [os.path.expandvars(r'%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile', '-ExecutionPolicy', 'Bypass']
 KEY = f'sr-test-{os.getpid()}'   # in place of the user's real PATH
+NOTE = 'WHERE_ARE_MY_OLD_FILES.txt'
 AGENTS, CLAUDE, CODEX, CURSOR = '.agents/skills', '.claude/skills', '.codex/skills', '.cursor/skills'
 world = hosts.World(WORK / 'hosts')
 fails, scenarios = [], []
@@ -99,6 +100,7 @@ def patched(version=None, web=None, stubs=True):
         was["'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'"] = f"'HKCU:\\Software\\{KEY}\\machine'"
     if stubs:
         was.update({'$SecondTry = 2 ': '$SecondTry = 0 '} if WINDOWS else {'\nSECOND_TRY=2 ': '\nSECOND_TRY=0 '})
+        was.update({"$AwayTo = \"$([Environment]::GetFolderPath('LocalApplicationData'))\\Temp\"": '$AwayTo = $env:SR_AWAY'} if WINDOWS else {'\nAWAY=/var/tmp ': '\nAWAY=$SR_AWAY '})
     for k, v in was.items():
         assert t.count(k) == 1, k
         t = t.replace(k, v)
@@ -135,6 +137,8 @@ class Home:
         world.fresh()
         self.dir = WORK / f"home {Home.count} & 50% it's Дом"
         self.dir.mkdir()
+        self.away = WORK / f'away{Home.count}'   # stands for the computer's folder for temporary files, where what is in the way is moved to
+        self.away.mkdir()
         self.root = self.dir / f'.{NAME}'
         self.out, self.code = '', 0
 
@@ -155,7 +159,7 @@ class Home:
         return d
 
     def env(self):
-        e = {k: v for k, v in os.environ.items() if not k.startswith('XDG_') and k not in MOVED | {'SUDO_USER'}}
+        e = {k: v for k, v in os.environ.items() if not k.startswith('XDG_') and k not in MOVED | {'SUDO_USER'}} | {'SR_AWAY': str(self.away)}
         if WINDOWS:
             seven = pathlib.Path(shutil.which('pwsh') or r'C:\Program Files\PowerShell\7\pwsh.exe').resolve().parent / 'Modules'
             e.update(USERPROFILE=str(self.dir), PSModulePath=str(seven))
@@ -190,7 +194,7 @@ class Home:
         f = self.root / name / 'state'
         if not f.exists():
             return None
-        s = {k: [] for k in ('dir', 'other', 'yes', 'way', 'file', 'old', 'base', 'base_files', 'own')}
+        s = {k: [] for k in ('dir', 'other', 'yes', 'way', 'file', 'old', 'base', 'base_files')}
         for line in f.read_text(encoding='utf-8').splitlines()[1:]:
             k, _, v = line.partition(' ')
             if k in s and isinstance(s[k], list):
@@ -218,6 +222,25 @@ class Home:
         d = self.path(folder, name)
         return all((d / f).is_file() and (d / f).read_bytes() == (v[1] if isinstance(v, tuple) else v).encode() if v is not None else not (d / f).exists()
                    for f, v in files.items())
+
+    def moved(self, folder=None, name='demo'):
+        """What has been moved to the folder for temporary files, out of this folder or of all: {file: text}"""
+        place = '*' if folder is None else re.sub(r'/\.*', '-', f'{folder}/{name}'.lstrip('.')) + '*'
+        return {f.relative_to(d).as_posix(): f.read_bytes().decode('utf-8', 'replace') for d in self.away.glob(f'*/{place}') for f in d.rglob('*') if not f.is_dir()}
+
+    def note(self, folder, name='demo'):
+        f = self.path(folder, name, NOTE)
+        return f.read_text(encoding='utf-8') if f.exists() else ''
+
+    def noted(self, folder, *files, name='demo'):
+        """Have just these been moved out of the folder, and does the note there say so?"""
+        places = re.findall('(?m)^is now in (.*)$', self.note(folder, name))
+        there = {f.relative_to(p).as_posix() for p in map(pathlib.Path, places) for f in p.rglob('*') if not f.is_dir()}
+        return set(files) == there == set(self.moved(folder, name))
+
+    def tells(self, folder, *files, name='demo'):
+        """Does the last answer say that these have been moved out of the folder, and to where?"""
+        return f'Moved out of ~{os.sep}{pathlib.Path(folder, name)}: {", ".join(files)}. Now in ' in self.out
 
     def tasks(self):
         d = self.path('.tasks')
@@ -786,6 +809,76 @@ def clones_with_commits_of_the_person():
 
 
 @scenario
+def what_is_moved_away():
+    first = {'SKILL.md': md('demo', 'one', 'two'), 'a.sh': 'a 1', 'lib/b': 'b 1'}
+
+    def on(**more):
+        h = Home()
+        r = world.repo('maker/skills', under('skills/demo', first), age=90)
+        h.put(AGENTS, first)
+        h.do('add', PAGE)
+        h.put(AGENTS, {'a.sh': 'mine', 'own.txt': 'mine', **more})
+        return h, r
+
+    def comes(h, r, **files):
+        r.push(under('skills/demo', files))
+        h.daily()
+        h.daily(2.1)
+
+    h, r = on()
+    comes(h, r, **{'a.sh': 'a 2'})
+    note = h.note(AGENTS)
+    check('an edited file that the author changes is moved away, and the note says where to', h.has(AGENTS, {**first, 'a.sh': 'a 2', 'own.txt': 'mine'}) and h.moved() == {'a.sh': 'mine'} and h.noted(AGENTS, 'a.sh')
+          and re.fullmatch(rf'Written by {NAME}, for the person .*\n.*may clear at any time.*\n\d{{4}}-\d\d-\d\d \d\d:\d\d: a\.sh\nis now in .*\n', note.replace('\r', '')), note)
+    top = next(h.away.iterdir())
+    check('the folder there has the name of the skill, no blank of ours, and is for this user alone', re.match(rf'{NAME}-demo-\d{{4}}-\d\d-\d\d-\w+$', top.name) and [p.name for p in top.iterdir()] == ['agents-skills-demo'] and (WINDOWS or top.stat().st_mode & 0o77 == 0), list(h.away.rglob('*')))
+    h.do('status')
+    check('status names the place while it is there', h.tells(AGENTS, 'a.sh'), h.out)
+    h.do('remove', 'demo')
+    check('(what was moved long ago is not told again)', 'Moved out' not in h.out, h.out)
+    h.do('add', PAGE)
+    check('the note is no file of the person\'s', 'but not in this version: own.txt. Perhaps' in h.out, h.out)
+    h.put(AGENTS, {'lib/b': 'mine too'})
+    comes(h, r, **{'lib/b': 'b 2'})
+    check('a later move adds to the note', h.noted(AGENTS, 'a.sh', 'lib/b') and h.note(AGENTS).count('is now in ') == 2 and h.do('status').count('Moved out of') == 2, h.note(AGENTS))
+    wipe(top)
+    h.put(AGENTS, {'a.sh': 'mine again'})
+    comes(h, r, **{'a.sh': 'a 3'})
+    check('what the system has cleared is taken out of it then', h.noted(AGENTS, 'a.sh', 'lib/b') and h.note(AGENTS).count('is now in ') == 2 and h.moved()['a.sh'] == 'mine again', h.note(AGENTS))
+    wipe(h.away)
+    check('and status is silent about it', 'Moved out' not in h.do('status'), h.out)
+    h.daily()
+    check('when nothing of it is there any more the note goes', not h.note(AGENTS) and h.has(AGENTS, {'a.sh': 'a 3'}), h.note(AGENTS))
+
+    # It cannot be moved: nothing is replaced, and that is said.
+    h, r = on()
+    away, h.away = h.away, h.path('no', 'folder')
+    h.path('no').write_text('a file')
+    comes(h, r, **{'a.sh': 'a 2', 'lib/b': 'b 2'})
+    check('nothing can be moved: nothing is replaced in that folder, and it is said', h.has(AGENTS, {**first, 'a.sh': 'mine', NOTE: None, f'.{NAME}': None}) and re.search('cannot be moved to|nothing can be written to', h.do('status')), (h.out, list(h.path(AGENTS).rglob('*'))))
+    h.away = away
+    h.daily()
+    check('and it goes on when it can be', h.has(AGENTS, {'a.sh': 'a 2', 'lib/b': 'b 2'}) and h.noted(AGENTS, 'a.sh'), (h.do('status'), h.state()))
+
+    # The folder for temporary files is on another disk, and a whole folder has to go there. For a system that has none here a path that counts as one.
+    h, r = on(**{'new/x': 'x', 'new/deep/y': 'y'})
+    far = pathlib.Path(f'\\\\?\\{h.away}') if WINDOWS else pathlib.Path('/dev/shm')
+    if WINDOWS or far.is_dir() and far.stat().st_dev != WORK.stat().st_dev:
+        if not WINDOWS:
+            far = pathlib.Path(tempfile.mkdtemp(prefix='sr-', dir=far))
+        h.away = far
+        h.path(AGENTS, 'demo/new/x').chmod(0o444)
+        h.path(AGENTS, 'demo/new/empty').mkdir()
+        if not WINDOWS:   # no link can be made at such a path
+            link(h.path(AGENTS, 'demo/new/link'), h.put('elsewhere', {'z': 'z'}))
+        comes(h, r, new='the author has a file of this name')
+        there = next(iter(far.glob('*/*/new')), far)
+        check('to another disk a folder is copied and then deleted', h.has(AGENTS, {'new': 'the author has a file of this name'}) and (there / 'x').read_text() == 'x' and (there / 'deep/y').read_text() == 'y'
+              and (there / 'empty').is_dir() and (WINDOWS or (there / 'link/z').exists()) and str(there.parent) in h.note(AGENTS), (h.do('status'), list(far.rglob('*'))))
+        wipe(far)
+
+
+@scenario
 def files_that_an_older_version_had():
     text = [f'line {i}' for i in range(9)]
     old, new = {'SKILL.md': md('demo', *text), 'old.txt': 'old', 'was/a.txt': 'a', 'was/b.txt': 'b', 'same.txt': 'same'}, {'SKILL.md': md('demo', *text, 'more'), 'old.txt': None, 'was/a.txt': None, 'was/b.txt': None}
@@ -1020,12 +1113,13 @@ def edits_in_an_ordinary_folder():
         h.put(AGENTS, {**had[2], 'conf': 'mine', 'run.sh': 'mine', 'x.sh': 'mine', 'late': 'mine', 'new.txt': 'mine', 'own.txt': 'mine', 'was/old.txt': 'mine'})
         h.do('add', pages[host])
         check(f'{host}, edited before it was turned on: what the author has not changed since stays, the rest is the author\'s, a file of one\'s own stays',
-              h.code == 0 and h.has(AGENTS, {**had[4], 'conf': 'mine', 'run.sh': 'mine', 'x.sh': 'mine', 'new.txt': 'mine', 'own.txt': 'mine', 'was/old.txt': 'mine'}) and 'count as your own' in h.out, (h.out, h.state()))   # x.sh came in later than this SKILL.md
+              h.code == 0 and h.has(AGENTS, {**had[4], 'conf': 'mine', 'run.sh': 'mine', 'new.txt': 'mine', 'own.txt': 'mine', 'was/old.txt': 'mine'}) and h.noted(AGENTS, 'late', 'x.sh')
+              and h.tells(AGENTS, 'late', 'x.sh'), (h.out, h.state()))
         h = Home()
         r, had = scripts(host)
         h.put(AGENTS, {**had[2], 'conf': 'mine', 'run.sh': 'mine', 'late': 'mine'})
         h.do('add', pages[host])
-        check(f'{host}, which of the versions with this SKILL.md it was the other files tell', h.code == 0 and h.has(AGENTS, {**had[4], 'conf': 'mine', 'run.sh': 'mine'}) and 'were replaced by the author\'s: late.' in h.out, (h.out, h.state()))
+        check(f'{host}, which of the versions with this SKILL.md it was the other files tell', h.code == 0 and h.has(AGENTS, {**had[4], 'conf': 'mine', 'run.sh': 'mine'}) and h.moved(AGENTS) == {'late': 'mine'} and h.tells(AGENTS, 'late'), (h.out, h.state()))
         out = h.do('status')
         check('status names what is not as the author has it, and how to get theirs', 'edited or damaged: conf, run.sh. They stay' in out and f'install {pages[host].replace("/main/", "/HEAD/")} Universal' in out, out)
 
@@ -1048,18 +1142,21 @@ def edits_in_an_ordinary_folder():
     h.daily()
     h.daily(2.1)
     now = {**had[4], 'conf': 'mine', 'run.sh': 'run 3', 'new2.txt': 'mine'}
-    check('a new version replaces an edited file that it changes; a file of one\'s own that it brings too stays', h.has(AGENTS, now), h.state())
+    check('a new version replaces an edited file that it changes, which is moved away; a file of one\'s own that it brings too stays', h.has(AGENTS, now) and h.noted(AGENTS, 'run.sh'), h.state())
     out = h.do('status')
-    check('status says so', 'edited or damaged: conf. They' in out and 'count as your own, though the skill has some of the same name: new2.txt. They stay' in out, out)
+    check('status says so', 'edited or damaged: conf, new2.txt. They' in out and h.tells(AGENTS, 'run.sh'), out)
+    h.put(AGENTS, {'conf': 'mine once more'})
     r.push({'skills/demo/new2.txt': 'author 2'})
     h.daily()
     h.daily(2.1)
-    check('also when the author changes theirs later', h.has(AGENTS, now) and h.state()['version_at'] == r.head, h.state())
+    now = {**now, 'new2.txt': 'author 2', 'conf': 'mine once more'}
+    check('from then on it is a file of the skill that they have edited: it is moved away when the author changes theirs', h.has(AGENTS, now) and h.noted(AGENTS, 'run.sh', 'new2.txt') and h.moved()['new2.txt'] == 'mine', (h.state(), h.note(AGENTS)))
     h.put(CODEX, {**had[4], 'run.sh': 'run 3', 'new2.txt': 'author 2', 'conf': 'mine too', 'late': 'mine too'})
     h.daily()
     check('a copy in another program with edits: they stay too', h.has(CODEX, {'conf': 'mine too', 'late': 'mine too'}) and len(h.state()['dir']) == 2, h.state())
     h.do('install', PAGE, 'universal')
-    check('install with the address brings the author\'s and names them; one\'s own files stay', h.code == 0 and h.has(AGENTS, {**now, 'conf': 'conf'}) and h.has(CODEX, {'conf': 'mine too'}) and 'were replaced by the author\'s: conf.' in h.out and 'your own' in h.out, h.out)
+    check('install with the address brings the author\'s and says where the edited ones are now', h.code == 0 and h.has(AGENTS, {**now, 'conf': 'conf'}) and h.has(CODEX, {'conf': 'mine too'}) and h.moved()['conf'] == 'mine once more' and h.tells(AGENTS, 'conf'), h.out)
+    now['conf'] = 'mine'
     h.put(AGENTS, {'conf': 'mine'})
     h.do('remove', 'demo')
     h.do('add', PAGE)
@@ -1068,10 +1165,7 @@ def edits_in_an_ordinary_folder():
     h.path(AGENTS, 'demo/x.sh').write_text('')
     world.asked.clear()
     h.daily()
-    check('at the next check, though there is nothing new', h.has(AGENTS, {'new2.txt': 'author 2', 'x.sh': 'x 4', 'conf': 'mine'}) and not h.state()['own'] and len(world.downloads()) == 2, (h.state(), world.downloads()))
-    h.path(AGENTS, 'demo/new2.txt').unlink()
-    h.do('add', 'demo')
-    check('one\'s own file is gone: the author\'s comes', h.has(AGENTS, {'new2.txt': 'author 2'}) and not h.state()['own'], h.state())
+    check('at the next check, though there is nothing new', h.has(AGENTS, {'new2.txt': 'author 2', 'x.sh': 'x 4', 'conf': 'mine'}) and len(world.downloads()) == 2, (h.state(), world.downloads()))
     h.path(AGENTS, 'demo/SKILL.md').write_bytes(bytes(100))
     h.daily()
     h.do('add', 'demo')
@@ -1085,13 +1179,13 @@ def edits_in_an_ordinary_folder():
             r.push(under('skills/demo', now), ago=30)
             h.put(AGENTS, {**first, 'SKILL.md': empty, **{f: long('mine') for f in mine}, '.env': 'key'})
             h.do('add', PAGE)
-            stays = {f: long('mine') for f in mine if found}   # nobody can tell an edit from a file of one's own without the text of SKILL.md
-            check(f'a copy whose SKILL.md is empty, not known so far, {what}: with the address it is put right, and what is lost is named', h.code == 0 and h.has(AGENTS, {**now, **stays, '.env': 'key'}) and all((f in stays) != bool(re.search(f"replaced by the author's: .*{f}", h.out)) for f in mine), (h.out, h.state()))
+            stays = {f: long('mine') for f in mine if found and f not in changed}   # nobody can tell an edit from a file of one's own without the text of SKILL.md
+            check(f'a copy whose SKILL.md is empty, not known so far, {what}: with the address it is put right, and what is lost is named', h.code == 0 and h.has(AGENTS, {**now, **stays, '.env': 'key'}) and set(h.moved()) == set(mine) - set(stays), (h.out, h.state()))
     h = Home()
     world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'one', 'two'), 'flag': '', 'v': '1'}), age=60)
     h.put(AGENTS, {'SKILL.md': b'', 'flag': '', 'v': '0'})
     h.do('add', PAGE)
-    check('and with nothing but very small files beside it nobody can tell: the author\'s come', h.code == 0 and h.has(AGENTS, {'SKILL.md': md('demo', 'one', 'two'), 'v': '1'}) and "replaced by the author's: v" in h.out, h.out)
+    check('and with nothing but very small files beside it nobody can tell: the author\'s come', h.code == 0 and h.has(AGENTS, {'SKILL.md': md('demo', 'one', 'two'), 'v': '1'}) and h.moved() == {'v': '0'}, h.out)
 
 
 @scenario
@@ -1102,22 +1196,23 @@ def what_a_folder_had_before():
     h.put(AGENTS, had[4])
     h.put(CODEX, had[4])
     h.do('add', PAGE)
-    h.put(AGENTS, {'conf': 'mine', 'own.txt': 'mine', 'a.txt/x': 'in the way'})
-    r.push({'skills/demo/conf': 'conf 2', 'skills/demo/a.txt': 'a', 'skills/demo/own.txt': 'author', 'skills/demo/late': 'late 3', 'skills/demo/b.txt': 'b 2'})
+    h.put(AGENTS, {'conf': 'mine', 'own.txt': 'mine', 'was/x': 'in the way'})
+    link(h.path(AGENTS, 'demo/dir'), h.put('elsewhere', {'x': 'x'}))
+    r.push({'skills/demo/conf': 'conf 2', 'skills/demo/a.txt': 'a', 'skills/demo/own.txt': 'author', 'skills/demo/late': 'late 3', 'skills/demo/b.txt': 'b 2', 'skills/demo/dir/z': 'z'})
     h.daily()
     h.daily(2.1)
     s = h.state()
-    check('(a folder is in the way, so nothing is done there)', h.has(AGENTS, {**had[4], 'conf': 'mine', 'own.txt': 'mine'}) and s['dir'][0].startswith('new ') and s['dir'][1].startswith('ok ') and len(s['base']) == 1 and s['base_files'], s)
+    check('(a link is in the way, so nothing is done there)', h.has(AGENTS, {**had[4], 'conf': 'mine', 'own.txt': 'mine'}) and s['dir'][0].startswith('new ') and s['dir'][1].startswith('ok ') and len(s['base']) == 1 and s['base_files'], s)
     h.put(AGENTS, {'late': 'late 3', 'b.txt': 'b 2'})   # as if it had been broken off after these two
     r.push({'skills/demo/late': 'late 2', 'skills/demo/b.txt': 'b 3', 'skills/demo/own.txt': 'author 2'})
     h.daily()
     h.put(CODEX, {'conf': 'mine too'})
-    wipe(h.path(AGENTS, 'demo/a.txt'))
+    (os.rmdir if WINDOWS else os.unlink)(h.path(AGENTS, 'demo/dir'))
     h.daily(2.1)
     check('broken off, and a newer version has come out: what the program had put there is no edit, and the person\'s is not taken for the author\'s',
-          h.has(AGENTS, {**had[4], 'conf': 'conf 2', 'a.txt': 'a', 'own.txt': 'mine', 'late': 'late 2', 'b.txt': 'b 3'}), h.state())
+          h.has(AGENTS, {**had[4], 'conf': 'conf 2', 'a.txt': 'a', 'own.txt': 'mine', 'late': 'late 2', 'b.txt': 'b 3', 'dir/z': 'z'}) and h.noted(AGENTS, 'conf'), h.state())
     check('the other folder, which had the version between, is held against that one', h.has(CODEX, {**had[4], 'conf': 'mine too', 'own.txt': 'author 2', 'b.txt': 'b 3'}), h.state())
-    check('then nothing of that is kept', not h.state()['base'] and not h.state()['base_files'] and h.state()['own'] == [str(h.path(AGENTS, 'demo')) + ('\\' if WINDOWS else '/') + 'own.txt'], h.state())
+    check('then nothing of that is kept', not h.state()['base'] and not h.state()['base_files'], h.state())
 
     # Moved, with the same SKILL.md, after a script had been changed.
     h = Home()
@@ -1139,7 +1234,7 @@ def what_a_folder_had_before():
     h.do('add', PAGE)
     h.put(CODEX, a)
     mark, asked = h.path('second'), []
-    h.path('on-sleep.cmd' if WINDOWS else 'on-sleep').write_text(f'{"@chcp 65001 >nul{chr(10)}@" if WINDOWS else ""}echo x > "{mark}"\n'.replace('%', '%%' if WINDOWS else '%'), encoding='utf-8')
+    h.path('on-sleep.cmd' if WINDOWS else 'on-sleep').write_text('@echo x > "%~dp0second"\n' if WINDOWS else f'echo x > "{mark}"\n', encoding='utf-8')
     world.instead = lambda what: asked.append(what) or (503, b'down') if 'old/demo' in what and not mark.exists() else None
     h.daily()
     world.instead = None
@@ -1153,7 +1248,7 @@ def what_a_folder_had_before():
     h.do('add', PAGE)
     h.put(AGENTS, {'conf': 'mine', 'run.sh': 'mine', 'more.txt': 'mine'})
     h.do('add', PAGE.replace('maker', 'other'))
-    check('another source: an edit stays where both have the same file', h.code == 0 and 'other/skills' in h.state()['repo'] and h.has(AGENTS, {**had[4], 'conf': 'other', 'run.sh': 'mine', 'more.txt': 'mine'}), (h.out, h.state()))
+    check('another source: an edit stays where both have the same file', h.code == 0 and 'other/skills' in h.state()['repo'] and h.has(AGENTS, {**had[4], 'conf': 'other', 'run.sh': 'mine', 'more.txt': 'mine'}) and h.noted(AGENTS, 'conf'), (h.out, h.state()))
 
     # A file kept by Git LFS: the list has only a pointer to it.
     pointer = 'version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize 1\n'
@@ -1168,7 +1263,7 @@ def what_a_folder_had_before():
     h.daily(2.1)
     check('a version comes though the folder has the real file in place of an unchanged Git LFS pointer', h.has(AGENTS, {'conf': 'conf 2', 'big.bin': 'the real one'}), (h.out, h.state()))
     h.do('install', PAGE, 'universal')
-    check('install with the address leaves the real file too, and says why', h.code == 0 and h.has(AGENTS, {'conf': 'conf 2', 'big.bin': 'the real one'}) and 'Git LFS' in h.out and 'replaced by' not in h.out and 'up to date' in h.do('status'), (h.out, h.state()))
+    check('install with the address leaves the real file too, and says why', h.code == 0 and h.has(AGENTS, {'conf': 'conf 2', 'big.bin': 'the real one'}) and 'Git LFS' in h.out and 'Moved out' not in h.out and 'up to date' in h.do('status'), (h.out, h.state()))
     h.path(AGENTS, 'demo/big.bin').unlink()
     h.do('add', 'demo')
     check('one that the person has deleted does not stop anything', h.code == 0 and not h.path(AGENTS, 'demo/big.bin').exists() and 'Git LFS' in h.out and 'up to date' in h.do('status'), (h.out, h.state()))
@@ -1191,7 +1286,7 @@ def a_version_that_is_not_found():
     world.repo('maker/skills', under('skills/demo', now), age=50)
     h.put(AGENTS, {**was, 'own.txt': 'mine'})
     h.do('add', PAGE)
-    check('a copy from before a rewritten history becomes the new version, and what was replaced is named', h.code == 0 and h.has(AGENTS, {**now, 'own.txt': 'mine'}) and "replaced by the author's: " in h.out and 'run.sh' in h.out and 'another skill' not in h.out, h.out)
+    check('a copy from before a rewritten history becomes the new version, and what was replaced is named', h.code == 0 and h.has(AGENTS, {**now, 'own.txt': 'mine'}) and h.moved(AGENTS) == was and h.noted(AGENTS, *was) and h.tells(AGENTS, *sorted(was, key=str.lower if WINDOWS else None)) and 'another skill' not in h.out, h.out)
     h = Home()
     world.repo('maker/skills', under('skills/demo', now), age=50)
     h.put(AGENTS, {**was, 'conf': long('today')})
@@ -1221,7 +1316,7 @@ def a_version_that_is_not_found():
             edits = [k for k in ('SKILL.md', 'run.sh', 'conf', 'flag') if k in copy and copy[k] != bytes(100) and (copy[k] if isinstance(copy[k], bytes) else copy[k].replace('\r', '')) not in (now[k], now[k] + '\n')]
             is_now = lambda k: h.path(AGENTS, 'demo', k).read_bytes()
             check(f'{what}{" (CRLF)" if len(eol) > 1 else ""}: {"the edits stay" if stays else "the version is not known, so the author's come and are named"}', h.code == 0 and h.path(AGENTS, 'demo/new.txt').exists()
-                  and all((is_now(k) == copy[k].encode()) == stays and (stays or re.search(f"replaced by the author's: .*{re.escape(k)}", h.out)) for k in edits) and h.path(AGENTS, 'demo/run.sh').read_bytes().strip(b'\0'), (edits, h.out, h.state()))
+                  and all((is_now(k) == copy[k].encode()) == stays for k in edits) and set(h.moved()) == (set() if stays else set(edits)) and h.path(AGENTS, 'demo/run.sh').read_bytes().strip(b'\0'), (edits, h.out, h.state()))
 
     # Beside a skill that is on, while a version waits: what will go when the wait is over is named now, for the daily run is silent.
     for how in ['add', PAGE], ['install', PAGE, 'claude-code']:
@@ -1456,10 +1551,11 @@ def what_must_not_be_forgotten():
             h.do('add', page)
             h.daily()
             h.daily(2.1)
+            check(f'(until then it stays)', h.has(AGENTS, {'a': 'a 2', 'f g.txt': 'mine'}) and 'edited or damaged: f g.txt.' in h.do('status'), (h.out, h.state()))
             r.push({'skills/demo/f g.txt': "the author's 2", 'skills/demo/a': 'a 3'})
             h.daily()
             h.daily(2.1)
-            check(f'{host}, {"young" if young else "old"}: a file of the person\'s own stays, though it may pass for an edited one', h.has(AGENTS, {'a': 'a 3', 'f g.txt': 'mine'}) and 'f g.txt' in h.do('status'), (h.out, h.state()))
+            check(f'{host}, {"young" if young else "old"}: a file of the person\'s own that passes for an edited one is moved away when the author changes theirs', h.has(AGENTS, {'a': 'a 3', 'f g.txt': "the author's 2"}) and h.moved() == {'f g.txt': 'mine'}, (h.out, h.state()))
 
     # The person wants the author's files, but a version waits.
     h = Home()
@@ -1471,7 +1567,7 @@ def what_must_not_be_forgotten():
     check('(it waits)', h.has(AGENTS, {'k.sh': 'mine'}) and h.state()['waiting'], (h.out, h.state()))
     h.daily()
     h.daily(2.1)
-    check('install brings the author\'s files when the version has waited, and leaves those of the person\'s own', h.has(AGENTS, {'SKILL.md': md('demo', 'one', 'two', 'three', 'four'), 'k.sh': 'k', 'new.txt': 'my own'}), (h.out, h.state()))
+    check('install brings the author\'s files when the version has waited, and moves away what had their names', h.has(AGENTS, {'SKILL.md': md('demo', 'one', 'two', 'three', 'four'), 'k.sh': 'k', 'new.txt': 'new'}) and h.noted(AGENTS, 'k.sh', 'new.txt'), (h.out, h.state()))
 
     # Git LFS: one more program cannot have the skill, and those that have it go on.
     h = Home()
@@ -1524,22 +1620,28 @@ def held_by_another(h, files):
     p.wait()
 
 
+def blob_of(text):
+    return hashlib.sha1(b'blob %d\0' % len(text.encode()) + text.encode()).hexdigest()
+
+
 def broken_off(h, folder, before, now, moved, staged=True, installing=False):
-    """As if the power had gone while the files of now were put into the folder: moved are there already, the others lie in the working folder, all of them only if staged."""
-    t = (h.root / 'demo/state').read_text(encoding='utf-8')
-    path = h.path(folder, 'demo')
+    """As if the power had gone while the files of now were put into the folder: moved are there already, the others lie in the working folder with the list of what is to be done. Not staged: before that list was there, so nothing had begun."""
+    path, was = h.path(folder, 'demo'), {} if installing else before
     wipe(path)
-    h.put(folder, {} if installing else before)
+    h.put(folder, was)
+    gone = [f for f in was if now.get(f) is None]
+    todo = gone + sorted((f for f in now if now[f] is not None and now[f] != was.get(f)), key=lambda f: f == 'SKILL.md')
     for f in moved:
-        h.path(folder, 'demo', f).unlink(missing_ok=True)
-        if now.get(f) is not None:
+        if f in gone:
+            h.path(folder, 'demo', f).unlink()
+        else:
             h.put(folder, {f: now[f]})
-    rest = [f for f in now if now[f] is not None and now[f] != (None if installing else before.get(f)) and f not in moved]
-    h.put(folder, {f'.{NAME}/{i}': now[f] for i, f in enumerate(rest) if staged or i})
+    h.put(folder, {f'.{NAME}/{i}': now[f] for i, f in enumerate(todo, 1) if f not in gone + moved and (staged or i > 1)})
+    if staged:
+        h.put(folder, {f'.{NAME}/plan': ''.join(f'drop {blob_of(was[f])} {f}\n' if f in gone else f'put100644 {blob_of(now[f])} {f}\n' for f in todo)})
+    t = (h.root / 'demo/state').read_text(encoding='utf-8')
     t = re.sub('(?m)^dir ok (.*)$', lambda m: f'dir {"add" if installing else "new"} {m[1]}' if m[1] == str(path) else m[0], t)
-    lines = [f'base {"0" if installing else "a" * 40} edits {path}']
-    if not installing:
-        lines += [f'base_files {"a" * 40} {hashlib.sha1(b"blob %d\0" % len(v.encode()) + v.encode()).hexdigest()} {f}' for f, v in before.items()]
+    lines = [f'base {"0" if installing else "a" * 40} edits {path}'] + [f'base_files {"a" * 40} {blob_of(v)} {f}' for f, v in was.items()]
     (h.root / 'demo/state').write_text(t.replace('\nend\n', '\n' + '\n'.join(lines) + '\nend\n'), encoding='utf-8', newline='\n')
 
 
@@ -1555,12 +1657,12 @@ def turned_off_after_a_break():
         h.put(CODEX, now)
         h.do('add', PAGE)
         broken_off(h, AGENTS, before, now, ['a.txt'])
-        h.put(AGENTS, {'conf': 'mine', 'own.txt': 'mine'})
+        h.put(AGENTS, {'conf': 'mine', 'own.txt': 'mine', 'b.txt': 'mine'})
         broken_off(h, CODEX, before, now, [], staged=False)
         world.asked.clear()
         h.do(*how)
         check(f'{how[0]} after an update that was broken off: it is finished, without a host, and what the person has stays',
-              h.code == 0 and h.has(AGENTS, {**now, 'gone.txt': None, 'conf': 'mine', 'own.txt': 'mine', f'.{NAME}': None}) and not world.asked and not h.tasks(), (h.out, world.asked, list(h.path(AGENTS).rglob('*'))))
+              h.code == 0 and h.has(AGENTS, {**now, 'gone.txt': None, 'conf': 'mine', 'own.txt': 'mine', f'.{NAME}': None}) and h.noted(AGENTS, 'b.txt') and h.tells(AGENTS, 'b.txt') and not world.asked and not h.tasks(), (h.out, world.asked, list(h.path(AGENTS).rglob('*'))))
         check('broken off before the first file was moved: the old version is whole', h.has(CODEX, {**before, 'c.txt': None, f'.{NAME}': None}), list(h.path(CODEX).rglob('*')))
         h = Home()
         r = world.repo('maker/skills', under('skills/demo', now), age=50)
@@ -1571,11 +1673,11 @@ def turned_off_after_a_break():
         h = Home()
         r = world.repo('maker/skills', under('skills/demo', now), age=50)
         h.do('install', PAGE, 'universal')
-        broken_off(h, AGENTS, before, now, ['a.txt'], staged=False, installing=True)
+        broken_off(h, AGENTS, before, now, [], staged=False, installing=True)
         if i:
             h.put(AGENTS, {'own.txt': 'mine'})
         h.do(*how)
-        check('and if it cannot be: what the program has put there goes, the person\'s stays, and it is said',
+        check('and if nothing of it was there yet: the person\'s stays, and it is said',
               h.code == 0 and (h.has(AGENTS, {**dict.fromkeys(now), 'own.txt': 'mine', f'.{NAME}': None}) if i else not h.path(AGENTS, 'demo').exists()) and 'had not been installed yet' in h.out, (h.out, list(h.path(AGENTS).rglob('*'))))
 
     h = Home()
@@ -1998,12 +2100,14 @@ def files_in_the_way():
     h.put(AGENTS, {'tool.sh/mine.txt': 'keep me'})
     h.put(CODEX, V1)
     h.path(CODEX, 'demo/tool.sh/empty/too').mkdir(parents=True)
+    link(h.path(CLAUDE, 'demo/tool.sh'), h.put('elsewhere', {'x': 'x'}))
+    h.put(CLAUDE, V1)
     h.do('add', PAGE)
-    check('a folder of the user\'s in the place of a file: that copy is not touched', h.has(AGENTS, {**V1, 'tool.sh/mine.txt': 'keep me'}) and h.has(CODEX, LATER), h.out)
-    check('and it is said', 'tool.sh' in h.out and 'tool.sh' in h.do('status'), h.out)
-    wipe(h.path(AGENTS, 'demo/tool.sh'))
-    h.daily()
-    check('once it is out of the way, the next day brings the version', h.has(AGENTS, LATER), h.state())
+    check('a folder of the user\'s in the place of a file is moved away, an empty one goes, of a link only the link', h.has(AGENTS, LATER) and h.has(CODEX, LATER) and h.has(CLAUDE, LATER) and h.has('elsewhere', {'x': 'x'})
+          and h.noted(AGENTS, 'tool.sh/mine.txt') and not h.moved(CODEX), (h.out, h.moved()))
+    check('and it is said', h.tells(AGENTS, 'tool.sh/mine.txt'), h.out)
+    h.do('status')
+    check('by status too', h.tells(AGENTS, 'tool.sh/mine.txt'), h.out)
     r.push({'skills/demo/same.txt': None, 'skills/demo/same.txt/inside': 'now a folder', 'skills/demo/data': 'now a file', f'skills/demo/{ODD}': None})
     h.daily()
     h.daily(2.1)
@@ -4085,7 +4189,7 @@ def dialogue_addresses():
     out = SHOWN['a copy that is not like it'] = h.talk('1', 'https://github.com/maker/skills', ESC, 'https://github.com/maker/skills')
     check('the skill is there, but the copy is not like it: it is said, not asked, and Esc leaves it', out.count('Your copy is not from there, it will be replaced: GitHub: maker/skills, folder x/own') == 2 and out.count(source) == 3 and h.has(AGENTS, {'SKILL.md': md('own', 'x', 'my change')}, 'own') and not h.root.exists(), out)
     out = h.talk('1', 'https://github.com/maker/skills', '-1', 'https://github.com/maker/skills', '3', '2')
-    check('it is replaced, and the result says what was there; files of one\'s own stay in one that was only edited', 'one changed by hand' not in out and 'were replaced by the author\'s: SKILL.md.' in out and h.has(AGENTS, {'SKILL.md': md('own', 'x'), 'mine.txt': 'mine'}, 'own') and h.state('own')['days'] == '3', out)
+    check('it is replaced, and the result says what was there; files of one\'s own stay in one that was only edited', 'one changed by hand' not in out and h.tells(AGENTS, 'SKILL.md', name='own') and h.noted(AGENTS, 'SKILL.md', name='own') and h.has(AGENTS, {'SKILL.md': md('own', 'x'), 'mine.txt': 'mine'}, 'own') and h.state('own')['days'] == '3', out)
     h, r = paste(more={'x/own/SKILL.md': md('own', 'a'), 'y/own/SKILL.md': md('own', 'b')})
     out = h.talk('1', 'https://github.com/maker/skills', 'https://github.com/maker/skills/tree/main/y/own')
     check('in several folders, none of them ever like it: it asks for the folder', 'has own in several folders: x/own, y/own. Paste the address of one of them. If you do not know it, type ?' in out and 'will be replaced' in out, out)
@@ -4475,11 +4579,13 @@ def install_from_another_source():
 
     # Something in one folder is in the way, so it is not finished: the state is the one that a broken off start leaves.
     h, r, new = home()
-    h.put(CLAUDE, {'new.txt/mine': 'x'})
+    in_the_way = h.path(CLAUDE, 'demo/dir')
+    link(in_the_way, h.put('elsewhere', {'x': 'x'}))
+    new.push({'demo/dir/z': 'z'}, ago=8)
     h.do('install', OTHER, 'trae')
     check('(one folder is not finished)', h.has(AGENTS, NEW) and h.has(CLAUDE, LATER) and h.state()['repo'] == 'new/home', h.out)
     new.push({'demo/new.txt': 'not yet'})
-    wipe(h.path(CLAUDE, 'demo/new.txt'))
+    (os.rmdir if WINDOWS else os.unlink)(in_the_way)
     h.daily()
     check('what was cut short is finished from the new source, and not with what still waits', h.has(CLAUDE, {**NEW, 'tool.sh': None}) and h.has(AGENTS, NEW), (h.state(), h.out))
 
@@ -4495,7 +4601,8 @@ def install_from_another_source():
 
     h, r, new = home()
     h.put('.lmstudio/skills', {k: v for k, v in LATER.items() if v is not None})   # put there since the last run
-    h.put(CLAUDE, {'new.txt/mine': 'x'})   # not finished: this is what keeps the old lists
+    link(h.path(CLAUDE, 'demo/dir'), h.put('elsewhere', {'x': 'x'}))
+    new.push({'demo/dir/z': 'z'}, ago=8)   # so it is not finished there: this is what keeps the old lists
     out = h.do('install', OTHER, 'trae')
     h.daily()
     check('a copy that was said to be left alone is left alone the next day too', 'Left alone' in out and h.has('.lmstudio/skills', {**LATER, 'new.txt': None}), (out, h.state()))
@@ -5055,12 +5162,12 @@ def names_of_programs():
         wipe(h.path(one, 'demo'))
 
 
-ONLY_SH = {'Or paste the address of the skill\'s page', 'Paste the address of the skill\'s page', 'Run this instead', 'The lines between', 'They do no harm', 'Windows has a script of its own', 'cannot be made', 'cannot write to',
+ONLY_SH = {'Or paste the address of the skill\'s page', 'Paste the address of the skill\'s page', 'Run this instead', 'The lines between', 'They do no harm', 'Windows has a script of its own', 'cannot write to', 'nothing can be written to',
            'delete them by hand if you like', 'is not supported', 'it works for one user', 'launchctl is missing', 'run it without sudo', 'takes them out', 'the address of', 'there is no place for temporary files',
            'there is no room for temporary files', 'they have been changed, or the file cannot be written to', 'was not found'}
 ONLY_PS = {'In WSL install the one for Linux', 'Keeps the agent skill', 'PowerShell is restricted on this machine', 'Repeat the command in a few minutes', 'Task Scheduler is not running', 'Type a number from the list',
            'Windows 10 version 1809 or newer is needed', 'a link to where somebody develops it', 'a policy forbids scripts on this machine', 'is too long for this Windows', 'links to where somebody develops them',
-           'the address of the skill\'s page', 'the path of', 'this one is for Windows', 'turn on automatic updates of'}
+           'the address of the skill\'s page', 'the copy is not the same', 'the path of', 'this one is for Windows', 'turn on automatic updates of'}
 
 
 @scenario

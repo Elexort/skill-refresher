@@ -24,9 +24,11 @@ What changes for those who use it. Nothing has been released yet: the versions b
   and the others are updated; it is left as it is if the new version changes the same file, or if there are commits that the main
   branch of the skill's repository never had. With the address of the skill it goes over to the author's version, if these are pushed somewhere. It
   is updated also when the author has rewritten the history.
+- Nothing of yours is deleted in a skill's folder any more: a file that has to give way to one of the author's is moved to the computer's folder for
+  temporary files, and a note in the skill's folder, `WHERE_ARE_MY_OLD_FILES.txt`, says where to. So do the answer and `status`.
 - In an ordinary folder too a file of the skill that you have edited now stays until its author changes that very file; then theirs takes its
   place. This holds for edits made before the skill was turned on as well. A file of your own stays even if a later version brings one of the
-  same name. What is missing, empty or full of zeros is brought again. `status` names the files that are not as the author has them, and `install` with the
+  same name, until the author changes theirs. What is missing, empty or full of zeros is brought again. `status` names the files that are not as the author has them, and `install` with the
   address brings the author's.
 - `install --all` and "choose all" bring a copy that a program has beside the shared folder up to date as well, or remove it if it is another skill.
 - If another repository has the name of the former one now, the answers say so.

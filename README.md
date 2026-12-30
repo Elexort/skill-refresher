@@ -14,7 +14,8 @@ with the latest version.
 - **Tells the author from the copies.** Finds whoever published the skill first, not whoever has the most stars: stars and
   installs are bought.
 - **Your data stays.** Settings, keys and files that you or the skill have saved in its folder are kept. An update brings
-  the skill's own files to the new version. One that you have edited stays until its author changes that very file.
+  the skill's own files to the new version. One that you have edited stays until its author changes that very file; then yours
+  is moved to the folder for temporary files, and a note says where to.
 - **Nothing breaks.** A skill is never left half updated, even if the computer is switched off in the middle.
 - **Stays out of your way.** Checks for updates once a day, in the background: no windows, no notifications, no
   administrator rights. If there is no network, it tries later.
@@ -133,8 +134,8 @@ sh skill-refresher.sh add <address of your skill>
 powershell -ExecutionPolicy Bypass -File skill-refresher.ps1 add <address of your skill>
 ```
 
-The program settles in its own folder, `~/.skill-refresher`, by itself and schedules the updates; it puts nothing of its own into
-the skill's folder.
+The program settles in its own folder, `~/.skill-refresher`, by itself and schedules the updates; in a skill's folder it leaves
+nothing of its own but a note, if something of yours had to be moved out of there.
 
 ## Technical details
 
@@ -149,26 +150,30 @@ the skill's folder.
 
 **What it updates**
 
+- **Nothing of yours is deleted.** In a skill's folder the program deletes or overwrites only files that are exactly as the author once
+  had them, and empty or damaged ones. Whatever else is in the way is moved to the computer's folder for temporary files, and a note in the
+  skill's folder, `WHERE_ARE_MY_OLD_FILES.txt`, says where to. The system may clear that folder, on Linux usually after 30 days, so take back
+  in time what you need. If something cannot be moved, nothing is replaced in that folder, and you are told.
 - A version is what is in the skill's folder. Changes in the rest of the repository do not count.
 - Updates skills, not the programs that they teach to use. If a new version speaks of commands that such a program on your computer does not
   have, update that program too.
 - Compares files by their checksums and downloads only those that have changed.
 - Before installing checks that the skill is whole and does not pass off links to other people's files as its own.
-- A file of the skill that you have edited stays as long as the author does not change it. When they do, theirs takes its place: so
-  updates never stop. A file that is missing or empty is brought again at the next check, one full of zeros, as a sudden power-off
+- A file of the skill that you have edited stays as long as the author does not change it. When they do, theirs takes its place, so
+  updates never stop, and yours is moved away. A file that is missing or empty is brought again at the next check, one full of zeros, as a sudden power-off
   leaves it, with the next version; both at once if you repeat `add`.
-- Files that the skill does not have stay. If a later version brings a file under a name that yours has already, yours stays too.
+- Files that the skill does not have stay. If a later version brings a file under a name that yours has already, yours stays too, and from
+  then on counts as one that you have edited. Only a folder in the place of a file, or a file in that of a folder, is moved away at once.
 - When you turn on a skill that something else has installed, the program finds out which version it is and what you have edited in it, by
-  the history of each file that does not fit. A file that may be your own as well as an edited one counts as your own. If the site does not
+  the history of each file that does not fit. If the site does not
   answer, nothing is replaced that day. If something does not fit any version and a newer one still waits, that folder is updated when the
   wait is over. If it cannot be found which version it is, because `SKILL.md`
-  and most of the other files have been changed, all the files of the skill are replaced, and so is a file of your own that has the name of
-  one of them.
+  and most of the other files have been changed, the author's files are put in, and those of yours that have the same names are moved away.
 - A file that the author keeps by Git LFS cannot be downloaded: yours stays while the author does not change it. A version that changes it is not
   installed, and `status` says so.
 - `status` names the files that are not as the author has them, whether edited, damaged or missing. `install` with the address of the skill's page
-  brings the author's in the programs that you name, and says which it has replaced. Files that the skill does not have stay then as well, and so
-  does a file of your own under a name that the skill has too: it is named, with the way to have the author's.
+  brings the author's in the programs that you name, and says which of yours it has moved away. Files that the skill does not have stay then as
+  well.
 - Updates only copies from the source given. Another skill of the same name is not touched, unless you put this one in its place
   yourself: with the address of its page, in a command or pasted, or by a yes to the question. If that is broken off and you put another skill
   there meanwhile, that one is not touched either.
@@ -210,7 +215,7 @@ something of the skill's name lies already.
 - A program counts as found if its folder has anything besides skills in it. You may name one that was not found: the skill is
   put into its folder all the same, and you are told.
 - The latest version is put into the programs that you choose. A copy of this very skill, older or changed by hand, is updated:
-  `install` replaces every file of the skill that is not as the author has it and names them, `add` leaves edited ones; files of your own stay. What an older
+  `install` replaces every file of the skill that is not as the author has it, moves yours away and names them, `add` leaves edited ones. What an older
   version had and this one has not is deleted if you have not changed it; anything else that the version does not have stays. Where it is
   not certain whether it is your own or left over from an older version, the answer names it once.
 - Another skill of the same name there is **replaced as a whole**, with all that lies in its folder; no copy is kept. If it was
@@ -227,7 +232,7 @@ something of the skill's name lies already.
 - A copy counts as this skill if more than half of the `SKILL.md` of any version is in yours. If yours is as in none of them,
   because you have edited it, it is empty or damaged, or the author has rewritten the history of the repository since, the other files have to
   tell which version it is: at least half of them have to be as in some version. Files of less than 20 bytes, and those that are your own,
-  are not counted. If it is fewer, the author's files take the place of all of them, edited ones too, and are named. A copy whose `SKILL.md` has
+  are not counted. If it is fewer, the author's files are put in, and yours of the same names are moved away. A copy whose `SKILL.md` has
   too little in common with every version that is there today counts as another skill.
 - If the skill is kept up to date already, the new program gets the version that the others have, and a newer one goes on waiting. What
   lies there under the skill's name and is no known version stays until that one has waited, because it may be a changed copy of it.

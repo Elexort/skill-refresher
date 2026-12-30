@@ -8,9 +8,16 @@ anew when it is its turn, the lead has changed it twice); then `work/loose-ends/
 
 ## In
 
-(0), (1).
+(0), (1), (2).
 
 ## Next
 
-(2).
+(3) and (4) as one commit: `survey`, `first_look` and `what_it_has` would otherwise be written twice. sh first, then the twin, tests, README, CHANGELOG, `skills/skill-refresher/SKILL.md`. Then SendMessage to `main` and go on.
 
+## Decided for (3) and (4)
+
+- State: first line `2`; `dir WORD WITH FOLDER`: `ok -`; `new BASE`, `all BASE` (a hash of `had`; `-`: version not found; `?`: not looked at yet; `~HASH`: a version of the former source); `add -`; `yes HASH` (agreed: brought to the author's by single files, base `-`, edits go); `in HASH|link`, `out HASH|link` (gives way whole,
+  with or without ours in its place). `had VERSION HASH FILE`. Format 1: `ok`, `new` (as `?`), `add`, `old` (as `had -`).
+- `<skills>/.skill-refresher.<skill>/`: `part`, `new`, `old`. `exchange` builds and swaps, `go_on` ends what is there, without a host.
+- An answer names where what was there lies and from where it was; the command that takes back only for a source it was kept up to date from.
+- The chains' `wait broken off` uses a folder in the way as an obstacle, which moves now: tell the lead.
