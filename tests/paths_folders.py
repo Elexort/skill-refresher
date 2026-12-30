@@ -1072,7 +1072,8 @@ class Folders(Case):
                 meant |= {'shared'}
             if self.lies.get('claude') == 'through a link' and meant & {'shared', 'claude'}:
                 meant |= {'shared', 'claude'}   # one folder, whichever of its names is given
-            kept = was_on['demo'] is not None and any(os.path.normcase(x.split(' ', 1)[1]) == os.path.normcase(os.path.realpath(self.slots[place])) for x in was_on['demo']['dir'])
+            led = b[1]['to'] if lies == 'link' else os.path.realpath(self.slots[place])   # a link may have given way meanwhile
+            kept = was_on['demo'] is not None and any(os.path.normcase(x.split(' ', 1)[1]) == os.path.normcase(led) for x in was_on['demo']['dir'])
             new = [f'{target} {i}' for i in self.newest(target, name)]
             behind = [x + e for x in new for e in ('', ' under git', ' behind the link')]
             if name == 'install' and place == 'shared' and args[2:] == ('codex',) and self.told('codex', self.row_before['codex'])[1] == target:

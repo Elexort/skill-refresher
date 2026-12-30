@@ -122,7 +122,7 @@ The answer says only "another skill of the same name, or one changed by hand". B
 
 **43. Another skill is written into a folder outside that a link leads to.** No break is needed.
 - The chain: `~/.agents/skills/demo` is a link to `~/Documents/demo`, where the skill of other/demo is; it is turned on from there (`install` with that address for Claude Code). Then `install` with maker's address for Claude Code. "Done. demo is installed: Claude Code, Universal": the link stays, and in `~/Documents/demo` the files of other/demo are deleted and those of maker written.
-- Expected: README says of a link to another skill that what it leads to is not touched, and `add` with another address does it so: the link gives way to a folder, "which stays as it is". A file that the person has edited there stays. Chain: `link to other: install other claude, install claude`.
+- Expected: README says of a link to another skill that what it leads to is not touched, and `add` with another address does it so: the link gives way to a folder, "which stays as it is". A link to a clone gives way here too. A file that the person has edited there stays. Chain: `link to other: install other claude, install claude`.
 
 **44. An edit is lost that was made after `install` was broken off.** `install` with the address is killed before the first file is replaced; the person then edits a file of the skill; the next day's run puts the author's in its place and says nothing (`status`: "up to date"). `add NAME` does the same, but names the files.
 - When: at the places from 13 on, of 65. Expected: by the decision on 35 an agreement is for what lay there when it was given; and the daily run leaves an edited file. Chains: `old: install broken anywhere, edits, day`, `… , edits, on`.
