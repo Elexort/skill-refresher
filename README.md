@@ -156,16 +156,18 @@ the skill's folder.
   updates never stop. A file that is missing or empty is brought again at the next check, one full of zeros, as a sudden power-off
   leaves it, with the next version; both at once if you repeat `add`.
 - Files that the skill does not have stay. If a later version brings a file under a name that yours has already, yours stays too.
-- When you turn on a skill that something else has installed, the program finds out which version it is and what you have edited
-  in it, by the history of each file that does not fit. If the site does not answer, nothing is replaced that day. If something does not
-  fit any version and a newer one still waits, that folder is updated when the wait is over. If it cannot be found which version it is, all the
-  files of the skill are replaced.
+- When you turn on a skill that something else has installed, the program finds out which version it is and what you have edited in it, by
+  the history of each file that does not fit. A file that may be your own as well as an edited one counts as your own. If the site does not
+  answer, nothing is replaced that day. If something does not fit any version and a newer one still waits, that folder is updated when the
+  wait is over. If it cannot be found which version it is, all the files of the skill are replaced.
 - A file that the author keeps by Git LFS cannot be downloaded: yours stays while the author does not change it. A version that changes it is not
   installed, and `status` says so.
 - `status` names the files that are not as the author has them, whether edited, damaged or missing. `install` with the address of the skill's page
-  brings the author's in the programs that you name, and says which it has replaced. Files that the skill does not have stay then as well.
+  brings the author's in the programs that you name, and says which it has replaced. Files that the skill does not have stay then as well, and so
+  does a file of your own under a name that the skill has too: it is named, with the way to have the author's.
 - Updates only copies from the source given. Another skill of the same name is not touched, unless you put this one in its place
-  yourself: with the address of its page, in a command or pasted, or by a yes to the question.
+  yourself: with the address of its page, in a command or pasted, or by a yes to the question. If that is broken off and you put another skill
+  there meanwhile, that one is not touched either.
 - Except by `install`, does not add a skill where it is not. If you copy it into the folder of a new program, it is updated there too.
 - Updates skills in the home folder, not inside separate projects or plugins.
 - If a variable such as `CLAUDE_CONFIG_DIR` or `CODEX_HOME` puts a program's folder elsewhere, the new place is noted when

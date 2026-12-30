@@ -1,0 +1,191 @@
+# Review of the rule for ordinary folders, and of 17, 18, 21 and 22
+
+By the same reviewer as `review-5.md`, a separate agent on Opus. Reviewed is the frozen copy of 30 December, not a commit: both scripts, `tests/`, README, CHANGELOG, the skill for agents, against the state before it.
+Tried on Windows 11 (PowerShell 5.1) and in WSL (dash, mawk), on a copy, in made-up home folders with the suite's stand-ins. "Reproduced" means seen on both systems, unless said otherwise. "New" means that the state before did it right, or could not do it at all. Lines are those of the frozen copy, `skill-refresher.sh` first.
+
+How the two main questions were tried, besides probes for single cases:
+- **The first `add`:** 210 random histories in WSL, 60 on Windows (2 to 6 versions, SKILL.md changed or not, files that come, change, go and come back, the skill moved, all three hosts, CRLF copies, copies with edits and files of the person's own). The copy of any version is turned on, and the folder is compared with what the table asks for.
+- **Breaks:** the program is killed before its first, second, … change of a file outside the temporary folder, up to the last, each time from the same beginning.
+
+## Must fix
+
+**1. A copy of a version that came out within the wait does not become the new one** (`spans`, 1472, and `what_it_has`, 1410; `Add-Spans`, 1649, and `Find-Base`, 1589). New, reproduced. The brief calls this the worst of all.
+- a) GitHub: versions 1 and 2 are old, 3 came out yesterday and brought `new.sh`, 4 today changes it. An unedited copy of 3; `add ADDRESS`, then two days: SKILL.md is of 4, `new.sh` stays of 3 for good, and `status` calls it "your own". With `install ADDRESS universal` it is the same, though nothing waits there: "files that somebody had changed were replaced", and `new.sh` stays old.
+- b) All three hosts: the same, but SKILL.md is the same in all versions. After `add` and the wait every file that 4 has changed stays of 3, `status` says "up to date" and "changed or damaged: new.sh, x.sh". `install` does it right.
+- c) An unedited copy of an *old* version, and the skill was moved to another folder within the wait: the files changed since stay old, as "edited" (seeds 1011, 1033, and, with an edited copy, 1047 of the random histories, one for each host; WSL).
+- Why: while something waits, only what is older may be read, and that is right. But "not found in what may be read" is then taken for "the author never had it", the base is written into the state, and nobody looks again when the wait is over. And `spans` reads from before the wait even where nothing waits.
+- What I would do, tried in the sh script:
+  - where nothing waits, begin at `HEAD` and leave the young ones in;
+  - where something waits and a file is found nowhere, answer 3 ("nobody can tell while a version waits") and write no base. The run after the wait looks once more.
+
+  With this a) and b) come out right on all three hosts, and of 60 random histories with young versions only findings 3 and 8 are left. An edited copy then has no base while a version waits; nothing is replaced in it meanwhile.
+
+**2. An edited copy that was put off is updated by half and stays so** (`first_look`, 1389; `Find-Bases`, 1565). New, reproduced.
+- How it shows: all four cases of finding 1 of `review-5.md`. The key is safe now, but SKILL.md stays the old one, for good, beside the scripts of the new version. `status`: "these files are your own, though the skill has some of the same name: SKILL.md", and "up to date".
+- Why: on the day of the consent the folder is in `dir` as `add`, so it gets the base 0, "nothing of the author's". When the wait is over `first_look` knows it as this very skill and makes it `new`, but the base 0 is still there, so nobody asks what it has, and every file that differs passes for the person's own.
+- What I would do: take the base away at that moment (`set_base "$its_dir"`; `Set-Base $w.Path`, beside the line that writes `yes`). Tried in sh: all four are right.
+- The new checks for finding 1 of `review-5.md` should look at SKILL.md too, not only at `.env`.
+
+**3. What the author has taken away stays, if SKILL.md did not change with it** (`names_of`, 1454, `fits_better`, 1458; `Join-Fit`, 1639). Reproduced.
+- How it shows: version 1 has `gone.sh`, version 2 is without it but has the same SKILL.md, version 3 changes SKILL.md. An unedited copy of 1; `add ADDRESS`: `gone.sh` stays, and nothing says so. In the random histories where no version was young it is all that went wrong but for finding 8: 11 of 150 in WSL, 3 of 60 on Windows, the same three.
+- New where SKILL.md was changed later (the state before took the list of the first version with this text, so the file went). Where SKILL.md is the same up to now it was so before.
+- Why: only files that one of the lists read so far names are looked at. The list taken is that of the *last* commit with this text, and a file that had gone by then is in none of them.
+- What I would do: if the folder has files that no list names, read one list more, that of the commit that brought the text (`at_text`). One counted request, only in such folders. A file that came and went between the two stays unknown; then the answer should name it, as it does for edited copies ("but not in this version: …").
+
+**4. `install ADDRESS` stops the updates of a skill with a file of Git LFS** (`ready`, 1351, `plan`, 1511; `Get-Ready`, 1534, `Get-Plan`, 1695). New, reproduced. On Windows the reason given is another one, just as wrong: "cannot write there: Buffer cannot be null".
+- How it shows: the list has the pointer, the folder the real file. `add` and new versions work as the table says. Then `install ADDRESS universal`, which `status` itself proposes: "not finished, it will be tried again by itself: GitHub did not answer, or there is no network". From then on nothing comes, though the pointer stays the same; `add demo` does not help, only turning off and on.
+  The same if the person has deleted the real file: "GitHub did not answer".
+- Why: with "all" the plan wants the pointer, `ready` answers 3, and where the version is the installed one `settle` takes every failure for "no answer". The "all" stays in the state.
+- What I would do: a pointer never takes the place of a file that is there, with "all" neither: leave the file and say why. And let `settle` tell 3 from 1 there too, so that the reason is told.
+
+## Should fix
+
+**5. A large edited file: every version of it is downloaded** (`author_ever`, 1483; `Test-AuthorEver`, 1664). New, WSL. A file of 3 MB with eight versions, edited: 24 MB. On GitHub up to 20 changes are fetched at once, for 90 MB that is 1.8 GB; if it does not end within the 300 seconds it counts as no answer, and the skill can never be turned on. GitLab and Codeberg tell the hash without the file.
+Above some size I would not ask, but take the file for the person's and name it. That is a rule by which the program decides, so the lead should agree to it.
+
+**6. What `status` and the answer say of damaged files is not so** (`unlike`, 2066; `Get-Unlike`, 2262). Reproduced. For a missing file, an empty one or one of zeros: "They stay until the author changes them". They do not: `add demo` brings them, and so does the next version. README says "is brought again" without saying when: three daily runs did not do it.
+I would name these by themselves: "missing or empty: …; to have them again: `add demo`".
+
+**7. "It had not been installed yet" of a skill that was installed** (`remove`, 2721; `Remove-Skill`, 2858). Reproduced. The skill was on and up to date, the person deleted its folder, `remove demo` says so. The question is only whether a SKILL.md is there. Say it only if every folder is still `add`; else "it is in none of its folders any more".
+
+## Remarks
+
+**8. An edit stays although the author has changed that file since,** if nothing else in the folder tells which version it was. SKILL.md is the same from version 3 to 6, the file was changed in 4; a copy of 3 with this one file edited counts as a copy of 6 (seeds 136 and 1031). It errs on the safe side and `status` names the file. The same with an empty SKILL.md: one common file is enough to take the latest version for the base.
+
+**9. After a rewritten history an unedited old copy stays old.** The new history has one version, whose SKILL.md is much like the copy's: it is taken for the base, so every file of the old copy counts as edited, SKILL.md too. The answer: "The latest version is installed", and then the names of all its files. New: before, they were all replaced. The letter of the brief allows it ("none that is like it").
+But if the folder has hardly a file in common with the version that is most like it, "nobody knows" would be truer, and then the version's files go in. WSL.
+
+**10. A changed copy of an empty SKILL.md is called** "another skill of the same name, or one changed by hand" when it is repaired. Better "whose SKILL.md was empty".
+
+**11. An unreadable SKILL.md:** nothing is lost any more, but `grep: … Permission denied` still stands in the answer, and the reason given is "GitHub did not answer". WSL.
+
+**12. `remove` killed at its very end on Windows** leaves `~\.skill-refresher\demo` without `leaving`, since that file is deleted before the others. The task has gone by then, so this is only an empty folder with an old SKILL.md; `uninstall` takes it along. Deleting `leaving` last would do it.
+
+**13. Requests and time.** Counted requests at GitHub of the first `add ADDRESS`, before / now:
+
+| The copy | unedited | two files edited | three of the person's own |
+|---|---|---|---|
+| 3 files, 4 versions | 3 / 4 | 3 / 5 | 3 / 4 |
+| 30 files, 12 versions, 8 files change each time | 4 / 6 | 4 / 6 | 4 / 6 |
+| 10 files, 30 versions, SKILL.md changes every sixth | 4 / 5 | 4 / 8 | 4 / 7 |
+
+All requests of the last line: 28 before, 33 to 49 now. A daily run costs what it did. A skill of 500 files in WSL, before / now: `add ADDRESS` 10.5 / 13.2 s, `status` 0.0 / 1.5 s, `add demo` 4.7 / 9.6 s. That is all bearable. `status` now reads every file of every folder, so with weights of 10 GB it takes many seconds: `busy` should say so.
+
+**14. A simpler way?** I see none that keeps the promise: SKILL.md alone does not tell the version. What could be simpler: `old` (all versions mixed), `base` with `base_files`, and `own` now say in three ways what a folder may have. `old` is needed only for files that were asked about one by one; if they were written into the base of their folder, `old` could go. Not now, but a line for debt.
+`what_it_has` with its helpers is some 120 lines with a state of its own in eight files of `$T`; it deserves a paragraph in `ARCHITECTURE.md`.
+
+## The findings of `review-5.md`
+
+| Finding | State |
+|---|---|
+| 1 put off, held only against the version that comes | the key stays in all four cases; the copy is not updated: 2 above |
+| 2 damaged SKILL.md | done |
+| 3 a list cut short | done, with its own words |
+| 4 `untold` | done, on both systems |
+| 5 a waiting version downloaded on GitLab | done |
+| 6 unreadable SKILL.md | done, but for the words: 11 above |
+| 7 a copy in a program's second folder | done: it is kept up to date |
+| 8 documents | README done; `ARCHITECTURE.md` was not in the copy |
+| 9 a history read twice | left, as the state file says |
+| 10 `add` refused for a young repository | done: put off |
+| 11 the first forty decide | done |
+| 12 shortened copies, rewritten history | README names the rule |
+| 13 an author who pushes every day | left |
+
+## The points of the brief
+
+| Point | State |
+|---|---|
+| Missing: it is brought | holds, by `add` or with the next version |
+| Unchanged by the author, edited: stays | holds: `add` once more, off and on, a copied folder, the daily run |
+| Changed by the author, edited: theirs | holds, but for 8 |
+| The person's own file of that name | holds, also when the author drops it and brings it back; forgotten when it is gone |
+| Not in the new version: goes, or stays if edited | holds from a known version on; open for the first `add`: 3 |
+| Never had: stays | holds |
+| `install ADDRESS` brings all and names them | holds; open: 4 |
+| `status` names what differs | holds; the words: 6 |
+| The base belongs to one folder | holds, two folders with different versions and edits |
+| The first time | open: 1, 2, 3 |
+| No answer: nothing is replaced | holds: `raw`, the feed, the API and the one file each silent in turn |
+| What waits is not downloaded | nothing found, in `add`, `install` and the daily run |
+| Git LFS | the pointer that stays, and the one that changes, hold; open: 4 |
+| Empty or zeros | holds |
+| 17 | holds, see below |
+| 18 | holds: 8 moments of `remove` in WSL, then `status` or `uninstall`, no task left; also from a run of the scheduler and from the dialogue |
+| 21 | read; the words fit |
+| 22 | holds: with another source the consent has no effect, and the foreign skill there keeps its files |
+
+## In order
+
+- Breaks, sh. Two folders with different bases, edits and a file of the person's own. An update killed at each of its 45 moments: the next day all is as if nothing had happened; the same if a newer version has come out meanwhile; and `remove` afterwards leaves each folder whole, old or new, with the edits, and no working folder.
+  `install` killed at each of 49 moments, then `remove` or `install` again; a change of source at each of 45, then two days: nothing wrong.
+- Breaks, PowerShell: an update and then `remove` (22 moments), `remove` and then `status` (7), a change of source (24): nothing wrong but 12.
+- In all probes that ran on both systems the two scripts did the same.
+
+Not checked: the suite itself (it runs elsewhere), macOS, bash 3.2 and the BSD tools (nothing found by reading), the real hosts, a full disk, files over 2 GB (`Complete-Broken` reads them whole with `ReadAllBytes`, which fails there; then the update stays half done, by reading), Windows for 1c, 5, 9 and 11, a kill of an update followed by a newer version on Windows.
+
+# The second look
+
+On commit 12a103c. What was tried on the frozen copy before it (`snap7`) is named as such. Sorted as asked: losses, folders left half done, broken promises; then the rest.
+
+## Losses
+
+**15. A file of the person's own is written over at the first `add`, if a later version with the same SKILL.md has a file of that name** (`what_it_has`; `Find-Base`). Reproduced (histories 3020 and 3042, both on GitLab).
+- How it shows: SKILL.md is the same in versions 2 and 3; 3 brings `f g.txt`. A copy of 2, into which the person has put an `f g.txt` of their own. `add`: the base becomes 3 (the last with this text, most files in common), so `f g.txt` counts as an edit of the author's file, and the next version that changes it puts the author's there. Nobody says so when it happens in a run of the scheduler.
+- 3020 was so on the first copy too, I had not hit it. 3042 is new since the fix of finding 1: there version 2 came out within the wait. Before, the base was decided at once, now after the wait, when the later version is the first one looked at.
+- What I would do: a file that the author never had like that, and whose name is not in the *earliest* version with this text, may be the person's own as well as an edit. Then it goes into `own`: it stays, and `status` names it. For "earliest" follow the text back over a move (`further`), and take the last row of the run, not the first: the rows begin with the newest.
+- Tried in sh: both are right, and nothing is lost in any of 210 histories. The price: an edit in a file that came in without SKILL.md stays though the author has changed the file since (history 79), on the safe side.
+  My trial read the earliest list in the place of the one read now for finding 3; then a file that came in later and went again stays (history 3010). So read both.
+
+**16. Finding 35 of the chains is still open:** a skill of their own that the person puts into the folder after a break is written over, by the next day's run and by `add NAME`. WSL: 17 of 38 moments of an `install` that replaces another skill. Then `install` into another program, and `remove`: nothing is lost at any of the 38 moments. What `findings.md` expects there is right, I would do that.
+
+## Left half done
+
+**17. A change of source is killed, and the person goes back: a mixture that stays** (`put_back`; `Restore-Skill`). New with 31, reproduced.
+- How it shows: the skill is on from A. `add` with the address of B is killed after the first file was moved, up to the moment the state is written (8 of 28 moments in sh, 6 of 13 in PowerShell). Then `add` with the address of A: the scripts are A's, SKILL.md is B's, for good. "The latest version is installed, but not all its files are the author's". `install` with the address puts it right.
+- Why: `put_back` finishes the change to B on the disk, but writes nothing into the state. The base of the folder is still A's version, so B's SKILL.md counts as an edit of a file that A has not changed.
+- What I would do: after finishing, where the folder wants no file any more (`plan` against `$T/file` has no line `put`) and it is not in `way`, make it `ok`, give it the version for its base (`has_version`), and save. It has to be asked by the plan, not by the working folder: that is gone at the last moments. Tried in sh: 0 of 28, and the three other last words (`install` of A, `add NAME`, B once more) stay at 0.
+
+**18. Git LFS: `install` into one more program stops the updates of all folders** (`turn_on`, `settle`; `Enable-Skill`, `Update-Copies`). Reproduced. Left of finding 4.
+- How it shows: the skill has a pointer, the folder the real file, all is well. `install ADDRESS claude-code`: "not finished: it has a Git LFS pointer in place of a file", code 1, nothing is there. But the new folder is in the state now. The next version, with the same pointer, does not come to the *old* folder either.
+- What I would do: refuse before anything is written down, as for a skill that is not on yet ("cannot be installed: … Nothing was changed"): the condition there asks for `fresh`, it should hold for every new folder.
+
+## Broken promises of README
+
+**19. `install ADDRESS` does not bring the author's files if a version waits and the copy is edited** (`turn_on`, the loop under `repair`; `Enable-Skill`). New since the fix of finding 1, reproduced on all three hosts. "Done. demo will be there as soon as its version has waited". It comes, but the edited `k.sh` stays the person's: the folder has no base yet, so there is nothing to write "all" to, and the wish is forgotten. It should be kept until there is a base.
+
+**20. A folder inside the skill that may not be read stops `add` on Windows** (`Test-Unnamed`). New since the fix of finding 3. "Exception calling "GetFiles" … is denied", nothing is updated; before it was. In sh it works, but `find: … Permission denied` stands in the answer (`unnamed`: `2>/dev/null` is missing). What cannot be read should simply not count.
+
+## The rest
+
+**21. What the author has taken away still stays in some copies:** after a move with the same SKILL.md (histories 5011, 5016; the remedy of 15 puts these right), if SKILL.md went back to an older text (3039), if a file came and went between two versions with the same text. In a run of the scheduler nobody names them. Only leftovers, nothing is lost.
+
+**22. After a rewritten history** old files stay as README says now, and the answer names them. In 40 such histories nothing of the person's was lost.
+
+**23. An unknown large file costs one counted request for each version of the same size:** 12 for eight versions of 3 MB that are all equally long, 5 if they are not. Nothing large is downloaded in vain any more.
+
+## What of the first look is done
+
+| Finding | State |
+|---|---|
+| 1 young versions | done: all cases on both systems; left are 15 and 19 |
+| 2 put off, half updated | done |
+| 3 taken away without SKILL.md | done but for 21; its side effect: 20 |
+| 4 Git LFS | done for the folders that have the file; left: 18 |
+| 5 large files | done |
+| 6, 7, 10 | done |
+| 9 rewritten history | done as decided |
+| 11 unreadable SKILL.md | done by reading |
+| 12 `leaving` last | done: at the very last moment only the empty folder is left |
+| 8, 13, 14 | left on purpose |
+
+## How it was tried
+
+- **Random histories**, now also with a look at what is asked for before the wait is over, and `add` once more at the end. On the commit in WSL: 150 with young versions, 60 without, 40 with a rewritten history; on Windows the three doubtful ones and 14 rewritten, with the same outcome as in WSL. On `snap7`: 450 in WSL, 60 on Windows.
+  But for 8, 15 and 21 all came out as the table wants. Nothing of a version that waits was downloaded, its SKILL.md neither. `add` once more changed nothing.
+- **Kills on the commit.** WSL: a change of source, then four last words (28 moments each); another skill that gives way, then eight (38 each). Wrong only 16 and 17. Windows: an update, then `remove` (22 moments); a change of source, then two days (18); the four last words (13 each); another skill that gives way, then the next day, or `remove` (20 each). Wrong only 17.
+- **Kills on `snap7`.** WSL: all those of the first look again, nothing wrong. Windows: an update, then `remove` (22), `remove`, then `status` (7).
+- `goes_over`: a login, an edit and a file of the person's own survive the change of source and the way back at every one of these moments.
+- The two scripts differ only in 20.
+
+Not checked: on Windows 16 and the other last words after another skill gave way; the remedies of 15 and 17 in PowerShell, those of 18 to 20 anywhere; the whole suite; macOS.

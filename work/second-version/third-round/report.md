@@ -1,107 +1,74 @@
 # Report of the third round of 0.6.0
 
-Parts 1 to 5 of `brief.md` are built, and part 6 but for its last point (1, 6, 7, 10: edited and own files in an ordinary folder), which waits for the developer. Branch `dialogue`; `main` was not touched, `VERSION` is 0.6.0.
+Parts 1 to 6 of `brief.md` are built, with what was decided on 30 December. Branch `dialogue`; `main` was not touched, `VERSION` is 0.6.0. Part 6 up to fae21c7 was reported and accepted before; here is what came after it.
 
 ## Done
 
-- **Parts 1, 2 and the ordinary folders of 4:** accepted earlier (857f2c0 to f1e1464).
-- **Part 3, a folder under git.** An update lets git try beside an edited file, and is refused only where the version changes the same file, or where there are commits that the source does not have. Before a folder is *replaced*, `unpushed` asks for an edit, a commit, a stash, also in submodules and in the repository of one that is not checked out. An update comes as a whole or not at all. The remote branch goes along; what it had before counts as pushed, by its journal.
-- **Part 4, an address is the truth:** `install`, `add ADDRESS` and an address pasted in the dialogue go one way through the code (`where_it_lies`, `survey`, `yields`, `swap`). The former folder is put aside, ours comes, then it goes. The answer says what was there before, with the command that
-  takes it back where that is known, and what is still there because the version has to wait.
-- **Part 5:** the entry in PATH that was taken out does not come back; `add-all` names what it leaves alone; the long functions are split (8b50938).
-- **Part 6:** see the table below.
-- README, the skill for agents, CHANGELOG, `docs/testing.md`, `design.md`. `menu/screens.md` was made on 4147411 and is to be made anew after the last point.
-
-### Part 6
-
-| Number | What was done |
+| What | How, names in sh ↔ ps1 |
 |---|---|
-| 9, 4 | Without an address a clone with commits that the source does not have stays, and that is said, also if they are in a fork. With an address, and all pushed, git takes it to the author's version; it stays a clone, on its branch, and the answer says where the commits are now. The agreement holds for the commit that is there when the address is given: one made later stops the version again. |
-| 11 | After a rewritten history only such a commit stops an update, or an edit of a file that the version changes. The sentence in README is gone. |
-| 12 | "It will be tried again by itself" stands only before a reason where that can help (a network, a file in use). Else what helps is said. In the state an `error` that only the person can put right begins with `!`. |
-| 13 | Git's own words, with at most five names. |
-| 14 | No date that has passed. "Last checked" is the state's new `checked`, written with every check. `add` gives 1 where `install` does. |
-| 5 | The version whose SKILL.md is most like the edited one, of the newest 40, gives the list of old files (`likely_files`, `Add-Likely`); what is left over is named once (`superfluous`, `Add-Superfluous`). Some 25 lines in sh, 28 in ps1, so I did not ask first. |
-| 16 | done: two lines. |
-| `review-2.md` 8 | A tag does not count as pushed when a folder is replaced. |
+| After fae21c7: edited copies of old versions, only the source's main branch counts, `status` | `older_ones`, `like_what` ↔ `Find-Older`, `Find-Like`; `unpublished CLONE source\|anywhere` ↔ `Test-Unpublished`, `source_has` |
+| 20 | `tagged_here`, `from_remote` ↔ `Test-TaggedHere`, `$FromRemote`; git gets no prompt and no window |
+| Big files | `Get-BlobOf` in pieces: 50 MB in 0.1 s instead of 10 |
+| The rule for ordinary folders | state keys `base`, `base_files`, `own`; `based`, `set_base`, `first_look`, `what_it_has`, `plan`, `spoilt`, `lacks`, `unlike` ↔ `Get-Base`, `Set-Base`, `Find-Bases`, `Find-Base`, `Get-Plan`, `Test-Spoilt`, `Test-Lacks`, `Get-Unlike` |
+| Git LFS | `no_pointer` ↔ `Test-NoPointer`: a pointer that the folder's version had already never comes |
+| 17 | `finish`, `aside_again` ↔ `Complete-Broken`, `Restore-Aside`; some 20 lines each |
+| 18 | `remove` renames `state` to `leaving` and deletes that last; every command first goes on from it (`go_on_leaving` ↔ `Complete-Leaving`) |
+| 21, 22 | the answer looks at what is there; `begun_only` ↔ `Get-BegunWays`, `Get-BegunAdds` |
+| 32 (your b) | `none_fits` |
+| Sizes first | `by_size` ↔ `Get-BySize` |
+| 25 | `goes_over` in `change_source`: what this program has put there goes over by its list, not as a whole |
+| 28, 23, 29, 30, 33, 34 | done; 24 took five lines: `status` says "it is in no folder now" |
+| 31 | `put_back` ↔ `Restore-Skill`, before an address is looked at |
+| 26, 27 | left, as decided |
+| 35 (`review-6.md` 16) | `only_ours` ↔ `Test-OnlyOurs`, asked by `gives_way`: what stands where something was put aside gives way only if SKILL.md is not there yet or is that of the version. `overtaken` ↔ `Clear-Overtaken` lets the one put aside go. The command that comes upon it leaves it alone and says so; given once more, an `install` or `add` with the address replaces it like any other skill of the name: that is a new agreement. New files of a clone that was put aside do not go into the person's skill, they stay where they are and are named every day. |
+| 37 (`review-6.md` 17) | `put_back` ↔ `Restore-Skill` writes down what it has finished |
+| `review-6.md` 15 | `perhaps_own` ↔ `Add-PerhapsOwn`: a file that the author never had so, under a name that came in after this text of SKILL.md, counts as the person's own |
+| `review-6.md` 18, 19, 20 | a new folder with a Git LFS pointer is refused before anything is written down; "I want the author's files" is kept (`base ? all`) until the version is known; what may not be read does not count |
 
-## Checked
+## What it costs at GitHub
 
-- **Now, 351294e** (`[skip ci]`, so nothing on GitHub): the whole suite in WSL, 65 scenarios, 901 checks, no failures. On Windows the scenarios concerned, no failures: on 351294e `clones_with_commits_of_the_person`, `files_that_an_older_version_had`, `install_over_clones_with_more`, `install_over_another_skill`,
-  `install_of_one_that_is_on`, `adding_again`, `a_yes_is_kept`, `breaking_off_git` (134 checks); on 53ab351, or while its last fixes were being written, the other scenarios about clones, `links_and_clones`, `cut_short`, `dialogue_addresses`, `what_status_says_of_the_time`. `tests/names.py`: no findings.
-- **Before part 6:** Windows whole on 5b3762f, 860 checks, one stale wording in a test, fixed in 7f26d6c; WSL whole on 7f26d6c, 848; GitHub run 52542551751 of 7f26d6c with `--real`: Windows, Ubuntu, macos-15 passed, macos-latest got no machine twice.
-- **Not checked:** macOS, bash 3.2 and the BSD tools since part 6; the whole suite on Windows since part 6; the names in a real repository with a long history. The final run is to come after the last point.
+- The first `add` of an unedited copy: one or two counted requests more than before (3 to 6 in all, by the reviewer's table in `review-6.md` 13). A file that fits no version: one feed and a HEAD for each of its versions, not counted; for each version found one list, counted, at most five; of a file over 1 MB one list for each version of just its size.
+- A daily run costs what it did.
+- `status` reads every file of every folder now, asks nobody: 1.5 s for 500 files in WSL.
 
-## Review
+## What cannot be told, and what I decided
 
-By an agent on Opus, the same through the round: `review.md` (parts 1, 4), `review-2.md` (parts 3 to 5), `review-3.md` (`add ADDRESS`, the fixes, a last look). All that must or should be fixed is, but for these:
+- While a version waits, a copy with a file that fits no older version is left alone until the wait is over: the waiting one may have had it so, and may not be downloaded.
+- An edit in a file that came in without a change of SKILL.md counts as a file of the person's own if it was made before the first `add`: it stays also when the author changes the file, and `status` names it with what helps. The other way round a file of theirs was written over. One counted request more, two at most, and only if there is such a file.
+- If such a file is kept by Git LFS, the next version comes beside it, where one with another pointer is refused else.
+- Two programs, one with the real file of Git LFS and one without, while a version waits: a new folder is taken, and when the version comes it is refused for both (`review-6.md` 18 is mended where the skill has a version already).
+- Before the first `add`, and after off and on, a person's own file of the name of one that the skill has cannot be told from an edited one: it stays while the author does not change theirs.
+- Of versions that fit equally well the latest is taken, so an edit may stay although the author has changed that file since (`review-6.md` 8). It errs on the safe side; `status` names the file.
+- A file that came and went while SKILL.md stayed the same is named in the answer, not deleted.
+- In a very large repository a copy from before a move is not certain, so it stays and that is said.
+- A SKILL.md that is empty says nothing of whose it is, so the folder is repaired and not replaced.
+- A `SKILL.md` cut to under half of any version counts as another skill (`review-5.md` 12): anything else would be a new sign, for the developer to agree to.
+- Zero-filled files come again with the next version or `add`, missing and empty ones at the next check: to look into every file every day would cost more than it gives.
+- The verdict of the chain "own file, new version, days pass, install" in `tests/paths.py` should follow the brief: a file of the person's own stays with `install` too.
 
-- **For you to decide: `review-4.md`, 3.** A commit of the person's on *another branch of the source* (an author who uses their own skill and pushes to `origin/mine`) counts as the source's. If it is younger than the version, nothing comes and `status` says "up to date"; if it is older, the version comes and the commit leaves the
-  folder without a word. It is not new. The reviewer, and I, would count only what the main branch of the source has or had, and leave the clone alone and say so. That turns 15 round ("a clone may stand on another branch of the author's on purpose"): such a clone would be named as left alone. A line in each script and a scenario.
-- `review-4.md`: 3 must and 3 should be fixed, then 1 and 1 in the second look; all done but 3 above. The fixes of the second look (S1 to S4) were not looked at once more: S1 is the reviewer's own text, S2 and S3 have a scenario each or are one line.
-- Left, only named: an own commit that the author has taken over as a commit of theirs (a squashed pull request) stops the updates like any other (9); `add-all` gives 0 where `add NAME` gives 1 for a skill that is on and refused (10); `likely_files` was not measured with a long history (11).
-- Debt (13): `own_commits`, `pushed_away`, `alone` and the end of `unpushed` ask `rev-list … --not …` with four different sets of what counts as published. One function that takes the set would be easier to keep right. I would do it together with 3.
-- Not done, harmless: `review-2.md` 16 (a submodule that is behind counts as edited), 19 (no long paths on Windows), 21; `review-3.md` 12 to 14. `review-2.md` 11, 12 and `review-3.md` 6, 9 stay, as you decided.
+## Debt, for `ROADMAP.md`
 
-## Decided beyond the brief
+- `old`, `base` with `base_files`, and `own` say in three ways what a folder may have. If the files that were asked about one by one were written into the base of their folder, `old` could go (`review-6.md` 14).
+- The same history is read twice at a first `add` with an address, once for the proof and once for the likeness (`review-5.md` 9).
+- An author who pushes every day keeps a new folder waiting for good (`review-5.md` 13).
+- `Complete-Broken` reads whole files: over 2 GB it cannot finish, and the update stays as it was broken off until the next run.
+- `add-all` gives 0 where `add NAME` gives 1 for a skill that is refused (`review-4.md` 10); a squashed pull request stops a clone like any commit of one's own (9).
 
-- A merge, rebase, cherry-pick, revert or bisect that is not finished in a clone stops the update, and it is said.
-- A clone whose repository serves other folders (`git worktree`) is not replaced.
-- The clone remembers the version that it is being brought to in a ref of its own, `refs/skill-refresher/COMMIT`, only until it is there: without it, files left by a break would pass for the person's edits.
-- The record of `npx skills` is believed only for the shared folder and worded "once installed from": it is kept by the skill's name alone and never renewed.
-- After a rewritten history the dates of the two commits decide which is the later one, but only between two of the author's.
-- A clone one of whose remotes is the source is the source's, whatever is in it. Its commits are the source's as far as the remote branches of that remote have or had them, or this program has brought them, or it was cloned from there with them.
-- A clone that *has* the latest version, with commits of the person's on top, is "up to date": git refuses nothing there, and "never up to date" in the brief is about one that lacks a version.
-- A clone of a fork alone, or one that still has the former address of a renamed source: none of its remotes is the source, so what is not in the version counts as the person's. For a renamed one that shows only after a rewritten history.
-- With an address too a clone never goes back: if the person has pulled the version that still waits, it is left until that one has waited.
-- The sentence on superfluous files is the other way round than in the brief: not "delete it if you have not put it there", but "perhaps left over, perhaps something that you or the skill have saved there: delete only what you know to be left over". The first one named `.env`, `.venv/` and saved data, which the skill had put there and not the person
-  (`review-4.md`, 2). The skill for agents says to leave such files.
-- With an address a link to an ordinary folder outside the known ones goes too, not only one into a repository.
-- `add ADDRESS` where nothing but an edited copy lies installs the latest version at once, as `install` does.
+## Lines for your documents
 
-## What it does not do
+`ARCHITECTURE.md`, Mechanisms:
 
-- The journal of a remote branch expires (git's default: 90 days, 30 for what is no longer reachable): after that an old commit of a rewritten history counts as not pushed again, and the clone is left alone.
-- A folder of skills that is itself a link into a repository is left alone, with an address too.
-- If the source was renamed, the remote branch of a clone that still has the old address does not go along.
+- **What a folder had before: its base** (`based`, `set_base`, `first_look`, `what_it_has`; the state's `base`, `base_files`, `own`): the only way to tell an edit of the person's from a change of the author's, for each ordinary folder by itself. It is written before the first file is replaced and goes when the folder is up to date: so it survives a break.
+  Of a folder that is up to date it is the installed version. Of a copy from elsewhere it is the version with its SKILL.md that has most files in common with it, and each file that does not fit is looked up in its own history (`author_ever`). `-`: nobody can tell, the author's files go in. No base: not known yet, nothing is touched there.
+- **What is to be done in a folder** (`plan`): the table of README's "What it updates", nowhere else. `edits` keeps an edited file that the author has not changed, `all` (only `install`, and an address pasted for a copy that is not from there) does not.
+- **Another skill, or an edited copy of this one?** (`edited`, `like_what`, `older_ones`): held against every version, not only the latest. While a version waits only older ones are read, and what is like none is put off (`put_off`), not replaced. No answer is not a no.
+- **What the source has published** (`unpublished CLONE source|anywhere`): what its main branch has or had, and what this program has brought. The only place that asks whether a commit is anywhere else.
+- **Turning off** (`remove`, `finish`, `aside_again`, `put_back`): what was broken off is finished from the working folder, without a host, or put back; `add` and `install` with an address do the same first. `leaving` is the state of a skill that is being turned off: whoever finds it goes on.
+- **The size before the file** (`by_size`): GitHub's `raw` tells it in a HEAD, uncounted. Of a file of the person's no version of another size is ever downloaded.
 
-## Lines for the lead's documents
+In "Placing": files whose edits stay are left out of the plan. In "Installing": a new folder gets what the others have, but what may be a changed copy of a version that waits stays until then. In "Clones": `fast-forward only` holds; tags made here count as commits of one's own when a clone is replaced.
+"Whether it was edited" is to go from "Which copies are ours".
 
-`ARCHITECTURE.md`; the names are those of the sh script. Instead of the present "Clones", "Installing" and "An address that a person pastes":
+`docs/choice.md`: nothing; the choice of the source was not touched.
 
-- **A folder under git** (`pull`, `go_to`, `unpushed`, `alone`, `stuck`, `tied`; `Update-Clone`, `Set-Commit`, `Get-Unpushed`, `Test-Alone`, `Get-Stuck`, `Get-Tied`): git updates it. Beside an edited file only what the version changes is brought. Commits that the source does not have (`own_commits`; `Test-OwnCommits`) stop it, unless an address was given and they are pushed somewhere (`pushed_away`). Before a folder is
-  *replaced* nothing in it may be unpushed. Whatever git cannot tell counts as unpushed. `go_to` looks afterwards whether every file is really there, because git reports success even if it could not write one, and goes back if not. All of git goes through `clone_git` (`Invoke-Git`), which keeps the
-  environment and the person's settings out.
-- **What was broken off in a clone** (`begun_at`, `by_whom`, `take_back`, `begun_here`; `Get-BegunAt`, `Get-ByWhom`, `Undo-Begun`, `Test-Begun`): `refs/skill-refresher/COMMIT` in the clone says to which version it was being brought. Files that are as in it, not there, or only the beginning of its text are ours, not edits: git deletes a file before
-  it writes the new one. They are taken back to HEAD first, then the update begins anew.
-- **An address is the truth** (`replacing`, `where_it_lies`, `name_new`, `survey`, `yields`; `$G.Replacing`, `Find-WhereItLies`, `Set-NewName`, `Test-Targets`, `Add-Way`): the one way for `install`, `add ADDRESS` and a pasted one; they differ only in where it goes (`$T/into`). `survey` changes nothing: it says what gives
-  way (`gives`), what is an edited copy (`strange`, goes into `agreed`), what is left alone (`taken`, `odd`). Every skill taken up without an address begins with `take_up` (`Start-Skill`), which clears all this.
-- **Giving way** (`swap`, `let_go`, `crowded`, the state's `way`; `Switch-Skill`, `Remove-Aside`, `Get-Crowd`): `way` is "in|out HASH|link FOLDER": what may go, only as long as its SKILL.md has that hash; "on COMMIT FOLDER" is a clone that may leave the person's commits, only as long as it stands there. The former folder is renamed to `.skill-refresher.<skill>` beside it until ours is in place; a break is finished by the
-  next run. New files of a clone come over, an ordinary folder goes as a whole.
-- **Why not** (`why`, `again`, `went_wrong`; `Set-Wrong`): a reason says what the person can do. Only where trying again may help `again` is set, in ps1 the reason begins with a blank; else the state's `error` begins with "!", and nothing is promised.
-- **Which version an edited copy was** (`likely_files`; `Add-Likely`): only to know which files are left over from it, never to say whose the copy is. What waits is not downloaded for that.
-- **What was there before** (`what_was_there`, `way_back`, `tell_before`; `Get-WhatWasThere`, `Get-WayBack`, `Write-Before`): only from what is written down here, no host is asked.
-- **The name in the terminal** (`in_place`, `make_known`, `take_out`; `Set-InPlace`, `Write-Starters`, `Test-Starter`): where the terminal knows `~/.local/bin`, the link or the starters lie there; else a marked block at the end of the shell's file, on Windows `.bin` in the user's PATH, written once. Only what is letter for
-  letter ours is taken out, so whoever changes `block` or `Get-Starter` keeps the earlier text to compare with.
-- **A second look** (`look_again`; `Search-Again`): one that was not found is looked for once more in the repositories read after it; what the searches by name have said is in `$T/asked.<skill>` (`$G.Asked`).
-- "Where things are": `.program/profile`, the files of the shell that have our lines, "made|kept FILE"; on Windows the starters may lie in `~\.local\bin` too.
-- "Who asks": the yes to a proposed source is in `agreed`; an address is not asked about.
-- "Easy to break": the keys of `$G` and `$X` do not tell capitals: `$G.Nowhere` was `$G.NowHere` (`tests/names.py` looks for it). A PowerShell `switch` over a function that returns nothing runs no branch, not even `default`.
-
-`docs/choice.md`: a repository read for another skill is asked also after the search of its own has ended without a result; the choice concerns `add NAME`, `add-all` and the dialogue only, an address passes it by.
-
-`docs/research.md`, about git: `checkout` and `merge` end with success although a file could not be written or deleted; `checkout COMMIT -- .` writes over files marked `assume-unchanged`; a renamed file is in neither the added nor the deleted ones of `git diff` unless `diff.renames=false`; in the repository of a submodule `HEAD` is also a
-file, so a revision needs `--` after it; `git add` under `core.fileMode=false` loses the mode of a program; names with a quote mark are written in quotes unless `-z` is given.
-
-## The chains (`tests/paths.py`)
-
-`tests/paths.py clone` in WSL on 351294e: 160 chains, 40 odd; on 7f26d6c 254 chains of both kinds, 15 odd. No "LOST". All 40 were gone through by their reason: 39 follow from decisions of part 6 that the verdicts in the file do not know yet, one is number 15. I did not touch the file. What has to follow, for its owner:
-
-- *"updated although the histories have parted, and there is an edit"* (13) and *"updated although there is a commit that is not pushed"* (2, on another branch): right by 11.
-- *"version 2 was not put there, though nothing of the promises stands against it"* (9) and *"once all is pushed or taken back, the next day should have brought version 2"* (17): right by 9, a commit that is pushed elsewhere does not bring the version; the address does, or taking the commit back.
-- *"left alone and not said"* (8): said, but in git's own words by 13 ("git cannot put the new version there: …"); the list of words in `odd` does not have them. One of these is "withdrawn", 15.
-
-## Seen along the way
-
-- Faults of my own that only the whole suite found: two functions `Test-Before` in the .ps1, and the two keys above. The scenarios concerned are not enough after functions are split or renamed.
-- Registry keys `HKCU\Software\sr-test-*` left by earlier runs: nine; see the message.
+`docs/research.md`: GitHub's `raw` answers a HEAD with the true size if no compression is asked for (yours); a clone's remote is asked for tags with `git ls-remote --tags`, not counted.
