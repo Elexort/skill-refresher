@@ -1171,10 +1171,10 @@ class Folders(Case):
         row['lines'] = self.read_lines()
         self.seen.append(row)
 
-    def is_kept(self, place, was, who=None):
+    def is_kept(self, place, was, who='any'):
         """Was this folder kept up to date, and with that skill in it?"""
         here = os.path.normcase(os.path.realpath(self.slots[place]))
-        return any(os.path.normcase(x.split(' ', 1)[1]) == here for x in (was or {}).get('dir', [])) and who in (None, 'theirs' if was['repo'] == THEIRS else 'ours')
+        return any(os.path.normcase(x.split(' ', 1)[1]) == here for x in (was or {}).get('dir', [])) and who in ('any', 'theirs' if was['repo'] == THEIRS else 'ours')
 
     def hardly_ours(self, place, b):
         """An old version that the person has edited, with hardly anything in common with the ones to be installed: it counts as another skill"""
@@ -1490,7 +1490,7 @@ class Folders(Case):
             self.note(f'the day after that says something else: {seen} >> {self.seen[-1]["status"]}')
         for place, was in self.now_seen.items():
             n = self.told(place, was)[2]
-            if was[0] == 'folder' and self.told(place, was)[1] == 'ours' and self.is_kept(place, self.h.state(), 'ours') and not self.gone and 'stranger' not in self.versions and n < len(self.versions['ours']) and self.versions['ours'][n - 1][0] != self.versions['ours'][-1][0] and '~/' + '/'.join(NAMES[place]) not in self.seen[-1]['status'] and 'unfit version' not in self.text and 'theirs' not in str(self.told(place, was)):
+            if was[0] == 'folder' and self.told(place, was)[1] == 'ours' and self.is_kept(place, self.h.state(), 'ours') and not self.gone and 'stranger' not in self.versions and n < len(self.versions['ours']) and self.versions['ours'][n - 1][0] != self.versions['ours'][-1][0] and '~/' + '/'.join(NAMES[place]) not in self.seen[-1]['status'] and 'copies stay' not in self.seen[-1]['status'] and 'unfit version' not in self.text and 'theirs' not in str(self.told(place, was)):
                 self.note(f'in the end there is still version {n} in {place}, and nobody says why')
         if 'ot finished' in self.seen[-1]['status'] and not re.search('clone|repository|worktree|fork', self.kind) and 'clones there' not in self.text:
             self.note(f'it does not come to an end: {self.seen[-1]["status"]}')
