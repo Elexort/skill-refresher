@@ -547,7 +547,7 @@ def link(path, target):
         path.symlink_to(target)
 
 
-UNPUSHED = 'there are changes in this folder that are not pushed, so it is left as it is; push them or take them back'
+UNPUSHED = 'there are changes in this folder that are not pushed, so it is left as it is; push them or take them back first'
 OWN = 'it has commits that are not in main of GitHub: maker/demo, so it is left as it is'
 
 
@@ -3511,6 +3511,82 @@ def turning_off():
 
 
 @scenario
+def every_program_and_what_is_said():
+    text = lambda *more: {'SKILL.md': md('demo', 'one', 'two', 'three', *more), 'x.sh': ' '.join(more) or 'x'}
+    other = {'SKILL.md': md('demo', 'quite', 'another', 'text'), 'y.sh': 'y'}
+    CODEX_OWN = '.codex/skills'
+
+    def two(**more):
+        h = Home()
+        r = world.repo('maker/skills', under('skills/demo', text()), age=90)
+        r.push(under('skills/demo', text('four')), ago=50)
+        h.path('.codex').mkdir()
+        h.path('.codex/settings').write_text('x')
+        return h
+    # Codex reads the shared folder and has the skill in its own as well: with --all it goes as with its name.
+    for how in ['--all'], ['codex']:
+        h = two()
+        h.put(AGENTS, text())
+        h.put(CODEX_OWN, {**text(), 'SKILL.md': md('demo', 'one', 'two', 'three', 'mine'), 'login.txt': 'key'})
+        h.do('install', PAGE, *how)
+        check(f'{how[0]}: an edited older copy beside the shared folder becomes the author\'s, and its program is named', h.code == 0 and h.has(CODEX_OWN, {**text('four'), 'login.txt': 'key'}) and h.has(AGENTS, text('four')) and 'Codex' in h.out.split('It will update')[0] and 'Left alone' not in h.out, h.out)
+        h = two()
+        h.put(AGENTS, text())
+        h.put(CODEX_OWN, other)
+        h.do('install', PAGE, *how)
+        check(f'{how[0]}: another skill there goes, and it is said that Codex reads the shared folder', h.code == 0 and h.has(AGENTS, text('four')) and not h.path(CODEX_OWN, 'demo').exists() and 'Codex reads the universal folder' in h.out, h.out)
+        for what in 'folder', 'file', 'dead link':
+            h = two()
+            at = h.path(CODEX_OWN, 'demo')
+            at.parent.mkdir()
+            if what == 'folder':
+                h.put(CODEX_OWN, {'notes.txt': 'n'})
+            elif what == 'file':
+                at.write_text('x')
+            elif WINDOWS:
+                h.path('gone').mkdir()
+                subprocess.run(['cmd', '/c', 'mklink', '/J', str(at), str(h.path('gone'))], capture_output=True, check=True)
+                h.path('gone').rmdir()
+            else:
+                at.symlink_to(h.path('gone'))
+            h.do('install', PAGE, *how)
+            check(f'{how[0]}: a {what} without SKILL.md there is left alone, and that is said once', h.code == 0 and os.path.lexists(at) and h.out.replace('\\', '/').count('.codex/skills/demo is there, but has no SKILL.md: left alone.') == 1, h.out)
+        if not WINDOWS:
+            h = two()
+            h.put(AGENTS, text())
+            h.put('Documents', text())
+            h.path(CODEX_OWN).mkdir()
+            h.path(CODEX_OWN, 'demo').symlink_to(h.path('Documents', 'demo'))
+            h.do('install', PAGE, *how)
+            check(f'{how[0]}: a link gives way, what it leads to is not touched, and only that is said', h.code == 0 and h.has('Documents', text()) and not h.path(CODEX_OWN, 'demo').is_symlink() and 'was only a link to' in h.out and 'What was there before' not in h.out, h.out)
+
+    # Whose a folder under git is comes first.
+    h = two()
+    h.put(AGENTS, text())
+    clone = h.put('.claude/skills', other)
+    for a in ['init', '-q'], ['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x']:
+        subprocess.run(['git', '-C', str(clone), *a], check=True, capture_output=True)
+    h.do('add', PAGE)
+    check('with the address it could give way, so it is said what is in the way', h.code == 0 and 'push them or take them back first' in h.out, h.out)
+    out = h.do('status')
+    check('a repository of the person\'s own is another skill: nothing about pushing', 'another skill of the same name' in out and 'pushed' not in out, out)
+
+    # Another repository has the name now.
+    h, r = Home(), two_versions(5)
+    h.put(AGENTS, V1)
+    h.do('add', PAGE)
+    world.delete(r)
+    world.repo('maker/skills', under('skills/demo', LATER), age=10)
+    h.do('add', 'demo')
+    check('add with the name: another repository has the name now', h.code == 1 and 'has the name maker/skills no longer: another one' in h.out and 'no public repository' not in h.out, h.out)
+    h.do('add', PAGE)
+    check('add with the address says that it is another repository', h.code == 0 and 'another repository, which has this name no longer' in h.out and 'take that back' not in h.out, h.out)
+    world.delete(world.names['github.com', 'maker/skills'])
+    h.do('add', 'demo')
+    check('and none, if there is none', h.code == 1 and 'there is no public repository maker/skills' in h.out, h.out)
+
+
+@scenario
 def renamed_and_taken_over():
     h, r = on()
     world.rename(r, 'better/name')
@@ -4343,7 +4419,7 @@ def install_over_another_skill():
     check('one with something not pushed is left alone; if there is no other program, that is an error', h.code == 1 and UNPUSHED in h.out and 'was not installed' in h.out and (clone / 'SKILL.md').read_text().endswith('mine') and not h.root.exists(), h.out)
     h.do('install', PAGE, 'claude-code', 'trae')
     check('with another one beside it, it is said, with the reason', h.code == 0 and h.has('.trae/skills', now) and h.out.count(UNPUSHED[1:]) == 1 and (clone / 'SKILL.md').read_text().endswith('mine'), h.out)
-    check('and status says so', UNPUSHED[1:] in h.do('status'), h.out)
+    check('and status, which knows of no address, says only that it is another skill', 'another skill of the same name' in h.do('status') and 'not pushed' not in h.out, h.out)
 
     for what, inside in ('a link into a repository elsewhere', 'skills/demo'), ('a link to a clone elsewhere', ''):
         h, r = begin()

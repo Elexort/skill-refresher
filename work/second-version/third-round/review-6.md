@@ -256,3 +256,34 @@ Remedy: empty `$X.refused` before `Get-Ready`, ask whether it is set after, then
 - **Kills at every moment** in WSL: an update with three sequels, `remove` with two, an installation with two, a change of source with four, a skill that gives way with four, and with another skill put there with four; a newer version after the break; an edit after it with six sequels; the author's SKILL.md in the person's own skill with four. On Windows: a skill that gives way with four, and with another one put there with three; the edit with six; 24 with two.
 
 Not checked: on Windows 24 after `install B` by a kill (with the folder in use only `add B` was tried in either script), `remove` after a skill was put there, random histories; a clone put aside with new files, but for `status` and `add`; the remedies in PowerShell; the whole suite; macOS.
+
+# The last look
+
+At commit `37f2bc6`, only its difference from `4e4c94f`. **18, 24, 25 and 26 are mended in both scripts. By the line drawn for breaks (without one, or one followed by the next day or one command) nothing is left to mend.** What follows needs a doing of the person's in the half-done folder, or a second break; it is only named. A and B are the two sources, as above.
+
+## Named
+
+- **29. The folder whose agreement has become void is written into all the same, if an old copy of A was put aside.** New with this commit, and one line mends it. `add B` broken off, `key.txt` put into the half empty folder, then `add A`, `add B` or `install A universal`. The old copy comes back with `key.txt`, but new files are put beside its old ones, which count as the person's own from then on: the mixture of 24. With `add B` those are files of B inside a skill of A, though nobody has agreed any more. sh: 12 of 39 moments for each of the three, that is, wherever the folder was half empty. ps1 not run; its code is alike.
+  Cause: the line `way` goes, `dir add FOLDER` stays, and to `first_look` "add" means "there was nothing" (base 0).
+  Remedy, tried in sh: where `way` loses the folder in `put_back`, turn its `add` in `dir` into `new`. Then 0 of 39 for `add A` and for `add B`; the third was not run with it. In `Restore-Skill`: `$d.Was = 'new'` for these; not tried.
+- **30. A loss after two breaks.** `bring_back` moves the person's file into what was put aside; broken off before the state is written, nobody knows of it: the next day's run goes on by the old agreement and deletes what was put aside, `key.txt` with it. sh 3 of 38 moments, ps1 3 of 7.
+- 31. If the person's file has a name that the old skill has too, nothing comes back: it is said where the old skill is, once. After `remove` it stays there for good, and `status` does not know of it. After an address "Nothing was changed" is said, and the next day B is put in place as agreed at first. The person's new file is kept each time. By reading: a `.DS_Store` that the Finder makes on both sides is such a name.
+- 32. By reading: if moving fails halfway (a file where the person has a folder of that name), sh gives the reason of 31, ps1 says nothing, for `Restore-Aside` swallows the error. What was moved so far is in the folder put aside, as in 30.
+- 33. By reading: `finish` does not look whether `cp "$f" "$T/got/$h"` succeeded. On a full disk half a file would lie there under the right hash, and be put in place. It was so before; `|| rm -f "$T/got/$h"` ends it. ps1 holds the files in memory.
+
+## The questions
+
+- *Can `bring_back` lose or misplace a file, or leave neither skill:* not after one break. Between deleting the half-done folder and the move the old skill is whole beside it, and the next command brings it back. Else 30 to 32.
+- *Never updated, or replaced without agreement:* 29. Without a file of the person's in there, no.
+- *Can `keep` put a wrong or half file in place:* no, but for 33. What is prepared goes by the hash of what is really in it, so half a file has another name and is not used; the numbers are counted apart from the hashes.
+- *Both scripts alike:* yes, but for the words in 32; ps1 also leaves the folder alone if there is a link to a folder in it, where sh moves the link.
+- *18:* the refusal of the waiting version is asked for apart and put back, the same in both.
+
+## How it was tried
+
+- 24 with the four pairs of commands, a kill at every moment. sh: 4 × 39, all right. ps1: 4 × 33, all right. With the folder in use instead of a kill, `add A` and `install A universal` after `add B`, and one more version: right in ps1.
+- 18: a waiting version refused for the same file, then `install`, then a version with the first pointer: right in both.
+- 25, sh: a file put into the half empty folder where somebody's own skill gave way, then six sequels, 35 moments each: kept each time, nothing left behind.
+- `finish`, sh: an update, then `remove` (45); an installation, then `remove`, or the same again (49 each): right.
+
+Not checked: 26 by a kill of `remove` after a broken change (two breaks; by reading it is right); 25 in ps1 by kills; the remedy of 29 in PowerShell; the whole suite; macOS.

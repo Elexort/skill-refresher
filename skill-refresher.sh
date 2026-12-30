@@ -1658,11 +1658,11 @@ can() {   # can FOLDER FILE PLAN: may the file be put there, or taken away? Says
     if linked "$1" "$2"; then why="$(shown "$2") is behind a link; put a folder in the place of the link, and it goes on"; return 1; fi
     if [ -d "$1/$2" ]; then
         if [ -L "$1/$2" ]; then why="$(shown "$2") is a link to a folder"; return 1; fi
-        find "$1/$2" ! -type d | while IFS= read -r q; do leaves "$3" "${q#"$1/"}" || exit 1; done || { why="there is a folder in the place of $(shown "$2"); move it elsewhere, and the version comes"; return 1; }
+        find "$1/$2" ! -type d | while IFS= read -r q; do leaves "$3" "${q#"$1/"}" || exit 1; done || { why="there is a folder in the place of $(shown "$2"); move it elsewhere first"; return 1; }
     fi
     p=$2; while [ "$p" != "${p%/*}" ]; do p=${p%/*}
         if [ -d "$1/$p" ]; then break; fi
-        if [ -e "$1/$p" ] && ! leaves "$3" "$p"; then why="there is a file in the place of the folder $(shown "$p"); move it elsewhere, and the version comes"; return 1; fi
+        if [ -e "$1/$p" ] && ! leaves "$3" "$p"; then why="there is a file in the place of the folder $(shown "$p"); move it elsewhere first"; return 1; fi
     done
     q=$1/$2; while [ ! -d "$q" ] || [ "$q" = "$1/$2" ]; do q=${q%/*}; done
     [ -w "$q" ] || chmod u+w "$q" 2>/dev/null
@@ -1692,7 +1692,7 @@ crowded() {   # crowded CLONE PLAN: is a new file of the person's in the way of 
     f=$(awk '
         { p = tolower($0); sub(/\/$/, "", p) } FILENAME == ARGV[1] { file[p] = 1; while (sub(/\/[^\/]*$/, "", p)) folder[p] = 1; next }
         { hit = (p in file) || (p in folder); while (!hit && sub(/\/[^\/]*$/, "", p)) hit = (p in file); if (hit) { print; exit } }' "$T/new_ones" "$T/names")
-    why="there is a new file of yours in the place of $(shown "$f"); move it elsewhere, and the version comes"
+    why="there is a new file of yours in the place of $(shown "$f"); move it elsewhere first"
     [ -n "$f" ] || { why=; return 1; }
 }
 let_go() {   # let_go FOLDER: deletes what was put aside for it. The new files of a clone come back first: they are nowhere else
@@ -1734,7 +1734,7 @@ unpushed() {   # unpushed CLONE [COMMIT]: is there something in it that is nowhe
     clone_git "$1" rev-parse -q --verify 'HEAD^{commit}' >/dev/null || return 0
     ! stuck "$1" || return 0
     edits=$(clone_git "$1" status --porcelain --untracked-files=no --ignore-submodules=none) && clone_git "$1" ls-files -z -v > "$T/marked" || return 0
-    why="there are changes in this folder that are not pushed, so it is left as it is; push them or take them back"
+    why="there are changes in this folder that are not pushed, so it is left as it is; push them or take them back first"
     # Of a file that git was told to pass over it does not say that it has been edited.
     tr '\0' '\n' < "$T/marked" | sed -n 's/^[a-zS] //p' | while IFS= read -r f; do [ ! -e "$1/$f" ] || exit 1; done || return 0
     [ -z "$edits" ] || begun_here "$1" || return 0
@@ -1828,7 +1828,7 @@ tied() {   # tied CLONE: are there other folders that live from its repository? 
 }
 stuck() {   # stuck CLONE: is git at work there, did it leave its lock, or is something of the person's half done? Says in why
     at_work=$(git_file "$1" index.lock); [ -z "$at_work" ] || [ ! -e "$at_work" ] || { why="git is at work in this folder, or was broken off there; if no git is running, delete $(short "$at_work")"; return 0; }
-    why="a merge, rebase or the like is not finished in this folder, so it is left as it is; finish it or break it off, and the version comes"
+    why="a merge, rebase or the like is not finished in this folder, so it is left as it is; finish it or break it off first"
     for k in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-merge rebase-apply; do
         ! { at_work=$(git_file "$1" $k) && [ -e "$at_work" ]; } || return 0
     done
@@ -1861,7 +1861,7 @@ pull() {   # pull CLONE [GIVES]: a clone belongs to git: it brings the version, 
             fi
             [ "$to_branch" = "$branch" ] || to_branch=   # another branch of the person's stays where it is
         fi
-        f=$(changed_by_both "$1"); [ -z "$f" ] || { why="you have changed $(shown "$f") in this folder and the new version changes it too, so it is left as it is; take your change back, for example with git stash, and the version comes"; return 1; }
+        f=$(changed_by_both "$1"); [ -z "$f" ] || { why="you have changed $(shown "$f") in this folder and the new version changes it too, so it is left as it is; take your change back first, for example with git stash"; return 1; }
         # All or nothing: else a file that could not be replaced would pass for one that the person has edited.
         clone_git "$1" update-ref "refs/$NAME/$version_at" "$version_at"
         go_to "$1" "$version_at" "$to_branch" || { said=$why may_help=$again; clone_git "$1" update-ref "refs/$NAME/$came_from" "$came_from"; ! go_to "$1" "$came_from" "$from_branch" || forget_begun "$1"; why=$said again=$may_help; return 1; }
@@ -2061,7 +2061,7 @@ change_source() {   # the state at hand is of another source, or there is none: 
     cut -d' ' -f2- "$T/file" > "$T/old.was"; for k in add way base base_files own; do : > "$T/$k.was"; done
     if [ -n "$replacing" ] && [ -n "$host" ]; then   # its folders go over to the new source, and its days stay
         was_days=$days; cat "$T/old" >> "$T/old.was";
-        [ "$until_now" != "$(host=$new_host repo=$new_repo; label)" ] || until_now=$(source_in_full)
+        if [ "$until_now" = "$(host=$new_host repo=$new_repo; label)" ]; then until_now=$(source_in_full); [ -z "$id" ] || [ -z "$new_id" ] || [ "$id" = "$new_id" ] || until_now="$until_now, another repository, which has this name no longer"; fi
         : > "$T/goes_over"; begun_only; ours_so_far
         # What this program has put there it knows by its list: only that goes, and what the person has beside it stays.
         awk '{ p = $0; sub(/^[^ ]* [^ ]* /, "", p) } FILENAME == ARGV[1] { over[$0]; next } !(p in over)' "$T/goes_over" "$T/gives" > "$T/part"; mv "$T/part" "$T/gives"
@@ -2108,7 +2108,9 @@ turn_on() {   # skill, host, repo, path, ref and id are set. In a process of its
     while read -r was d; do
         if [ "$was" = ok ] && [ -f "$d/SKILL.md" ] && { [ ! -e "$d/.git" ] || same "$d/SKILL.md" "${h:--}"; }; then has_version "$was $d"; was=new; fi; echo "$was $d"
     done < "$T/dir" > "$T/dir.new"; mv "$T/dir.new" "$T/dir"
-    [ -n "$id" ] && [ -n "$created" ] || about known || { [ "$code" = 404 ] && die "there is no public repository $repo on $host. Nothing was changed."; no_answer; }
+    [ -n "$id" ] && [ -n "$created" ] || about known || { [ "$code" = 404 ] || no_answer
+        [ -z "$id" ] || ! (id=; about) || die "the repository that $skill is from has the name $repo no longer: another one on $host has it now. Nothing was changed."
+        die "there is no public repository $repo on $host. Nothing was changed."; }
     learn || no_answer
     [ -z "$gone" ] || die "there is no such skill at $(label)${path:+, folder $(shown "$path")}: $gone. Nothing was changed."
     case $refused in *"no SKILL.md") die "the folder $(shown "${path:-of the repository}") at $(label) has no SKILL.md, so it is no skill. Nothing was changed." ;; esac
@@ -2390,7 +2392,7 @@ left_alone() {   # left_alone INDENT
     while read -r _ _ d; do real_path "$d"; done < "$T/way" > "$T/part"   # what is about to give way is not left alone
     while read -r h d; do ! grep -qxF "$d" "$T/part" || continue; case $h in
         link) say "$1Left alone: $(short "$d"), a link to where somebody develops the skill." ;;
-        *) if [ -e "$d/.git" ] && { unpushed "$d" || { [ -n "$replacing" ] && tied "$d"; }; }; then say "$1Left alone: $(short "$d"). $(capital "$why")."
+        *) if [ -e "$d/.git" ] && { [ -n "$replacing" ] || ! git_works || [ -n "$(remotes_there "$d")" ]; } && { unpushed "$d" || { [ -n "$replacing" ] && tied "$d"; }; }; then say "$1Left alone: $(short "$d"). $(capital "$why")."
             else say "$1Left alone: $(short "$d"), another skill of the same name or one changed by hand."; fi ;;
     esac; done < "$T/other"
     [ -z "$until_now" ] || [ -n "$replacing" ] || ! grep -qv '^link ' "$T/other" || say "$1Until now $skill was kept up to date from $until_now. It can have one source only, so what is from there is not updated any more."
@@ -2510,9 +2512,11 @@ targets() {   # the folders of the programs of $T/meant into $T/into, "name<TAB>
     [ -z "$everywhere" ] || copies_beside all < "$T/programs"
 }
 reads_shared() { note "$1 reads the universal folder, so the skill has no copy of its own there."; }
+no_skill() { note "$(short "$1") is there, but has no SKILL.md: left alone."; }
 goes_into() { grep -qxF "$2" "$T/into" || { printf '%s\n' "$2" >> "$T/into"; printf '%s\t%s\n' "$1" "$2" >> "$T/named_for"; }; }   # goes_into PROGRAM FOLDER
 copies_beside() {   # copies_beside own|none|all: of the programs that come in
     while IFS='	' read -r kind name place; do
+        if [ "$kind" = also ] && [ ! -f "$place/$skill/SKILL.md" ] && { [ -L "$place/$skill" ] || ! empty "$place/$skill"; }; then no_skill "$place/$skill" > "$T/part"; grep -qxF -f "$T/part" "$T/notes" || cat "$T/part" >> "$T/notes"; fi
         [ "$kind" != also ] || [ ! -f "$place/$skill/SKILL.md" ] || cut -f3 "$T/copies" | grep -qxF "$place" || printf '%s\t%s\t%s\n' "$1" "$name" "$place" >> "$T/copies"
     done
 }
@@ -2533,7 +2537,7 @@ survey() {   # what is in the folders of $T/into already? Those that ours can go
         in_dir "$real" || edited "$real"; same_one=$?; [ $same_one != 2 ] || return 1
         if [ $same_one = 3 ]; then note "$(short "$place/$skill"): $uncertain." >> "$T/odd"
         elif [ $same_one = 0 ]; then   # this very skill: that copy is meant. With another one in the shared folder it would show twice, so what is there is brought to the same
-            [ $has = all ] || goes_into "$name" "$place"
+            goes_into "$name" "$place"
             [ $has != none ] || [ ! -f "$HOME/$SHARED/$skill/SKILL.md" ] || goes_into "$UNIVERSAL" "$HOME/$SHARED"
         else
             [ $has != none ] || goes_into "$UNIVERSAL" "$HOME/$SHARED"
@@ -2552,7 +2556,7 @@ survey() {   # what is in the folders of $T/into already? Those that ours can go
         elif in_dir "$real"; then
             echo "$place" >> "$T/free"
             if [ -n "$replacing" ] && [ -e "$real/.git" ] && unpublished "$real" source HEAD && ! unpublished "$real" anywhere HEAD; then echo "on $(clone_git "$real" rev-parse HEAD) $real" >> "$T/gives"; fi
-        elif [ ! -f "$t/SKILL.md" ]; then note "$(short "$t") is there, but has no SKILL.md: left alone." >> "$T/odd"
+        elif [ ! -f "$t/SKILL.md" ]; then no_skill "$t" >> "$T/odd"
         else
             edited "$real"; case $? in
                 0) echo "$real" >> "$T/strange"; echo "$place" >> "$T/free" ;;
@@ -2565,7 +2569,7 @@ survey() {   # what is in the folders of $T/into already? Those that ours can go
     # The other skill in a program's second folder goes only if ours has a place that this program shows.
     while IFS='	' read -r has name place <&4; do
         { if [ $has = own ]; then N=$name awk -F'\t' '$1 == ENVIRON["N"] { print $2 }' "$T/named_for"; else echo "$HOME/$SHARED"; fi; } | grep -qxF -f "$T/free" || continue
-        [ $has != none ] || reads_shared "$name" >> "$T/notes"
+        [ $has = own ] || reads_shared "$name" >> "$T/notes"
         [ "$(real_path "$place/$skill")" = "$(real_path "$HOME/$SHARED/$skill")" ] || yields out "$place" || :
     done 4< "$T/outs"
     cat "$T/odd" >> "$T/taken"
@@ -2594,7 +2598,7 @@ older_ones() {   # every text that SKILL.md has had, one of each, the newest fir
             read_all HEAD "$path" || return 1
         fi
     fi
-    [ ! -f "$T/past.like.cut" ] || { uncertain="$(label) has too many files to see where the skill was before, so it is not certain whether what lies there is a changed copy of it; move it elsewhere, and the skill comes"; return 3; }
+    [ ! -f "$T/past.like.cut" ] || { uncertain="$(label) has too many files to see where the skill was before, so it is not certain whether what lies there is a changed copy of it; move it elsewhere first"; return 3; }
     awk -v careful="$known" '$1 == "-" { next } careful != "" { if (!index("|" careful "|", "|" $1 "|")) next; careful = "" } !was[$1]++' "$T/likely.all" > "$T/likely"
     [ -z "$careful" ] || [ -s "$T/likely" ] || return 3
     echo "$host/$repo/$path $careful" > "$T/likely.for"
@@ -2628,7 +2632,7 @@ text_of_it() {   # a SKILL.md of this skill into $T/skill.md, to know by it an e
 }
 what_was_there() {   # for the answer: whose were the copies that give way, as far as it is written down here? Into $T/before "from<TAB>source<TAB>address", or "none<TAB>folder" if nobody knows; also "link<TAB>place<TAB>where it led to". What was on until now is said by itself
     sed -n 's/^[a-z]* link //p' "$T/gives" | while IFS= read -r d; do printf 'link\t%s\t%s\n' "$d" "$(real_path "$d")"; done > "$T/links"
-    { sed 's/^[a-z]* [^ ]* //' "$T/gives"; cat "$T/strange"; } | awk '!was[$0]++' | while IFS= read -r d; do
+    { grep -v '^[a-z]* link ' "$T/gives" | sed 's/^[a-z]* [^ ]* //'; cat "$T/strange"; } | awk '!was[$0]++' | while IFS= read -r d; do
         ! in_dir "$(real_path "$d")" || { ! sed -n 's/^on [^ ]* //p' "$T/gives" | grep -qxF "$d" || printf 'own\t%s\n' "$d"; continue; }   # commits on top of this very skill; else a link to it
         ! sed -n 's/^dir [a-z]* //p' "$ROOT/$skill/state" 2>/dev/null | grep -qxF "$d" || on_from_here || continue
         (now="$host $repo"; recorded "$d"; case $? in
@@ -2863,6 +2867,7 @@ put_back() (   # put_back SKILL: before an address is given, for the last word o
         aside_there "$d" || ! grep -qxF "$d" "$T/came" 2>/dev/null || echo "$d"
     done < "$T/ways" > "$T/part.way"
     awk 'FILENAME == ARGV[1] { not_agreed[$0]; next } { p = $0; sub(/^[^ ]* [^ ]* /, "", p) } !(p in not_agreed)' "$T/part.way" "$T/ways" > "$T/way"
+    awk 'FILENAME == ARGV[1] { not_agreed["add " $0]; next } { if ($0 in not_agreed) sub(/^add /, "new "); print }' "$T/part.way" "$T/dir" > "$T/part"; mv "$T/part" "$T/dir"   # what is there was not begun by us
     # What has come to its end is written down, or the files of this version would pass for the person's edits of the one before.
     cp "$T/dir" "$T/dirs"
     if [ -n "$version" ]; then
@@ -2881,7 +2886,7 @@ finish() {   # finish new|add FOLDER: an update that was broken off there comes 
     stage=$2/.$NAME; [ -d "$stage" ] && { ! aside_there "$2" || only_ours "$2"; } || return 0
     rm -rf "${T:?}/got"; mkdir "$T/got"; : > "$T/replaced"
     for f in "$stage"/*; do   # under its hash each stays there until all is done, for this may be broken off too
-        [ ! -f "$f" ] || { h=$(blob "$f"); cp "$f" "$T/got/$h"; [ "${f##*/}" = "$h" ] || mv -f "$f" "$stage/$h"; }
+        [ ! -f "$f" ] || { h=$(blob "$f"); cp "$f" "$T/got/$h" || rm -f "$T/got/$h"; [ "${f##*/}" = "$h" ] || mv -f "$f" "$stage/$h"; }
     done
     plan "$2" "$T/file" > "$T/plan.0"
     if grep '^put' "$T/plan.0" | while read -r _ hash _; do [ -f "$T/got/$hash" ] || exit 1; done && place "$2" "$T/plan.0" keep; then return 0; fi

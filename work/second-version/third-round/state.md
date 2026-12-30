@@ -1,10 +1,11 @@
-# State: version 0.6.0, third round, the last batch
+# State: version 0.6.0, third round, the last five mends
 
-Pushed on `dialogue`: everything up to 12a103c (decisions of 30 December, findings 23 to 34).
-On top of it, in both scripts: `review-6.md` 15 to 20 with findings 35 and 37, scenarios `a_break_and_what_the_person_does_then`, `what_must_not_be_forgotten`; README; the limit of a run on GitHub is 60 minutes (macOS took over 30).
+37f2bc6 is pushed, reviewed (four looks, `review-6.md`) and tested: WSL whole, GitHub.
+On top of it, committed: the five points at the end of `brief.md` and `review-6.md` 29, 33; scenario `every_program_and_what_is_said`. 30 to 32 are only named.
 
 Left, in this order:
-1. the reviewer's look at this change (third section of `review-6.md`); only a loss, a folder left half done or a broken promise of README is mended;
+1. the reviewer's one look at point 1 (at most four processes at a time, theirs and mine together);
 2. `menu/screens.md` if a text of the dialogue changed;
-3. the whole suite on Windows, in WSL, on GitHub (four machines, `--real`; look at the rate limit first);
-4. `report.md`, then the short message to the lead with the commit for the last run of the chains.
+3. the whole suite on the last commit: Windows, WSL, GitHub (four machines, `--real`);
+4. on Windows, on that commit, at every place of the break: 'other with own: install broken anywhere, puts mine there, day', 'old: on, other by address broken anywhere, on by address', 'old, claude other with own: on, install broken anywhere, other by address';
+5. `report.md`: the sections Checked and Review; then the short message to the lead.

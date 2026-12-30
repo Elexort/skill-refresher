@@ -20,6 +20,7 @@ Parts 1 to 6 of `brief.md` are built, with what was decided on 30 December. Bran
 | 28, 23, 29, 30, 33, 34 | done; 24 took five lines: `status` says "it is in no folder now" |
 | 31 | `put_back` ↔ `Restore-Skill`, before an address is looked at |
 | 26, 27 | left, as decided |
+| The five of `paths/second-look.md` | 1: `survey`, `copies_beside`, `no_skill` ↔ `Test-Targets`, `Add-Copies`, `Get-NoSkill`; 2: `what_was_there`; 3: `left_alone`: the reasons of git are told only where the clone is of the source, git is missing, or an address was given; 4: `turn_on`, `change_source`: "… has this name no longer", which is true of a renamed one as well; 5: README. Under ten lines a script each |
 | 35 (`review-6.md` 16) | `only_ours` ↔ `Test-OnlyOurs`, asked by `gives_way`: what stands where something was put aside gives way only if SKILL.md is not there yet or is that of the version. `overtaken` ↔ `Clear-Overtaken` lets the one put aside go. The command that comes upon it leaves it alone and says so; given once more, an `install` or `add` with the address replaces it like any other skill of the name: that is a new agreement. New files of a clone that was put aside do not go into the person's skill, they stay where they are and are named every day. |
 | 37 (`review-6.md` 17) | `put_back` ↔ `Restore-Skill` writes down what it has finished |
 | `review-6.md` 15 | `perhaps_own` ↔ `Add-PerhapsOwn`: a file that the author never had so, under a name that came in after this text of SKILL.md, counts as the person's own |

@@ -144,8 +144,8 @@ the skill's folder.
 - When you turn a skill on, it is updated at once if its latest version is older than the wait. Otherwise that version waits
   its time. If the site does not tell how old a version is, the first update waits too: this is more common on GitLab and
   Codeberg.
-- The days are counted by the clock of the site the skill is on. If another version comes out meanwhile, the count starts
-  anew.
+- The days are counted from the check that first saw the version, by the clock of the site the skill is on. If another version comes
+  out meanwhile, the count starts anew.
 
 **What it updates**
 
@@ -207,7 +207,8 @@ something of the skill's name lies already.
   put into its folder all the same, and you are told.
 - The latest version is put into the programs that you choose. A copy of this very skill, older or changed by hand, is updated:
   `install` replaces every file of the skill that is not as the author has it and names them, `add` leaves edited ones; files of your own stay. What an older
-  version had and this one has not is deleted if you have not changed it; anything else that the version does not have stays, and is named once in the answer.
+  version had and this one has not is deleted if you have not changed it; anything else that the version does not have stays. Where it is
+  not certain whether it is your own or left over from an older version, the answer names it once.
 - Another skill of the same name there is **replaced as a whole**, with all that lies in its folder; no copy is kept. If it was
   installed by `git clone`, new files of yours stay. If there is only a link to a folder elsewhere, the link goes, and
   what it leads to is not touched; a link to a clone of the very repository of the skill stays, and git updates that clone. Some programs read the universal folder and one of their own too, as Codex does: another skill of the
