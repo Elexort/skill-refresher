@@ -4,7 +4,7 @@ person's is lost, that the folder holds what it should, that nothing is left beh
     python tests/paths.py [WORD ...]     only the chains with one of the words in them, for instance "rewrites"; a whole
                                          chain, "clone: on, edit", is run even if it is not in the list
         --together 4                     so many at once
-        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, moved, broken-day, broken-own, broken-person, broken-twice, broken-again, broken-off, broken-moved, silent, refused, of these also NAME-git (in paths_folders.py)
+        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, moved, broken-day, broken-own, broken-person, broken-twice, broken-again, broken-off, broken-moved, silent, refused, cut-off, of these also NAME-git (in paths_folders.py)
         --these FILE                     the chains of this list, in JSON
         --list                           only name them
         --out FILE                       write down everything seen, as JSON
@@ -64,7 +64,8 @@ def is_link(p):
     return os.path.islink(p) or os.path.isjunction(p)   # test.link makes a junction on Windows
 
 
-NOTE, ALL_THERE = 'WHERE_ARE_MY_OLD_FILES.txt', 'all that was there'   # what the note says instead of names if a whole folder was moved
+NOTE = 'WHERE_ARE_MY_OLD_FILES.txt'
+ALL_THERE = re.compile(r'all that was (there|in .+)')   # what the note says instead of names if a whole folder was moved, this one or another
 WAIT = 2 * 86400 - 3 * 3600
 
 
@@ -841,7 +842,7 @@ class Case:
     @staticmethod
     def one_by_one(names):
         """The files and folders that an entry names, or None if it speaks of a skill's folder as a whole"""
-        return None if names.strip() == ALL_THERE else [x.strip().rstrip('/\\').replace('\\', '/') for x in names.split(', ') if x.strip()]
+        return None if ALL_THERE.fullmatch(names.strip()) else [x.strip().rstrip('/\\').replace('\\', '/') for x in names.split(', ') if x.strip()]
 
     def is_named(self, file, notes):
         """Does a note say where this file is? It names the file or a folder that it was in, or the whole folder"""
@@ -901,7 +902,9 @@ class Case:
                     self.note(f'{name}: the note names what is not there: {bad}')
                 if where.exists() and self.one_by_one(names) is not None:   # a whole folder may be moved without looking into it
                     needless = [p.relative_to(where).as_posix() for p in new if p.is_relative_to(where)]
-                    needless = [k for k in needless if (d in self.knew and self.is_theirs(k, there[where / k])) or (d / k).is_file() and (d / k).read_bytes() == there[where / k]]
+                    texts = [there[w / 'SKILL.md'] for _, w in self.note_in(d) if w / 'SKILL.md' in there]   # one of no version: after a break nobody knows any more which it was, so nobody can tell an older file of the author's from an edit
+                    known = d in self.knew and not ((self.after_break or self.mending) and any(not self.is_theirs('SKILL.md', x) for x in texts))
+                    needless = [k for k in needless if (known and self.is_theirs(k, there[where / k])) or (d / k).is_file() and (d / k).read_bytes() == there[where / k]]
                     if needless:
                         self.note(f'{name}: was moved away without need: {needless}')
                 if asked_for and any(p.is_relative_to(where) for p in new) and str(where) not in raw.replace('\\\\?\\', ''):
@@ -917,7 +920,7 @@ class Case:
                     self.note(f'{name}: an empty folder is left in the folder for temporary files')
                     wipe(d)
 
-    after_break = False
+    after_break = mending = False
 
     @staticmethod
     def dirs(state):
@@ -1428,7 +1431,11 @@ def main():
             return default
         i = args.index(name)
         args.pop(i)
-        return args.pop(i)
+        return args.pop(i) if i < len(args) else sys.exit(f'{name}: what?\n\n{__doc__}')
+    known = set(re.findall(r'--[a-z]+', __doc__)) | {'--part'}
+    if unknown := [a for a in args if a.startswith('-') and a not in known]:   # else it would start the whole table
+        test.clean()
+        sys.exit(f'There is no {", ".join(unknown)}.\n\n{__doc__}')
     n, out, part, these, group = int(take('--together', 1)), take('--out'), take('--part'), take('--these'), take('--group')
     by_chance, seed = int(take('--random', 0)), take('--seed', '1')
     import paths_folders
@@ -1457,7 +1464,7 @@ def main():
         print('\n'.join(chains), len(chains), sep='\n')
         return test.clean()
     began = time.time()
-    rows = run_all([re.sub(r' (broken|silent|refused) anywhere', r' \1 at 9999', c) for c in chains], n, lines)
+    rows = run_all([re.sub(r' (broken|silent|refused|cut off) anywhere', r' \1 at 9999', c) for c in chains], n, lines)
     broken = {r['chain']: r for r in rows if ' at 9999' in r['chain']}   # it came to its end, so the changes could be counted; now it is broken off before each of them
     if broken and not part:
         step = int(os.environ.get('SR_STRIDE') or 1)
@@ -1500,6 +1507,8 @@ def run_all(chains, n, lines):
 def named(group, all_, folders):
     """The chains of one part, or of all: "config" is what is in this file, the others are in paths_folders"""
     parts = {'config': every() if all_ else listed(), **(folders.groups() if all_ else folders.listed())}
+    if group and group not in parts:
+        sys.exit(f'There is no group {group}, but these: {", ".join(parts)}')
     return parts[group] if group else [c for p in parts.values() for c in p]
 
 
