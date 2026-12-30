@@ -851,7 +851,7 @@ class Folders(Case):
         status = self.clean(self.h.out)
         self.judge(name or args[0], args, before, after, said, code, status, was_on)
         at_home = {self.slots[p]: self.at_home(self.slots[p], before[p][-1], after[p][-1]) for p in self.slots if before[p][0] in ('folder', 'git', 'link')}
-        kept = [os.path.normcase(x.split(' ', 1)[1]) for x in (self.h.state() or {}).get('dir', [])]
+        kept = [f for _, f in self.dirs(self.h.state())]
         self.moved(name or args[0], {**{p: {} for p in self.folders()}, **at_home}, raw, self.h.out, daily is None and args[0] != 'run' and not self.after_break, broken=getattr(self, 'broken', False), told=all(os.path.normcase(os.path.realpath(p)) in kept for p in self.folders() if (p / paths.NOTE).is_file()))
         self.muted = False
 
@@ -1120,13 +1120,12 @@ class Folders(Case):
                     self.on_before, self.broken_target = was_on, self.target_of(args, was_on)
                 continue
             real = os.path.realpath(self.slots[place])
-            kept = [x for x in (now[skill] or {}).get('dir', []) if os.path.normcase(x.split(' ', 1)[1]) == os.path.normcase(real)]
-            row['places'][place]['kept'] = [x.split(' ', 1)[0] for x in kept]
+            kept = row['places'][place]['kept'] = [word for word, f in self.dirs(now[skill]) if f == os.path.normcase(real)]
             # A folder is one skill, whole, or it is not finished and that is said.
             changed = a != b
             if changed and ta[1] is None and a[0] not in ('nothing',) and not all(v in self.precious for v in a[-1].values()) and not (self.after_break and a == self.whole_before[place]) and not self.unfinished(status, said):
                 self.note(f'{name}: {place} holds neither this skill nor what was there: {sorted(a[-1])[:8]}')
-            if kept and not self.muted and 'up to date' in self.line(status, skill) and kept[0].startswith('ok') and not (a[0] == 'nothing' and 'are missing or empty' in status):
+            if kept and not self.muted and 'up to date' in self.line(status, skill) and kept[0] == 'ok' and not (a[0] == 'nothing' and 'are missing or empty' in status):
                 if ta[1] is None or b'a line of mine' in a[-1].get('SKILL.md', b'') and (place in self.addressed(name, args) or not was_on[skill]) or ta[3] and a[0] == 'folder' and [x for x in ta[3] if a[-1][x] not in self.precious and x not in self.known_besides(place, b)]:
                     self.note(f'{name}: says "up to date", but in {place} there is {ta[:3]} and besides {ta[3]}')
             may = None if self.after_break else self.may(name, args, place, b, tb, now, was_on)   # what is begun is finished or put back, whatever is asked for next
@@ -1162,22 +1161,27 @@ class Folders(Case):
                     self.note(f'{name}: nothing can be moved away from {place}, so it was left alone, and nobody says so')
             if b[0] == 'git' and a[0] == 'folder' and tb[1] and tb[1] == ta[1] and 'fork' not in self.lies.get(place, ''):
                 self.note(f'{name}: {place} was a clone of this very repository, now it is an ordinary folder')
-            refused = did == 'left' and place not in self.addressed(name, args) and (code and 'Nothing was changed' in said or self.after_break and 'Left alone: ~/' + '/'.join(NAMES[place]) in said)   # where nothing could be put into the places asked for, the others stay too
+            waits = did == 'left' and 'waits until' in said and any(word != 'ok' and f == os.path.normcase(real) for word, f in self.dirs(now[skill]))   # it comes with the version
+            refused = waits or did == 'left' and place not in self.addressed(name, args) and (code and 'Nothing was changed' in said or self.after_break and 'Left alone: ~/' + '/'.join(NAMES[place]) in said)   # where nothing could be put into the places asked for, the others stay too
             if may is not None and did not in may and not refused and not (self.unfinished(status, said) and (did == 'left' or ta[1] is None)) and not self.obstacle and not self.muted:   # a silent start is held against one that is not, in together_silent
                 self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}): {did}, but by the promises: {" or ".join(may)}')
         self.lost(name, after, row)
         self.beyond(name, row, now)
-        row['on'] = {k: dict(repo=v.get('repo'), waiting=bool(v.get('waiting')), dirs=len(v['dir']), way=len(v['way'])) for k, v in now.items() if v}
+        row['on'] = {k: dict(repo=v.get('repo'), waiting=bool(v.get('waiting')), dirs=len(v['dir']), begun=self.begun(v)) for k, v in now.items() if v}
         row['said'], row['status'] = said, status
         if not broken:
             self.true(name, args, before, after, said, code, status, now, was_on['demo'])
         row['lines'] = self.read_lines()
         self.seen.append(row)
 
+    def begun(self, state):
+        """Is there anything left to do of what was asked for?"""
+        return bool((state or {}).get('way')) or any(word != 'ok' for word, _ in self.dirs(state))
+
     def is_kept(self, place, was, who='any'):
         """Was this folder kept up to date, and with that skill in it?"""
         here = os.path.normcase(os.path.realpath(self.slots[place]))
-        return any(os.path.normcase(x.split(' ', 1)[1]) == here for x in (was or {}).get('dir', [])) and who in ('any', 'theirs' if was['repo'] == THEIRS else 'ours')
+        return any(f == here for _, f in self.dirs(was)) and who in ('any', 'theirs' if was['repo'] == THEIRS else 'ours')
 
     def hardly_ours(self, place, b):
         """An old version that the person has edited, with hardly anything in common with the ones to be installed: it counts as another skill"""
@@ -1223,7 +1227,7 @@ class Folders(Case):
             return
         target = self.target_of(args, was_on)
         if (b[0] == 'nothing' or self.goes_whole(name, args, place, b, tb, target, was_on)) and not (b[0] == 'git' and tb[1] == target and 'fork' not in self.lies.get(place, '')) and (ta[1] is None or ta[3]):
-            self.note(f'{name}: broken off, and {place} is neither what it was nor ours, nor empty: {sorted(a[-1])[:8]}')
+            self.note(f'{name}: broken off, and {place} is neither what it was nor ours, nor empty')
 
     def addressed(self, name, args):
         """The places that a command with an address is about"""
@@ -1250,7 +1254,7 @@ class Folders(Case):
         """What README and the decisions allow to come of a place, as judge writes it; None: they say nothing"""
         may = self.may_be(name, args, place, b, tb, now, was_on)
         was = was_on['demo'] or {}
-        if may and '://' not in ''.join(args[1:2]) and name not in ('remove', 'remove-all', 'uninstall') and (was.get('way') or any(x.startswith(('add ', 'new ')) for x in was.get('dir', []))):   # what was agreed to before is done now
+        if may and ('://' not in ''.join(args[1:2]) or place not in self.addressed(name, args) and self.target_of(args, was_on) == self.target_of((), was_on)) and name not in ('remove', 'remove-all', 'uninstall') and self.begun(was):   # what was agreed to before is done now
             target = 'theirs' if was.get('repo') == THEIRS else 'ours'
             may = [*may, 'left', *[f'{target} {i}{e}' for i in self.newest(target, name) for e in ('', ' under git', ' behind the link')], *(['nothing', 'folder'] if place == 'codex' else [])]
         if may and 'stranger' in self.versions and len(may) > ('left' in may):   # who has the name now is the source, once their address has been given
@@ -1265,7 +1269,7 @@ class Folders(Case):
             return None
         if name in ('remove', 'remove-all', 'uninstall'):
             was = was_on['demo'] or {}
-            if was.get('way') or any(x.startswith(('add ', 'new ')) for x in was.get('dir', [])):   # it finishes what was begun
+            if self.begun(was):   # it finishes what was begun
                 return ['left', *[f'{who} {i}' for who in ['theirs' if was['repo'] == THEIRS else 'ours'] for i in self.newest(who, name)]]
             return ['left']
         if name == 'add' and args[1] == 'second':
@@ -1286,7 +1290,7 @@ class Folders(Case):
             if self.lies.get('claude') == 'through a link' and meant & {'shared', 'claude'}:
                 meant |= {'shared', 'claude'}   # one folder, whichever of its names is given
             led = b[1]['to'] if lies == 'link' else os.path.realpath(self.slots[place])   # a link may have given way meanwhile
-            kept = any(os.path.normcase(x.split(' ', 1)[1]) == os.path.normcase(led) for x in (was_on['demo'] or {}).get('dir', []))
+            kept = any(f == os.path.normcase(led) for _, f in self.dirs(was_on['demo']))
             new = [f'{target} {i}' for i in self.newest(target, name)]
             behind = [x + e for x in new for e in ('', ' under git', ' behind the link')]
             if name == 'install' and place == 'shared' and args[2:] == ('codex',) and self.told('codex', self.row_before['codex'])[1] == target:
@@ -1336,9 +1340,9 @@ class Folders(Case):
             return ['left']
         target = 'theirs' if repo == THEIRS else 'ours'
         if lies in ('nothing', 'file') or not any(k == 'SKILL.md' for k in b[-1]):
-            return ['left', *([f'{target} {i}' for i in self.newest(target, name)] if (was_on['demo'] or {}).get('way') else [])]
+            return ['left', *([f'{target} {i}' for i in self.newest(target, name)] if self.begun(was_on['demo']) else [])]
         if who != target:
-            return ['left', *([f'{target} {i}' for i in self.newest(target, name)] if (was_on['demo'] or {}).get('way') else [])]
+            return ['left', *([f'{target} {i}' for i in self.newest(target, name)] if self.begun(was_on['demo']) else [])]
         if lies == 'link' and 'checkout' in self.lies.get(place, ''):
             return ['left']
         if self.hardly_ours(place, b) and name in ('add', 'add-all') and not was_on['demo']:
@@ -1416,11 +1420,11 @@ class Folders(Case):
             b, a = before[place], after[place]
             ta = self.told(place, a)
             here = os.path.realpath(self.slots[place])
-            kept = any(os.path.normcase(x.split(' ', 1)[1]) == os.path.normcase(here) for x in on['dir'])
+            kept = any(f == os.path.normcase(here) for _, f in self.dirs(on))
             meant = place in self.lies and place in self.addressed(name, args)
             leads = self.clean(str(here)).replace('\\', '/')
             if a[0] != 'nothing' and not kept and short(place) not in text and leads not in text.replace('\\', '/') and ('SKILL.md' in a[-1] or meant and (a[-1] or a[0] == 'link')):
-                self.unfinished(status, said) or 'switched off or gone' in status or 'a new version waits' in status and any(x.startswith('add ') for x in on['dir']) or self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}) is not kept up to date, and nobody says so')
+                self.unfinished(status, said) or 'switched off or gone' in status or 'a new version waits' in status and any(word == 'add' for word, _ in self.dirs(on)) or self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}) is not kept up to date, and nobody says so')
             if self.after_break:   # by now it may be a mixture
                 b = self.whole_before[place]
             other = self.told(place, b)[1]
@@ -1456,7 +1460,7 @@ class Folders(Case):
         if name in ('add', 'install') and '://' in args[1] and on and on['repo'] != (was or {}).get('repo'):
             for place, b in before.items():
                 other = self.told(place, b)[1]
-                if b[0] in ('folder', 'git') and 'SKILL.md' in b[-1] and b == after[place] and other != ('theirs' if THEIRS in args[1] else 'ours') and not (was and other == ('theirs' if was['repo'] == THEIRS else 'ours')) and any(x.startswith('add ') and os.path.normcase(x[4:]) == os.path.normcase(os.path.realpath(self.slots[place])) for x in on['dir']) and not re.search('What lies there now stays|still has', said) and self.clean(str(self.slots[place])).replace('\\', '/') not in said.replace('\\', '/'):
+                if b[0] in ('folder', 'git') and 'SKILL.md' in b[-1] and b == after[place] and other != ('theirs' if THEIRS in args[1] else 'ours') and not (was and other == ('theirs' if was['repo'] == THEIRS else 'ours')) and ('add', os.path.normcase(os.path.realpath(self.slots[place]))) in self.dirs(on) and not re.search('What lies there now stays|still has', said) and self.clean(str(self.slots[place])).replace('\\', '/') not in said.replace('\\', '/'):
                     self.note(f'{name}: another skill in {place} will give way later, and the answer does not say so')
         if re.search(r'not found in|Traceback|Exception|: line \d+:', text):
             self.note(f'{name}: an error on the screen: {said[:200]}')
@@ -1499,7 +1503,7 @@ class Folders(Case):
             self.note(f'the day after that says something else: {seen} >> {self.seen[-1]["status"]}')
         for place, was in self.now_seen.items():
             n = self.told(place, was)[2]
-            if was[0] == 'folder' and self.told(place, was)[1] == 'ours' and self.is_kept(place, self.h.state(), 'ours') and not self.gone and 'stranger' not in self.versions and n < len(self.versions['ours']) and self.versions['ours'][n - 1][0] != self.versions['ours'][-1][0] and '~/' + '/'.join(NAMES[place]) not in self.seen[-1]['status'] and 'copies stay' not in self.seen[-1]['status'] and 'unfit version' not in self.text and 'theirs' not in str(self.told(place, was)):
+            if was[0] == 'folder' and self.told(place, was)[1] == 'ours' and self.is_kept(place, self.h.state(), 'ours') and not self.gone and 'stranger' not in self.versions and n < len(self.versions['ours']) and self.versions['ours'][n - 1][0] != self.versions['ours'][-1][0] and '~/' + '/'.join(NAMES[place]) not in self.seen[-1]['status'] and not re.search('copies stay|switched off or gone', self.seen[-1]['status']) and 'unfit version' not in self.text and 'theirs' not in str(self.told(place, was)):
                 self.note(f'in the end there is still version {n} in {place}, and nobody says why')
         if 'ot finished' in self.seen[-1]['status'] and not re.search('clone|repository|worktree|fork', self.kind) and 'clones there' not in self.text:
             self.note(f'it does not come to an end: {self.seen[-1]["status"]}')

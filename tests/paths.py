@@ -411,7 +411,8 @@ class Case:
             self.show_again()
             self.git('checkout', '-q', 'HEAD', '--', CONFIG)
         else:
-            (self.main / CONFIG).write_bytes(data(self.all[base][CONFIG]))
+            if CONFIG in self.all[base]:   # else theirs has been moved away, and there is nothing to take back
+                (self.main / CONFIG).write_bytes(data(self.all[base][CONFIG]))
         self.mine = None
         self.hand = []
 
@@ -518,7 +519,7 @@ class Case:
         unsent = {c for c in self.copies if away[c][1] or self.unsent(c)}
         self.agreed |= {k for c in self.copies for k in away[c][0]} if daily is None and '://' in ''.join(args) else set()
         world.asked.clear()
-        dirs = {os.path.normcase(os.path.realpath(x.split(' ', 1)[1])) for x in (self.h.state() or {}).get('dir', [])}
+        dirs = {f for _, f in self.dirs(self.h.state())}
         self.knew = {c for c in self.copies if os.path.normcase(os.path.realpath(c)) in dirs}
         named = {'universal': AGENTS, 'claude-code': CLAUDE}
         self.repairs = [self.h.path(named[x], 'demo') for x in args[2:] if x in named] if args[:1] == ('install',) and daily is None else []
@@ -619,7 +620,7 @@ class Case:
                 self.note('(the program was not killed: it had ended)')
         self.mending = True
         self.moved('wait broken off', {c: self.at_home(c, trees[c], self.tree(c)) for c in self.copies}, '', None, False, broken=True)
-        if 'dir new' not in (self.h.root / 'demo/state').read_text(encoding='utf-8'):
+        if all(word == 'ok' for word, _ in self.dirs(self.h.state())):
             self.note('(the update was not under way)')
         self.half = {k: v for k, v in self.tree(self.main).items() if v != old.get(k) and k in new and v == data(new[k])}
         if not self.half:
@@ -917,6 +918,12 @@ class Case:
                     wipe(d)
 
     after_break = False
+
+    @staticmethod
+    def dirs(state):
+        """[(what is to be done with it, a folder)] of the state, by both its forms: "dir WORD FOLDER", and "dir WORD WITH FOLDER" since it knows of moving"""
+        rows = [re.match(r'(\S+) (?:\S+ (?=/|[A-Za-z]:[\\/]))?(.+)', x).groups() for x in (state or {}).get('dir', [])]
+        return [(word, os.path.normcase(os.path.realpath(f))) for word, f in rows]
 
     def all_here(self):
         return {v for c in self.copies for v in self.tree(c).values()}
