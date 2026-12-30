@@ -1164,11 +1164,13 @@ def compare(one, other):
     """Do both scripts do and say the same? A command to be copied is written in another way on each system."""
     others, differ = {r['chain']: r for r in other}, 0
     alike = lambda s: re.sub(r'(If you know it|To begin|To take that back[^:]*|To keep that one): .*?(?= \| |$)', r'\1', json.dumps(outcome(s, 0)[:3], ensure_ascii=False)) + str(outcome(s, 0)[3])
+    called = lambda s: re.sub(r"""("~/\.skill-refresher/skill-refresher\.sh"|'[A-Z]:/(?:[^']|'\\'')*?/\.bin/skill-refresher'|curl -fsSL \S+ \| sh -s --|powershell -c "& \(\[scriptblock\]::Create\(\(irm \S+\)\)\)) ?([^|"]*)"?""", r'PROGRAM \2',
+                              ' >> '.join([str(s['code']), s['said'], s['status']])) + json.dumps(outcome(s, 0)[3:])
     for r in one:
         for s, t in zip(r['seen'], others.get(r['chain'], r)['seen']):
-            if (json.dumps(outcome(s, 0)) != json.dumps(outcome(t, 0)) if 'places' in s else alike(s) != alike(t)):
+            if (called(s) != called(t) if 'places' in s else alike(s) != alike(t)):
                 differ += 1
-                print(r['chain'], '', alike(s), alike(t), '', sep='\n')
+                print(r['chain'], '', (called if 'places' in s else alike)(s), (called if 'places' in s else alike)(t), '', sep='\n')
                 break
     print(f'compared: {sum(r["chain"] in others for r in one)}, not alike: {differ}')
 

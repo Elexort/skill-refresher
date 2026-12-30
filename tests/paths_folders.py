@@ -1135,6 +1135,9 @@ class Folders(Case):
             left = [str(p.relative_to(self.h.dir)).replace(os.sep, '/') for p in self.h.dir.rglob('.skill-refresher*') if p != self.h.root and '.program' not in p.relative_to(self.h.dir).parts]
             if left and not self.obstacle and not self.unfinished(row['status'], row['said']):
                 self.note(f'{name}: left behind {left}')
+            for place, p in self.slots.items():
+                if self.lies.get(place, 'nothing') == 'nothing' and p.is_dir() and not p.is_symlink() and not os.listdir(p) and not self.obstacle and not self.unfinished(row['status'], row['said']):
+                    self.note(f'{name}: an empty folder is left in {place}')
             if os.listdir(self.h.temp):
                 self.note(f'{name}: left in the temporary folder {os.listdir(self.h.temp)[:4]}')
                 wipe(self.h.temp); self.h.temp.mkdir()
@@ -1294,7 +1297,7 @@ def together(whole, broken):
             odd.setdefault(re.sub(r'\d+', 'N', o), []).append((n, r['last'], o))
         if r['seen']:
             p = r['seen'][max(r['ended'], 1) - 1]['places']
-            ends.setdefault('; '.join(f'{k}: ' + (f'{v["now"][1]} {v["now"][2]}' if v['now'][1] else v['now'][0]) + (f' and {v["now"][3]}' if v['now'][1] and v['now'][3] else '') for k, v in p.items() if v['now'][0] != 'nothing'), []).append(n)
+            ends.setdefault('; '.join(f'{k}: ' + (f'{v["now"][1]} {v["now"][2]}' if v['now'][1] else 'an empty folder' if v['now'][0] == 'folder' and not v['now'][3] else v['now'][0]) + (f' and {v["now"][3]}' if v['now'][1] and v['now'][3] else '') for k, v in p.items() if v['now'][0] != 'nothing'), []).append(n)
     return {**whole, 'chain': whole['chain'].replace(' broken at 9999', ' broken anywhere'), 'ends': ends,
             'odd': whole['odd'] + [f'broken at {[x[0] for x in v][:12]}, the first before "{v[0][1]}": {v[0][2]}' for v in odd.values()]}
 

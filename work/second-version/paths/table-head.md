@@ -1,6 +1,6 @@
 # Whatever can lie in a skill's folder, and happen to it
 
-The second table beside `config.md`. 739 chains, 60 of them with a break (2,919 places in all), on commit 12a103c, run in Linux; WINDOWS. Made by `tests/paths_folders.py`; what is odd is explained in `findings.md`, "see 35" is its number 35.
+The second table beside `config.md`. 739 chains, 60 of them with a break (2,919 places in all), on commit 12a103c, run in Linux; on Windows a sample: every fourth of those without a break (160), and nearly all with one (56) at every ninth place. Windows came to the same everywhere, but where a file is in use, which it locks and Linux does not. Made by `tests/paths_folders.py`; what is odd is explained in `findings.md`, "see 35" is its number 35.
 
 **How it was tried.** As in `config.md`: a made-up home folder, a stand-in for GitHub with real git repositories and a clock that can be moved. The skill is `demo` of maker; other/demo is another skill of the same name, wholly different. Every version changes SKILL.md, a script and a table, brings a file and takes the
 one before away. "Long out of date": of its SKILL.md less than half is still in the newest version. Files, commits, stashes and tags that are nowhere else are written down before, and looked for after every step. Two neighbours in the same folder, and what a link leads to, have to stay as they were.

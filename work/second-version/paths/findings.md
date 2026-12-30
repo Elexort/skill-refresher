@@ -4,7 +4,7 @@ Found by `tests/paths.py`, for the case of `config.md`: a file that comes with t
 35a62c3, then again on 5b3762f, which repairs some of them; each entry says how it stands there. Both scripts did and said the same in all chains, so every entry holds for both.
 
 **Still there on 5b3762f:** 1, what is left of 4, 5, 6, 7, 9 to 12, 14, 15 and 16. **Repaired by it, tried:** 2, 3, 8, 13 (but for one reason given), and 4 for a clone without a commit of the person's. The worst first in each part.
-**How the entries from 17 on stand on 12a103c,** tried again in Linux. **Open, to be mended before the trial: 35 (a loss) and 37 (half one skill, half the other).** Put right: 17 to 20, 22 to 25, 28 to 31, 33, 34, and 21 but for its second point; the answer of 32. Small and open: the second point of 21, 36. Stay as they are: 26, 27, 32 as decided.
+**How the entries from 17 on stand on 12a103c,** tried again in Linux. **35 (a loss) and 37 (half one skill, half the other) are open there and mended in 4e4c94f,** tried at every place of the break in Linux. Put right: 17 to 20, 22 to 25, 28 to 31, 33, 34, and 21 but for its second point; the answer of 32. Small and open: the second point of 21, 36, 38. Stay as they are: 26, 27, 32 as decided.
 
 ## Faults
 
@@ -118,6 +118,8 @@ The answer says only "another skill of the same name, or one changed by hand". B
 - `install` is no better, and nothing need have been there: on an empty computer `install` from maker is killed, then `install` with the address of other/demo: "Done", and in both programs maker's SKILL.md over the files of other/demo. The same `install` a second time puts it right.
 - When: at every break from the first file put in place to the end of the step (places 26 to 46 of 46 in Linux, 9 to 18 of 20 in Windows). Without a break between, going to and fro is right. Going to *another* source after an ordinary update that was broken off is right too.
 - Expected: what the finishing has just put there is the former skill's and goes with it. The chains: `old: on, other by address broken anywhere, on by address`, `old, claude other with own: on, install broken anywhere, other by address`.
+
+**38. An empty folder of the skill is left behind** (small; 12a103c, Linux). `install` is killed right after it has made the folder `demo` in a program that had none, before the first file is in it; then `remove` or `uninstall`: "It had not been installed yet", and the empty folder stays. A person would expect it gone, as the program made it. Nothing is lost.
 
 **32. An unedited copy of an old version stays a mixture for good if the author has rewritten the history** (an ordinary folder that something else installed; a6d346c, both twins; new with the rule for edited files: until c04a037 everything was written over).
 - The chain: version 1 lies there, nobody has edited it; the author replaces the history, version 2 is the only one now, with another SKILL.md, script and table and one file more; two days pass; `add demo`.
