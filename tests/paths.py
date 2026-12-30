@@ -902,9 +902,7 @@ class Case:
                     self.note(f'{name}: the note names what is not there: {bad}')
                 if where.exists() and self.one_by_one(names) is not None:   # a whole folder may be moved without looking into it
                     needless = [p.relative_to(where).as_posix() for p in new if p.is_relative_to(where)]
-                    texts = [there[w / 'SKILL.md'] for _, w in self.note_in(d) if w / 'SKILL.md' in there]   # one of no version: after a break nobody knows any more which it was, so nobody can tell an older file of the author's from an edit
-                    known = d in self.knew and not ((self.after_break or self.mending) and any(not self.is_theirs('SKILL.md', x) for x in texts))
-                    needless = [k for k in needless if (known and self.is_theirs(k, there[where / k])) or (d / k).is_file() and (d / k).read_bytes() == there[where / k]]
+                    needless = [k for k in needless if (d in self.knew and self.is_theirs(k, there[where / k])) or (d / k).is_file() and (d / k).read_bytes() == there[where / k]]
                     if needless:
                         self.note(f'{name}: was moved away without need: {needless}')
                 if asked_for and any(p.is_relative_to(where) for p in new) and str(where) not in raw.replace('\\\\?\\', ''):
@@ -1431,7 +1429,10 @@ def main():
             return default
         i = args.index(name)
         args.pop(i)
-        return args.pop(i) if i < len(args) else sys.exit(f'{name}: what?\n\n{__doc__}')
+        if i == len(args) or args[i].startswith('--'):
+            test.clean()
+            sys.exit(f'{name}: what?\n\n{__doc__}')
+        return args.pop(i)
     known = set(re.findall(r'--[a-z]+', __doc__)) | {'--part'}
     if unknown := [a for a in args if a.startswith('-') and a not in known]:   # else it would start the whole table
         test.clean()
@@ -1508,6 +1509,7 @@ def named(group, all_, folders):
     """The chains of one part, or of all: "config" is what is in this file, the others are in paths_folders"""
     parts = {'config': every() if all_ else listed(), **(folders.groups() if all_ else folders.listed())}
     if group and group not in parts:
+        test.clean()
         sys.exit(f'There is no group {group}, but these: {", ".join(parts)}')
     return parts[group] if group else [c for p in parts.values() for c in p]
 

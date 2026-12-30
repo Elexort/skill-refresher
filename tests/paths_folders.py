@@ -829,7 +829,7 @@ class Folders(Case):
         if silence:
             self.hush(silence)
         was_on = {k: self.h.state(k) for k in ('demo', 'second')}
-        self.knew = {self.slots[p] for p in self.slots if self.is_kept(p, was_on['second' if p == 'second' else 'demo'])}
+        self.knew = {self.slots[p] for p in self.slots if self.is_kept(p, (self.on_at_first if self.after_break else was_on)['second' if p == 'second' else 'demo'])}   # after a break: before it (the first of several), for since then the state names folders whose version nobody knows
         if daily is not None:
             world.later(daily)
             ran = False
@@ -1119,6 +1119,8 @@ class Folders(Case):
             if broken:
                 self.half_way(name, args, place, b, a, tb, ta, was_on)
                 self.at_kill[place] = a
+                if not self.after_break:
+                    self.on_at_first = was_on
                 if not self.after_break or self.target_of(args, was_on) != self.broken_target:
                     self.on_before, self.broken_target, self.whole_before = was_on, self.target_of(args, was_on), before
                 continue
@@ -1170,8 +1172,8 @@ class Folders(Case):
                 self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}): {did}, but by the promises: {" or ".join(may)}')
         self.lost(name, after, row)
         self.beyond(name, row, now)
-        self.besides |= {p: a[3] for p in self.slots if (a := self.told(p, after[p]))[1]}
-        self.came_from = {p: a[1] for p in self.slots if (a := self.told(p, after[p]))[1] and self.is_kept(p, now['demo']) and (self.is_kept(p, now['demo'], a[1]) or self.came_from.get(p) == a[1])}
+        self.besides |= {p: [k for k in a[3] if not broken or k in self.whole_before[p][-1]] for p in self.slots if (a := self.told(p, after[p]))[1]}   # not what a kill has left there of another skill
+        self.came_from = self.came_from if broken else {p: a[1] for p in self.slots if (a := self.told(p, after[p]))[1] and self.is_kept(p, now['demo'], but=('in', 'out')) and (self.is_kept(p, now['demo'], a[1]) or self.came_from.get(p) == a[1])}
         row['on'] = {k: dict(repo=v.get('repo'), waiting=bool(v.get('waiting')), dirs=len(v['dir']), begun=self.begun(v)) for k, v in now.items() if v}
         row['said'], row['status'] = said, status
         if not broken:
@@ -1183,15 +1185,16 @@ class Folders(Case):
         """Is there anything left to do of what was asked for?"""
         return bool((state or {}).get('way')) or any(word != 'ok' for word, _ in self.dirs(state))
 
-    def is_kept(self, place, was, who='any'):
-        """Was this folder kept up to date, and with that skill in it? Not one that has been written down to give way as a whole ("in", "out")"""
+    def is_kept(self, place, was, who='any', but=()):
+        """Was this folder kept up to date, and with that skill in it? but: not with one of these words in the state"""
         here = os.path.normcase(os.path.realpath(self.slots[place]))
-        return any(f == here and word not in ('in', 'out') for word, f in self.dirs(was)) and who in ('any', 'theirs' if was['repo'] == THEIRS else 'ours')
+        return any(f == here and word not in but for word, f in self.dirs(was)) and who in ('any', 'theirs' if was['repo'] == THEIRS else 'ours')
 
     def hardly_ours(self, place, b):
         """An old version that the person has edited, with hardly anything in common with the ones to be installed: it counts as another skill"""
         text = b[-1].get('SKILL.md', b'') if b[0] == 'folder' else b''
-        return 'far behind' in self.kind and b'a line of mine' in text and data(self.versions['ours'][0][0]['SKILL.md']) in text
+        first = self.versions['ours'][0][0]['SKILL.md']
+        return 'far behind' in self.kind and b'a line of mine' in text and data(first) in text and self.versions['ours'][-1][0]['SKILL.md'] != first
 
     @staticmethod
     def target_of(args, was_on):
@@ -1205,7 +1208,8 @@ class Folders(Case):
             return False
         if b[0] == 'git':
             return True
-        if self.is_kept(place, was_on['demo'], tb[1]) or self.is_kept(place, was_on['demo']) and self.came_from.get(place) == tb[1]:   # or the new version of the other source has to wait
+        give_way = 'in', 'out'   # it has been written down that this one goes as a whole
+        if self.is_kept(place, was_on['demo'], tb[1], give_way) or self.is_kept(place, was_on['demo'], but=give_way) and self.came_from.get(place) == tb[1]:   # or the new version of the other source has to wait
             return False
         return tb[1] != target or self.hardly_ours(place, b)
 
@@ -1215,8 +1219,6 @@ class Folders(Case):
             return
         if self.goes_whole(name, args, place, b, tb, ta[1], was_on) or place == 'codex' and a[0] == 'nothing' and b[0] in ('folder', 'git'):
             self.former[place] = b
-            if ta[3] and tb[1] == ta[1] and self.hardly_ours(place, b) and any((t := self.told(p, x))[1:3] == ('ours', 1) and 'SKILL.md' not in t[3] for p, x in self.row_before.items() if p != place):
-                return   # like the text of another copy here, which is exactly a version: the promises do not say whether that counts, and in pieces less is moved
             files = {k: v for k, v in b[-1].items() if not k.endswith('/') and k != '.git'}
             if ta[3]:
                 self.note(f'{name}: another skill has come to {place}, and beside it there lies still {ta[3]}')
@@ -1231,11 +1233,14 @@ class Folders(Case):
 
     def half_way(self, name, args, place, b, a, tb, ta, was_on):
         """The start was killed: a folder that gives way is there whole, or ours is, or none. Only an update goes file by file, and what comes to an empty place: there SKILL.md is the last"""
-        if b[0] == 'nothing' and ('SKILL.md' not in a[-1] or ta[1] and all(k.startswith('.skill-refresher/') for k in ta[3])):
+        if (self.whole_before[place] if self.after_break else b)[0] == 'nothing' and ('SKILL.md' not in a[-1] or ta[1] and all(k.startswith('.skill-refresher/') for k in ta[3])):
             return
         if a == b or a[0] in ('nothing', 'link') or all(k.startswith('.skill-refresher/') for k in a[-1]) or self.after_break and a == self.whole_before[place]:
             return
         target = self.target_of(args, was_on)
+        if self.after_break and target == self.broken_target:   # the second in a row: what was there before the first
+            b, was_on = self.whole_before[place], self.on_before
+            tb = self.told(place, b)
         if (b[0] == 'nothing' or self.goes_whole(name, args, place, b, tb, target, was_on)) and not (b[0] == 'git' and tb[1] == target and 'fork' not in self.lies.get(place, '')) and (ta[1] is None or ta[3]):
             self.note(f'{name}: broken off, and {place} is neither what it was nor ours, nor empty')
 
@@ -1461,7 +1466,7 @@ class Folders(Case):
             if code and not self.after_break and any(before[p] != after[p] for p in self.slots) and not self.unfinished(status, said):
                 self.note(f'{name}: exit code {code}, and yet something has changed')
         for d in re.findall(r'\d{4}-\d\d-\d\d', self.h.out):
-            if 'waits until ' + d in self.h.out and time.mktime(time.strptime(d, '%Y-%m-%d')) + 86400 < world.now():
+            if 'waits until ' + d in self.h.out and not self.muted and time.mktime(time.strptime(d, '%Y-%m-%d')) + 86400 < world.now():
                 self.note(f'{name}: "waits until" a day that has passed')
         if self.after_break and 'is in no folder of a known program' in said and any(after[p][-1] and not self.told(p, after[p])[1] for p in self.slots):
             self.note(f'{name}: "in no folder", and it is half done')
@@ -1495,9 +1500,10 @@ class Folders(Case):
         was, seen = self.snapshot(), self.seen[-1]['status']
         self.at_step = len(self.steps) + 1
         self.day()
+        self.after_break = self.after_break and 'it was broken off' in self.seen[-1]['status']
         calm = lambda t: re.sub(r'last checked \S+', '', t).replace('The skill has only just been turned on. ', '')
         waits = (self.h.state() or {}).get('waiting')
-        hindered = self.steps[-1] in ('install', 'on', 'other by address', 'on by address', 'day', 'wait', 'comes', 'again', 'install other') and any(s in ('no network', 'files do not come', 'no git', 'in use') for s in self.steps) or re.search(' (broken|silent|refused) at', self.text)
+        hindered = self.steps[-1] in ('install', 'on', 'other by address', 'on by address', 'day', 'wait', 'comes', 'again', 'install other') and any(s in ('no network', 'files do not come', 'no git', 'in use') for s in self.steps) or re.search(' (broken|silent|refused|cut off) at', self.text)
         self.steps.append('(day)')
         if self.snapshot() != was and not hindered and not self.linked and 'deletes folder' not in self.text:
             self.note(f'the next day changes the folders although nothing has happened: {[p for p in was if was[p] != self.snapshot()[p]]}')
@@ -1544,8 +1550,8 @@ class Folders(Case):
             self.after_break = self.after_break and 'it was broken off' in self.seen[-1]['status']
             return
         self.kill_at = int(m[2])
-        if not self.after_break:   # after two breaks in a row it is held against what was there before the first
-            self.whole_before = self.snapshot()
+        there = self.snapshot()   # after two breaks in a row it is held against what was there before the first, but for what the person has done since
+        self.whole_before = there if not self.after_break else {p: there[p] if p not in self.at_kill and self.told(p, there[p])[1] else v for p, v in self.whole_before.items()}
         if m[1] in ('comes', 'wait', 'day'):
             if m[1] == 'comes':
                 self.day_alone()
@@ -1643,7 +1649,7 @@ def together_silent(whole, silent):
     whole_said = lambda row: re.split(r' \| |(?<=\.) ', re.sub('did not answer, or there is no network', 'did not answer', row['said'] + ' | ' + row['status']))
     for r in silent:
         n, notes = int(re.findall(r' (?:silent|refused|cut off) at (\d+)', r['chain'])[-1]), list(r['odd'])
-        never.discard(plainly(r['last']))
+        never -= {plainly(q) for q in (r['asked'][n - 1:] if ' cut off at' in r['chain'] else [r['last']])}
         i = next((i for i, s in enumerate(r['seen']) if s['muted']), None)
         if i is not None and len(whole['seen']) > i:
             s, w = r['seen'][i], whole['seen'][i]
