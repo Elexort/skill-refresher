@@ -201,3 +201,15 @@ ships empty is no damage.
 - **37, half one skill and half the other:** what the finishing has just put there belongs to the former source, SKILL.md too, and goes with it when the person goes back. In the end each folder holds one skill whole, or what was there before, whatever the place of the break and whichever way the person goes afterwards.
 
 From here on only a loss, a folder left half done or a promise of README that is broken is mended before the developer's trial; whatever else is found is named, for `ROADMAP.md`.
+
+**Decided on 30 December, on `paths/second-look.md`** (a reader who had not seen the program held all 643 rows of `table.md` against README). None of these needs a break; they come in before your last whole suite:
+1. **`install --all` and "Choose all" mean every program, also one that reads the shared folder and has the skill in a folder of its own** (`~/.codex/skills`). There the outcome and the words are those of the same program named by itself. Today (tried on 37f2bc6): a copy of this very skill with a line added in SKILL.md stays old and is called "another skill of the same name or one changed by hand"
+   (row 75), though a wholly different skill in the same place goes; a clone of a fork stays with its commit, and nothing is said (201); a link is followed and what lies behind it is changed, instead of the link giving way (79); the answer does not name the program whose own copy was updated (73, 74, 197, 199, 202). It is `[ $has = all ] ||` in `survey`, as far as I see.
+   A folder without SKILL.md, a file or a dead link there is named as "left alone", as it is anywhere else (47, 51, 77, 78).
+2. **Of what was only a link the answer says just that**, not also "What was there before was another skill of the same name, or one changed by hand" (53, 54, 96, 98, 112, 113, 122).
+3. **Why a folder under git is left alone:** first whose it is. Without an address another skill's clone or the person's own repository would never give way, so "push them or take them back" helps nothing (177, 178, 180): the plain sentence. And "…, and the version comes" is untrue where a command was refused (241, 276): say what to do "first", which is true in both cases.
+4. **Another repository under the same name** (367 to 377): the number tells. `add NAME`, instead of "there is no public repository X": the one that the skill is from is gone, and one that has the name now is another. `add ADDRESS`, where the former source had the same name and another number: the answer says that this is another repository than until now and that the former one is gone. Words only; the
+   address goes on being the truth.
+5. **README.** "anything else that the version does not have stays, and is named once in the answer": the program names it only where it is not certain whether it is the person's or left over from an older version; that is better, so mend the sentence. "When it updates": the days are counted from the check that first saw the version.
+
+If one of 1 to 4 turns out to need more than some twenty lines a script, leave it out and tell me. The rest of that list goes to `ROADMAP.md`; I write it there.
