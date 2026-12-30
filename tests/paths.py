@@ -163,7 +163,7 @@ class Case:
         self.mending = False   # an update has been broken off, and is not finished yet
         self.forgotten = []
         self.agreed = set()   # the commits of the person's that were there when an address was given
-        self.by_its_log, self.looked = {}, None   # by_its_log: {commit: since when it has been there by the log of a branch that was not the main one then}; looked: when a check last had an answer
+        self.new_main, self.switched = False, set()   # is another branch the main one since the last check? What the next check sees for the first time then: its days count from that check, whatever the log says
         self.noted = {}                        # commit: from when its days are counted
         self.half = {}                         # what an update that was broken off has put there
         self.warned = set()
@@ -307,7 +307,7 @@ class Case:
         self.head_is(c, files)
 
     def head_is(self, c, files):
-        at_host(self.r.dir, 'update-ref', 'refs/heads/main', c)
+        at_host(self.r.dir, 'update-ref', f'refs/heads/{self.r.main}', c)
         self.r.files = {**{self.under + k: v for k, v in files.items()}, **({} if self.git_kind else {'README.md': 'x'})}
         self.r.log.append((world.now(), c))
 
@@ -323,13 +323,28 @@ class Case:
             self.there_before[self.versions[-1][0]] = self.versions[-3][2]
 
     def another_branch(self):
-        """Another main branch from now on, with a new version and a log of its own: in that the version has lain for five days"""
-        n = self.n
-        self._new(new=True)
-        assert self.n == n + 1
-        c, files, now = self.versions[-1]
-        self.r.log = [(now - 5 * 86400, c)]
-        self.by_its_log[c] = now - 5 * 86400
+        """Another branch is the main one from now on; it has had a new version for five days"""
+        self.n += 1
+        files = version(self.n, self.config())
+        c = self.r.push({**{k: None for k in self.r.files}, **{self.under + k: v for k, v in files.items()}, **({} if self.git_kind else {'README.md': 'x'})}, ago=5, to=f'side{self.n}')
+        self.r.switch(f'side{self.n}')
+        self.versions.append((c, files, world.now()))
+        self.all[c] = files
+        self.new_main = True
+
+    def branch_renamed(self):
+        """The main branch has another name from now on, and nothing else is new"""
+        self.r.rename(f'name{len(self.steps)}{self.n}')
+        self.new_main = True
+
+    def branch_anew(self):
+        """The main branch is made anew under its name, with a new version; its log begins now"""
+        self.n += 1
+        files = version(self.n, self.config())
+        self.r.new_branch({**{self.under + k: v for k, v in files.items()}, **({} if self.git_kind else {'README.md': 'x'})})
+        self.forgotten = [*self.all.values()]
+        self.versions.append((self.r.head, files, world.now()))
+        self.all[self.r.head] = files
 
     def old_date(self):
         """a new version, pushed now, whose commit says that it is a month old"""
@@ -566,8 +581,6 @@ class Case:
             self.h.do('status')
         status = self.clean(self.h.out) if ask else 'a new version waits'
         self.judge(name or args[0], before, at, old, away, asked, after, said, code, status)
-        if not world.down and (name or args[0]) not in ('remove', 'uninstall'):
-            self.looked = world.now()
         self.moved(name or args[0], {c: self.at_home(c, before[c], after[c]) for c in self.copies}, raw, self.h.out if ask else None, daily is None)
         self.mending = self.mending and 'not finished' in status
 
@@ -964,8 +977,6 @@ class Case:
 
     def since(self, v):
         """When was this version pushed? If it has only been moved, counted from the first of the same files in a row"""
-        if v[0] in self.by_its_log:
-            return max(self.by_its_log[v[0]], self.looked or 0)   # for the days on which nobody has looked, only that log can tell
         i = self.versions.index(v)
         while i and self.versions[i - 1][1] == v[1]:
             i -= 1
@@ -976,13 +987,17 @@ class Case:
         now = world.now()
         for c in set(self.noted) - {v[0] for v in self.versions} if not world.down else ():
             del self.noted[c]   # withdrawn, and a check has seen that
+        fresh = {v[0] for v in self.versions if v[0] not in self.noted}
+        if self.new_main and self.knew and not world.down:
+            self.switched |= fresh
+        self.new_main = self.new_main and world.down
         for v in self.versions if not world.down else ():
-            self.noted.setdefault(v[0], self.since(v) if name in ('add', 'add-all', 'install') else now - (now - self.since(v)) // 86400 * 86400 if BY_LOG else now)
+            self.noted.setdefault(v[0], self.since(v) if name in ('add', 'add-all', 'install') and not self.knew else now if v[0] in self.switched else now - (now - self.since(v)) // 86400 * 86400 if BY_LOG else now)
         return [v for v in self.versions if v[0] in self.noted and now - self.noted[v[0]] >= WAIT]
 
     def may_come(self, ripe):
         """The commits of the versions that need not wait any more, by either count"""
-        return {v[0] for v in ripe} | {v[0] for v in self.versions if BY_LOG is None and world.now() - self.there_before.get(v[0], v[2]) >= WAIT or world.now() - self.since(v) >= WAIT}
+        return {v[0] for v in ripe} | {v[0] for v in self.versions if BY_LOG is None and world.now() - self.there_before.get(v[0], v[2]) >= WAIT or world.now() - self.since(v) >= WAIT and not (self.knew and v[0] in self.switched)}
 
     def note(self, what):
         if what not in self.odd:
@@ -1282,9 +1297,11 @@ DATES = """
     on, old date, install       | on, edit, old date, install    | on, old date, day, wait     | on, old date, day, install | on, edit skill, old date, install                  | on, old date, again
     old date, new version, on   | old date, one day, on by address, day                        | new version, days pass, old date, on by address    | new version, days pass, old date, install, comes"""
 BRANCHES = """
-    on, another branch, day, day, wait          | on, days pass, another branch, day                | on, day, another branch, half a day, day, wait      | another branch, on, wait
-    on, days pass, another branch, look         | on, new version, day, withdrawn, day            | on, new version, day, undone, day, wait
-    on, new version, day, another branch, day, wait                                                  | on, edit, another branch, day, wait"""
+    on, another branch, day, day, wait          | on, days pass, another branch, day, day, wait   | on, day, another branch, half a day, day, wait      | another branch, on, wait
+    on, another branch, days pass, day, wait    | on, new version, day, another branch, day, wait | on, edit, another branch, day, wait                 | another branch, days pass, on
+    on, new version, day, branch renamed, day, wait                | on, new version, days pass, branch renamed, day, day, wait       | on, branch renamed, day, wait     | on, branch renamed, new version, day, wait
+    on, branch renamed, new version, days pass, day                | new version, days pass, branch renamed, on    | on, branch anew, half a day, day, day   | on, days pass, branch anew, half a day, day, day, wait
+    on, branch anew, days pass, day             | on, new version, comes, another branch, comes, withdrawn, comes"""
 MOVES = """
     on, edit, new version, day, moves, day      | on, new version, day, moves, day, wait      | on, new version, days pass, moves, day, wait      | on, new version, moves, days pass, day, wait         | new version, moves, days pass, on, comes"""   # not a clone: where the skill is the whole repository, it cannot be led on into a folder of it
 
@@ -1337,7 +1354,7 @@ def every():
 
 
 def by_file():
-    return [f'plain: {c}' for c in split(HELD)] + [f'{k}: {c}' for k in ('two versions', 'middle plain') for c in split(FIRSTS) if k == 'middle plain' or 'copy there' not in c] + [f'{k}: {c}' for k in ('plain', 'clone') for c in split(WAITS)] + [f'plain: {c}' for c in split(MOVES) + split(BRANCHES)] + [f'{k}: {c}' for k in ('plain', 'two plain', 'two versions', 'clone') for c in split(DATES) if k in ('plain', 'clone') or 'edit skill' not in c]
+    return [f'plain: {c}' for c in split(HELD)] + [f'{k}: {c}' for k in ('two versions', 'middle plain') for c in split(FIRSTS) if k == 'middle plain' or 'copy there' not in c] + [f'{k}: {c}' for k in ('plain', 'clone') for c in split(WAITS)] + [f'plain: {c}' for c in split(MOVES)] + [f'{k}: {c}' for k in ('plain', 'clone') for c in split(BRANCHES)] + [f'{k}: {c}' for k in ('plain', 'two plain', 'two versions', 'clone') for c in split(DATES) if k in ('plain', 'clone') or 'edit skill' not in c]
 
 
 def listed():

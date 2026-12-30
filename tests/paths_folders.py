@@ -355,7 +355,7 @@ class Folders(Case):
         self.main_is(c, files) if c else self.publish('ours', files=files)
 
     def main_is(self, c, files):
-        at_host(self.r.dir, 'update-ref', 'refs/heads/main', c)
+        at_host(self.r.dir, 'update-ref', f'refs/heads/{self.r.main}', c)
         self.r.files = {**{k: v for k, v in self.r.files.items() if not k.startswith(self.under)}, **{self.under + k: v for k, v in files.items()}}
         self.r.log.append((world.now(), c))
         self.versions['ours'].append((files, world.now()))
