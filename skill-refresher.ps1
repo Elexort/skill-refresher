@@ -1282,7 +1282,7 @@ function Update-Folders {   # sets Unasked, if there was no answer about a new o
 }
 function Test-Copies {   # which copies of a skill that is not on are not from the source? Their folders into $G.Strange. 'some' are from there, 'strange': none is, 'silent': no answer, 'none' can be updated, says in $G.Wrong why
     foreach ($k in $Lists + 'Now') { $X[$k] = @() }
-    $X.Judging = $true; Update-Folders; $X.Judging = $false
+    Update-Folders
     $G.Strange = @($X.other | Where-Object { $_.Was -ne 'link' -and -not (Test-Path -LiteralPath "$($_.Path)\.git") } | ForEach-Object { $_.Path })
     if ($X.Unasked) { return 'silent' }
     if ($X.dir) { return 'some' }
@@ -2745,7 +2745,7 @@ function Test-Targets {   # what is in the folders of $G.Into already? Those tha
             $ways = @(if ($G.Replacing) { Get-BegunWays }); $begun = @(if ($G.Replacing) { Get-BegunAdds $ways }); [void](Read-State "$folder\none"); $X.Skill = $keep.Skill; $X.dir = $begun; $X.way = $ways   # what a broken off start has begun is ours
         }
         foreach ($k in 'host', 'repo', 'path', 'id', 'Now') { $X[$k] = $keep[$k] }
-        $X.Judging = $true; $X.Adding = $true; Update-Folders
+        $X.Adding = $true; Update-Folders
         $dir = @($X.dir); $links = @($X.other | Where-Object { $_.Was -eq 'link' } | ForEach-Object { $_.Path }); $silent = $X.Unasked; $ways = $X.way
         $begun = @($ways | Where-Object { $_.To -eq 'in' -and (Test-GivesWay $_.Path 'in') } | ForEach-Object { $_.Path })
     } finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }

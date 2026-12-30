@@ -1186,7 +1186,7 @@ look() {   # sets unasked, if there was no answer about a new one: it is asked a
 }
 judge() {   # which copies of a skill that is not on are not from the source? Their folders into $T/strange. 1: none is from there, 2: no answer, 3: none of them can be updated, says in wrong why
     for k in $LISTS now; do : > "$T/$k"; done
-    judging=1; look; judging=; wrong=
+    look; wrong=
     awk '$1 != "link" { sub(/^[^ ]* /, ""); print }' "$T/other" | while IFS= read -r d; do [ -e "$d/.git" ] || echo "$d"; done > "$T/strange"
     [ -z "$unasked" ] || return 2
     [ ! -s "$T/dir" ] || return 0
@@ -2557,7 +2557,7 @@ survey() {   # what is in the folders of $T/into already? Those that ours can go
         load "$S" && alike_names "$host $repo" "$was_at" && { [ -z "$now_id" ] || [ "$id" = "$now_id" ]; } || {
             begun_only; for k in $LISTS now; do : > "$T/$k"; done; [ -z "$replacing" ] || { cp "$T/add.was" "$T/dir"; cp "$T/way.was" "$T/way"; }   # what a broken off start has begun is ours
         }
-        mv "$T/now.was" "$T/now"; host=$now_host repo=$now_repo path=$was_in id=$now_id judging=1 adding=1; look; [ -z "$unasked" ]
+        mv "$T/now.was" "$T/now"; host=$now_host repo=$now_repo path=$was_in id=$now_id adding=1; look; [ -z "$unasked" ]
     ) || return 1
     for k in free strange taken odd gives outs; do : > "$T/$k"; done
     from_there=; ! grep -q -e '^ok ' -e '^new ' "$T/dir" || from_there=1

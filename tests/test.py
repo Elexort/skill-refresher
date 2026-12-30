@@ -5055,6 +5055,14 @@ def names_of_programs():
         wipe(h.path(one, 'demo'))
 
 
+ONLY_SH = {'Or paste the address of the skill\'s page', 'Paste the address of the skill\'s page', 'Run this instead', 'The lines between', 'They do no harm', 'Windows has a script of its own', 'cannot be made', 'cannot write to',
+           'delete them by hand if you like', 'is not supported', 'it works for one user', 'launchctl is missing', 'run it without sudo', 'takes them out', 'the address of', 'there is no place for temporary files',
+           'there is no room for temporary files', 'they have been changed, or the file cannot be written to', 'was not found'}
+ONLY_PS = {'In WSL install the one for Linux', 'Keeps the agent skill', 'PowerShell is restricted on this machine', 'Repeat the command in a few minutes', 'Task Scheduler is not running', 'Type a number from the list',
+           'Windows 10 version 1809 or newer is needed', 'a link to where somebody develops it', 'a policy forbids scripts on this machine', 'is too long for this Windows', 'links to where somebody develops them',
+           'the address of the skill\'s page', 'the path of', 'this one is for Windows', 'turn on automatic updates of'}
+
+
 @scenario
 def both_scripts():
     sh, ps = ((HERE / f'{NAME}.{e}').read_text(encoding='utf-8') for e in ('sh', 'ps1'))
@@ -5067,6 +5075,9 @@ def both_scripts():
     check('which that check finds', [w.split(': ')[1] for w in names.kept(sh.replace('rows= all_read= only_like=', 'rows= only_like='))] == ['$all_read is what the last call has left'])
     check('in the .ps1 no function has a variable of its own with the name of a constant', not list(names.hidden(ps)), list(names.hidden(ps)))
     check('and that check finds one', list(names.hidden(ps.replace('\nfunction Get-Unbroken($Text)', '\nfunction Get-Unbroken($own)'))) == ['Get-Unbroken hides $own'])
+    here, there = names.said(sh), names.said(ps)
+    check('they say the same to people, but for what is true of one system only', here - there == ONLY_SH and there - here == ONLY_PS and len(here & there) > 250,
+          f'only in the sh script, or no more: {sorted((here - there) ^ ONLY_SH)}; only in the .ps1, or no more: {sorted((there - here) ^ ONLY_PS)}')
     twice = [f for s, one in ((sh, r'(?m)^(\w+)\(\)'), (ps, r'(?m)^function ([\w-]+)')) for f, n in collections.Counter(re.findall(one, s)).items() if n > 1]
     check('no function is there twice', not twice, twice)
     version = re.search(r'(?m)^VERSION=(\d+\.\d+\.\d+)$', sh)[1]

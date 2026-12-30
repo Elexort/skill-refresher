@@ -8,9 +8,9 @@ anew when it is its turn, the lead has changed it twice); then `work/loose-ends/
 
 ## In
 
-(0).
+(0), (1).
 
 ## Next
 
-(1).
+(2).
 
