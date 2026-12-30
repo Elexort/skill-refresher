@@ -170,6 +170,7 @@ class Folders(Case):
         self.copies = {p: 'plain' for p in self.slots.values()}
         self.turned, self.is_on, self.said_before = None, None, ''
         self.obstacle = bool(self.linked)   # only the person can take the link away
+        self.told_lost = set()
         self.refuses = False   # nothing can be put into the folder for temporary files
         self.seen_away, self.unnoted, self.former = set(), set(), {}   # former: {place: what lay there when it was last moved away whole}
         self.stays = {}   # {place: what nothing may change there}
@@ -1154,7 +1155,7 @@ class Folders(Case):
 
     def whole_or_not(self, name, args, place, b, a, tb, ta, was_on, status, said):
         """Another skill goes with all that lies in its folder; in a copy of this one, what is the person's own stays"""
-        if a == b or self.after_break or self.unfinished(status, said) or a[0] == 'link' or b[0] == 'git' == a[0]:
+        if a == b or self.after_break or ta[1] is None and self.unfinished(status, said) or a[0] == 'link' or b[0] == 'git' == a[0]:
             return
         if self.goes_whole(name, args, place, b, tb, ta[1], was_on) or place == 'codex' and a[0] == 'nothing' and b[0] in ('folder', 'git'):
             self.former[place] = b
@@ -1311,6 +1312,7 @@ class Folders(Case):
                 continue
             row.setdefault('gone', []).append([place, what or 'the file'])
             self.note(f'{name}: LOST {what or "the file"} in {place}')
+            self.told_lost.add(text)
             del self.precious[text]
         repositories = [p.parent for d in {self.h.near, self.h.far} - {None} for p in d.rglob('.git')]
         for c, (place, what) in list(self.commits.items()):

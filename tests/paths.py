@@ -43,6 +43,9 @@ PAGE = {'plain': 'https://github.com/maker/skills/tree/main/skills/demo', 'clone
 PROBE = '[ -z "$SR_LINES" ] || { exec 9>>"$SR_LINES"; BASH_XTRACEFD=9; PS4=\'+$LINENO \'; set -x; }'
 
 
+BY_LOG = None   # The wait is counted by the site's log (README, "When it updates"): None, not built yet, so a version may come by either count; True, by the log alone
+
+
 def version(n, config):
     """Every version changes SKILL.md, a tool and a table, takes a file away and brings one. What changes is longer than TELLING in the scripts, or it would not count when they look for the version of a copy; what stays the same is shorter."""
     return {'SKILL.md': md('demo', *'abcdefgh', f'version {n}'), 'tool.sh': ('run', f'echo the tool of version {n}\n'), 'lib/table.txt': f'the table of version {n}\n', f'lib/part{n}.txt': f'only version {n} has this\n', 'data/same.txt': 'same\n', **config}
@@ -62,6 +65,7 @@ def is_link(p):
 
 
 NOTE = 'WHERE_ARE_MY_OLD_FILES.txt'
+WAIT = 2 * 86400 - 3 * 3600
 
 
 def movable(patched=test.patched):
@@ -143,6 +147,7 @@ def measured():
 
 
 class Case:
+    told_lost = frozenset()
     cleared, replaced = False, set()   # cleared: the system has cleared the folder for temporary files, and no daily run has come since
     KINDS = {'plain': 'an ordinary folder', 'clone': 'a clone', 'windows clone': 'a clone with Windows line ends', 'short clone': 'a clone of the last commit alone', 'linked clone': 'a clone elsewhere behind a link',
              'loose clone': 'a clone on no branch', 'two plain': 'ordinary folders in two programs, one edited', 'plain and clone': 'an ordinary folder and a clone, both edited',
@@ -175,6 +180,7 @@ class Case:
         self.noted = {}                        # commit: from when its days are counted
         self.half = {}                         # what an update that was broken off has put there
         self.warned = set()
+        self.again, self.back = {}, None   # again: {commit: when a version that was withdrawn and published again was there for the first time}; back: what `published again` brings
         self.seen_away, self.unnoted = set(), set()   # files in the folder for temporary files: seen there already; whose note has gone with the folder
         self.place()
         self.bystanders()
@@ -301,15 +307,30 @@ class Case:
         self.author({**self.versions[-1][1], **c})
 
     def undone(self):
+        self.back = self.versions[-1][1]
         self.author(self.versions[-2][1])
 
     def withdrawn(self):
         """main is set back by force to the commit before"""
-        self.versions.pop()
+        self.back = self.versions.pop()
         c, files, _ = self.versions[-1]
+        self.head_is(c, files)
+
+    def head_is(self, c, files):
         at_host(self.r.dir, 'update-ref', 'refs/heads/main', c)
         self.r.files = {**{self.under + k: v for k, v in files.items()}, **({} if self.git_kind else {'README.md': 'x'})}
         self.r.log.append((world.now(), c))
+
+    def published_again(self):
+        """what was withdrawn: the same commit by force, or by a commit more"""
+        if isinstance(self.back, tuple):
+            c, files, when = self.back
+            self.again[c] = when
+            self.versions.append((c, files, world.now()))
+            self.head_is(c, files)
+        else:
+            self.author(self.back)
+            self.again[self.versions[-1][0]] = self.versions[-3][2]
 
     def rewrites(self):
         self._new(new=True)
@@ -492,6 +513,12 @@ class Case:
     def days_pass(self):
         """the program is not on, or the computer is off"""
         world.later(5)
+
+    def one_day(self):
+        world.later(1)
+
+    def half_a_day(self):
+        world.later(.5)
 
     # ---- the program ----
     def program(self, *args, daily=None, name=None, ask=True):
@@ -849,7 +876,8 @@ class Case:
             for k, v in files.items():
                 at = [p for p, x in there.items() if x == v]
                 if not at:
-                    self.note(f'{name}: LOST what the person had in {k} of {self.clean(str(c))}')
+                    if v not in self.told_lost:
+                        self.note(f'{name}: LOST what the person had in {k} of {self.clean(str(c))}')
                 elif not broken and c.exists() and not any(self.is_named(p, notes) for p in at):
                     self.note(f'{name}: {k} was moved away, and the note does not say so')
         if broken:
@@ -891,10 +919,17 @@ class Case:
         return list(self.copies)
 
     def ripe(self, name):
-        """The versions whose time has come: counted from when the program first saw each, but if it is being turned on, from the push"""
+        """The versions whose time has come, so that they have to be put in: counted from when the program first saw each, less the whole days that it had lain there by then (BY_LOG); if it is being turned on, from the push"""
+        now = world.now()
+        for c in set(self.noted) - {v[0] for v in self.versions}:
+            del self.noted[c]   # withdrawn, and a check has seen that
         for v in self.versions if not world.down else ():
-            self.noted.setdefault(v[0], v[2] if name in ('add', 'add-all', 'install') else world.now())
-        return [v for v in self.versions if v[0] in self.noted and world.now() - self.noted[v[0]] >= 2 * 86400 - 3 * 3600]
+            self.noted.setdefault(v[0], v[2] if name in ('add', 'add-all', 'install') else now - (now - v[2]) // 86400 * 86400 if BY_LOG else now)
+        return [v for v in self.versions if v[0] in self.noted and now - self.noted[v[0]] >= WAIT]
+
+    def may_come(self, ripe):
+        """The commits of the versions that need not wait any more, by either count"""
+        return {v[0] for v in ripe} | {v[0] for v in self.versions if BY_LOG is None and world.now() - self.again.get(v[0], v[2]) >= WAIT or world.now() - v[2] >= WAIT}
 
     def note(self, what):
         if what not in self.odd:
@@ -971,7 +1006,7 @@ class Case:
         if any(x in status for x in ('Exception', 'Traceback')):
             self.note('an error on the screen')
         # A version that waits is not downloaded.
-        old = {v[0] for v in ripe} | {c for c in self.all if c not in [v[0] for v in self.versions]}
+        old = self.may_come(ripe) | {c for c in self.all if c not in [v[0] for v in self.versions]}
         young = [v[0] for v in self.versions if v[0] not in old]
         if name not in ('install',) and (any(y in q for y in young for q in asked) or young and self.git_kind and any(' fetch' in q for q in asked)):
             self.note(f'{name}: a version that waits was downloaded: {[self.clean(q) for q in asked][:3]}')
@@ -1159,6 +1194,15 @@ FIRSTS = """
     on, off, on | on, edit, off, on, theirs, comes"""
 
 
+# A version that comes while no check looks, stays, or is withdrawn for a while: a hacked one does so just while somebody fights over the repository
+WAITS = """
+    on, new version, days pass, day, wait       | on, new version, one day, day, day        | on, new version, days pass, new version, day, wait    | on, new version, half a day, day, wait
+    on, new version, days pass, withdrawn, one day, published again, half a day, day, wait            | on, new version, days pass, undone, one day, published again, half a day, day, wait
+    on, new version, day, withdrawn, day, published again, day, wait                                  | on, new version, day, undone, day, published again, day, wait
+    new version, days pass, withdrawn, one day, published again, half a day, on, comes                | new version, days pass, undone, one day, published again, half a day, on, comes
+    on, new version, days pass, day without network, day, wait"""
+
+
 def split(text):
     return [' '.join(x.split()) for row in text.strip().splitlines() for x in row.split('|') if x.strip()]
 
@@ -1207,7 +1251,7 @@ def every():
 
 
 def by_file():
-    return [f'plain: {c}' for c in split(HELD)] + [f'{k}: {c}' for k in ('two versions', 'middle plain') for c in split(FIRSTS) if k == 'middle plain' or 'copy there' not in c]
+    return [f'plain: {c}' for c in split(HELD)] + [f'{k}: {c}' for k in ('two versions', 'middle plain') for c in split(FIRSTS) if k == 'middle plain' or 'copy there' not in c] + [f'{k}: {c}' for k in ('plain', 'clone') for c in split(WAITS)]
 
 
 def listed():
