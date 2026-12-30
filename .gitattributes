@@ -1,1 +1,4 @@
 * text=auto eol=lf
+# GitHub's bar of languages shows what the program is written in. The tests are in Python, and nobody needs that to use the program.
+tests/** -linguist-detectable
+work/** -linguist-detectable
