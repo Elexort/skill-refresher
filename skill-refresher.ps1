@@ -1860,7 +1860,7 @@ function Show-Moved { foreach ($m in $G.Moved) { Get-MovedText $m.Folder $m.Name
 function Get-Beside($Folder) { "$([IO.Path]::GetDirectoryName($Folder))\.$Name.$([IO.Path]::GetFileName($Folder))" }
 function Switch-Skill($Folder, $Plan, $Got) {   # ours comes in the place of what is there; without Plan nothing does. Returns why not
     $by = Get-Beside $Folder; $link = Test-LinkAt $Folder
-    if (-not $link -and (Test-Path -LiteralPath "$Folder\.git")) { $why = Get-Unpushed $Folder; if (-not $why) { $why = Get-Tied $Folder }; if ($why) { return $why } }
+    if (-not $link -and (Test-Path -LiteralPath "$Folder\.git")) { $why = Get-Unsent $Folder; if ($why) { return $why } }
     if (Test-There $by) { return " cannot write there: $(Get-Short $by) is in the way" }
     try {
         [void][IO.Directory]::CreateDirectory($by)
@@ -1913,7 +1913,7 @@ function Move-Whole($Folder, $At, $Names) {   # what was there goes, and the not
 function Resume-All {   # whatever was broken off comes to its end; no host is asked. Returns what does not, for people
     foreach ($d in $X.dir) {
         if ($d.Was -in 'in', 'out') { $why = Resume-Switch $d.Path; $come = $G.HasCome }
-        elseif (Test-Path -LiteralPath "$($d.Path)\.git") { continue }
+        elseif (Test-Path -LiteralPath "$($d.Path)\.git") { $come = $false; $why = Restore-Clone $d.Path }
         else { $come = Test-File "$($d.Path)\.$Name\plan"; $why = Complete-Broken $d.Path }
         if ($why) { "$(Get-Unbroken $d.Path): $($why.TrimStart())." } elseif ($come) { $d.Was = 'new'; $d.With = $X.version; Add-Had $X.version $X.file }   # what a person changes there from now on is an edit of this version
     }
@@ -1929,106 +1929,63 @@ function Switch-Out {   # what gives way with nothing in its place goes last, wh
     })
 }
 function Remove-Link($Path) { (Get-Item -LiteralPath $Path -Force).Delete() }   # itself, and nothing of what it leads to
-function Invoke-Git($Folder, $Arguments, [switch]$Breakable, [switch]$Bytes) {   # asks this very folder's repository, whatever the environment says or lies above it. Git's index is left to the person's own git, and whether a file may be started is no edit. Breakable: a Ctrl+C may end it, even where nothing else may be broken off
+function Invoke-Git($Folder, $Arguments, [switch]$Breakable) {   # asks this very folder's repository, whatever the environment says or lies above it. Git's index is left to the person's own git, and whether a file may be started is no edit. Breakable: a Ctrl+C may end it, even where nothing else may be broken off
     $i = New-Object Diagnostics.ProcessStartInfo 'git.exe', "-C `"$Folder`" --work-tree=. -c core.fileMode=false -c core.quotePath=false -c diff.renames=false $Arguments"
     $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.RedirectStandardInput = $true; $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true
     $i.StandardOutputEncoding = $Utf8; $i.StandardErrorEncoding = $Utf8; $i.EnvironmentVariables['LC_ALL'] = 'C'; $i.EnvironmentVariables['GIT_TERMINAL_PROMPT'] = '0'; $i.EnvironmentVariables['GIT_ASKPASS'] = 'false'; $i.EnvironmentVariables['GIT_SSH_COMMAND'] = "$(if ($env:GIT_SSH_COMMAND) { $env:GIT_SSH_COMMAND } else { 'ssh' }) -oBatchMode=yes -oConnectTimeout=20"; $i.EnvironmentVariables['GIT_OPTIONAL_LOCKS'] = '0'
     foreach ($v in 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY') { $i.EnvironmentVariables.Remove($v) }
     $i.EnvironmentVariables['GIT_CEILING_DIRECTORIES'] = [IO.Path]::GetDirectoryName($Folder)
     try { $p = [Diagnostics.Process]::Start($i) } catch { return @{ Code = -1; Out = ''; Said = '' } }
-    $p.StandardInput.Close(); $said = $p.StandardError.ReadToEndAsync(); $raw = New-Object IO.MemoryStream
-    $out = if ($Bytes) { $p.StandardOutput.BaseStream.CopyToAsync($raw) } else { $p.StandardOutput.ReadToEndAsync() }
+    $p.StandardInput.Close(); $said = $p.StandardError.ReadToEndAsync(); $out = $p.StandardOutput.ReadToEndAsync()
     try { while (-not $p.WaitForExit(200)) { if ($Breakable -and $G.Held -and (Test-Break)) { break } } } finally { $ErrorActionPreference = 'Continue'; if (-not $p.HasExited) { & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $p.Id 2>&1 | Out-Null } }   # with its helpers: they would go on, and hold the folder. It complains of those that have just ended by themselves, and in 5.1 a complaint is thrown
     $p.WaitForExit()
-    if ($Bytes) { $out.Wait(); return @{ Code = $p.ExitCode; Out = $raw.ToArray() } }
     @{ Code = $p.ExitCode; Out = $out.Result; Said = $said.Result }
 }
 function Get-GitLines($Clone, $Arguments) { @((Invoke-Git $Clone $Arguments).Out -split '\n' | Where-Object { $_ }) }
 function Get-GitFile($Clone, $Kept) {   # where git keeps it; nothing if there is no answer
     $r = Invoke-Git $Clone "rev-parse --git-path $Kept"; if (-not $r.Code) { $f = $r.Out.Trim() -replace '/', '\'; if ([IO.Path]::IsPathRooted($f)) { $f } else { "$Clone\$f" } }
 }
-function Get-Unpushed($Clone, $Commit) {   # is there something in it that is nowhere else? An edit of a file that git knows, a commit, a stash; in its submodules too. New files do not count: they stay in any case. Whatever git cannot tell counts. Returns the reason to leave it alone, or nothing. Commit: one that is known to be published
+function Get-Unsent($Clone) {   # is there something in it that nobody else has, an edit of a file that git knows, a commit or a stash, or does another folder live from its repository? Then it stays where it is. New files do not count, they move with it. What git cannot tell counts. Returns the reason, or nothing
     if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { return 'git is not installed, so nobody can tell whether all in this folder is pushed, and it is left as it is' }
-    $silent = 'git gives no answer about this folder, so it is left as it is'
-    if ((Invoke-Git $Clone 'rev-parse -q --verify "HEAD^{commit}"').Code) { return $silent }
-    $why = Get-Stuck $Clone; if ($why) { return $why }
-    $edits = Invoke-Git $Clone 'status --porcelain --untracked-files=no --ignore-submodules=none'; $marked = Invoke-Git $Clone 'ls-files -v'
-    if ($edits.Code -or $marked.Code) { return $silent }
-    $why = 'there are changes in this folder that are not pushed, so it is left as it is; push them or take them back first'
-    # Of a file that git was told to pass over it does not say that it has been edited.
-    foreach ($m in $marked.Out -split '\n') { if ($m -cmatch '^[a-zS] (.+)$' -and (Test-Path -LiteralPath (Join-File $Clone $Matches[1]))) { return $why } }
-    if ($edits.Out -and -not (Test-Begun $Clone)) { return $why }
-    if (Test-Alone $Clone $Commit) { return $why }
-    $rows = @(Get-GitLines $Clone 'ls-files -s' | Where-Object { $_ -like '160000 *' })
-    # The repository of a submodule that is not checked out now is in there too.
-    $inThere = Get-GitFile $Clone 'modules'
-    if ($inThere -and (Test-Folder $inThere)) {
-        $parts = "$($rows | ForEach-Object { ($_ -split ' ')[1] })"
-        foreach ($h in [IO.Directory]::GetFiles($inThere, 'HEAD', 'AllDirectories')) { $d = [IO.Path]::GetDirectoryName($h); if ((Test-Folder "$d\objects") -and (Test-Alone $d $parts)) { return $why } }
-    }
-    foreach ($m in $rows) {
-        if ($m -match '^160000 (\w+) \d\t(.+)$') { $sub = Join-File $Clone $Matches[2]; if ((Test-Path -LiteralPath "$sub\.git") -and (Get-Unpushed $sub $Matches[1])) { return $why } }
-    }
-}
-function Get-WereThere($Clone) {   # commits that are published, though no remote branch may have them now: what this program has brought, and what the remote branches had before, by their journals
-    $log = Get-GitFile $Clone 'logs/HEAD'; $first = if ($log -and (Test-File $log)) { @([IO.File]::ReadAllLines($log))[0] }
-    $log = Get-GitFile $Clone 'shallow'; $cut = @(if ($log -and (Test-File $log)) { [IO.File]::ReadAllLines($log) })
-    "$(@(Get-Brought) + @(Get-Journal $Clone) + @(if ($first -match '^[0-9a-f]+ ([0-9a-f]+) .*\tclone: from ') { $Matches[1] }) + $cut | Select-Object -Unique)"   # a clone of one commit at a tag has no remote branch
+    $cut = if (Test-File "$Clone\.git\shallow") { [IO.File]::ReadAllLines("$Clone\.git\shallow") }   # a clone of one commit at a tag has no remote branch, but git notes where it was cut off
+    $edits = Invoke-Git $Clone 'status --porcelain --untracked-files=no'; $commits = Invoke-Git $Clone "rev-list -n 1 HEAD --branches --not --remotes $cut --"; $trees = Invoke-Git $Clone 'worktree list --porcelain'
+    if ($edits.Code -or $commits.Code -or $trees.Code) { return 'git gives no answer about this folder, so it is left as it is' }
+    if ($edits.Out -or $commits.Out -or -not (Invoke-Git $Clone 'rev-parse -q --verify refs/stash').Code) { return 'there are changes in this folder that are not pushed, so it is left as it is; push them or take them back first' }
+    if (-not (Test-Folder "$Clone\.git") -or @($trees.Out -split '\n' | Where-Object { $_ -clike 'worktree *' }).Count -ne 1) { 'it shares its repository with other folders (git worktree or submodule), so it is left as it is; git worktree prune forgets those that are gone' }
 }
 function Get-Brought {   # the versions that this program has brought
     $at = $X.version_at; if (-not $at) { $at = try { [IO.File]::ReadAllLines("$Root\$($X.Skill)\state") | Where-Object { $_ -cmatch '^version_at ' } | ForEach-Object { $_.Substring(11) } } catch { } }
     @($at, ("$($X.changed)" -split '\.\.\.')[0]) | Where-Object { $_ -match '^[0-9a-f]{40,64}$' }
 }
-function Get-Journal($Clone, $Remote) {   # which commits its remote branches have had
-    $j = Get-GitFile $Clone "logs/refs/remotes$(if ($Remote) { "/$Remote" })"
-    $files = @(if ($j -and (Test-Folder $j)) { [IO.Directory]::GetFiles($j, '*', 'AllDirectories') } elseif ($j -and (Test-File $j)) { $j })
-    if ($files) { $files | ForEach-Object { [IO.File]::ReadAllLines($_) } | ForEach-Object { ($_ -split ' ')[0, 1] } | Where-Object { $_ -match '^[0-9a-f]{40,64}$' -and $_ -notmatch '^0+$' } | Select-Object -Last 300 }
+function Get-Journal($Clone, $Branch) {   # which commits this branch of a remote has had
+    $j = Get-GitFile $Clone "logs/refs/remotes/$Branch"
+    if ($j -and (Test-File $j)) { [IO.File]::ReadAllLines($j) | ForEach-Object { ($_ -split ' ')[0, 1] } | Where-Object { $_ -match '^[0-9a-f]{40,64}$' -and $_ -notmatch '^0+$' } | Select-Object -Last 300 }
 }
 function Test-Ancestor($Clone, $First, $Then) { (Invoke-Git $Clone "merge-base --is-ancestor $First $Then").Code -eq 0 }   # does the history of the second have the first?
 $Cannot = ' some of its files could not be replaced: another program is using them, or they may not be changed'
-function Get-ByWhom($Clone, $Commit) {   # which files are not as in HEAD, and which of these, Persons, are not as in this commit either? $null: no answer
-    if ((Invoke-Git $Clone "rev-parse -q --verify `"$Commit^{commit}`"").Code) { return }
-    $names = @{}
-    foreach ($k in @('edits', 'HEAD'), @('staged', '--cached HEAD'), @('differ', $Commit), @('stagedBy', "--cached $Commit")) {
-        $r = Invoke-Git $Clone "diff --name-only $($k[1]) --"; if ($r.Code) { return }
-        $names[$k[0]] = @($r.Out -split '\n' | Where-Object { $_ })
-    }
-    $staged = @($names.staged | Where-Object { $_ -cin $names.stagedBy }); $all = @($names.edits + $names.staged | Select-Object -Unique)
-    $persons = @($all | Where-Object { $_ -cin $names.differ -or $_ -cin $staged })
-    # Git deletes a file before it writes the new one: whoever ended it there has left nothing, or the beginning.
-    if ((Invoke-Git $Clone "rev-parse -q --verify refs/$Name/$Commit").Code -eq 0) {
-        $changes = @(Get-GitLines $Clone "diff --name-only HEAD $Commit"); $persons = @($persons | Where-Object { $_ -cnotin $changes -or $_ -cin $staged -or -not (Test-CutOff $Clone $Commit $_) })
-    }
-    @{ Edits = $all; Persons = $persons }
-}
-function Test-CutOff($Clone, $Commit, $File) {   # is it not there, or only the beginning of what the commit has?
-    $q = Join-File $Clone $File; if (-not (Test-Path -LiteralPath $q) -and -not (Test-LinkAt $q)) { return $true }
-    if (-not (Test-File $q) -or (Test-LinkAt $q) -or (Test-Behind $Clone $File)) { return $false }
-    try { $is = [IO.File]::ReadAllBytes($q) } catch { return $false }
-    if (-not $is.Length) { return $true }
-    $whole = (Invoke-Git $Clone "cat-file --filters `"$($Commit):$File`"" -Bytes).Out; if ($whole.Length -lt $is.Length) { return $false }
-    [BitConverter]::ToString($whole, 0, $is.Length) -ceq [BitConverter]::ToString($is)
-}
-function Test-Begun($Clone) {   # are the edits nothing but files that this program was putting there when it was broken off?
-    $unknown = $null
-    foreach ($c in @($X.version_at) + @(Get-BegunAt $Clone) | Where-Object { $_ }) {
-        $who = Get-ByWhom $Clone $c; if (-not $who) { continue }
-        $unknown = @($who.Persons | Where-Object { $null -eq $unknown -or $_ -cin $unknown }); if (-not $unknown.Count) { return $true }
-    }
-    $false
-}
 function Get-BegunAt($Clone) { Get-GitLines $Clone "for-each-ref --format=%(objectname) refs/$Name" }   # the versions that it was being brought to and has not come to. The clone itself remembers them: by then the state may know of a later one only
 function Clear-Begun($Clone) { foreach ($r in @(Get-GitLines $Clone "for-each-ref --format=%(refname) refs/$Name")) { [void](Invoke-Git $Clone "update-ref -d $r") } }
-function Undo-Begun($Clone) {   # files that another version had brought when it was broken off, there or on the way back, are again as in HEAD; else they would pass for the person's edits. Returns why not, if not all of them are
+function Restore-Clone($Clone) {   # an update of it that was broken off is taken back, so that it can begin anew: the files between the two versions are again as in HEAD. What is neither's is moved away. Returns why not, if not all of them are
     foreach ($c in @(Get-BegunAt $Clone)) {
-        $who = Get-ByWhom $Clone $c; if (-not $who) { continue }
-        foreach ($f in $who.Edits) {
-            if ($f -cin $who.Persons) { continue }
-            if (-not (Test-SameAs $Clone $c $f) -and -not (Test-CutOff $Clone $c $f)) { continue }   # one that both have taken out of git is not named, though the person has kept their own
-            [void](Invoke-Git $Clone "--literal-pathspecs reset -q HEAD -- `"$f`""); [void](Invoke-Git $Clone "--literal-pathspecs checkout -q -- `"$f`"")
-            if ((Invoke-Git $Clone "--literal-pathspecs diff --quiet HEAD -- `"$f`"").Code) { return $Cannot }
+        $why = Get-Stuck $Clone; if ($why) { return $why }
+        $came = @(Get-GitLines $Clone "diff --name-only --diff-filter=A HEAD $c"); $leaves = @(Get-GitLines $Clone "diff --name-only --diff-filter=D HEAD $c")
+        $theirs = @(); $back = @(foreach ($f in @(Get-GitLines $Clone "diff --name-only HEAD $c")) {
+            $q = Join-File $Clone $f; $file = Test-File $q
+            if (((Test-There $q) -or (Test-Behind $Clone $f)) -and -not ($file -and -not (Test-LinkAt $q) -and -not (New-Object IO.FileInfo $q).Length) -and -not (Test-SameAs $Clone 'HEAD' $f) -and -not (Test-SameAs $Clone $c $f)) {
+                if ($file -and $f -cin $leaves) { continue }   # the version does not have it: what the person has made of it is in nobody's way
+                if ((Test-LinkAt $q) -or -not (Test-Folder $q)) { $theirs += $f }
+            }
+            $f
+        })
+        if ($theirs) { $why = Set-Files $Clone @{ Away = $theirs }; if ($why) { return $why } }
+        foreach ($f in $came) {
+            [void](Invoke-Git $Clone "--literal-pathspecs reset -q HEAD -- `"$f`""); $q = Join-File $Clone $f
+            try { [IO.File]::Delete($q) } catch { if (-not (Test-Folder $q)) { return $Cannot } }
+            while (($q = [IO.Path]::GetDirectoryName($q)) -ne $Clone) { try { [IO.Directory]::Delete($q) } catch { break } }
         }
-        foreach ($f in @(Get-GitLines $Clone "diff --name-only --diff-filter=A HEAD $c")) { if ((Test-SameAs $Clone $c $f) -or (Test-CutOff $Clone $c $f)) { try { [IO.File]::Delete((Join-File $Clone $f)) } catch { return $Cannot } } }
+        $back = @($back | Where-Object { $_ -cnotin $came })
+        foreach ($f in $back) { [void](Invoke-Git $Clone "--literal-pathspecs reset -q HEAD -- `"$f`""); [void](Invoke-Git $Clone "--literal-pathspecs checkout -q -- `"$f`"") }
+        if (@(Get-GitLines $Clone 'diff --name-only HEAD' | Where-Object { $_ -cin $back })) { return $Cannot }
         [void](Invoke-Git $Clone "update-ref -d refs/$Name/$c")
     }
 }
@@ -2036,33 +1993,7 @@ function Test-SameAs($Clone, $Commit, $File) {   # is this file there, and as in
     $q = Join-File $Clone $File
     (Test-File $q) -and -not (Test-LinkAt $q) -and -not (Test-Behind $Clone $File) -and (Invoke-Git $Clone "hash-object -- `"$File`"").Out -ceq (Invoke-Git $Clone "rev-parse `"$($Commit):$File`"").Out
 }
-function Test-Alone($Clone, $Known) {   # is there a stash in its repository, or a commit that no remote branch has? One on no branch may be only in another folder that works with it. Known: commits known to be published. No answer counts as yes
-    if ((Invoke-Git $Clone 'rev-parse -q --verify refs/stash').Code -eq 0) { return $true }
-    $heads = @(Get-GitLines $Clone 'worktree list --porcelain' | Where-Object { $_ -cmatch '^HEAD ' -and $_ -notmatch '^HEAD 0+$' } | ForEach-Object { $_.Substring(5) })
-    $but = "$("$Known" -split ' ' | Where-Object { $_ } | ForEach-Object { "^$_" })"
-    (Test-Unpublished $Clone anywhere "HEAD $heads --branches $but") -or (Test-TaggedHere $Clone $but)
-}
-function Test-TaggedHere($Clone, $But) {   # is there a commit that only a tag has, and none that its remotes have too? They are asked only then: the author may have deleted the branch of a release
-    if (-not (Test-Unpublished $Clone anywhere "--tags $But")) { return $false }
-    $loose = @{}; $theirs = @{}
-    $r = Invoke-Git $Clone "rev-list --ignore-missing --tags $But --not --remotes $(Get-WereThere $Clone) --"; if ($r.Code) { return $true }
-    foreach ($l in $r.Out -split '\n') { $loose[$l] = 1 }
-    $r = Invoke-Git $Clone 'remote'; if ($r.Code) { return $true }
-    foreach ($n in @($r.Out -split '\n' | Where-Object { $_ })) {
-        $a = Invoke-Git $Clone "$FromRemote ls-remote --tags `"$n`"" -Breakable; if ($a.Code) { return $true }
-        foreach ($l in $a.Out -split '\n') { $theirs[($l -split '\t')[0]] = 1 }
-    }
-    $r = Invoke-Git $Clone 'show-ref --tags -d'; if ($r.Code) { return $true }
-    foreach ($l in @($r.Out -split '\n' | Where-Object { $_ })) { $c = ($l -split ' ')[0]; if ($loose[$c] -and -not $theirs[$c]) { return $true } }
-    $false
-}
 $FromRemote = '-c credential.helper= -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60'   # for what needs the network: no window for a login, and an end to waiting
-function Get-Tied($Clone) {   # are there other folders that live from its repository? Without it they would be dead. One on a drive that is not there now is locked. Returns the reason to leave it alone
-    if (Test-Folder "$Clone\.git") {
-        $others = @(Get-GitLines $Clone 'worktree list --porcelain' | Where-Object { $_ -cmatch '^(worktree|locked)\b' } | Select-Object -Skip 1 | Where-Object { $_ -clike 'locked*' -or (Test-Folder $_.Substring(9)) })
-        if ($others) { 'other folders work with the repository in this one (git worktree), so it is left as it is until those are gone' }
-    }
-}
 function Get-Stuck($Clone) {   # is git at work there, did it leave its lock, or is something of the person's half done? Returns what to say
     $lock = Get-GitFile $Clone 'index.lock'
     if ($lock -and (Test-Path -LiteralPath $lock)) { "git is at work in this folder, or was broken off there; if no git is running, delete $(Get-Short $lock)"; return }
@@ -2076,7 +2007,8 @@ function Get-ChangedByBoth($Clone) {   # a file that the version changes and the
     @(@(Get-GitLines $Clone 'diff --name-only HEAD' | Where-Object { $_ -cin $differ }) + $marked | Where-Object { $_ -and $_ -cin $new -and ((Test-Path -LiteralPath (Join-File $Clone $_)) -or (Test-LinkAt (Join-File $Clone $_))) })[0]
 }
 function Update-Clone($Folder) {   # a clone belongs to git: it brings the version, and what the person has edited stays, or it is refused. Returns why not
-    if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { return Get-Unpushed $Folder }
+    if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { return Get-Unsent $Folder }
+    $why = Restore-Clone $Folder; if ($why) { return $why }
     $at = $X.version_at
     # A clone is whole at any moment of this, so this one may be broken off.
     if ((Invoke-Git $Folder "$FromRemote fetch -q $Web$($X.host)/$($X.repo).git $at" -Breakable).Code) { return ' git could not fetch the new version' }
@@ -2084,10 +2016,10 @@ function Update-Clone($Folder) {   # a clone belongs to git: it brings the versi
     [Array]::Sort([string[]]@($rows | ForEach-Object { $_.File }), $rows, [StringComparer]::Ordinal)
     if ((Get-Version $rows) -ne $X.version) { return ' git has fetched something else than the version expected' }
     if (-not (Test-Ancestor $Folder $at 'HEAD')) {   # else it has this version, or a person has pulled a later one
-        $why = Get-Stuck $Folder; if (-not $why) { $why = Undo-Begun $Folder }; if ($why) { return $why }
+        $why = Get-Stuck $Folder; if ($why) { return $why }
         $from = (Invoke-Git $Folder 'rev-parse HEAD').Out.Trim(); $branch = (Invoke-Git $Folder 'symbolic-ref -q --short HEAD').Out.Trim(); $toBranch = $branch
         if (-not (Test-Ancestor $Folder 'HEAD' $at)) {
-            if (Test-Unpublished $Folder source HEAD) { return "it has commits that are not in $(Get-Shown $X.Branch) of $(Get-Label), so it is left as it is; merge the new version into them, or give the address of the skill to go over to its version, once all that is yours is pushed" }
+            if (Test-OwnCommits $Folder) { return "it has commits that are not in $(Get-Shown $X.Branch) of $(Get-Label), so it is left as it is; merge the new version into them, or give the address of the skill to go over to its version, once all that is yours is pushed" }
             # The author has rewritten the history. Which of the two is later only the dates can tell, and it never goes back.
             $when = { param($Of) [long](Invoke-Git $Folder "log --no-show-signature -1 --format=%ct $Of").Out }
             if ((& $when 'HEAD') -gt (& $when $at)) { return }
@@ -2097,7 +2029,7 @@ function Update-Clone($Folder) {   # a clone belongs to git: it brings the versi
         # All or nothing: else a file that could not be replaced would pass for one that the person has edited.
         [void](Invoke-Git $Folder "update-ref refs/$Name/$at $at")
         $why = Set-Commit $Folder $at $toBranch; if ($why) { [void](Invoke-Git $Folder "update-ref refs/$Name/$from $from"); if (-not (Set-Commit $Folder $from $branch)) { Clear-Begun $Folder }; return $why }
-    } elseif (@(Get-BegunAt $Folder)) { $why = Get-Stuck $Folder; if (-not $why) { $why = Undo-Begun $Folder }; if ($why) { return $why } }
+    }
     Clear-Begun $Folder
     # Its own remote branch goes on to the version too, as with git pull, or its git would call what we have brought not pushed.
     if ($X.Branch) {
@@ -2146,9 +2078,8 @@ function Get-SourceHas($Clone) {   # what the source has published for everybody
     }
     Get-Brought
 }
-function Test-Unpublished($Clone, $Where, $Revisions) {   # has one of these a commit that the source does not have, or that is not known to be anywhere else? Where: source or anywhere. No answer counts as yes
-    $has = if ($Where -eq 'source') { "$(@(Get-SourceHas $Clone))" } else { "--remotes $(Get-WereThere $Clone)" }
-    $r = Invoke-Git $Clone "rev-list --ignore-missing -n 1 $Revisions --not $has --"   # "--": in the repository of a submodule HEAD is a file too
+function Test-OwnCommits($Clone) {   # has it a commit that the source never had for everybody? No answer counts as yes
+    $r = Invoke-Git $Clone "rev-list --ignore-missing -n 1 HEAD --not $(@(Get-SourceHas $Clone)) --"
     [bool]($r.Code -or $r.Out.Trim())
 }
 
@@ -2280,7 +2211,7 @@ function Get-GoesOver($Folder) {   # the folders of the state at hand that still
         if ($d.Was -eq 'ok') { $with = $X.version }
         if (-not (Test-File "$p\SKILL.md")) { continue }
         $go = $p -notin $places
-        if (Test-Path -LiteralPath "$p\.git") { if ((Get-Unpushed $p) -or (Get-Tied $p)) { continue }; $go = $true }
+        if (Test-Path -LiteralPath "$p\.git") { if (Get-Unsent $p) { continue }; $go = $true }
         else {
             $h = try { @(Get-Hashes "$p\SKILL.md") } catch { continue }
             if (-not @(@($X.file) + $X.had | Where-Object { $_.File -ceq 'SKILL.md' -and $_.Hash -in $h }) -and -not (Test-Alike "$Folder\SKILL.md" "$p\SKILL.md")) { continue }
@@ -2584,7 +2515,7 @@ function Write-Result {   # what a command says when a skill is on
 }
 function Write-LeftAlone($Indent) {
     foreach ($o in $X.other) {
-        $why = if ($o.Was -ne 'link' -and (Test-Path -LiteralPath "$($o.Path)\.git") -and ($G.Replacing -or -not (Get-Command git.exe -ErrorAction SilentlyContinue) -or @(Get-RemotesThere $o.Path))) { $w = Get-Unpushed $o.Path; if (-not $w -and $G.Replacing) { $w = Get-Tied $o.Path }; $w }
+        $why = if ($o.Was -ne 'link' -and (Test-Path -LiteralPath "$($o.Path)\.git") -and ($G.Replacing -or -not (Get-Command git.exe -ErrorAction SilentlyContinue) -or @(Get-RemotesThere $o.Path))) { Get-Unsent $o.Path }
         Write-Out "${Indent}Left alone: $(Get-Short $o.Path)$(if ($why) { ". $(Get-Capital $why)" } elseif ($o.Was -eq 'link') { ', a link to where somebody develops the skill' } else { ', another skill of the same name or one changed by hand' })."
     }
     if ($X.UntilNow -and -not $G.Replacing -and @($X.other | Where-Object { $_.Was -ne 'link' })) { Write-Out "${Indent}Until now $($X.Skill) was kept up to date from $($X.UntilNow). It can have one source only, so what is from there is not updated any more." }
@@ -2748,7 +2679,7 @@ function Test-Targets {   # what is in the folders of $G.Into already? Those tha
         elseif ($leadsOut) { if (-not (Add-Way 'in' $p $links $meant)) { continue } }
         elseif ($real -in $kept) {
             if ($clone) {   # commits of the person's that are pushed elsewhere: git does not bring such a clone to the version
-                if ($G.Replacing -and (Test-Unpublished $real source HEAD) -and -not (Test-Unpublished $real anywhere HEAD) -and -not (Add-Way 'in' $p $links $meant)) { continue }
+                if ($G.Replacing -and (Test-OwnCommits $real) -and -not (Get-Unsent $real) -and -not (Add-Way 'in' $p $links $meant)) { continue }
             } elseif (-not $text) { $G.Gives = Set-Dir $G.Gives (New-Dir 'add' '-' $real) } elseif ($G.Repair) { $G.Gives = Set-Dir $G.Gives (New-Dir 'all' '?' $real) }
         } elseif (-not $text) { $G.Odd += Get-NoSkill $t; continue }
         elseif (& $edited $real) { $G.Gives = Set-Dir $G.Gives (New-Dir 'yes' @(Get-Hashes "$real\SKILL.md")[0] $real) }
@@ -2773,7 +2704,7 @@ function Add-Way($To, $Folder, $Links, $Meant) {   # may the other skill in this
     if ((Test-LinkAt $t) -and ($To -eq 'out' -or $real -notin $Meant -or -not (Test-Path -LiteralPath $real))) { $w = New-Dir $To 'link' "$(Get-RealPath $Folder)\$($X.Skill)" }   # the link goes, what it leads to is not touched
     elseif ($real -in $Links -and -not (Test-LinkAt "$real\SKILL.md")) { $G.Taken += "$(Get-Short $Folder) leads into a git checkout: left alone."; return $false }
     else {
-        $why = if (Test-Path -LiteralPath "$real\.git") { $u = Get-Unpushed $real; if (-not $u) { $u = Get-Tied $real }; $u }; if ($why) { $G.Taken += "$(Get-Short $t): $why."; return $false }
+        $why = if (Test-Path -LiteralPath "$real\.git") { Get-Unsent $real }; if ($why) { $G.Taken += "$(Get-Short $t): $why."; return $false }
         $w = New-Dir $To @(Get-Hashes "$real\SKILL.md")[0] $real
     }
     if ($To -eq 'in' -or -not @($G.Gives | Where-Object { $_.Path -eq $w.Path })) { $G.Gives = Set-Dir $G.Gives $w }   # one folder of two programs: ours comes in its place

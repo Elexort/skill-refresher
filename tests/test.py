@@ -784,7 +784,7 @@ def clones_with_commits_of_the_person():
     h.do('add', 'https://github.com/maker/demo')
     check('with the address the version comes', h.code == 0 and h.has(AGENTS, {**r.files, '.git/HEAD': None}) and '.git/HEAD' in h.moved(AGENTS), h.out)
 
-    # A tag that only this repository has is no place where a commit is kept.
+    # A commit on a branch counts, one that only a tag has goes along with the folder.
     h = Home()
     two_versions(5)
     world.repo('fake/demo', {'SKILL.md': md('demo', 'foreign')})
@@ -794,26 +794,10 @@ def clones_with_commits_of_the_person():
     git(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')
     git('tag', 'mine')
     h.do('install', PAGE, 'claude-code')
-    check('a commit that only a tag has is not pushed: the folder is not replaced', h.code == 1 and (clone / '.git').exists() and UNPUSHED in h.out, h.out)
+    check('a commit that is not pushed, with a tag: the folder is not replaced', h.code == 1 and (clone / '.git').exists() and UNPUSHED in h.out, h.out)
     git('reset', '-q', '--hard', 'origin/main')
     h.do('install', PAGE, 'claude-code')
-    check('also where the folder does not stand on it', h.code == 1 and (clone / '.git').exists() and UNPUSHED in h.out, h.out)
-    git('tag', '-d', 'mine')
-
-    # The author's tag may be all that is left of the branch of a release: its remote knows.
-    git('checkout', '-q', '-b', 'release')
-    git(*ME, 'commit', '-q', '--allow-empty', '-m', 'release')
-    git(*ME, 'tag', '-a', '-m', 'v1', 'v1')
-    fake = world.names[('github.com', 'fake/demo')].dir
-    hosts.git(fake, 'fetch', '-q', str(clone), 'refs/tags/v1:refs/tags/v1')
-    git('checkout', '-q', 'main')
-    git('branch', '-q', '-D', 'release')
-    world.instead = lambda a: (503, b'down') if 'fake/demo' in a else None
-    h.do('install', PAGE, 'claude-code')
-    world.instead = lambda a: None
-    check('a tag of nobody knows whom, and its remote gives no answer: the folder is not replaced', h.code == 1 and (clone / '.git').exists() and UNPUSHED in h.out, h.out)
-    h.do('install', PAGE, 'claude-code')
-    check('a tag that its remote has too: replaced', h.code == 0 and not (clone / '.git').exists() and h.has(CLAUDE, V2), h.out)
+    check('one that only a tag has goes along', h.code == 0 and h.has(CLAUDE, LATER) and '.git/refs/tags/mine' in h.moved(CLAUDE), h.out)
 
 
 @scenario
@@ -1901,9 +1885,9 @@ def clones_that_git_cannot_bring_on():
 
     # Git was killed while it wrote: one file is not there, one is cut short, a new one too.
     for further in False, True:
-        h, r, clone, git = clone_on(files={**V1, 'long.txt': 'a line\n' * 30, 'config.json': '{}'})
-        r.push({'same.txt': 'theirs', 'long.txt': 'another line\n' * 30, 'more.txt': 'more\n' * 9})
-        first = r.head
+        h, r, clone, git = clone_on(files={**V1, 'long.txt': 'a line\n' * 30, 'config.json': '{}', 'gone.txt': 'gone', 'data.txt': 'data'})
+        r.push({'gone.txt': None, 'data.txt': 'data 2', 'same.txt': 'theirs', 'long.txt': 'another line\n' * 30, 'more.txt': 'more\n' * 9})
+        first, at = r.head, git('rev-parse', 'HEAD')
         h.daily()
         git('fetch', '-q', f'{world.web}github.com/maker/demo.git', first)
         git('update-ref', f'refs/skill-refresher/{first}', first)
@@ -1911,10 +1895,17 @@ def clones_that_git_cannot_bring_on():
         (clone / 'same.txt').unlink()
         (clone / 'long.txt').write_bytes(b'another line' + (b'\r' if git('config', '--default', 'false', 'core.autocrlf') == 'true' else b'') + b'\nanoth')
         (clone / 'more.txt').write_bytes(b'mor')
+        (clone / 'gone.txt').write_text('mine')
+        (clone / 'data.txt').write_text('mine')
         if further:
             r.push({'same.txt': 'theirs again', 'more.txt': None})
         later(h)
-        check(f'killed while a file was written{", and another version since" if further else ""}: it comes', git('rev-parse', 'HEAD') == r.head and git('status', '--porcelain') == 'M config.json' and 'up to date' in h.do('status'), (h.out, git('status', '--porcelain')))
+        check(f'killed while a file was written, and the person has edited two since{", and another version came" if further else ""}: what is of neither version moves away, but a file that the new one does not have is in nobody\'s way',
+              git('rev-parse', 'HEAD') == at and (clone / 'gone.txt').read_text() == 'mine' and 'you have changed gone.txt in this folder' in h.do('status') and h.moved(AGENTS)['data.txt'] == 'mine' and 'data.txt' in h.note(AGENTS)
+              and (clone / 'long.txt').read_text() == 'a line\n' * 30 and (clone / 'data.txt').read_text() == 'data' and not (clone / 'more.txt').exists() and not git('for-each-ref', 'refs/skill-refresher'), (h.out, git('status', '--porcelain'), h.moved()))
+        git('checkout', '-q', '--', 'gone.txt')
+        h.daily()
+        check('and with that taken back the version comes', git('rev-parse', 'HEAD') == r.head and git('status', '--porcelain') == f'M config.json\n?? {NOTE}' and (clone / 'data.txt').read_text() == 'data 2' and 'up to date' in h.do('status'), (h.out, git('status', '--porcelain')))
 
     # A file that the person has deleted is no text of theirs.
     h, r, clone, git = clone_on()
@@ -4820,7 +4811,7 @@ def install_over_clones_with_more():
         return clone, lambda *a, at=clone: subprocess.run(['git', '-C', str(at), *ME, *allow, *a], capture_output=True, text=True, check=True).stdout.strip()
     whole = lambda clone: (clone / '.git').exists() and 'foreign' in (clone / 'SKILL.md').read_text()
 
-    for what in 'a stash', 'a commit on another branch', 'nothing':
+    for what in 'an edit', 'a commit on another branch':
         h = begin()
         clone, git = cloned(h)
         world.repo('fake/part', {'p.txt': 'p'})
@@ -4828,19 +4819,19 @@ def install_over_clones_with_more():
         git('commit', '-q', '-m', 'part')
         git('update-ref', 'refs/remotes/origin/main', 'HEAD')
         part = clone / 'part'
-        if what == 'a stash':
+        if what == 'an edit':
             (part / 'p.txt').write_text('mine')
-            git('stash', '-q', at=part)
-        elif what == 'a commit on another branch':
+        else:
             git('checkout', '-q', '-b', 'mine', at=part)
             git('commit', '-q', '--allow-empty', '-m', 'mine', at=part)
             git('checkout', '-q', '-', at=part)
         h.do('install', PAGE, 'claude-code')
-        if what == 'nothing':
-            check('a submodule with nothing of its own in it: replaced', h.code == 0 and h.has(CLAUDE, {**now, 'part/p.txt': None}), h.out)
+        if what == 'an edit':
+            check('an edit in a submodule is not pushed either: left alone', h.code == 1 and whole(clone) and UNPUSHED in h.out, h.out)
         else:
-            check(f'{what} in a submodule is not pushed either: left alone', h.code == 1 and whole(clone) and UNPUSHED in h.out, h.out)
+            check(f'{what} of a submodule goes along', h.code == 0 and h.has(CLAUDE, {**now, 'part/p.txt': None}) and h.moved(CLAUDE)['part/p.txt'] == 'p' and '.git/modules/part/refs/heads/mine' in h.moved(CLAUDE), h.out)
 
+    # Other folders live from its repository. One that is not there now may be on a drive that is not in: git worktree prune is for the person to say.
     h = begin()
     clone, git = cloned(h)
     git('worktree', 'add', '-q', '--detach', str(h.path('worktree')))
@@ -4848,31 +4839,10 @@ def install_over_clones_with_more():
     check('another folder works with its repository: left alone, and said', h.code == 1 and whole(clone) and 'git worktree' in h.out, h.out)
     wipe(h.path('worktree'))
     h.do('install', PAGE, 'claude-code')
-    check('when that folder is gone, it is replaced', h.code == 0 and h.has(CLAUDE, now), h.out)
-
-    # Commits that only its repository has, though the folder they were made in is not there.
-    for what in 'on no branch', 'on a branch, and locked', 'in a submodule':
-        h = begin()
-        clone, git = cloned(h)
-        if what[0] == 'i':
-            world.repo('fake/part', {'p.txt': 'p'})
-            git('submodule', '--quiet', 'add', f'{world.web}github.com/fake/part.git', 'part')
-            git('commit', '-q', '-m', 'part')
-            git('update-ref', 'refs/remotes/origin/main', 'HEAD')
-            git('checkout', '-q', '-b', 'mine', at=clone / 'part')
-            git('commit', '-q', '--allow-empty', '-m', 'mine', at=clone / 'part')
-            git('checkout', '-q', '-', at=clone / 'part')
-            git('submodule', '--quiet', 'deinit', '-f', 'part')
-        else:
-            tree = h.path('worktree')
-            git('worktree', 'add', '-q', '--detach', str(tree))
-            if 'locked' in what:
-                git('worktree', 'lock', str(tree))
-            else:
-                git('commit', '-q', '--allow-empty', '-m', 'mine', at=tree)
-            tree.rename(h.path('elsewhere'))
-        h.do('install', PAGE, 'claude-code')
-        check(f'a commit made {what}: the folder that it belongs to is not there now, and still it is left alone', h.code == 1 and whole(clone) and ('git worktree' if 'locked' in what else UNPUSHED) in h.out, h.out)
+    check('that folder is gone, but git knows of it yet: said too, with what helps', h.code == 1 and whole(clone) and 'git worktree prune' in h.out, h.out)
+    git('worktree', 'prune')
+    h.do('install', PAGE, 'claude-code')
+    check('and then it is replaced', h.code == 0 and h.has(CLAUDE, now), h.out)
 
     h = begin()
     clone, git = cloned(h)
@@ -4888,8 +4858,10 @@ def install_over_clones_with_more():
     git('submodule', '--quiet', 'add', f'{world.web}github.com/fake/demo.git', 'skills/demo', at=dots)
     clone = h.path(CLAUDE, 'demo')
     (clone / 'login').write_text('mine')
+    lies = lambda: {f.name: f.read_bytes() for f in clone.iterdir() if f.is_file()}   # with the line ends that git gives it
+    before = lies()
     h.do('install', PAGE, 'claude-code')
-    check('a clone that is a submodule of another repository: it goes with the new files, and nothing is left beside it', h.code == 0 and h.has(CLAUDE, {**now, 'login': None, '.git': None}) and h.moved(CLAUDE)['login'] == 'mine' and os.listdir(h.path(CLAUDE)) == ['demo'] and 'ot finished' not in h.out, (h.out, os.listdir(h.path(CLAUDE))))
+    check('a clone that is a submodule of another repository: its own lies there, so it is left alone, and said', h.code == 1 and lies() == before and 'submodule' in h.out, (h.out, before, lies()))
 
     # Ours can come nowhere for Codex: its other skill stays.
     for what in 'a clone with something not pushed', 'a folder without SKILL.md':

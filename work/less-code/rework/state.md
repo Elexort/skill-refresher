@@ -7,11 +7,11 @@ Commits, both scripts each, with README, CHANGELOG, tests: (0) a second question
 
 ## In
 
-(0) to (4).
+(0) to (5).
 
 ## Next
 
-(5), (6), (7), the wait and the loose ends are written for both scripts, with tests and documents, in a repository of its own in the session's scratch folder, `rework/next`, one commit for each; there they are tested in WSL, then on Windows, then carried over here one by one.
+(6), (7), the wait and the loose ends are written for both scripts, with tests and documents, in a repository of its own in the session's scratch folder, `rework/next`, one commit for each; there each is tested in WSL, then on Windows, then carried over here. Then the lines for the lead's documents (`documents.md` here), and the report. The lead was told of `64a584d`; findings of the review come in one batch.
 
 ## Decided
 

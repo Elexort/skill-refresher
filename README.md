@@ -221,8 +221,8 @@ something of the skill's name lies already.
   installed by `git clone`. If there is only a link to a folder elsewhere, the link goes, and
   what it leads to is not touched; a link to a clone of the very repository of the skill stays, and git updates that clone. Some programs read the universal folder and one of their own too, as Codex does: another skill of the
   name goes from there too, and the new one is in the universal folder only.
-- Not touched, and you are told: a folder under git with changes that are not pushed, and a folder without a `SKILL.md` of its own,
-  because other skills may lie in it. This is about a skill's folder that is a repository itself. If the whole folder of skills or your
+- Not touched, and you are told: a folder under git with changes, stashes or commits that are not pushed, or that shares its repository with
+  other folders (`git worktree`, a submodule); and a folder without a `SKILL.md` of its own, because other skills may lie in it. This is about a skill's folder that is a repository itself. If the whole folder of skills or your
   home folder lies in a repository of yours, the skills in it are ordinary folders, and changes in them that you have not
   committed are not noticed.
 - The answer says where to what was there has been moved, and from where it was, if that is written down on this computer; else that it
