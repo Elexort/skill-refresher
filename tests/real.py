@@ -23,8 +23,9 @@ def program(name, web, stubs):
 
 def asked(h, *args, script=None):
     """Runs the command; false if the host would not answer: the machines of GitHub share their addresses with others,
-    and Codeberg is often overloaded. That is said, not passed over."""
-    for _ in range(3):
+    and Codeberg is often overloaded. That is said, not passed over. One that takes its time is not asked again: it could use up the hour of the job."""
+    start = time.time()
+    while time.time() - start < 60:
         h.do(*args, script=script)
         if 'too many requests' not in h.out and 'did not answer' not in h.out:
             return True
