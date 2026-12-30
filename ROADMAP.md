@@ -25,6 +25,11 @@ After `second-version`. Small faults seen when every chain of events was tried (
 - a folder that is rightly left alone, because another skill was put into it after the person had agreed that it may give way: `status` does not name it, as it does in every other such case;
 - `install` killed right after it has made the skill's folder, then `remove` or `uninstall`: the empty folder stays;
 - macOS and Linux, a folder that may not be written to: `install` says that the former skill is still there, though the new one is in its place and only the person's new files wait beside it, and a complaint of `mv` is seen on the screen.
+- `install` while git is missing, over a clone of this very skill: the clone is taken for another skill, and stays so when git is back;
+- a clone of another repository gives way with commits of the person's that are pushed: nothing is lost, but the answer does not say where they are, as it does of a clone that stays;
+- `add NAME` where another skill lies in the place of one that is on: "none of the copies … is from …", without what helps (`add` with an address);
+- after a break in the middle of a replacement empty folders of the former skill stay in the new one;
+- a version refused for a link in it: "it has a link in it, more", where `more` is the link's name; and one case in which the command that takes back stands twice in the answer.
 
 ## antivirus
 
@@ -39,6 +44,14 @@ each; the tests hold the behaviour. At the latest before the next change of the 
 In the same place: with several skills at once one that was not found is not looked for again among the repositories that were read after it, so whether
 it is found depends on the order (`tests/demo.py --first`, "Choose all": `frontend-design` lies in the repository of `pdf`). Look there once more before a
 person is asked; it costs no request.
+And: a skill that its author has moved is followed while it is on, but not found when it is turned on for the first time, by name or by the address of its old folder
+("has moved it and it is not certain where"); the search could look for it as `moved` does.
+
+## seldom-on
+
+After `second-version`; to be discussed with the developer first, for it changes a rule of `CLAUDE.md` (the wait is counted from when we first saw a version). On a computer that is on once a week a version that has been public for
+weeks waits two days more from the check that first sees it, and if the author publishes something every week it never comes. When a skill is turned on, the host's own log already tells whether the version was there N days ago
+(`old_enough`); the daily run could ask the same of a version that it sees for the first time. The log cannot be forged by the author, and the age of the repository and of its branch is checked. Two or three requests for each new version, mostly uncounted.
 
 ## release
 
