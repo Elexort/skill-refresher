@@ -8,6 +8,7 @@ developer's word («Для прогонов можем сделать репоз
 
 - **The agent `ad201ed9a1552ecdf`** (the scripts): the last batch is in (43, 44, 46; `feb0b1b`), the whole suite is through on Windows here and at GitHub on Windows, Ubuntu and macOS 15; it waits for macos-latest and then reports. **The scripts are frozen for the trial;** only the rule below goes in, and a loss that needs no break.
 - **The agent `aa74200665d69825e`** (the chains, by the developer's word «составить таблицу всех уникальных вариантов путей событий … не только данный кейс а все кейсы, если есть время»; brief `work/second-version/paths/brief.md`): since 11:20 on 30 December the final run on `feb0b1b`, Linux whole, Windows a sample, 360 random orders; then `config.md`, `table.md` and `findings.md` anew and its report.
+- **A critic of the code** (Opus, started 30 December, 11:40; the developer: «критика запустить можно, но объединить вряд ли получится, два языка для нативной поддержки двух систем»): brief and result in `work/less-code/critique/`. It changes nothing. What follows from it is put to the developer after their trial, item `less-code`.
 - `table.md` was held against README by a reader who had not seen the program: `second-look.md`, 16 groups; what is left of them is in `ROADMAP.md`.
 - I ran the chains of 35 and 37 on 37f2bc6 in WSL at every place of the break: all in order. Windows is still to come.
 

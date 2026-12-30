@@ -230,3 +230,9 @@ To the mechanism (three checksums; the first time the version is looked up in th
 To the question «Берём правило: версия найдена, если подошла хотя бы половина файлов, а файлы меньше 20 байт не считаем?»:
 
 > Берём правило
+
+## Their nineteenth answer, 30 December
+
+To the proposal to have the code looked at from outside after their trial, because both scripts have doubled:
+
+> критика запустить можно, но объединить вряд ли получится, два языка для нативной поддержки двух систем. еще у нас гит показывает использование пайтон - это только для тестов?
