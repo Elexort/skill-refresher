@@ -195,6 +195,8 @@ So a single file that fits does not tell which version a copy is.
 - macOS shows a background item in System Settings under the file name of its first argument: `sh`, if it is
   started through `/bin/sh`. A link counts under its own name, so a link for each skill to one script gives each
   its own line and switch, and "exa-search updates" for a name. Seen on macOS 15 and 26.
+- How long the system leaves files in its folders for temporary ones (30 December 2026). Linux with systemd: `/tmp` 10 days, and on new systems (Debian 13, Fedora) it lies in memory and is empty after a restart; `/var/tmp` 30 days by its defaults, by the latest of a file's times, so one that has only been moved there has to be touched. macOS 15.8, read on the machine: `$TMPDIR` 3 days without being opened
+  (`dirhelper`), `/tmp` 3 days (`tmp_cleaner`); `/var/tmp` is cleaned by nobody and "kept between system reboots" (`hier(7)`). Windows: hardly ever; on a computer with Storage Sense on, files two years old lay in `%TEMP%`.
 - Windows PowerShell costs about a second of processor time and 110 MB at each start; 20 at once took 2 s of all
   20 cores and 1.8 GB. Spread the starts.
 - Windows by default refuses a `.ps1` started by its path, but not text handed to `iex`, nor `-ExecutionPolicy

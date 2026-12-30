@@ -78,6 +78,16 @@ Where a step would cost more than it wins, say so in the plan and leave it out.
 - Commit by name on `dialogue`, push with `[skip ci]` while it is unfinished. `ARCHITECTURE.md`, `docs/`, `ROADMAP.md` and `STATE.md` are the lead's: give the lines in the report.
 - The order of the checks, learnt from the last round: your own tests; then some hundred random orders; only then the whole table; findings come to you in one batch; the whole suite once at the end.
 
+## The lead's answers to the plan of 30 December
+
+The plan is accepted, with [L 1] to [L 4] as proposed there, and with this:
+
+- **[D 1], otherwise:** a file of the person's own under a name that the author brings for the first time stays, as today: it may be the skill's settings, and an update that nobody watches must not take them out of use. From then on it is a file of the skill that they have edited: it moves when the author changes theirs. So the version that is installed is its base, and no list `own` is needed. A folder in the way moves.
+- **[D 4], otherwise:** the answer says where what was there lies now, and from where it was if that is written down on the computer (this was the developer's wish: whoever gave a wrong address has to notice it). Without the command that takes it back: the folder itself is the better way.
+- No blanks in the names that we give in the folder for temporary files, so that the path can be typed.
+- [L 4]: with it a check in the tests that no line of code grows past the limit again.
+- [D 2], [D 3], [D 5], [D 6], [D 7] as proposed, if the developer agrees; they have been asked.
+
 ## What the developer remarks at the trial
 
 To come.
