@@ -1,0 +1,23 @@
+name: Something does not work
+description: What happened, on which system, and what the program says about it
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: If it was a command, paste it together with the whole answer.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: Windows 11, macOS 15, Ubuntu 24.04
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: What does `skill-refresher status` say?
+      description: It names your skills, the programs that have them and where they are from. Take out what nobody should see. If the program is not installed, leave this empty.
+      render: text
