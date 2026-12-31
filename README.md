@@ -145,7 +145,7 @@ follows `)))`, inside the quotes.
 ## For authors of skills
 
 You need no installer of your own. One command puts your skill into people's programs and keeps it up to date from then on. The
-latest version is installed at once, only the later ones wait. If a program can already read the shared folder of skills, no
+current version is installed at once, only the next ones wait. If a program can already read the shared folder of skills, no
 needless copy is made in its own. A copy that people have already, from elsewhere too, gives way to yours.
 
 In every command below put the address of your skill in place of the one of `exa-search`.
@@ -206,7 +206,7 @@ of its own, except a note if something of the user's had to be moved out of ther
 - Checks once a day: at 12:00 or after login. Days that were missed are made up by one start.
 - When you turn on updates of an installed skill, by `add` or in the interactive mode, its latest version comes at once if it is
   older than the wait. If not, it comes when the rest of the days is over.
-- If the updates of a skill are not on yet, `install` brings its latest version at once, and only those after it wait. So does an
+- If the updates of a skill are not on yet, `install` brings its current version at once, and only the next ones wait. So does an
   address that replaces another skill, or a copy whose `SKILL.md` has been edited.
 - The days are counted by the log of the site where the skill lies, which an author cannot forge. A version that has lain there
   unchanged for long enough is installed at the first check, also after the computer has been off for long. If a newer one comes
