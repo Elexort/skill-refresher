@@ -14,6 +14,10 @@
 
 **Agreed for 0.8.0, first of all:** the next question takes the place of the last one, results stay, foreign text is not touched; "Nowhere else" is not shown where the updates are enabled already, its text stays as it is. `work/ready-for-strangers/in-place/`.
 
+**Waiting for their answer, not urgent** (asked 31 December, before midnight), both for 0.8.0:
+1. The proxy on macOS and Linux. The scheduler's start does not know the shell's `https_proxy`. Proposed: enabling notes its address, as it notes the folders that a variable moves, and every start uses it; if the address holds a password it is not noted, and the program says what to do (a line in `~/.curlrc`). The other way: only the warning. The question: «Запоминать адрес прокси, если в нём нет пароля?»
+2. The Russian texts of what goes into README, and of `SECURITY.md`: `work/ready-for-strangers/readme/draft-ru.md`. `SECURITY.md` is on the branch already, in English; README is not touched before their word.
+
 **The long function `find_sources` is not split** (they have left it to me): it does one thing from top to bottom, its texts and checks are fresh, and nothing that is planned touches it. To be thought of again only when the search has to be changed.
 
 **What they were told with the new screens:**
@@ -32,6 +36,7 @@
 ## Who is working
 
 - **The dialogue keeps to one place** (the first piece of 0.8.0): the agent `a5be8ca758be1c562` (Opus), on the branch `ready-for-strangers`, in this checkout; `work/ready-for-strangers/in-place/brief.md`. It is in charge of the whole piece, its review too, and reports once. The scripts and `tests/` are its own meanwhile.
+- **A trial of the tests on Windows Server 2022**, the branch `try-windows-2022`, GitHub's run 53027867348: delete the branch, here and there, when it is through. The machine is in the workflow of `ready-for-strangers` already.
 - Idle, and could go on: the builder of 0.7.0 `ad59e1c0c63ee9fc2` and its reviewer `a56ed58d5074488b0`.
 
 ## When GitHub's run on `003309d` is through
