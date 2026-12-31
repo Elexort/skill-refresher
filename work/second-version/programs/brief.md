@@ -132,15 +132,32 @@ At the end the answer names the programs: "Done. Automatic updates are enabled: 
 
 ### Different skills under one name: which one is meant
 
-**Held: the developer is being asked. Do not build it until the lead writes.** Tried on 31 December with made-up skills: today the source of the first copy
-is looked for, in the order of `folders`, and of no other. So if Universal has a copy changed by hand and Claude Code the author's own, `enable pdf`
-says "not found where it is from"; and if they have skills of two authors, the dialogue offers the first one's source as if there were no
-other. Proposed:
+Agreed with the developer on 31 December, about 16:00. Once a source is chosen, whatever lies elsewhere under the name and is not from there
+counts as not installed there: sections 3 and 4 as they stand.
 
-- The dialogue, for one skill: the question about the source has a row for each source that one of the different copies is from, and the row
-  says in which programs that copy lies. A copy that is a version of a source found already is not searched for again; if all are, everything
-  is as today.
-- Commands, and several skills at once: the first copy, in the order of `folders`, whose source is certain. The others are left alone, as today.
+- **The source of every different copy is looked for**, not only of the first one: in the order of `folders`, for each `SKILL.md` that is not a
+  version of a source found already. Tried with made-up skills: today a copy changed by hand in Universal hides the author's own in Claude
+  Code ("not found where it is from"), and of two authors' skills the dialogue offers only the first, as if there were no other.
+- All copies of one source, or only one of them has a source: nobody is asked, as today. What has no source cannot be updated anyway.
+- **Two sources or more: only one can be updated, and a person says which.** In the dialogue the question about the source has them all as rows,
+  each beginning with the programs in which its copy lies ("in Universal, 90,000 installs, …"), and a line above says why there is a choice:
+  "These are different skills under one name, and only one of them can be updated." With several skills at once such a one is asked about at the
+  end, like those whose source is not certain today.
+- `enable <skill>` refuses then, in the way of `unknown`: nothing was changed; for each source the programs that have it and the ready command
+  `enable <address>`. `enable --all` leaves this skill out with the same words and goes on with the rest. A skill that is enabled has its
+  source: no refusal, its other copies are just left alone.
+- No answer about one of the copies is not a no: as with the first copy today.
+- `install <address>` with the question, for a skill that is updated from another source: the first line says "are enabled" of what is not
+  enabled yet. It must say "will be", and in a few words that the updates from the former source end with it.
+
+**Held until the developer answers** (what the commands do with an address; the words above do not depend on it):
+
+- `enable <address>` replaces nothing. It enables the updates where a copy from there lies, the rest is left alone in one line. If no copy is from
+  there, it refuses and gives the ready command `install <address> <the programs that have something of the name>`. If the skill was updated from
+  another source, that ends: its copies stay and are not updated any more, which the answer says, with the command that takes it back.
+- `install <address> <programs>`: only what lies in the programs named gives way, also if the skill was updated from another source (today all
+  its folders go over; in the question it is so already, `by_row`).
+- So the skill's warning that `enable` with a wrong address puts a stranger's skill in place of the user's goes, for it does not any more.
 
 ## 5. `enable` tells where the skill is, and where it is not
 

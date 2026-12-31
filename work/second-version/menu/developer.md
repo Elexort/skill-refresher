@@ -342,3 +342,12 @@ Answered: agreed, with a green `auto` at the end of the row; the source stays on
 > В остальном давай еще раз проверим все враинты при которых этот случай может быть встречен и как это будет выглядеть в разных режимах - интерактивных и не очень, и если все звучит логично и лакончино то можно считать что принято, если не очень то приноси на согласование
 
 (What came of it: all cases were tried with made-up skills. Accepted by these words: a place with another skill of the name counts as an empty one, with a note in its row; it is spoken of once in each mode; nothing of it at the end of the dialogue; with a source that no copy is from, all such places are rows. Taken back to them: which source is offered when the copies are of different ones.)
+
+## Thirty-second answer: what is not chosen counts as not installed; a conflict without questions (31 December, about 15:55)
+
+> Вопрос Where to update pdf from? идет получается после списка скиллов, и там как будет написано, что он в обоих харнессах есть, до того как пользователь выбрал источник истины? А после первого выбора мы начинаем показывать что он есть только в одном а другом как будто бы его нет и на экране доустановки предлагаем первым заменить второй с припиской "another skill of this name, it will be replaced" ? То есть мы как бы бракуем скилл который не выбрали в первый раз, или нет, продолжаем показывать что скилл установлен в разных харнессах, но тогда уже произошел рассинхрон и мы пишем ENABLED для скилла по сути ложно потому что он обновляется теперь только в одном из названных харнессов, а другие отображаются но в них своя копия которая не обновляется.
+> Думаю лучше именно первый вариант: если пользователь утвердил обновление скилла из одного источника, то с этого момента считать остальные именно неподходящими копиями и показывать как мы сейчас обсуждаем: что скилл не установлен в этих харнессах где "не основной" скилл, а приписку добалять только на доустановке. Обсуждаемо.
+> Но тогда как быть в режиме без вопросов если натыкаемся на такой конфликт при использовании названия? Либо вообще запретить агентам включать автообновление скилла не по ссылке а по имени, либо только такой конфликтный запрос отбивать с ошибкой где указывать разногласие и просить именно с ссылкой включить?
+> Ничего ли я не упускаю?
+
+(What came of it: the first way, as it was built. A conflict by name is refused, with the links. What was missing: `enable` with a link replaces all that lies under the name, so the advice to use a link would have cost the user the other skill.)
