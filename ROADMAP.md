@@ -30,8 +30,12 @@ All of it is on the branch `dialogue`. Left: the review and the chains of events
 
 After `first-real-use`; the developer decides. The repository has been public since December 2026, for the free
 test runs, and README says that nothing is released yet: take that line out, put the badge of the tests in. Antiviruses, with the developer: tell Microsoft of
-the false alarm (`docs/research.md`), have both scripts looked at by the many antiviruses of virustotal.com, and run the job `defender` once a week, for its verdict changes
-without us (GitHub writes them a mail when it fails). From then on a push
+the false alarm (`docs/research.md`), have both scripts looked at by the many antiviruses of virustotal.com, and run once a week the job `defender`, for its verdict changes
+without us, and `--only-real` on all three systems, for the hosts' answers that we go by are described nowhere (GitHub writes them a mail when it fails, and stops such jobs after 60 days
+without activity).
+To be tried before it: the program's renewal from its real repository, on GitHub's machines and once on the developer's computer; `windows-2022` in the tests, the nearest to Windows 10 that GitHub has.
+From 1.0 on a tag for each version, and a test that begins with the script and the state of the one before. From then on a push
 to `main` that changes a script is an update for everybody who has the program: agree with the developer how work is kept away
-from `main` until it is accepted. Look at `npx skills` once more (`work/release/competitors/competitors.md`): its wait is ready
-and not released; if it learns to start by itself too, discuss with the developer whether releasing still makes sense.
+from `main` until it is accepted. Look at `npx skills` once more (`work/release/competitors/competitors.md`): its wait is out since 1.13.0 (29 December 2026),
+switched off by default, and nothing in it starts by itself; if it learns that too, discuss with the developer whether releasing still makes sense.
+What else 1.0 should have: `work/release/completeness/report.md`; what the developer takes of it is written here.
