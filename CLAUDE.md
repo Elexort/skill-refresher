@@ -28,7 +28,8 @@ there two days later. A tag publishes nothing.
 
 - `README.md`: for users, and the exact description of behaviour.
 - `ARCHITECTURE.md`: the parts, how a run goes, the mechanisms.
-- `ROADMAP.md`: planned work. `STATE.md`: what is in progress. `CHANGELOG.md`: what changed for users.
+- `ROADMAP.md`: planned work. `STATE.md`: what is in progress. `CHANGELOG.md`: for users, the few points of a
+  version that make one want it; no fixes, no details.
 - `docs/testing.md`: how to run the tests, their traps, what they do not cover.
 - `docs/choice.md`: how the source of an installed skill is found and chosen, and why so. Read it before changing the search.
 - `docs/folders.md`: what is done to a skill's folder, and why so: what stays, what is moved away, breaks, folders under git. Read it before changing
