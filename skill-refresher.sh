@@ -3625,7 +3625,7 @@ find_sources() {   # find_sources [asked]
                 if (!((folder[i], source[i]) in was)) { was[folder[i], source[i]]; has[source[i]]++ }
             }
             for (s in has) if (has[s] == lefts) common = 1
-            print !sures && !lefts ? "none" : sures == 1 && !lefts ? "one" : !sures && common ? "doubt" : "conflict"
+            print (!sures && !lefts ? "none" : sures == 1 && !lefts ? "one" : !sures && common ? "doubt" : "conflict")
             for (i = 1; i <= NR; i++)
                 if (kind[i] == "sure" || ((folder[i] in left) && (sures || !common || has[source[i]] == lefts))) print source[i] "\t" folder[i]
         }' "$T/sources" > "$T/part"
@@ -3862,7 +3862,7 @@ ask() { {   # shows the question
     [ -z "$back" ] || note "  -1) $back (or Esc)"
     awk -F'\t' '
         NR == FNR { if ($2 != "" && length($1) > w) w = length($1); next }
-        { printf "%4d) %s\n", FNR, $2 == "" ? $1 : sprintf("%-" w "s   %s", $1, $2) }' "$T/rows" "$T/rows"
+        { printf "%4d) %s\n", FNR, ($2 == "" ? $1 : sprintf("%-" w "s   %s", $1, $2)) }' "$T/rows" "$T/rows"
     cat "$T/under"
 } | show; }
 read_line() {   # sets line. 1: Esc, or there is nobody any more

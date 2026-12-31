@@ -9,6 +9,7 @@ every function that has a parameter or sets a variable with the name of a consta
 takes an apostrophe inside double quotes for the beginning of a string, so what follows it on the line may escape it.
 
 The sh of macOS, bash 3.2, takes the ) of a pattern of case for the end of $( ), unless the pattern has its opening bracket too. unopened finds those.
+Its awk takes no comparison in a print but between brackets, for there a > is where to print to. compared finds those.
 
 wide finds the lines that are too long to be read."""
 import re
@@ -23,8 +24,8 @@ def blank(text):
 def read(s):
     """The text twice, in the same length: without comments and what stands between single quotes, which is awk; and only the
     commands of the shell itself: without what is quoted at all, and what stands in $( ), where nothing changes anything outside. And
-    where in $( ) a pattern of case has no opening bracket."""
-    whole, outer, bare, i = [], [], [], 0
+    where in $( ) a pattern of case has no opening bracket, and what stands between single quotes."""
+    whole, outer, bare, quoted, i = [], [], [], [], 0
     levels = [[False, 0, []]]   # one for each open $( ): between double quotes?, open brackets, those at which a case began
     while i < len(s):
         top = levels[-1]
@@ -41,6 +42,7 @@ def read(s):
             pass
         elif s[i] == "'":
             j, keep = s.index("'", i + 1) + 1, False
+            quoted.append((i + 1, j - 1))
         elif s[i] == '#' and s[i - 1] in ' \t\n;':
             j, keep = s.index('\n', i), False
         elif s[i] == '(':
@@ -61,11 +63,11 @@ def read(s):
         whole.append(s[i:j] if keep else blank(s[i:j]))
         outer.append(s[i:j] if keep and not inside and not double else re.sub(r'[^\n]', '\1', s[i:j]) if keep or s[i] == '"' else blank(s[i:j]))
         i = j
-    return ''.join(whole), ''.join(outer), bare
+    return ''.join(whole), ''.join(outer), bare, quoted
 
 
 def overwritten(text):
-    whole, outer, _ = read(text)
+    whole, outer, *_ = read(text)
     bodies = {m[1]: m.span(2) for m in re.finditer(r'(?m)^([a-z_]\w*)\(\) ([{(](?:.*[})] *$|[\s\S]*?^[})]))', outer)}
     sets, calls, loops = {}, {}, {}
     for f, span in bodies.items():
@@ -104,7 +106,7 @@ def overwritten(text):
 def kept(text):
     """What a function has left for itself: a variable that it reads before it sets it, and that nobody else ever sets. So nobody clears it either, and
     the second attempt of a run, in the same process, finds what the first has left."""
-    whole, outer, _ = read(text)
+    whole, outer, *_ = read(text)
     bodies = {m[1]: m.span(2) for m in re.finditer(r'(?m)^([a-z_]\w*)\(\) ([{(](?:.*[})] *$|[\s\S]*?^[})]))', outer)}
     sets = {}
     for m in re.finditer(r'(?<![\w$./{-])(?<!-v )([a-z]\w*)=|\bread -r ([\w ]+)|\bfor (\w+) in\b', whole):
@@ -119,6 +121,26 @@ def kept(text):
 def unopened(text):
     for at in read(text)[2]:
         yield f'line {text.count(chr(10), 0, at) + 1}: {text[text.rfind(chr(10), 0, at) + 1:at + 1].strip()}'
+
+
+def compared(text):
+    for start, end in read(text)[3]:
+        awk = re.sub(r'"(?:[^"\\]|\\.)*"|(?<=[(,~!&|{;])( *)/(?:[^/\\\n]|\\.)+/', lambda m: blank(m[0]), text[start:end])   # without its strings and patterns
+        for m in re.finditer(r'\bprintf?\b', awk):
+            depth = 0
+            for sign in re.finditer(r'[()\[\];}\n]|[=!<>]=|<', awk[m.end():]):
+                if sign[0] in '([':
+                    depth += 1
+                elif sign[0] in ')]':
+                    depth -= 1
+                elif not depth and sign[0] in ';}\n':
+                    break
+                elif not depth:
+                    n = text.count('\n', 0, start + m.start()) + 1
+                    yield f'line {n}: {text.split(chr(10))[n - 1].strip()[:120]}'
+                    break
+                if depth < 0:
+                    break
 
 
 def wide(text):
@@ -174,4 +196,4 @@ if __name__ == '__main__':
     import sys
     for script in sys.argv[1:]:
         text = open(script, encoding='utf-8').read()
-        print('\n'.join([*(hidden(text) if script.endswith('.ps1') else [*overwritten(text), *kept(text), *unopened(text)]), *wide(text)]))
+        print('\n'.join([*(hidden(text) if script.endswith('.ps1') else [*overwritten(text), *kept(text), *unopened(text), *compared(text)]), *wide(text)]))

@@ -7040,6 +7040,8 @@ def both_scripts():
     check('which that check finds', [w.split(': ')[1] for w in names.kept(sh.replace('lists=0 all_read=', 'lists=0'))] == ['$all_read is what the last call has left'])
     check('in $( ) every pattern of case has its opening bracket: the sh of macOS needs it', not list(names.unopened(sh)), list(names.unopened(sh)))
     check('and that check finds one', list(names.unopened(sh.replace('(2) label=$elsewhere', '2) label=$elsewhere')))[0].endswith(': 2)'), list(names.unopened(sh.replace('(2) label=$elsewhere', '2) label=$elsewhere'))))
+    check('in awk a print has its comparisons in brackets: the awk of macOS needs it', not list(names.compared(sh)), list(names.compared(sh)))
+    check('and that check finds one', len(list(names.compared("""awk '{ print $1 == 2 ? 3 : 4 }'\nawk '{ print ($1 == 2), "a == b" > "x" }'"""))) == 1)
     check('in the .ps1 no function has a variable of its own with the name of a constant', not list(names.hidden(ps)), list(names.hidden(ps)))
     check('and that check finds one', list(names.hidden(ps.replace('\nfunction Get-Unbroken($Text)', '\nfunction Get-Unbroken($own)'))) == ['Get-Unbroken hides $own'])
     long = [*names.wide(sh), *names.wide(ps)]

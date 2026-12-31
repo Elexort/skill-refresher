@@ -20,7 +20,8 @@ after the command runs only the scenarios with it in their names; a whole name r
 - `python tests/demo.py`: the dialogue by hand, with made-up skills, home folder and hosts, started by the command from README.
   `--first`, `--many` and `--install` show other screens; its head says more.
 - `AWK=mawk python3 tests/test.py`: with another awk, by name or path. Debian and Ubuntu have mawk, others gawk, macOS the
-  one that Debian packs as `original-awk`: run it before a push, it wants parentheses around a comparison in `print`.
+  one that Debian packs as `original-awk`: run it before a push that changes the sh script. What it is known to stumble over, a comparison in
+  `print` without brackets, `tests/names.py` finds.
 - `SH=…/bash-3.2 python3 tests/test.py`: with another sh, by name or path. That of macOS is bash 3.2, which stumbles over things that every
   later shell understands: run it before a push that changes the sh script, for the machines of GitHub with macOS are long in coming.
 
