@@ -188,7 +188,9 @@ things once at the end, without the ready command. The skill for agents says bot
 ### The end says outright what happened
 
 The developer, 31 December, about 16:15, of every case: «в конце текст должен проговаривать что произошло явно, это в принципе правило для
-любого случая». The lead went through the ends with made-up skills (a snapshot of 16:13). Where it does not hold:
+любого случая». As a rule: whatever a person or an agent has the program do, by a command or in the interactive mode, ends with a plain answer:
+all that has changed, and all that was asked for but has not, with the reason. (So a program whose row was not chosen is not named at the end: it
+was not asked for and has not changed.) The lead went through the ends with made-up skills (a snapshot of 16:13). Where it does not hold:
 
 | | what is said today | what is missing |
 |---|---|---|
@@ -197,6 +199,8 @@ The developer, 31 December, about 16:15, of every case: «в конце текс
 | the dialogue, LM Studio chosen | "Done. Automatic updates are enabled: pdf (Universal, Claude Code, LM Studio). The latest version is installed." | that it was put into LM Studio |
 | another skill gave way | "Moved out of ~/.claude/skills/pdf: all that was there, another skill of this name …" | that it was replaced in Claude Code |
 | the source changed | the way back | where the former one stays and is not updated any more |
+| the first skill is enabled: the program stays on the computer, and its name is made known (`in_place`, `make_known`) | "In a new terminal window this program is called by its name: skill-refresher" | that the program is installed now, in which folder, and what was changed for its name: lines in `~/.zprofile` or `~/.bashrc` (which file), or the PATH variable |
+| `uninstall` | "The program is gone. The skills stay where they are." | that its tasks and its name in the terminal have gone with it |
 
 So each end is made of what has happened, a short sentence for each, and only of what has:
 
@@ -210,9 +214,8 @@ So each end is made of what has happened, a short sentence for each, and only of
 - or that nothing was changed.
 
 Programs are named, not folders; a folder only where something was moved to. One function makes it for the commands and for the dialogue, for one skill
-and for many (`closing` with what it calls), or the words drift apart. What the person has just seen and has not chosen is not said
-(section 3). The silent runs of the scheduler stay silent; what they did is in `status`. A scenario goes through the ends: two commands that did
-different things may not give the same answer.
+and for many (`closing` with what it calls), or the words drift apart. The runs of the scheduler stay silent; what they did is in `status`. A
+scenario goes through the ends: two commands that did different things may not give the same answer.
 
 ## 6. Nothing new asks an agent
 
