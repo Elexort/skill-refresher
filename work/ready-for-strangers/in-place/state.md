@@ -7,9 +7,10 @@
   dumb or (sh) empty: nothing is erased. Counting goes low: only ASCII takes room.
 - `?`: the help becomes the text above the question (`above`), so there is one question at a time. A wrong address: the reason as a notice, the question once more; `reply again` goes.
 - `apart`: the first result of a request gets the blank line before it.
-- "Nowhere else": not from a menu (`from_menu`), nor for `install` where updates are enabled already and no `--safe-days` was given.
+- "Nowhere else": not from a menu (`from_menu`); for `install` of an enabled skill it stays, for it repairs and takes up copies.
 - Tests: Linux has the raw stream: log as before, and a small terminal for the screens, rules held against every dialogue. Windows: `talk` runs with TERM=dumb, scenarios of their own for replacing.
 
-**To do**: sh; ps1; terminal.py; test.py; names.py check; docs; VERSION, CHANGELOG; screens.md; review; whole suites (Windows, WSL, WSL with bash-3.2 and original-awk); delete look.py, trial.patch, notes.md.
+**Done**: both scripts, tests, documents, first review (Opus), its findings fixed in 6b85e45: Ctrl+Z (trap CONT), "Nowhere else" goes only from the menu (`from_menu`).
+**To do**: second look of the same reviewer; whole suites (logs all-win.log, all-wsl.log, all-mac.log here: delete after); screens.md by `tests/demo.py --answers`; delete look.py, trial.patch, notes.md, wsl.sh.
 
-**For the report**: what others write while a question waits (a job in the background) cannot be known. `install`, Exit at the question: nothing is left on the screen, as nothing was said there before.
+**For the report**: what others write while a question waits (a job in the background) cannot be known. `install`, Exit at the question: nothing is left on the screen, as nothing was said there before. A review by hand must name both scenarios: the word `in_one_place` runs that one alone.
