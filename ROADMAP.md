@@ -21,7 +21,7 @@ older than the time since when the found one has had the skill. For a source tha
 
 ## less-code
 
-In progress since 30 December; 0.6.0 goes into `main` only with it. Both scripts had doubled with 0.6.0. A critic who had not seen the work read them (`work/less-code/critique/critique.md`) and has reworked them since
+In progress since 30 December; 0.7.0 goes into `main` only with it. Both scripts had doubled with 0.6.0, which was never in `main`. A critic who had not seen the work read them (`work/less-code/critique/critique.md`) and has reworked them since
 (`work/less-code/rework/`: `brief.md`, `plan.md`): what has to go in a skill's folder is moved to the folder for temporary files, so nothing has to be certain any more before it is deleted; one form of "no answer"; one record for each folder in the state; one
 way to find a skill's folder in a repository; the wait counted by the site's own log; the small faults of 0.6.0, but for those that `work/loose-ends/list.md` leaves on purpose.
 All of it is on the branch `dialogue`. Left: the review and the chains of events, what they find, the long lines of the scripts as the very last commit.

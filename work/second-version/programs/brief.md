@@ -223,9 +223,9 @@ Only the start without a command, and `install <address>` without programs, both
 terminal neither. A test runs every other command in each of its forms in a real terminal without typing anything, and each must end by
 itself; and the two that ask end by themselves without a terminal.
 
-## 7. The number is 0.6.1
+## 7. The number is 0.7.0
 
-In both scripts, and the heading of `CHANGELOG.md` becomes 0.6.1 (0.6.0 was never out). The developer has installed 0.6.0 from this checkout: with
+In both scripts, and as the heading of `CHANGELOG.md` (the developer's word of 31 December, about 16:30; 0.6.0 was never out). The developer has installed 0.6.0 from this checkout: with
 the same number a start from here would go on with that old copy (`docs/program.md`, "The start").
 
 ## Who writes what
