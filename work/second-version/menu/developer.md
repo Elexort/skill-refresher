@@ -330,3 +330,7 @@ Answered: agreed, with a green `auto` at the end of the row; the source stays on
 > "Экран, который предлагаю" - это просто изменение надписей но экран тот же самый с доустановкой?
 
 (What came of it: every copy of the skill is updated. What is not updated is another skill of the name, or one changed by hand, or a folder with the person's own unfinished work: it is called that, not `installed`. `ENABLED` stands once for a skill, in the list, and says nothing of a single program.)
+
+## Thirtieth answer: another skill of the name, told apart or taken for an empty place (31 December, about 15:40)
+
+> Тогда у нас два варинта: либо различать такой стейт писать приписку "in ... another skill of this name", тогда нужны и для доустановки будут другие формулировки типа "где не установлено установить а для тех где скилл с тем же именем заменить на наш" и прочее в других местах честное разделение и слова об этом. Либо второй вариант: просто сразу считать такой скилл как неустановленное место, и на общих правах предлагать туда установить скилл так же как в пустые папки, без лишних заметок. Давай подумаем как лучше, плюсы и минусы
