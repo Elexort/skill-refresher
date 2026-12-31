@@ -692,8 +692,9 @@ USUAL="skills/N N . .claude/skills/N .agents/skills/N .agent/skills/N .openclaw/
 # (too many files to look through).
 # silent: a search gave no answer. $T/muted: a candidate gave none. 2: no answer, GitHub's limit of requests stopped it.
 search() {   # search FILE
-    wanted=$(hashes "$1" | paste -sd'|' -); cp "$1" "$T/want.a"; tr -d '\r' < "$1" > "$T/want.b"
     silent=; for f in proved similar lost unseen muted; do : > "$T/$f"; done
+    [ -r "$1" ] || return 0   # nobody can be proved for a text that cannot be read
+    wanted=$(hashes "$1" | paste -sd'|' -); cp "$1" "$T/want.a"; tr -d '\r' < "$1" > "$T/want.b"
     candidates "$1"
     for later in 0 1; do
         grep "^$later " "$T/named" > "$T/found"
@@ -1478,7 +1479,7 @@ spoilt() {   # spoilt FILE HASH: is it empty, or nothing but zero bytes, as a su
     [ "$2" != e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 ] && [ -r "$1" ] && [ "$(tr -d '\0' < "$1" | head -c 1 | wc -c)" -eq 0 ]
 }
 lacks() {   # lacks FOLDER: is a file of the version not there, or empty though the author's is not?
-    while read -r _ hash file; do [ -s "$1/$file" ] || [ $hash = e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 -a -f "$1/$file" ] || return 0; done < "$T/file"; return 1
+    while read -r _ hash file; do [ -f "$1/$file" ] && { [ -s "$1/$file" ] || [ $hash = e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 ]; } || return 0; done < "$T/file"; return 1
 }
 first_look() {   # which version do the folders have that are not known yet? 2: one of them gives no answer, it is left as it is today; sets unasked
     careful= not_all=; [ -z "$waiting" ] || due || careful=1
@@ -1683,10 +1684,12 @@ finish() {   # finish FOLDER: does what the list in its working folder says, as 
     release
     [ -z "$why" ]
 }
-what_goes() {   # what_goes FOLDER: what stands in the place of the files in its working folder and is not the author's now; and what the plan sends away
+what_goes() {   # what_goes FOLDER: what stands in the place of the files in its working folder and is not the author's now; and what the plan sends away. What lies in a folder that goes itself goes with it and is not named again
     k=0; while read -r what hash file; do k=$((k + 1)); [ -f "$stage/$k" ] || [ $what = away ] || continue
         theirs "$1" "$file"
-    done < "$stage/plan" | awk '$0 != "" && !was[$0]++'   # an empty line would be the whole folder
+    done < "$stage/plan" | awk '
+        $0 != "" && !was[$0]++ { all[++n] = $0 }   # an empty line would be the whole folder
+        END { for (i = 1; i <= n; i++) { p = all[i]; do more = sub("/[^/]*$", "", p); while (more && !(p in was)); if (!more) print all[i] } }'
 }
 in_way() {   # in_way FOLDER FILE: sets stands, what is in the place of the file or of a folder on the way to it. 1: nothing
     stands=$2; until there "$1/$stands" || [ "$stands" = "${stands%/*}" ]; do stands=${stands%/*}; done
@@ -1765,7 +1768,7 @@ write_note() {   # write_note FOLDER NAMES WORKING_FOLDER [ANOTHER_FOLDER]: what
 still_away() {   # still_away FOLDER: what its note tells of and what is still there: "time<TAB>names<TAB>place"
     [ -f "$1/$NOTE" ] || return 0
     while IFS= read -r line; do case $line in
-        "$AT_NOW"*) at_now=${line#"$AT_NOW"}; (cd "$at_now" 2>/dev/null && find . ! -type d | sed 's,^\./,,' | sort) > "$T/names_there"
+        "$AT_NOW"*) at_now=${line#"$AT_NOW"}; (cd "$at_now" && find . ! -type d | sed 's,^\./,,' | sort) > "$T/names_there" 2>/dev/null
             [ -s "$T/names_there" ] || continue
             case ${said#*: } in "$ALL_THERE"|"$ALL_IN"*) names_then=${said#*: } ;; *) names_then=$(ten_of "$T/names_there") ;; esac   # a break may have come before all of them had gone
             printf '%s\t%s\t%s\n' "${said%%: *}" "$names_then" "$at_now" ;;

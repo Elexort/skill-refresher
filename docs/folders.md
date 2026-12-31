@@ -83,7 +83,10 @@ is one that the author never had there):
 
 - First the note, then the move, then ours, so that nothing is ever moved without a note (`move_away`, for single things and for
   a whole folder). All or nothing: if one thing cannot be moved, the rest is put back, nothing is replaced in that folder, and
-  the reason is said. What cannot be read counts as the person's, and cannot be moved.
+  the reason is said. What cannot be read counts as the person's, and cannot be moved by itself; with a whole folder that is
+  only renamed it goes along.
+- What lies in a folder that goes itself goes with it and is not named once more (`what_goes`): it would be looked for after its
+  folder had gone, that would count as a failure, and all would be put back, every day anew.
 - The program reads its note again (`still_away`): what is not there any more is left out when it writes the next one, `status`
   tells the rest, and when nothing is left the note goes (`note_over`). So its words `AT_NOW`, `ALL_THERE`, `ALL_IN` have to be
   understood by later versions too.

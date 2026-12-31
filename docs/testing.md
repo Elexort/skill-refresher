@@ -73,8 +73,8 @@ command than the dialogue. The window is 300 columns wide, so that a paragraph i
 - A clone of a stand-in's repository needs the address of the real host as its remote afterwards (`clone_on`), or its source is not known.
 - Some of git's answers differ by system, so a scenario about clones must run on both: a file that is open in another program cannot be replaced on
   Windows, elsewhere one in a folder that may not be written to; git reports success in both cases.
-- `with another_disk() as far:` a folder on another disk (`/dev/shm`; on macOS a small image; on Windows drive D:, or a path with `\\?\` in front,
-  which counts as one, but takes no links). With `h.away = far / …` the person's things go there.
+- `with another_disk() as far:` a folder on another disk (`/dev/shm`; on macOS a small image; on Windows at GitHub drive D:, elsewhere a path
+  with `\\?\` in front, which counts as one, but takes no links; nothing is written to the drives of whoever runs the tests). With `h.away = far / …` the person's things go there.
 - `with meanwhile(when, do):` somebody does something while the program is at work, as soon as `when()` holds: a file of theirs has arrived in the
   folder for temporary files, for example. Lay down some hundred files, so that there is time for it. `readable(path, False)` takes the right to read away.
 - `without_git(h)`: from then on this home has every program but git; it returns how to give it back.

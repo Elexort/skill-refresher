@@ -998,10 +998,10 @@ def clones_with_commits_of_the_person():
 
 @contextlib.contextmanager
 def another_disk():
-    """A folder on another disk than the home folders: in Linux in /dev/shm, on macOS on a small image, on Windows on drive D:, or else a path that counts as another disk for [IO.Directory]::Move. None if there is none."""
+    """A folder on another disk than the home folders: in Linux in /dev/shm, on macOS on a small image, on Windows at GitHub on drive D:, else a path that counts as another disk for [IO.Directory]::Move: nobody's own drives are written to. None if there is none."""
     far = image = None
     if WINDOWS:
-        there = pathlib.Path('D:/') if WORK.drive.upper() != 'D:' and os.path.isdir('D:/') and os.access('D:/', os.W_OK) else None
+        there = pathlib.Path('D:/') if 'GITHUB_ACTIONS' in os.environ and WORK.drive.upper() != 'D:' and os.path.isdir('D:/') and os.access('D:/', os.W_OK) else None
     elif MAC:
         image, there = WORK / 'disk.dmg', WORK / 'disk'
         subprocess.run(['hdiutil', 'create', '-quiet', '-size', '24m', '-fs', 'HFS+', '-volname', 'sr', str(image)], check=True)
@@ -1334,6 +1334,38 @@ def a_whole_folder_is_moved():
     note = h.note(AGENTS)
     check('what the note of a folder says goes on in that of the next one', h.has(AGENTS, {**ours, 'login.txt': None}) and note.count('is now in ') == 2 and 'all that was there' in note and 'cfg' in note and h.moved(AGENTS)['login.txt'] == 'key', (h.out, note))
 
+    # The edited file of the former source lies where the other one has a file: it goes with its folder, once.
+    h = Home()
+    world.repo('maker/skills', under('skills/demo', {**ours, 'x/old.txt': 'old', 'x/same.txt': 'same'}), age=50)
+    world.repo('other/skills', under('skills/demo', {**theirs, 'x': 'a file'}), age=50)
+    h.put(AGENTS, {**ours, 'x/old.txt': 'old', 'x/same.txt': 'same'})
+    h.do('add', PAGE)
+    h.put(AGENTS, {'x/old.txt': 'mine'})
+    h.do('add', OTHER)
+    check('another source: an edited file goes with the folder that is in the way, and is not looked for once more', h.code == 0 and h.has(AGENTS, {**theirs, 'x': 'a file', 'cfg': 'theirs'}) and h.moved(AGENTS) == {'x/old.txt': 'mine', 'x/same.txt': 'same'}
+          and h.noted(AGENTS, 'x/old.txt', 'x/same.txt') and 'up to date' in h.do('status'), (h.out, h.note(AGENTS)))
+
+    # What nobody may read goes with the rest, and nobody is told so in the words of the system. Of a SKILL.md Windows says why it stays.
+    if WINDOWS or os.geteuid():
+        h = two()
+        d = h.put(AGENTS, {**theirs, 'closed/x': 'x'})
+        readable(d / 'closed', False)
+        h.do('install', PAGE, 'universal')
+        check('a folder in it that cannot be read goes too', h.code == 0 and h.has(AGENTS, {**ours, 'closed': None}) and len(list(h.away.glob('*/*/closed'))) == 1 and 'all that was there' in h.note(AGENTS), h.out)
+        h.daily()
+        h.do('status')
+        check('and the note is kept', 'up to date' in h.out and 'all that was there. Now in' in h.out and 'all that was there' in h.note(AGENTS), h.out)
+        for p in h.away.glob('*/*/closed'):
+            readable(p, True)
+        for how in ['install', PAGE, 'universal'], ['add', 'demo'], ['add-all']:
+            h = two()
+            d = h.put(AGENTS, theirs)
+            readable(d / 'SKILL.md', False)
+            h.do(*how)
+            check(f'a SKILL.md that cannot be read, {how[0]}: it is said in words of ours', 'Exception' not in h.out and ('not found where it is from' if how[0] != 'install' else 'Windows says: ' if WINDOWS else 'Done. demo is installed') in h.out, h.out)
+            for p in [d / 'SKILL.md', *h.away.glob('*/*/SKILL.md')]:
+                readable(p, True)
+
     # The state as 0.5.0 wrote it.
     for word, version in ('ok', 'the version'), ('new', 'an older one'), ('add', 'nothing'):
         h = Home()
@@ -1600,6 +1632,12 @@ def edits_in_an_ordinary_folder():
     world.asked.clear()
     h.daily()
     check('at the next check, though there is nothing new', h.has(AGENTS, {'new2.txt': 'author 2', 'x.sh': 'x 4', 'conf': 'mine'}) and len(world.downloads()) == 2, (h.state(), world.downloads()))
+    h.path(AGENTS, 'demo/x.sh').unlink()
+    h.put(AGENTS, {'x.sh/mine': 'mine'})
+    h.do('status')
+    check('a folder of the person\'s in the place of a file: status names the file', 'these files are missing or empty: x.sh' in h.out, h.out)
+    h.daily()
+    check('and at the next check the folder is moved away and the file comes again', h.has(AGENTS, {'x.sh': 'x 4', 'conf': 'mine'}) and h.moved(AGENTS)['x.sh/mine'] == 'mine' and h.noted(AGENTS, *h.moved(AGENTS)), (h.note(AGENTS), h.moved(AGENTS), h.do('status')))
     h.path(AGENTS, 'demo/SKILL.md').write_bytes(bytes(100))
     h.daily()
     h.do('add', 'demo')
@@ -2546,6 +2584,35 @@ def clones_and_what_stands_in_the_way():
                 (clone / f).unlink()
             h.daily()
             check(f'{after}: without that the new version comes, and the note stays', git('rev-parse', 'HEAD') == r.head and git('status', '--porcelain') == f'?? {NOTE}' and h.noted(AGENTS, *moved), (h.do('status'), git('status')))
+
+    # The new version makes a folder of a file, and what is in it is of neither version: it goes with the folder.
+    for what, left in ('is there by half', 'y 2 of the au'), ('has been edited', 'y 2 of the author\nmine'):
+        for act in ['run', 'demo'], ['remove', 'demo'], ['add', 'https://github.com/maker/demo'], ['add', 'https://github.com/other/demo']:
+            h, r, clone, git = clone_on(files={**V1, 'x': 'x 1'})
+            at, other = git('rev-parse', 'HEAD'), {'SKILL.md': md('demo', 'quite', 'another'), 'o': 'o'}
+            world.repo('other/demo', other, age=50)
+            r.push({'x': None, 'x/y.txt': 'y 2 of the author', 'same.txt': 'theirs'})
+            h.daily()
+            (clone / '.git/index.lock').write_text('')   # so the state is that of an update that has begun
+            h.daily(2.1)
+            (clone / '.git/index.lock').unlink()
+            git('fetch', '-q', f'{world.web}github.com/maker/demo.git', r.head)
+            git('update-ref', f'refs/skill-refresher/{r.head}', r.head)
+            put(clone, 'x/y.txt')
+            (clone / 'x/y.txt').write_text(left)
+            if act[0] == 'run':
+                h.daily(0)
+                h.daily()
+            else:
+                h.do(*act)
+            after = f'broken off, x/y.txt {what}, then {" ".join(act)}'
+            named = h.noted(AGENTS, 'x/y.txt') and left in [p.read_text() for p in h.away.rglob('y.txt')]
+            if act[-1].endswith('other/demo'):
+                check(f'{after}: the other skill is in its place, and the note says where all of it is', h.code == 0 and h.has(AGENTS, {**other, 'x': None, '.git': None}) and left in [p.read_text() for p in h.away.rglob('y.txt')] and h.note(AGENTS).count('is now in ') == 2, (h.out, h.note(AGENTS)))
+            elif act[0] == 'remove':
+                check(f'{after}: the clone is whole', named and git('rev-parse', 'HEAD') == at and git('status', '--porcelain') == f'?? {NOTE}' and not git('for-each-ref', 'refs/skill-refresher'), (h.out, git('status')))
+            else:
+                check(f'{after}: it is at the new version', named and fine(h, r, git) and git('status', '--porcelain') == f'?? {NOTE}' and (clone / 'x/y.txt').read_text() == 'y 2 of the author', (h.do('status'), git('status')))
 
     # Without a break: git refuses, and nothing has gone.
     for what, at, files in ('is changed', 'x', ['x/mine']), ('goes', 'y', ['y/mine', 'y/my.key']), ('becomes a folder', 'z', ['z/my.key']), ('comes', 'n', ['n/my.key']), ('is in a folder', 'dir/a', ['dir']), ('is to be in a folder', 'new/a', ['new']):

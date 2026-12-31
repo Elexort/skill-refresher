@@ -768,7 +768,9 @@ $Usual = 'skills/N N . .claude/skills/N .agents/skills/N .agent/skills/N .opencl
 # history. Leaves in $G: Proved, Similar (had it, not proved) and Lost (had it, but have no such skill now), Silent, if a search
 # gave no answer, and Muted, the candidates that gave none: no answer is not a no.
 function Search-Source($File) {   # $false: GitHub's limit of requests stopped it
-    $G.Wanted = @(Get-Hashes $File); $G.Proved = @(); $G.Similar = @(); $G.Lost = @(); $G.Unseen = @(); $G.Muted = @(); $G.Silent = $null
+    $G.Proved = @(); $G.Similar = @(); $G.Lost = @(); $G.Unseen = @(); $G.Muted = @(); $G.Silent = $null
+    if (-not (Get-FileBlob $File)) { return $true }   # nobody can be proved for a text that cannot be read
+    $G.Wanted = @(Get-Hashes $File)
     $all = @(Get-Candidates $File)
     foreach ($later in $false, $true) {
         if (-not (Add-Proved @($all | Where-Object { $_.Later -eq $later }) -Few:$later)) { return $false }
@@ -1175,6 +1177,7 @@ function Step-Fork($Fork) {   # a fork leaves the field to its parent, if that i
 
 # ---- Folders ----
 function Get-Said($Record) { ($Record.Exception.GetBaseException().Message -replace '\s+', ' ').TrimEnd('. ') }   # what the system says, to stand within a sentence of ours
+function Get-Refusal($Record) { $e = $Record.Exception; if ($e.WasThrownFromThrowStatement -and -not $e.InnerException) { $e.Message } else { "this could not be done. Windows says: $(Get-Said $Record)." } }   # what ended a command: a sentence of ours as it is, or that of the system within one
 function Get-Shown($File) { Get-Unbroken ($File -replace '[^ -~]+', '?') }   # a name from a repository, safe for the screen
 function Test-InGit($Path) {   # is it inside a git checkout?
     for ($p = $Path; $p; $p = [IO.Path]::GetDirectoryName($p)) { if (Test-Path -LiteralPath (Join-Path $p '.git')) { return $true } }
@@ -1771,7 +1774,7 @@ function Complete-Broken($Folder) {   # does what the list in its working folder
         if (-not (Test-File "$stage\plan")) { Remove-Folder $stage; if (-not [IO.Directory]::GetFileSystemEntries($Folder)) { [IO.Directory]::Delete($Folder) }; return '' }
         $n = 0; $todo = @(foreach ($line in [IO.File]::ReadAllLines("$stage\plan")) { $n++; $what, $hash, $file = $line -split ' ', 3; if ($what -in 'drop', 'away' -or (Test-File "$stage\$n")) { @{ What = $what; Hash = $hash; File = $file; From = "$stage\$n"; To = Join-File $Folder $file } } })
         $why = ''; foreach ($t in $todo) { $why = Get-Obstacle $Folder $t.File; if ($why) { break } }
-        $known = Get-AuthorsFiles; $goes = @(if (-not $why) { Get-WhatGoes $Folder $todo $known | Where-Object { $_ } | Select-Object -Unique })
+        $known = Get-AuthorsFiles; $goes = @(if (-not $why) { Get-WhatGoes $Folder $todo $known })
         if ($goes) { $why = Move-Out $Folder $goes }
         if ($why) { Remove-Folder $stage; return $why }
         foreach ($t in $todo) {
@@ -1790,8 +1793,9 @@ function Complete-Broken($Folder) {   # does what the list in its working folder
         Remove-Folder $stage; ''
     } catch { " cannot write there: $(Get-Said $_)" } finally { Resume-Break }
 }
-function Get-WhatGoes($Folder, $Todo, $Known) {   # what stands in the place of the files in its working folder and is not the author's now; and what the list sends away
-    foreach ($t in $Todo) { if ($t.What -ne 'drop') { Get-Theirs $Folder $t.File $Known } }
+function Get-WhatGoes($Folder, $Todo, $Known) {   # what stands in the place of the files in its working folder and is not the author's now; and what the list sends away. What lies in a folder that goes itself goes with it and is not named again
+    $all = @(foreach ($t in $Todo) { if ($t.What -ne 'drop') { Get-Theirs $Folder $t.File $Known } }) | Where-Object { $_ } | Select-Object -Unique
+    foreach ($f in $all) { $p = $f; do { $p = $p -replace '/?[^/]*$' } while ($p -and $all -notcontains $p); if (-not $p) { $f } }
 }
 function Get-InWay($Folder, $File) {   # what is in the place of the file or of a folder on the way to it, if anything
     $f = $File; while (-not (Test-There (Join-File $Folder $f)) -and $f.Contains('/')) { $f = $f.Substring(0, $f.LastIndexOf('/')) }
@@ -1838,7 +1842,7 @@ function Send-Away($From, $To) {   # whole, or not at all: then it throws
             foreach ($i in 1..5) { try { Remove-Folder $From; break } catch { if ($i -eq 5) { throw }; [Threading.Thread]::Sleep(1000) } }
         }
     }
-    foreach ($f in @(if (Test-Folder $To) { Get-Things $To | ForEach-Object { "$To\$_" } } else { $To })) { try { [IO.File]::SetLastAccessTimeUtc($f, [DateTime]::UtcNow) } catch { } }   # the system clears by the last use: what is old already would be gone tomorrow
+    try { foreach ($f in @(if (Test-Folder $To) { Get-Things $To | ForEach-Object { "$To\$_" } } else { $To })) { try { [IO.File]::SetLastAccessTimeUtc($f, [DateTime]::UtcNow) } catch { } } } catch { }   # the system clears by the last use: what is old already would be gone tomorrow
 }
 function Move-Folder($From, $To) {   # a scanner may hold it for a moment
     foreach ($i in 1..5) { try { [IO.Directory]::Move($From, $To); return } catch { if ($i -eq 5 -or $_.Exception.GetBaseException().HResult -eq 0x80070011) { throw }; [Threading.Thread]::Sleep(1000) } }
@@ -1891,8 +1895,8 @@ function Get-StillAway($Folder) {   # what its note tells of and what is still t
     if (-not (Test-File "$Folder\$NoteName")) { return }
     $said = ''; foreach ($line in [IO.File]::ReadAllLines("$Folder\$NoteName")) {
         if (-not $line.StartsWith($AtNow)) { $said = $line; continue }
-        $to = $line.Substring($AtNow.Length); $things = @(if (Test-Folder $to) { Get-Things $to }); if (-not $things) { continue }
-        $at, $names = $said -split ': ', 2
+        $to = $line.Substring($AtNow.Length); $at, $names = $said -split ': ', 2
+        $things = @(if (Test-Folder $to) { try { Get-Things $to } catch { $names } }); if (-not $things) { continue }   # what cannot be read is there
         @{ At = $at; Names = $(if ($names -eq $AllThere -or "$names".StartsWith($AllIn)) { $names } else { Get-FirstTen @($things -replace '\\', '/' | Sort-Object) }); To = $to }   # a break may have come before all of them had gone
     }
 }
@@ -2846,7 +2850,7 @@ function Find-Source {   # the source without questions. $false: none, $null: no
     Find-Searched
 }
 function Find-Recorded {   # what is written down, if the copy is from there: 'yes', 'no', nothing, 'silent', no answer, 'unlike', the skill is there, but it never had this very text
-    $c = Get-Copy $X.Skill; $all = @(Get-Hashes "$c\SKILL.md"); $G.GoneFrom = ''
+    $c = Get-Copy $X.Skill; $all = @(try { Get-Hashes "$c\SKILL.md" } catch { }); $G.GoneFrom = ''
     if (-not (Get-Recorded $c)) { return 'no' }
     if (Test-Path -LiteralPath "$c\.git") { return 'yes' }
     $G.Code = 0; $there = Find-Skill $all $X.path
@@ -3110,7 +3114,7 @@ function Test-Hourly($Of, $Limit) { $Of -eq 'github.com' -and $null -ne $Limit -
 function Get-WhenOver($Limit) { if ($Limit) { "after $(Get-Text $Limit 'HH:mm')" } else { 'in an hour' } }
 function Start-Updates($Report) {   # turns the skill on and says how it went. $false: it was refused
     $G.Refusal = $null; Show-Busy "$($X.Skill): turning updates on"; $skill = $X.Skill
-    $well = try { Enable-Skill; (& $Report) -ne $false } catch { Write-Out "$($skill): $($_.Exception.Message)"; $false }
+    $well = try { Enable-Skill; (& $Report) -ne $false } catch { Write-Out "$($skill): $(Get-Refusal $_)"; $false }
     Assert-NotBroken; $well
 }
 function Test-Well { -not ($X.error -or $X.gone -or $X.refused -or (Test-Off $X.Skill)) }   # is there nothing about the skill in hand that a person has to know?
@@ -3208,7 +3212,7 @@ function Select-Source([switch]$Skip) {   # finds out, with the person, where th
         $again = $false
         if ($G.Given) {
             Show-Busy 'Checking the address'
-            try { Read-Address $G.Given } catch { Write-Out "$(Get-Capital ($_.Exception.Message -replace ' Nothing was changed\.$')) $IfNotKnown"; $again = $true; continue }
+            try { Read-Address $G.Given } catch { Write-Out "$(Get-Capital ((Get-Refusal $_) -replace ' Nothing was changed\.$')) $IfNotKnown"; $again = $true; continue }
             if (-not (Find-Given)) {
                 $more = if ($G.Kind -eq 'later') { 'Paste it again in a while.' } elseif ($G.Kind -eq 'look') { "Check the address and paste it again. $IfNotKnown" } elseif ($G.Kind -eq 'folder') { $IfNotKnown } else { "Paste another address. $IfNotKnown" }
                 Write-Out "$(Get-Capital $G.Wrong). $more"; $again = $true; continue
@@ -3376,7 +3380,7 @@ function Start-Talk {
     }
 }
 
-function Write-Refusal($Record) { Write-Out -Bad "$($Name): $($Record.Exception.Message)" }
+function Write-Refusal($Record) { Write-Out -Bad "$($Name): $(Get-Refusal $Record)" }
 
 # ---- The start ----
 # While nothing has been turned on yet, each start has its mark; the last one of them clears up, as if there was none.

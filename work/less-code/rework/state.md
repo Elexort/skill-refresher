@@ -12,9 +12,10 @@ spelled `powershell -NoProfile -Command`, git hidden from the tests on macOS too
 
 ## Next
 
-1. Both batches and the additions are pushed (`2628a38`) and shown here on the three shells. GitHub's run 52837249751 passed on all five machines. Reported.
-2. What the reviewer finds in the mends, and the last chains of the tester.
-3. Only then (8), the long lines, as the very last commit, with a check in the tests.
+`brief-3.md` here, the last batch:
+1. The mends of `review-3.md` (1, 3, 5, the sentence for 2), drive D left alone: committed and pushed. Left: GitHub's run of it.
+2. (8), the long lines: over 160 letters, texts excepted; a commit of its own, with the proof that nothing but the layout changes and the check in the tests. Then bash 3.2 `-n`, `tests/names.py`, both suites, push, GitHub's run.
+3. The report. Then the scratch folder `rework` and the builder's own `sr-*` in Temp and WSL are deleted, not `sr-silent`.
 
 ## Decided
 

@@ -84,7 +84,8 @@ GitHub tells of the former main branch. symfony/console went from 8.2 to 8.3 in 
 ago. Codeberg should do the same, by the way git works; not tried. GitLab answers 404, but gives its list of pushes without a
 login, `/projects/…/events?action=pushed&per_page=100&before={YYYY-MM-DD}`: `created_at`, `push_data.ref`,
 `push_data.commit_to`, the pushes to other branches among them (tried on 4 projects): it goes by the name of the branch, and
-does not tell of a switch.
+does not tell of a switch: a main branch that is switched away and back between two checks, or switched right before a skill is
+turned on, is not noticed there.
 
 The same for a single file, not counted in the 60: `https://raw.githubusercontent.com/{owner}/{repo}/HEAD@%7B30.days.ago%7D/{path}`,
 200 or 404. Minutes work too, `HEAD%40%7B43200.minutes.ago%7D`, and Codeberg takes both in its raw addresses. 371 such questions in ten seconds brought one 429, which is no answer, not a "no".
