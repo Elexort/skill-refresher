@@ -18,7 +18,8 @@ after the command runs only the scenarios with it in their names; a whole name r
 - `--only-real`: that alone.
 - `--show`: prints the dialogues as a person sees them; only without `--together`.
 - `python tests/demo.py`: the dialogue by hand, with made-up skills, home folder and hosts, started by the command from README.
-  `--first`, `--many` and `--install` show other screens; its head says more.
+  `--first`, `--many` and `--install` show other screens; `--answers "4,1,2"` types the answers and prints the screen at each question, `--columns` sets the width of its window;
+  its head says more.
 - `AWK=mawk python3 tests/test.py`: with another awk, by name or path. Debian and Ubuntu have mawk, others gawk, macOS the
   one that Debian packs as `original-awk`: run it before a push that changes the sh script. What it is known to stumble over, a comparison in
   `print` without brackets, `tests/names.py` finds.

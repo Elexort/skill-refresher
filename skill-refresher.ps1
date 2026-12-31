@@ -3369,7 +3369,7 @@ function Install-Skill {   # install: the address is $target, the names of progr
         Set-Targets; if (-not (Test-Targets)) { Stop-Unchanged (Get-WhyNot) }
         if (-not $G.Free) { Write-Out -Bad $G.Taken; Stop-Unchanged "$($X.Skill) was not installed" }
     } elseif ($G.Asking) {
-        if ((Read-Where) -eq 'back') { Clear-Question; return }
+        if ((Read-Where) -eq 'back') { Write-Out (@('Nothing was changed.') + @(Get-DoneBefore)); return }
     } else {
         switch (Test-Choice) {
             'silent' { Stop-Unchanged (Get-WhyNot) }

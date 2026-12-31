@@ -4457,6 +4457,9 @@ def what_was_broken_off_is_told():
     h.do('enable', 'https://github.com/other/things/tree/main/skills/thing')
     check('by a command for another skill that is refused: said beside the refusal', h.code == 1 and 'thing is in no folder of a known program' in h.out and f'\n{FINISHED}: demo.{PLACE}' in h.out and h.has(CLAUDE, LATER), h.out)
     h = home()
+    out = h.talk(ESC, args=('install', PAGE))
+    check('by one whose question is left without an answer, too', h.code == 0 and f'\nNothing was changed.\n{FINISHED}: demo.{PLACE}' in out and h.has(CLAUDE, LATER), out)
+    h = home()
     h.put(AGENTS, {'SKILL.md': md('thing', 'x')}, 'thing')
     world.repo('other/things', under('skills/thing', {'SKILL.md': md('thing', 'x')}), age=50)
     h.do('enable', 'https://github.com/other/things/tree/main/skills/thing')
@@ -6208,7 +6211,7 @@ def in_one_place_and_the_rest():
     check('install with its question: the answer alone is left', rows_of_menus(out.screens[0]) == 1 and out.screens[-1].startswith('\ndemo (Universal) ENABLED\nDone. ') and 'Where' not in out.screens[-1], out.screens)
     h, r = with_programs(copies=[])
     out = place(h, ESC, args=('install', PAGE))
-    check('Exit from it: nothing is left', out.screens[-1].strip() == '' and h.code == 0 and not h.root.exists(), out.screens)
+    check('Exit from it: the question goes, and it is said that nothing was changed', out.screens[-1].strip() == 'Nothing was changed.' and h.code == 0 and not h.root.exists(), out.screens)
 
     h = Home()
     for i in range(1, 71):
@@ -7080,7 +7083,7 @@ def install_in_a_terminal():
         h.path(d, 'settings').write_text('x')
     foreign = {'SKILL.md': md('demo', 'foreign'), 'x': 'y'}
     out = h.talk(ESC, args=('install', PAGE))
-    check('it asks where to; Esc leaves, and nothing stays', re.search(r'Where to install demo and enable updates\?\n  -1\) Exit \(or Esc\)\n   1\) Universal   the folder ~.\.agents.skills: Codex, Cline and dozens of other programs read it\n   2\) Claude Code\n   3\) LM Studio\n   4\) Choose all\n', out) and h.code == 0 and not h.root.exists() and out.restored is True, out)
+    check('it asks where to; Esc leaves, nothing stays, and that is said', out.endswith('\nNothing was changed.\n') and re.search(r'Where to install demo and enable updates\?\n  -1\) Exit \(or Esc\)\n   1\) Universal   the folder ~.\.agents.skills: Codex, Cline and dozens of other programs read it\n   2\) Claude Code\n   3\) LM Studio\n   4\) Choose all\n', out) and h.code == 0 and not h.root.exists() and out.restored is True, out)
     check('the same without questions is shown for agents', re.search(rf'The same without questions: .*install {re.escape(PAGE)} Universal LM Studio"?\n', out), out)
     out = SHOWN['install'] = h.talk('1, 2', args=('install', PAGE, '--safe-days', '4'))
     check('into those that are chosen', h.has(AGENTS, now) and h.has(CLAUDE, now) and not h.path('.lmstudio/skills').exists() and h.state()['days'] == '4' and f'\ndemo (Universal, Claude Code) ENABLED\n{NOW} Installed into: Universal, Claude Code. The latest version is installed.\n' in out, out)

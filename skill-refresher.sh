@@ -3101,7 +3101,7 @@ Nothing was changed."
         targets; survey || die "$(why_not). Nothing was changed."
         [ -s "$T/free" ] || { say_all < "$T/taken" >&2; die "$skill was not installed. Nothing was changed."; }
     elif [ -n "$asking" ]; then
-        ask_where; [ $? != 1 ] || { wipe; return 0; }
+        ask_where; [ $? != 1 ] || { say "Nothing was changed."; done_before; return 0; }
     else
         to_choose_from; case $? in
             0) die "where to install $skill? Name the programs in the command, or start it in a terminal. $(on_this_computer)
