@@ -2187,8 +2187,8 @@ go_on_all() {   # whatever was broken off comes to its end; no host is asked. Wh
     while read -r was with d <&4; do
         came=
         case $was in
-            in|out) begun=; ! there "$(beside "$d")" || begun=1
-                go_on "$d" && { [ -z "$begun" ] || { echo "$d" >> "$T/did"; [ -z "$came" ] || moved_before "$d"; }; } ;;
+            in|out) begun=; ! there "$(beside "$d")/old" || begun=1   # else nothing there had been changed yet
+                go_on "$d" && { [ -z "$begun$came" ] || { echo "$d" >> "$T/did"; [ -z "$came" ] || moved_before "$d"; }; } ;;
             *) if [ -e "$d/.git" ]; then mend "$d"
                 else   # a note that is not older than the list of what is to be done was written for it
                     [ ! -f "$d/.$NAME/plan" ] || { came=1; [ ! -f "$d/$NOTE" ] || [ "$d/.$NAME/plan" -nt "$d/$NOTE" ] || moved_before "$d"; }
@@ -2567,9 +2567,10 @@ change_source() {
     : > "$T/over"; : > "$T/over.had"
     if [ -n "$host" ]; then
         was_days=$days until_now=$(label); until_page=$(path=$there; way_back "$S/SKILL.md")   # where it is now, though that version may still wait
-        if [ "$until_now" = "$(host=$new_host repo=$new_repo; label)" ]; then
+        if alike_names "$until_now" "$(host=$new_host repo=$new_repo; label)"; then
             until_now=$(source_in_full)
-            [ -z "$id" ] || [ -z "$new_id" ] || [ "$id" = "$new_id" ] || until_now="$until_now, another repository, which has this name no longer"
+            # its address leads to somebody else now, so no command may show it
+            [ -z "$id" ] || [ -z "$new_id" ] || [ "$id" = "$new_id" ] || until_now="$until_now, another repository, which has this name no longer" until_page=
         fi
         sed -n -e 's/^ok [^ ]* //p' -e 's/^new [^ ]* //p' -e 's/^all [^ ]* //p' "$T/dir" > "$T/former"
     fi
@@ -2586,7 +2587,6 @@ change_source() {
     fi
     born=$created; new_skill "$skill"; created=$born S=$ROOT/$skill; mv "$T/over" "$T/dir"; mv "$T/over.had" "$T/had"
     host=$new_host repo=$new_repo path=$new_path there=$new_path id=$new_id days=$was_days
-    [ "$until_page" != "$(address)" ] || until_page=   # the repository has another name now, and this one is somebody else's
 }
 none_from_there() {   # none of the copies is from the source: says whose they are, and ends
     : > "$T/held"
@@ -2990,7 +2990,7 @@ source_in_full() { echo "$(label)${path:+, folder $(shown "$path")}"; }
 # What this command has done with the skill in hand: a short sentence for each thing, and only for what has been done. The one place for these words: every
 # command and the dialogue, one skill and many. Two commands that have done different things never get the same answer
 what_happened() {
-    waits_now=
+    waits_now= state_here=$T/state.was; [ -z "$until_now" ] || state_here=/dev/null   # what was written down of this very source
     while read -r was with d <&4; do
         grep -qxF "ok - $d" "$T/dir" || {   # what was agreed to by this command and has to wait
             case $was in add|in|out|yes) grep -qxF "dir $was $with $d" "$T/state.was" 2>/dev/null || waits_now=1 ;; esac; continue; }
@@ -3000,8 +3000,8 @@ what_happened() {
             */"~"*) k=over ;;
             *) grep -qxF "$d" "$T/did" || {   # one that somebody has copied there since the last check
                     [ -z "$was_enabled" ] || sed -n 's/^dir [^ ]* [^ ]* //p' "$T/state.was" | grep -qxF "$d" || printf 'found\t%s\n' "$d"; continue; }
-                # one that is not written down as up to date may have had files of an older version, whatever its SKILL.md says
-                if [ "$with" = "$version" ] && grep -qxF "dir ok - $d" "$T/state.was" 2>/dev/null && [ ! -e "$d/.git" ]; then k=mended; else k=brought; fi ;;
+                # one that was not written down as up to date may have had files of another version, whatever its SKILL.md says
+                if [ "$with" = "$version" ] && grep -qxF "dir ok - $d" "$state_here" 2>/dev/null && [ ! -e "$d/.git" ]; then k=mended; else k=brought; fi ;;
         esac
         printf '%s\t%s\n' "$k" "$d"
     done 4< "$T/to_do" > "$T/ends"

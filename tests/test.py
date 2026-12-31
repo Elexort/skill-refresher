@@ -4324,14 +4324,15 @@ def moved_since_the_last_check():
     check('another folder of a stranger who has the name now is another source: the question says so', 'Until now demo is updated from' in out and rows_in(out)['Universal'].startswith('will replace another skill of this name'), out)
     h.do('install', THERE, 'claude-code')
     check('and what stands at the address is what comes', h.code == 0 and h.has(CLAUDE, theirs) and h.has(AGENTS, LATER) and 'no more from' in h.out, h.out)
+    check('no command for the way back, for it would lead to them', 'take that back' not in h.out, h.out)
     # A fork with the author's history: the copy is of a version that it had too.
-    h, r = with_programs()
-    h.do('enable', PAGE)
-    f = world.repo('fork/skills', under('skills/demo', V1), age=40)
-    f.push(under('skills/demo', {'SKILL.md': md('demo', 'of the fork')}), ago=0.04)
-    h.put(AGENTS, V1)
-    h.do('install', 'https://github.com/fork/skills/tree/main/skills/demo', 'claude-code')
-    check('a copy that gets another version has been brought to it, not mended', 'Brought to the latest version: Universal.' in h.out and 'put back' not in h.out, h.out)
+    for what, files in ('SKILL.md', {'SKILL.md': md('demo', 'of the fork')}), ('only another file', {'more.txt': 'm'}):
+        h, r = with_programs(copies=[(AGENTS, LATER)])
+        h.do('enable', PAGE)
+        f = world.repo('fork/skills', under('skills/demo', {k: v for k, v in LATER.items() if v is not None}), age=40)
+        f.push(under('skills/demo', files), ago=0.04)
+        h.do('install', 'https://github.com/fork/skills/tree/main/skills/demo', 'claude-code')
+        check(f'a copy that gets another version has been brought to it, not mended: {what} differs', h.has(AGENTS, files) and 'Brought to the latest version: Universal.' in h.out and 'put back' not in h.out, h.out)
 
 
 @scenario
@@ -4422,6 +4423,11 @@ def what_was_broken_off_is_told():
     world.repo('other/things', under('skills/thing', {'SKILL.md': md('thing', 'x')}), age=50)
     h.do('enable', 'https://github.com/other/things/tree/main/skills/thing')
     check('and by one that is done, apart from what is told of its own skill', h.code == 0 and f'\n{FINISHED}: demo.{PLACE}' in h.out and h.out.count(PLACE) == 1 and 'thing (Universal) ENABLED\nDone. Automatic updates are enabled now' in h.out, h.out)
+    broken_exchange(h, CLAUDE, FOREIGN, LATER, 'there')
+    wipe(h.path(AGENTS, 'thing'))
+    h.do('disable', 'thing')
+    h.do('enable', 'https://github.com/other/things/tree/main/skills/thing')
+    check('nothing there had been changed yet, nor is it now: nothing is said', h.code == 1 and 'thing is in no folder of a known program' in h.out and 'broken off' not in h.out and h.has(CLAUDE, FOREIGN), h.out)
     h = home()
     (h.root / 'demo/state').rename(h.root / 'demo/leaving')
     h.do('status')

@@ -85,4 +85,10 @@ Scenarios: `moved_since_the_last_check`, and more checks in `two_skills_of_a_nam
 5. [x] A sentence in `docs/choice.md`. 6. Not mended, small: `install <address>` without programs for a skill that is gone for good lists the programs first and refuses afterwards.
 Beyond: `given_up` took no answer for a list (`$?` was spoilt), and is asked only if there was a candidate, so the search costs what it did.
 Odd in random chains, and in `788a138` too: `other clone detached, claude unknown: …`, `skills inside, claude empty: install broken at 27, …`, `its worktree, claude far behind edited: on, install`.
-Left: a last look by the reviewer over the diff since `7c9b854`; chains; the whole suites on Windows and with bash 3.2; the report.
+
+## The fourth look (`../review-4.md`), over `3d73be1`: two conditions, no further review needed
+
+1. [x] "Put back" also after a change of source, if SKILL.md is the same in both. 2. [x] "To take that back" led to a stranger who has the former name.
+Mine, from a chain: "What had been broken off is finished" was said when a killed start had not changed anything yet. [x]
+For the lead, one more case of the open question: a move in a repository whose list GitHub cuts short is not seen, so its new address counts as another source.
+Left: the whole suites on Windows, in WSL and with bash 3.2; the chains `broken-off`, `broken-twice` and a random hundred; the report.

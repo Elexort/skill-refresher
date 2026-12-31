@@ -2452,8 +2452,9 @@ function Get-DoneBefore {   # of which other skills was that finished, and what 
 function Resume-All {   # whatever was broken off comes to its end; no host is asked. Returns what does not, for people
     foreach ($d in $X.dir) {
         if ($d.Was -in 'in', 'out') {
-            $begun = Test-There (Get-Beside $d.Path); $why = Resume-Switch $d.Path; $come = $G.HasCome
-            if ($begun -and -not $why) { $G.Did += $d.Path; if ($come) { Add-MovedBefore $d.Path } }
+            $begun = Test-There "$(Get-Beside $d.Path)\old"   # else nothing there had been changed yet
+            $why = Resume-Switch $d.Path; $come = $G.HasCome
+            if (($begun -or $come) -and -not $why) { $G.Did += $d.Path; if ($come) { Add-MovedBefore $d.Path } }
         }
         elseif (Test-Path -LiteralPath "$($d.Path)\.git") { $come = $false; $why = Restore-Clone $d.Path }
         else {
@@ -2840,7 +2841,9 @@ function Switch-Source($To, $Folder, $Days) {
         $days = $X.days; $until = Get-Label; $was = $X.path; $X.path = $X.there   # where it is now, though that version may still wait
         $page = Get-WayBack "$folder\SKILL.md"; $X.path = $was
         if ($until -eq (Get-Label $to)) {
-            $until = "$(Get-SourceInFull)$(if ($X.id -and $to.id -and $X.id -ne $to.id) { ', another repository, which has this name no longer' })"
+            $until = Get-SourceInFull
+            # its address leads to somebody else now, so no command may show it
+            if ($X.id -and $to.id -and $X.id -ne $to.id) { $until += ', another repository, which has this name no longer'; $page = '' }
         }
         $G.Former = @($X.dir | Where-Object { $_.Was -in 'ok', 'new', 'all' } | ForEach-Object { $_.Path })
     }
@@ -2857,7 +2860,6 @@ function Switch-Source($To, $Folder, $Days) {
     [void](Read-State "$folder\none"); $X.Folder = $folder; $X.Skill = $to.Skill; $X.dir = $dir; $X.had = $had
     foreach ($k in 'host', 'repo', 'path', 'id') { $X[$k] = "$($to[$k])" }
     $X.there = $X.path; $X.days = $days
-    if ($page -and $page -eq (Get-Page $X)) { $page = '' }   # the repository has another name now, and this one is somebody else's
     $X.UntilNow = $until; $X.UntilPage = $page
 }
 # the folders of the state at hand that still have the skill of its source go over to another one: their records. What this program has put
@@ -3265,6 +3267,7 @@ $FoundLater = "A copy that somebody puts into another program's folder is found 
 function Get-WhatHappened([switch]$Many) {
     $ends = @{ installed = @(); over = @(); brought = @(); found = @(); mended = @() }; $waits = $false
     $known = @($G.StateWas | Where-Object { $_ -cmatch '^dir \S+ \S+ (.+)$' } | ForEach-Object { $Matches[1] })
+    $stateHere = @(if (-not $X.UntilNow) { $G.StateWas })   # what was written down of this very source
     $ok = @($X.dir | Where-Object { $_.Was -eq 'ok' } | ForEach-Object { $_.Path })
     foreach ($d in $G.ToDo) {
         if ($d.Path -notin $ok) {   # what was agreed to by this command and has to wait
@@ -3274,8 +3277,8 @@ function Get-WhatHappened([switch]$Many) {
         $k = if ($d.Was -eq 'add') { 'installed' } elseif ("$($d.With)".StartsWith('~')) { 'over' }
         # somebody has copied it there since the last check
         elseif ($d.Path -notin $G.Did) { if (-not $X.WasEnabled -or $d.Path -in $known) { continue }; 'found' }
-        # one that is not written down as up to date may have had files of an older version, whatever its SKILL.md says
-        elseif ($d.With -eq $X.version -and "dir ok - $($d.Path)" -in $G.StateWas -and -not (Test-Path -LiteralPath "$($d.Path)\.git")) { 'mended' }
+        # one that was not written down as up to date may have had files of another version, whatever its SKILL.md says
+        elseif ($d.With -eq $X.version -and "dir ok - $($d.Path)" -in $stateHere -and -not (Test-Path -LiteralPath "$($d.Path)\.git")) { 'mended' }
         else { 'brought' }
         $ends[$k] += $d.Path
     }
