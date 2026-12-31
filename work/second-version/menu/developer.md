@@ -398,3 +398,7 @@ real repository, 5 an honest list of systems, 6 additions to README; then three 
 It answers «Берём `keep-skills-updated`?»
 
 > Нет, все еще не определился, пока работаем с текущим, оно короче и использует слово которое первое приходит на ум когда вызываешь из терминала, далее он предложит варианты.
+
+## Fortieth answer: no way over is needed for a new name (31 December, about 17:15)
+
+> До 1.0 и релиза у нас скорее всего будет 0 реальных юзеров так что не страшно, либо так и оставим имя если юзеры будут
