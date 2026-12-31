@@ -1,7 +1,7 @@
 # How the source of an installed skill is found and chosen
 
 For whoever changes the search, the choice or anything that they call. The names are those of the sh script; the twin has the same
-parts. What the hosts can be asked and how they answer: `research.md`.
+parts. What the hosts can be asked and how they answer: `research.md`; how the program asks them: `hosts.md`.
 
 The aim: where nothing written down says where a copy came from, name its author's repository by itself, or nobody. A stranger's
 copy must never win: it would then replace the user's skill in silence. So whatever is in doubt goes to a person.
@@ -38,7 +38,7 @@ version of a source found already, in the order of the folders, each text once.
    same, but slower and dearer. A repository may keep the skill in several folders, each with its own text: all folders of its
    name are looked at (`other_folders` does it for the unusual ones).
 5. **Proof** (`sift`, `proved`): is this SKILL.md a version that the source ever had? Which SKILL.md of a repository is meant is said
-   by `ranked` (`ARCHITECTURE.md`). What was read of a history stays (`$T/past.*`)
+   by `ranked` (`hosts.md`). What was read of a history stays (`$T/past.*`)
    and is read on from there (`further`). Before its first change in this folder the skill may have been in another one; that is followed only to a
    folder that had the same text, or that has no skill now (`given_up`). One that lives on beside it with another text is another skill,
    whatever its name: followed too, its copies would count as this one's, and `enable` would put this one over them. The price: if the author moves

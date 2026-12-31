@@ -1,0 +1,95 @@
+# What the commands do and say
+
+For whoever changes a command, its answer, or any text for a person. What users are promised: README, "Commands" and "Technical details".
+What is done to the folders: `folders.md`. How the questions look and go: `dialogue.md`. The names are those of the sh script; the twin has
+the same parts.
+
+## The commands
+
+- **A new command or option** goes into `parse`, `usage`, README and `skills/skill-refresher/SKILL.md`.
+- **The exit code** is 2 if the command was written wrongly, and 1 if it was refused. After `enable` it is 1 too if there was an error and
+  no copy has the version; after `install` if the skill is in none of the programs named and will not come there by waiting; after `enable
+  --all` if one of these holds for any skill, if it was stopped, or if nothing is enabled.
+- **`enable --all`** (`enable_all`) goes from skill to skill. One that was not found is looked for once more at the end, for it may lie in a
+  repository that was read for another (`look_again`). At GitHub's limit it stops, and the same command goes on from there.
+- **`status`, `disable`, `uninstall`** ask no host. How `disable` goes on after a break: `folders.md`, "What was broken off"; what
+  `uninstall` takes out: `program.md`.
+
+## Enabling and installing
+
+- **`enable`** (`enable_one`): an address given to it says no more than which source is meant. **`install`** goes into the programs named,
+  with `--all` into every one that has a folder here, or into those that a person has chosen, and does not ask whether something there may
+  give way. What gives way, also when the skill was updated from another source until now: `folders.md`, "What gives way as a whole".
+- **The way**: `name_new` finds the skill at an address, for both commands. For `install` `targets` then says into which folders it goes,
+  and `survey` what lies there and what has to be done. `enable_it` does it, for every command and for the dialogue.
+- **`enable_it` never asks.** What a person has agreed to is in `$T/gives` before it is called, as records of the state: `add` for a new
+  place, the others for what gives way or is put right. The state keeps the agreement, with the hash of what was there, until it is done:
+  the version may have to wait.
+- **The latest version comes at once** (`fresh`) only to a skill that is not enabled from this very source yet and is put into a program
+  now. Of one that is, a new folder gets the version that the others have, and nothing of the version that waits is looked at.
+- **Is it enabled from this very source?** (`enabled_from_here`). The repository, its number and the folder have to be the same. Another
+  folder there is another source, unless the author has moved the skill to it since the last check (`moved_here` asks the host). Ask here
+  before anything follows a move by itself (`moved`, `find_now`): afterwards the skill would look like one from another source, and its
+  version would not wait.
+- **The skill is enabled from the address, but none is there any more**: `install` says so before it asks for programs, in the words of the
+  daily check (`deleted`).
+- **To look at the state of the skill in hand without touching what is in hand**: a process of its own that begins with `aside`. Lists of
+  files and what is known of repositories are handed over both ways (`pass_on`), so they are not asked for twice. In the twin, which has no
+  such processes, `$X` is cloned and put back in `finally`; `Get-Noted` only reads the state. For one value of a state `noted` is enough.
+
+## How a skill is named and how it stands
+
+- `exa-search (Universal, Claude Code) ENABLED`: so everywhere, by `where_they_lie` and `rows_of` or `row_of`. There is one switch for a
+  skill: enabled, it is updated wherever it lies, and the brackets name all these places. `where_they_lie` goes over all folders: ask it
+  once for a whole list.
+- What else lies under its name is spoken of once: by a command in the line of `left_alone`, to a person in the question about programs.
+- `outcome` says how it stands with a skill, `standing` the same as a sentence. `what_waits` has the words for a version that waits, for a
+  skill and for the program itself (`own_news`). `asleep` tells whose task the scheduler will not start.
+- A copy that somebody has taken away since the last check is not spoken of as damaged (`is_a_copy`), and if none is left (`none_left`)
+  `status` says at once what it would say after the next check.
+
+## The question about programs
+
+`ask_where` asks it, for the dialogue and for `install`; how it goes: `dialogue.md`. `to_choose_from` makes its rows, and the list that
+`install` gives to an agent.
+
+- `to_choose_from` lets `targets` and `survey` find out all that `install` would do. So what a row says is what will be.
+- A place with something else of the name counts as an empty one with a note. For a program that reads the shared folder the note names what
+  gives way there too.
+
+## The answer
+
+- `what_happened` and `tell_it` make it, for one skill and for many; `closing` only sums it up. That nothing was changed is said too.
+- They go by what `enable_it` has noted: what was to be done with each folder (`$T/to_do`), and where files have changed (`$T/did`).
+- What had been broken off before is said too, by whatever command has finished it, a refusal included: with its own skill (`tell_moved`),
+  or apart if it was another one (`done_before`, in `die`).
+- What was done for the program's own name is said once, when the first skill is enabled (`new_name`).
+
+## Texts
+
+- Only `show` breaks a paragraph, on a screen, between words, where the window ends. In a pipe it stays one line.
+- `say` turns the marks that keep a command or a path in one piece into blanks. So a text that is still to be told, in a file or a variable,
+  is written by `note`.
+- A command or a path goes through `how`, `short`, `shown` or `whole` (`Get-How`, `Get-Short`, `Get-Shown`, `Get-Unbroken`), which set these
+  marks.
+- Programs are named, not folders (`programs_with`); a folder only where something was moved to.
+- What the system itself says never stands alone: in the ps1 `Get-Refusal` says what ended a command, `Get-Said` a reason inside a sentence.
+- **Why an address is no good** (`wrong` with `kind`): a sentence for people, and beside it a code by which the program knows what helps:
+  `later` (no answer), `look` (at the address), `folder` (the address of the skill's own folder is needed), `other`. Whoever needs to know a
+  reason adds a code: the program reads no sentence but those of its own note (`folders.md`) and the `up to date` of `outcome`.
+
+## Commands to be copied
+
+- Every text that shows one asks `how`. It is the command from the web while the program is not in its folder, or will leave it at the end
+  because nothing is enabled yet. Do not change its spelling: `program.md`, "Easy to break".
+- One that takes the place of the command just given is `how_again`: it keeps the `--safe-days` that was asked for.
+- No command shown to an agent may replace anything that the text beside it does not name.
+
+## Ctrl+C
+
+- All that needs the network is downloaded before the skill is written down, so until then a break leaves nothing.
+- From there until the files are in place, and while updates are being disabled, it is held (`hold`, `release`), and what was begun is
+  finished.
+- Only git's download (`from_remote`) may be broken off there: it changes no file of the clone, and `outcome` says "not finished" until the
+  next start.
+- The dialogue only notes the key: `dialogue.md`.

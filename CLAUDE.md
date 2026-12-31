@@ -32,6 +32,10 @@ there two days later. A tag publishes nothing.
   version that make one want it; no fixes, no details.
 - `docs/testing.md`: how to run the tests, their traps, what they do not cover.
 - `docs/choice.md`: how the source of an installed skill is found and chosen, and why so. Read it before changing the search.
+- `docs/hosts.md`: how the hosts are asked, where in its repository a skill is, since when a version has been there. Read it before changing
+  a question to a host, the search in a repository or the wait.
+- `docs/commands.md`: what `enable`, `install` and the others do and answer, and how texts and commands to be copied are written. Read it before
+  changing a command or any text.
 - `docs/folders.md`: what is done to a skill's folder, and why so: what stays, what is moved away, breaks, folders under git. Read it before changing
   anything that writes, replaces or deletes there.
 - `docs/dialogue.md`: how the program asks a person, and what is seen meanwhile. Read it before changing the dialogue.

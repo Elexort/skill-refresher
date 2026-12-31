@@ -1,8 +1,8 @@
 # The dialogue
 
-For whoever changes what the program asks a person, or what is seen meanwhile. Who may ask at all, how texts are written and how a
-command is shown: `ARCHITECTURE.md`, "Talking to a person". The names are those of the sh script; the twin has the same parts. How
-to try it: `testing.md`, "A person at the terminal".
+For whoever changes what the program asks a person, or what is seen meanwhile. Who may ask at all: `ARCHITECTURE.md`, "Talking to a
+person". How texts are written, a command is shown and an answer is made: `commands.md`. The names are those of the sh script; the twin
+has the same parts. How to try it: `testing.md`, "A person at the terminal".
 
 - **One place on the screen** (`wipe`, `took`; `Clear-Question`, `Add-Drawn`): an answered question stays while the program works, and whatever comes next
   takes its place. For this the lines written since the last result are counted, and nobody but these writes to the screen (`tests/names.py` looks for others):

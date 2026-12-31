@@ -1,0 +1,79 @@
+# How the hosts are asked
+
+For whoever changes a question to GitHub, GitLab or Codeberg, the way a skill is found in its repository, or the wait. What the hosts
+answer, what they count and where their limits are: `research.md`. How the source of an installed skill is found: `choice.md`. The names are
+those of the sh script; the twin has the same parts. *Counted* are the questions to GitHub's API, 60 an hour for an internet address; git,
+single files and feeds are not, but have limits of their own.
+
+After a change run the parts of `tests/paths.py` on the wait and on hosts that do not answer (`testing.md`); they all use GitHub.
+
+## A question
+
+- **What differs between the three.** `api` and `raw` make the addresses, `understand` reads one that a person gives, `address` writes one
+  for a person. The rest is in the functions that ask: `refs`, `about`, `list`, `history`, `versions`, `logged`, `pushed`, `branch_born`,
+  `touch_of`, `lain`, and in the search and the choice. Look for `$host` (`$X.host`) before you add a host. Every address begins with `WEB`,
+  which the tests replace.
+- **By number.** Once the repository's number is known, the API of GitHub and of GitLab is asked by it; Codeberg cannot be, so there the
+  number is compared (`about`). So a renamed repository goes on, and one made anew under the old name is not taken for it. Git, single files
+  and GitHub's feeds are asked by name everywhere: `about` has to come first, or the answer may be a stranger's. Only `learn` and `renew`
+  begin without it: if the commit is the same as last time, or the folder's last one, there is nothing that a stranger could have changed.
+- **One question or many** (`web`, `many`; `Send-One`, `Send-Many`). Half an answer counts as none: `many` deletes what broke off, and
+  `unanswered` names whatever got neither 200 nor 404. Whoever calls `many` looks there. What got no answer, or 500 and more, is asked once
+  more after two seconds. No caller repeats a question by itself; only `run` begins the whole check anew. A refusal (403, 429) is not
+  repeated. After `web` `limit` says until when the host refuses, and `why_not` tells it to a person; `many` leaves `limit` as it was, so
+  its caller sets or clears it.
+- **Is there no such repository?** (`no_repository`). After too many questions GitHub answers 401 to every POST of git, for repositories
+  that are there too. So a 401 or 404 to a POST counts only if a GET says the same; else it is a refusal, like 429.
+- **One moment** (`moment`). The latest commit and the list of files come from different requests, and the author may push between them.
+  Asked for one by one, a version could pass for as old as the commit before it. `moment` goes by the repository's name; `current` asks for
+  the number first, and says if the repository is gone.
+- **A list cut short** (`cut_short`). GitHub does not name all files of a very large repository. What it names is searched, the recorded
+  folder is asked for by itself. That a file is missing from such a list does not mean that it is gone.
+- Answers are kept in `$T` for the whole start, so that nothing is asked twice. A new kind of answer has to be added to what `run` throws
+  away before each attempt.
+
+## Is there anything new?
+
+- **Has the folder changed?** (`touch_of`, the state's `touched`). In a busy collection there is a new commit every day, and to ask for the
+  number and the list of each skill every time would cost two counted requests. So GitHub's feed is asked first, which is not counted: the
+  last commit that touched the folder. Only the same entry as last time ends the check; anything else, no answer too, goes the long way. The
+  feed is asked at the commit, not at the branch, so it cannot lag behind.
+- **Where is the skill now?** (`find_now`). For the daily check and for `install` (`deleted`) it alone says where the skill of a state is
+  now, or why it is nowhere (`gone`). It asks by `current`, not by `moment`: the name may be somebody else's by now.
+- **Which folder of a repository is the skill's?** (`ranked`). One ranking of all SKILL.md of a list answers it everywhere: the folder that
+  is known already, the same file in a folder of the skill's name, the same file, a folder of its name, any other. For the root the
+  repository's name counts. Of several that fit equally well
+  - the search takes the one with the shorter path (`likeliest`);
+  - an address given in the dialogue (`find_given`) does so too if the file is the same; else the folder at the address is taken, or the one
+    that ever had this text, and if none did, a person has to give the address of one;
+  - `moved` takes none.
+- **A skill that has moved** (`moved`). It is looked for in its repository, once for each new commit, by that ranking. If nothing fits, the
+  name inside each SKILL.md is looked at, in texts older than the wait only (`by_name`).
+  - In doubt it counts as removed: a wrong guess would put somebody else's skill over the user's copy. That it is the only skill there is
+    never enough. One with another text that was there already beside ours is another skill: `newcomers` looks at the commit at which ours
+    was last seen in its place, so every check moves `version_at` or `waiting_at` on.
+  - For a skill that is not enabled yet the list before the commit that took it away is asked for. So the address of an old folder works
+    too.
+  - In the state's `path` and `there` empty means the root, never "not known".
+  - What has only been moved has the same version, for the version is the hash of the list inside the folder. It does not wait.
+
+## Since when has a version been there?
+
+`lain` says it in whole days, for a new version, for enabling and for the program itself alike, and the state's `seen` is set back by so
+many days. It goes by the host's own log only, day by day backwards (`before`, `was_there`). A day that the log does not tell ends the
+count.
+
+- One question for the whole wait would not do: a version that was withdrawn in between would pass.
+- The log does not count when another branch has become the main one since the last look (the state's `main`): that branch may have had the
+  version for long, and GitLab's log goes by the name of the branch.
+- At GitHub the feed of the folder tells the days, uncounted. A merge brings in commits of any date, so for the earliest day the files
+  themselves are looked at.
+- A branch younger than the time asked for answers with its oldest state, so its age is asked too (`branch_born`). Codeberg does not tell
+  the age: there a version that the branch has had since its oldest state has to wait in full.
+- GitLab's log is its list of pushes (`pushed`).
+
+## How long does it wait?
+
+`WAIT` is the default, the state's `days` that of the skill. `wait_ends` is three hours short of whole days: with one check a day, a few
+minutes earlier than the day before, a version would come a day late. What comes without a wait: `commands.md`, "The latest version comes at
+once".
