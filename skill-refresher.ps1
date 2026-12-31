@@ -4311,7 +4311,8 @@ function Add-OwnSkill {   # the program's own skill for agents. It may be asked 
     $of = 'Ask', 'Days', 'Into', 'NamedFor', 'Notes', 'Meant', 'Free', 'Taken', 'Odd', 'Limit', 'Refusal', 'Proved', 'Similar',
         'Bring', 'GoesTo', 'Woken', 'Lie', 'State', 'Instead', 'Offered', 'Lines', 'HasIt', 'Looked', 'EnabledIn', 'Conflict', 'LieIn',
         'Former', 'GaveWay', 'Did', 'ToDo', 'StateWas', 'DaysBefore', 'Finished', 'AnyMoved', 'Something', 'Written', 'AsWritten',
-        'Unseen', 'Lost', 'GoneFrom', 'Patient', 'Replacing', 'Repair', 'Placing', 'FromThere', 'Everywhere', 'Latest', 'Gives', 'WasThere', 'Copies', 'BlankFirst'
+        'Unseen', 'Lost', 'GoneFrom', 'Patient', 'Replacing', 'Repair', 'Placing', 'FromThere', 'Everywhere', 'Latest', 'Gives', 'WasThere', 'Copies',
+        'BlankFirst'
     foreach ($k in $of) { $kept[$k] = $G[$k] }
     try {
         Show-Busy 'Installing the skill for agents'

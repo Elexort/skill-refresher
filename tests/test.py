@@ -111,6 +111,8 @@ def patched(version=None, web=None, stubs=True):
     if stubs:   # a copy of all that is said for good
         was = {'    if ($OfQuestion) { Add-Drawn': '    if ($env:SR_SAID -and -not $OfQuestion) { [IO.File]::AppendAllText($env:SR_SAID, $text) }\n    if ($OfQuestion) { Add-Drawn'} if WINDOWS else {
             '\n    note "$@" | show\n}': '\n    [ -z "$SR_SAID" ] || note "$@" >> "$SR_SAID"\n    note "$@" | show\n}'}
+        if WINDOWS:   # and a mark for each question, for terminal.py
+            was["$Host.UI.Write('> '); $G.Waiting = $true"] = "$Host.UI.Write('> '); if ($env:SR_ASKED) { [IO.File]::AppendAllText($env:SR_ASKED, '?') }; $G.Waiting = $true"
         for k, v in was.items():
             assert t.count(k) == 1, k
             t = t.replace(k, v)

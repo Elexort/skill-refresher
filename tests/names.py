@@ -167,7 +167,7 @@ def past(text):
     for n, line in enumerate(text.split('\n'), 1):
         if m := re.match(r'(?:function )?([\w-]+)(?:\(\))? *(?:\(.*\) *)?[{(]', line):
             f = m[1]
-        if f not in WRITERS and re.search(r'(?:^|[|;&{(]|\b(?:then|do|else)\b) *show\b|> ?/dev/(?:tty|stdout|stderr)|(?:^|[|;&{(]) *(?:echo|cat|printf|note)\b[^|]*>&2'
+        if f not in WRITERS and re.search(r'(?:^|[|;&{(]|\b(?:then|do|else)\b) *show\b|> ?/dev/(?:tty|stdout|stderr)|(?:^|[|;&{(]|\b(?:then|do|else)\b) *(?:echo|cat|printf|note)\b[^|]*>&2'
                                              r'|\[Console\]::(?:Out\.|Error\.)?Write|\$Host\.UI\.Write|\bWrite-(?:Host|Screen|Warning|Output|Error)\b|\bOut-(?:Host|Default)\b|\s-OfQ', line) \
                 and not line.startswith('$Frame ='):   # what Show-Busy draws
             yield f'{f}, line {n}: {line.strip()[:120]}'

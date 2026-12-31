@@ -6,7 +6,7 @@ types into it as a keyboard does and reads the screen back.
 The program puts each question in the place of the last one. What it has written altogether is .text on macOS and Linux; a console of Windows only has what
 is left, so there TERM=dumb goes with whatever reads whole dialogues. .screens is the screen itself, each time it waits for an answer and at the end.
 """
-import json, os, re, subprocess, sys, time
+import json, os, re, subprocess, sys, tempfile, time
 
 ESC, CTRL_C, UP = '\x1b', '\x03', '\x1b[A'   # keys, not followed by Enter
 LIMIT = 170   # seconds
@@ -186,7 +186,9 @@ def pseudo(cmd, answers, env, cwd, columns):
 # ---- Windows ----
 def console(cmd, answers, env, cwd, columns):
     order = json.dumps({'cmd': cmd, 'answers': answers, 'cwd': cwd, 'columns': columns, 'limit': LIMIT})
-    p = subprocess.run([sys.executable, '-X', 'utf8', os.path.abspath(__file__)], input=order.encode(), env=env, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    with tempfile.TemporaryDirectory(prefix='sr-') as d:   # the copy of the script writes a mark there for each question: two may look the same and stand in the same line
+        open(os.path.join(d, 'asked'), 'w').close()
+        p = subprocess.run([sys.executable, '-X', 'utf8', os.path.abspath(__file__)], input=order.encode(), env={**env, 'SR_ASKED': os.path.join(d, 'asked')}, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
     if not p.stdout:
         raise RuntimeError(f'the console ended with {p.returncode}: ' + p.stderr.decode('utf-8', 'replace'))
     return json.loads(p.stdout)
@@ -281,7 +283,7 @@ def inside():   # in the console: the program has it for its own, this process k
     k.WriteConsoleW(screen, theirs, len(theirs), ctypes.byref(w.DWORD()), None)
     before, screens = state(), []
     p = subprocess.Popen(order['cmd'], cwd=order['cwd'], stdin=msvcrt.open_osfhandle(keyboard, 0), stdout=msvcrt.open_osfhandle(screen, 0), stderr=msvcrt.open_osfhandle(screen, 0))
-    moved, answered, end = [], -1, time.time() + order['limit']
+    moved, answered, end = [], 0, time.time() + order['limit']
     while p.poll() is None:
         time.sleep(0.02)
         if time.time() > end:
@@ -296,16 +298,14 @@ def inside():   # in the console: the program has it for its own, this process k
             if come(answers[0], ''.join(moved if m else []) + ''.join(lines()[1])):
                 give(answers.pop(0)['keys'])
             continue
-        if last.rstrip() != '>':
-            answered = -1   # the next question may stand in the same line
-        if last.rstrip() == '>' and i.cursor.X == 2 and i.cursor.Y != answered:
+        asked = os.path.getsize(os.environ['SR_ASKED'])
+        if asked > answered and last.rstrip() == '>' and i.cursor.X == 2:
             a = answers.pop(0) if answers else ESC
             screens.append(look())
             if isinstance(a, dict):
                 width(a['columns'])
                 a = a['answer']
-                i = info()
-            answered = i.cursor.Y if a != UP else -1   # it changes nothing on the screen: the next one follows
+            answered = asked if a != UP else asked - 1   # it changes nothing on the screen: the next one follows
             give(a)
             time.sleep(0.1 if a == UP else 0)
     time.sleep(0.05)
