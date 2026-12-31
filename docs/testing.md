@@ -12,7 +12,7 @@ after the command runs only the scenarios with it in their names; a whole name r
 - `--together 8`: so many scenarios at once; the whole suite then takes a quarter of an hour on Windows, on GitHub up to 50 minutes. While a change is being made run only
   the scenarios concerned, and the whole suite once at the end.
 - `--real`: also `tests/real.py`: the commands of README from the public address (what is on `main` answers them), a few cases
-  on the real hosts, and the real scheduler with the real home folder, for one skill, `test-skill`; it cleans up after itself.
+  on the real hosts, the program's own renewal from the real `main`, and the real scheduler with the real home folder, for one skill, `test-skill`; it cleans up after itself.
   The user's real PATH and the files of the user's shell are touched only where `CI` is set. Run it in WSL before the push of a change to the state's keys or to
   where files lie: nothing else shows that `real.py` still fits.
 - `--only-real`: that alone.
@@ -20,6 +20,8 @@ after the command runs only the scenarios with it in their names; a whole name r
 - `python tests/demo.py`: the dialogue by hand, with made-up skills, home folder and hosts, started by the command from README.
   `--first`, `--many` and `--install` show other screens; `--answers "4,1,2"` types the answers and prints the screen at each question, `--columns` sets the width of its window;
   its head says more.
+- `python tests/picture.py`: makes README's moving picture of the interactive mode, `.github/interactive-mode.svg`, from what the real program shows with the skills of `demo.py`. Run it after a change to
+  the texts of the dialogue. If the dialogue no longer goes as the story does (`STORY` at its head), it says so and leaves the picture as it was.
 - `AWK=mawk python3 tests/test.py`: with another awk, by name or path. Debian and Ubuntu have mawk, others gawk, macOS the
   one that Debian packs as `original-awk`: run it before a push that changes the sh script. What it is known to stumble over, a comparison in
   `print` without brackets, `tests/names.py` finds.
@@ -108,6 +110,5 @@ where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said
 
 ## Not covered
 
-- The program's renewal from its real repository: tried only with the stand-in.
 - Chains (`paths.py`) on GitLab and Codeberg: they all use GitHub. Windows with a full disk, or with git broken off at every place.
 - A real wait of days, Windows 10, macOS before 15, folders kept in OneDrive, another antivirus than Windows's own, a real power cut.
