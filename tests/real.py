@@ -92,9 +92,9 @@ def the_hosts(check):
                 check(f'{host}: one that has been there for long by its own log does not (unless the author changed the skill in the last two days)', h.code == 0 and now['version'] == s['version'] and not now['waiting'], now)
         h = t.Home()
         h.put(t.AGENTS, {'SKILL.md': 'x', 'own.txt': 'x'}, name)
-        if asked(h, 'enable', page, script=script):
+        if asked(h, 'install', page, 'universal', script=script):
             check(f'{host}: the address replaces another skill of this name', h.code == 0 and h.has(t.AGENTS, {'own.txt': None}, name) and h.path(t.AGENTS, name, 'SKILL.md').read_bytes() != b'x'
-                  and 'all that was there, another skill of this name' in h.out and len(list(h.away.rglob('own.txt'))) == 1, h.out)
+                  and 'Replaced in Universal: another skill of this name' in h.out and len(list(h.away.rglob('own.txt'))) == 1, h.out)
     # The search, with a copy that is as published: of a skill that few have, and of one with dozens of copies.
     for page, name in (PLACES[0][1], 'exa-search'), ('https://github.com/remotion-dev/skills/tree/main/skills/remotion-render', 'remotion-render'):
         h = t.Home()

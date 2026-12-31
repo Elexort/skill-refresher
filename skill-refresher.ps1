@@ -921,7 +921,7 @@ function Set-Details($C, $J) {
     $C.Born = Get-Seconds $J['created_at']; $C.Fork = [bool]$J['fork']
 }
 function Get-Candidates($File) {   # whoever may have it: three searches by name, the links in the file, the repositories at hand
-    $n = $X.Skill; $G.Now = 0L; $all = @{}
+    $n = $X.Skill; if ($G.Now) { $G.LastNow = $G.Now }; $G.Now = 0L; $all = @{}
     function Add($On, $Repo) {
         if ($Repo -cnotmatch '^[A-Za-z0-9._-]+/[A-Za-z0-9._/-]*[A-Za-z0-9._-]$') { return }
         $k = "$On/$Repo".ToLowerInvariant(); if (-not $all[$k]) { $all[$k] = New-Candidate $On $Repo }
@@ -3767,7 +3767,7 @@ function Test-Choice {
     $G.HasIt = [bool]$names; $is = if ($G.State[$X.Skill] -eq 'enabled' -and $here) { 'are' } else { 'will be' }
     $before = if (-not $noted -or $here) { '' } elseif (Test-SameRepository $noted) { Get-SourceInFull $noted } else { Get-Label $noted }
     $G.Lines = @(if ($before) {
-        "Until now $($X.Skill) is updated from $before. It can have one source only: where you do not replace it, it is not updated any more."
+        "Until now $($X.Skill) has been updated from $before. It can have one source only: where you do not replace it, it is not updated any more."
     }) + @(if ($names) { "Updates of $($X.Skill) $is enabled where it is installed: $($names -join ', ')." }) + @(Get-ToCome) + $G.Taken
     if ($G.Offered) { 'yes' } else { 'none' }
 }
@@ -3982,13 +3982,15 @@ function Enable-All {
         if (-not $text) { $text = @($later[$s]) }
         $text[0] = "$($s): $($text[0])"; Write-Out $text
     }
+    if ($stopped) { Write-Out $stopped }
+    $names = @($skills | Where-Object { -not (Test-Enabled $_) }); if ($names) { Write-Out "Not enabled, for the reasons above: $($names -join ', ')." }
     # Said once for all of them, without a command that an agent would run.
     Find-WhereTheyLie; $on = @(Get-Enabled); $names = @(Get-Lacking $on)
     if ($names) {
         Write-Out "These have a folder here, but not all of these skills: $($names -join ', '). Only if one is wanted there too: the command install puts it there, with the address of its page and the names of the programs."
     }
     if ($on) { Write-Out $FoundLater }
-    if ($stopped) { Write-Out $stopped; $G.Exit = 1 }
+    if ($stopped -or -not $on) { $G.Exit = 1 }
 }
 function Enable-OneOfAll {
     try {
@@ -4310,10 +4312,11 @@ function Save-Offers($Result) {
     if (-not $G.Conflict) {   # else they stand in the order of the programs
         $offer = @($offer | Sort-Object @{ e = { "$($_.host)/$($_.repo)" -ne $first } }, @{ e = 'Installs'; Descending = $true }, repo)
     }
+    $now = if ($G.Now) { $G.Now } else { $G.LastNow }   # if another copy was searched last and nobody was left of its candidates, nobody was asked for the time
     $rows = @($offer | ForEach-Object {
         $l = @(if ($G.Conflict) { "in $(Get-LiesIn $_)" }; if ($_.Installs) { "$($_.Installs.ToString('N0', $us)) install$(if ($_.Installs -ne 1) { 's' })" }
             if ($_.Stars) { "$($_.Stars.ToString('N0', $us)) star$(if ($_.Stars -ne 1) { 's' })" }
-            if ($_.Born) { "since $(Get-Text $_.Born 'yyyy-MMM')"; if ($_.Born -ge $G.Now - $Month) { 'new' } }
+            if ($_.Born) { "since $(Get-Text $_.Born 'yyyy-MMM')"; if ($now -and $_.Born -ge $now - $Month) { 'new' } }
             if ($_.Fork) { 'a fork' }; if ($_.Link) { 'your copy links to it' }) -join ', '
         if ("$($_.host)/$($_.repo)" -eq $first) { $l += ": $($G.Reason)" }
         @{ Name = Get-Label $_; Remark = $l }
@@ -4681,7 +4684,7 @@ try {
         $G.Asking = $Terminal -and (-not $command -or ($command -eq 'install' -and -not $programs -and -not $toAll))
         if (-not $command -and $Me -eq $Self) { Write-Out "$Name $Version" }
         Show-Busy 'Getting ready'; Test-Machine; Set-Mark
-    } elseif (-not (Test-File $Self)) { throw 'it is not installed.' }
+    } elseif (-not (Test-File $Self)) { throw 'the program is not installed, so automatic updates are not enabled for any skill. Nothing was changed.' }
     if ($Me -ne $Self) {
         if ($starts) { Install-Itself }
         Stop-Screen

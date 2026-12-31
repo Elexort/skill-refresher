@@ -2411,7 +2411,7 @@ def clones_that_git_cannot_bring_on():
         h.daily(2.1)
         check(f'killed in the middle, with a program and a file of another name{", and another version since" if further else ""}: it comes', git('rev-parse', 'HEAD') == r.head and git('-c', 'core.fileMode=false', 'status', '--porcelain') == 'M config.json' and not (clone / 'long.txt').exists() and not git('for-each-ref', 'refs/skill-refresher'), (h.do('status'), git('status', '--porcelain')))
 
-    # Turned off while the lock is there: nobody will mend it, so it is said how it stands.
+    # Disabled while the lock is there: nobody will mend it, so it is said how it stands.
     for off in ['disable', 'demo'], ['uninstall']:
         h, r, clone, git = clone_on()
         r.push({'same.txt': 'theirs', 'more.txt': 'a'})
@@ -3362,7 +3362,7 @@ def moved_and_added():
     r.push({**under('one/demo', V1), **under('two/demo', V1), **gone('other/demo', LATER), **gone('skills/demo')})
     h.do('enable', 'https://github.com/maker/skills/tree/main/gone/demo')
     check('a wrong address, and it may be any of two: refused, nothing changed', h.code == 1 and 'removed it' in h.out and h.state()['path'] == 'other/demo', f'{h.out} {h.state()}')
-    # Turned on for the first time, by the address of before, and the text has changed since.
+    # Enabled for the first time, by the address of before, and the text has changed since.
     other = {'SKILL.md': md('demo', 'another', 'skill', 'of the name')}
     for host in TREE:
         old = f'https://{host}/maker/skills{TREE[host]}skills/demo'
@@ -3941,7 +3941,8 @@ def different_skills_under_one_name():
         world.catalogue += [('good', 'maker/other', 5)]
         h.put(AGENTS, {'SKILL.md': md('good', 'x')}, 'good')
         h.do('enable', '--all')
-        check('enable --all leaves it out with the same words, and goes on', h.code == 0 and 'demo: different skills lie under this name' in h.out and re.search(r'(?m)^    in Claude Code: ', h.out) and h.state('good') and not h.state(), h.out)
+        check('enable --all leaves it out with the same words, and goes on', h.code == 0 and 'demo: different skills lie under this name' in h.out and re.search(r'(?m)^    in Claude Code: ', h.out)
+              and '\nNot enabled, for the reasons above: demo.\n' in h.out and h.state('good') and not h.state(), h.out)
         h.do('disable', '--all')
         out = h.talk('3', '3', '2', '1')
         check('several at once: it is asked about at the end', WHY in out and out.index('How many days') < out.index('Where to update demo') and h.state('good') and h.state()['repo'] == {ONE: 'maker/skills', TWO: 'other/tools'}[first], out)
@@ -3953,6 +3954,7 @@ def different_skills_under_one_name():
         h = home(universal, claude)
         out = h.talk('1', ESC)
         check(f'{name}: only the other one has a source, so there is no such choice', 'different skills' not in out and offered(out) == [(ONE, '300 installs')], (out, offered(out)))
+        check('and it is not called new, whichever copy was looked for last', ', since ' in out and ', new' not in out, out)
         h.do('enable', 'demo')
         check('and enable takes it', h.code == 0 and h.has(there, LATER) and h.has(left_there, universal if left_there == AGENTS else claude) and left(left_there) in h.out, h.out)
     h = home(FOREIGN, changed)
@@ -3960,6 +3962,11 @@ def different_skills_under_one_name():
     check('own ones in both: not found', h.code == 1 and 'not found where it is from' in h.out and 'different' not in h.out and not h.root.exists(), h.out)
     out = h.talk('1', ESC)
     check('and in the dialogue', 'different' not in out and 'Where to update demo from? It was not found.' in out, out)
+
+    h = home(V1, FOREIGN)
+    world.repo('maker/skills', under('skills/demo', V1), age=9)
+    out = h.talk('1', ESC)
+    check('a source of nine days is called new, whichever copy was looked for last', re.search(r', since \d{4}-\w{3}, new', out), out)
 
     # Two versions of one author, and a third copy of somebody else.
     h = home(V1, LATER)
@@ -3998,7 +4005,7 @@ def different_skills_under_one_name():
     h = home(V1, THEIRS)
     h.talk('1', '1', '4', '2')
     out = h.talk('3', args=('install', ADDRESS))
-    check('install with the question, for one that is updated from elsewhere: it will be, and the former updates end', '\nUntil now demo is updated from GitHub: maker/skills. It can have one source only:' in out
+    check('install with the question, for one that is updated from elsewhere: it will be, and the former updates end', '\nUntil now demo has been updated from GitHub: maker/skills. It can have one source only:' in out
           and '\nUpdates of demo will be enabled where it is installed: Claude Code.\nWhere else' in out, out)
 
 
@@ -4031,7 +4038,7 @@ def where_to_install():
         return h
     h = moved_on()
     out = SHOWN['install from another source in a terminal'] = h.talk('2', args=('install', 'https://github.com/new/home/tree/main/demo'))
-    check('until now it was from elsewhere: that is said before', '\nUntil now demo is updated from GitHub: maker/skills. It can have one source only: where you do not replace it, it is not updated any more.\nWhere to install demo and enable updates?\n' in out
+    check('until now it was from elsewhere: that is said before', '\nUntil now demo has been updated from GitHub: maker/skills. It can have one source only: where you do not replace it, it is not updated any more.\nWhere to install demo and enable updates?\n' in out
           and rows_in(out)['Claude Code'] == 'will replace another skill of this name', out)
     check('only where it was chosen the new one comes, and what the person has there stays', h.has(CLAUDE, {'SKILL.md': md('demo', 'from the new home'), 'tool.sh': None}) and h.has(AGENTS, LATER) and h.state()['repo'] == 'new/home' and h.state()['days'] == '5' and len(h.state()['dir']) == 1, (out, h.state()))
     h = moved_on()
@@ -4144,6 +4151,7 @@ def the_end_says_what_happened():
     OTHER = 'https://github.com/other/tools/tree/main/skills/demo'
     theirs = {'SKILL.md': md('demo', 'of', 'another', 'author')}
     said = {}
+    NOWHERE = 'the program is not installed, so automatic updates are not enabled for any skill. Nothing was changed.'
 
     def home():
         h, r = with_programs('.lmstudio', copies=[(AGENTS, V1), ('.lmstudio/skills', FOREIGN)])
@@ -4158,6 +4166,8 @@ def the_end_says_what_happened():
         check(f'{what}: by an answer of its own', nothing or text not in said.values(), (text, [k for k, v in said.items() if v == text]))
         said[what] = text
     h = home()
+    for command in ('disable', 'demo'), ('disable', '--all'), ('status',), ('uninstall',):
+        answer(f'{" ".join(command)} while the program is not there', *command, has=[NOWHERE], nothing=True, code=1)
     answer('enabled, an old copy', 'enable', 'demo', has=[f'\n{NOW} Brought to the latest version: Universal.\n'])
     answer('once more', 'enable', 'demo', has=[f'\nNothing was changed: {BEFORE} The latest version is installed.\n'], nothing=True)
     answer('another wait', 'enable', 'demo', '--safe-days', '5', has=[f'\nDone. New versions wait 5 days now, until now it was 2. A{BEFORE[1:]}'])
@@ -4183,6 +4193,9 @@ def the_end_says_what_happened():
     h.put('.gemini/config/skills', FOREIGN)
     answer('from elsewhere and in every program, at once', 'install', OTHER, '--all', has=[f'\n{NOW.replace("maker/skills", "other/tools")} ', '\nReplaced in Universal: ', '\nReplaced in LM Studio: ', '\nReplaced in Antigravity: '])
     answer('the program goes', 'uninstall', has=['\nThe program is gone, and with it: its tasks in the system\'s scheduler, '])
+    h = home()
+    wipe(h.path(AGENTS, 'demo'))
+    answer('--all, and no source is found', 'enable', '--all', has=['demo: not found where it is from. ', '\nNot enabled, for the reasons above: demo.\n'], code=1)
 
     # The dialogue has the same words.
     h = home()
@@ -4259,7 +4272,7 @@ def two_skills_of_a_name_in_one_repository():
     out = h.do('enable', ADDRESS)
     check('enable: no copy is from there', h.code == 1 and f'none of the copies of demo is from {TWO}. Nothing was changed.' in out and f'is the skill from {ONE}, and stays so.' in out and h.state()['path'] == 'skills/demo', out)
     out = h.talk(args=('install', ADDRESS))
-    check('the question says from where it is updated until now, and nothing passes for a copy from there', f'\nUntil now demo is updated from {ONE}. It can have one source only:' in out and 'will be enabled where' not in out
+    check('the question says from where it is updated until now, and nothing passes for a copy from there', f'\nUntil now demo has been updated from {ONE}. It can have one source only:' in out and 'will be enabled where' not in out
           and rows_in(out)['Universal'].startswith('will replace another skill of this name'), out)
     out = h.do('install', ADDRESS, 'claude-code')
     check('the answer names both', h.code == 0 and f'\nDone. It is updated from {TWO} now, and no more from {ONE}. Installed into: Claude Code.' in out and f'the one from {ONE} in Universal, which stays' in out and h.has(AGENTS, LATER) and h.has(CLAUDE, TOOL), out)
@@ -4321,7 +4334,7 @@ def moved_since_the_last_check():
     world.rename(r, 'maker/newname')
     world.repo('maker/skills', under('new/demo', theirs), age=40)
     out = h.talk(args=('install', THERE))
-    check('another folder of a stranger who has the name now is another source: the question says so', 'Until now demo is updated from' in out and rows_in(out)['Universal'].startswith('will replace another skill of this name'), out)
+    check('another folder of a stranger who has the name now is another source: the question says so', 'Until now demo has been updated from' in out and rows_in(out)['Universal'].startswith('will replace another skill of this name'), out)
     h.do('install', THERE, 'claude-code')
     check('and what stands at the address is what comes', h.code == 0 and h.has(CLAUDE, theirs) and h.has(AGENTS, LATER) and 'no more from' in h.out, h.out)
     check('no command for the way back, for it would lead to them', 'take that back' not in h.out, h.out)

@@ -779,6 +779,7 @@ in_the_way() {
 }
 candidates() {   # into $T/named, whoever may have it: three searches by name, the links in FILE, the repositories at hand
     # What the searches by name have said of this skill is not asked again, for another copy of it neither.
+    [ -z "$now" ] || last_now=$now
     now= asked=$T/asked.$skill; mkdir -p "$asked"; [ -f "$asked/codes" ] && known_already=1 || known_already=
     rm -f "$T/cat" "$T/gh" "$T/gl"; for f in cat gh gl codes; do [ ! -f "$asked/$f" ] || cp "$asked/$f" "$T/$f"; done
     for try in 1 2; do
@@ -3492,7 +3493,7 @@ to_choose_from() {
         enabled_from_here && [ ! -s "$T/asleep" ] && k=are || k="will be"
         (
             ! is_enabled "$skill" || enabled_from_here ||
-                echo "Until now $skill is updated from $(apart=; ! same_repository || apart=1; host=$(noted "$skill" host) repo=$(noted "$skill" repo) path=$(noted "$skill" path)
+                echo "Until now $skill has been updated from $(apart=; ! same_repository || apart=1; host=$(noted "$skill" host) repo=$(noted "$skill" repo) path=$(noted "$skill" path)
                     if [ -n "$apart" ]; then source_in_full; else label; fi). It can have one source only: where you do not replace it, it is not updated any more."
             [ -z "$has_it" ] || echo "Updates of $skill $k enabled where it is installed: $(listed_in "$T/names")."
             inner=1; to_come ""; cat "$T/taken"
@@ -3724,13 +3725,15 @@ enable_all() {
         text=; [ $result = 3 ] || { text=$(why_left $result); [ -n "$text" ] || [ ! -s "$T/proved" ] || text=$(unknown); }
         say "$skill: ${text:-$(cat "$T/asked.$skill.said")}"
     done 4< "$T/later"
+    [ -z "$stopped" ] || say "$stopped"
+    while read -r skill <&4; do is_enabled "$skill" || echo "$skill"; done 4< "$T/every" > "$T/names"
+    [ ! -s "$T/names" ] || say "Not enabled, for the reasons above: $(listed_in "$T/names")."
     # Said once for all of them, without a command that an agent would run.
     where_they_lie; enabled_ones > "$T/names_of_all"; lacking < "$T/names_of_all" > "$T/names"
     [ ! -s "$T/names" ] ||
         say "These have a folder here, but not all of these skills: $(listed_in "$T/names"). Only if one is wanted there too: the command install puts it there, with the address of its page and the names of the programs."
     [ ! -s "$T/names_of_all" ] || say "$FOUND_LATER"
-    [ -z "$stopped" ] || { say "$stopped"; return 1; }
-    [ -z "$failed" ]   # as with one
+    [ -z "$stopped$failed" ] && [ -s "$T/names_of_all" ]   # as with one
 }
 status() {
     enabled_ones > "$T/names_of_all"
@@ -3996,10 +3999,11 @@ offers() {
         R=$first awk '{ print ((tolower($7 " " $8) == tolower(ENVIRON["R"])) ? 0 : 1), $0 }' "$T/offer" | sort -k1,1n -k3,3nr | cut -d' ' -f2- > "$T/part"
         mv "$T/part" "$T/offer"
     }
+    its_now=${now:-$last_now}   # if another copy was searched last and nobody was left of its candidates, nobody was asked for the time
     while read -r _ installs stars born fork link host repo path; do
         l=; [ -z "$conflict" ] || l=", in $(lies_in)"
         l=$l$(big "$installs" install)$(big "$stars" star)
-        if [ "$born" != 0 ]; then l=$l$(date_of "$born" '+, since %Y-%b'); [ "$born" -lt $((now - MONTH)) ] || l="$l, new"; fi
+        if [ "$born" != 0 ]; then l=$l$(date_of "$born" '+, since %Y-%b'); [ -z "$its_now" ] || [ "$born" -lt $((its_now - MONTH)) ] || l="$l, new"; fi
         [ "$fork" = 0 ] || l="$l, a fork"
         [ "$link" = 0 ] || l="$l, your copy links to it"
         l=${l#, }; [ "$first" != "$host $repo" ] || l="$l: $reason"
@@ -4346,7 +4350,7 @@ parse "$@"
 T=$(mktemp -d) || die "there is no place for temporary files."
 trap leave EXIT; trap 'exit 1' HUP INT TERM
 : > "$T/into"; : > "$T/did"
-starts=; case $command in enable|install|'') starts=1 ;; *) [ -f "$SELF" ] || die "it is not installed." ;; esac
+starts=; case $command in enable|install|'') starts=1 ;; *) [ -f "$SELF" ] || die "the program is not installed, so automatic updates are not enabled for any skill. Nothing was changed." ;; esac
 case $command:$programs_given$to_all in
     :|install:)
         if terminal; then
