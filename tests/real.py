@@ -1,10 +1,10 @@
-"""What the stand-in cannot show: the commands of README from the public address, the real hosts, and the real scheduler with
-the real home folder.
+"""What the stand-in cannot show: the commands of README from the public address, the real hosts, the program's own renewal from its
+real repository, and the real scheduler with the real home folder.
 
 The scheduler works for one skill, test-skill, whose repository is the stand-in's, and everything is taken away
 afterwards. The user's real PATH is touched only on GitHub's machines (the variable CI).
 """
-import os, pathlib, re, shutil, subprocess, time
+import json, os, pathlib, re, shutil, subprocess, time, urllib.error, urllib.request
 import __main__ as t
 
 HOME = pathlib.Path.home()
@@ -14,10 +14,10 @@ PLACES = [('github.com', 'https://github.com/exa-labs/agent-skills/tree/main/ski
           ('codeberg.org', 'https://codeberg.org/caution/agentic-skills/src/branch/main/fj-codeberg', 'fj-codeberg')]
 
 
-def program(name, web, stubs):
+def program(name, web, stubs, **changes):
     p = t.WORK / name / t.SCRIPT.name
     p.parent.mkdir()
-    p.write_text(t.patched(web=web, stubs=stubs), encoding='utf-8', newline='\n')
+    p.write_text(t.patched(web=web, stubs=stubs, **changes), encoding='utf-8', newline='\n')
     return p
 
 
@@ -105,6 +105,46 @@ def the_hosts(check):
             if asked(h, 'enable', name):
                 owner = page.split('/')[3]
                 check(f'the real search finds the author of {name}, in {time.time() - start:.0f} s', h.code == 0 and h.state(name)['repo'].split('/')[0] == owner, h.out)
+
+
+def refusal(*addresses):
+    """Why GitHub would not answer the program just now; nothing if it does. The program itself never says so of its own renewal. The first question is not
+    counted."""
+    try:
+        with urllib.request.urlopen('https://api.github.com/rate_limit', timeout=30) as a:
+            if not json.load(a)['resources']['core']['remaining']:
+                return 'too many requests'
+        for address in addresses:
+            urllib.request.urlopen(address, timeout=30).close()
+    except urllib.error.HTTPError as e:
+        return f'{e.code} from {e.url}' if e.code in (401, 403, 429) or e.code >= 500 else ''
+    except OSError as e:
+        return str(e)
+    return ''
+
+
+def the_renewal(check):
+    """The daily start of an old copy puts what is on main in its own place. That one is the real program, with the real scheduler: it is only looked at."""
+    old, (_, page, name) = program('old', 'https://', True, version='0.0.1', wait=0), PLACES[0]
+    h = t.Home()
+    if not asked(h, 'install', page, 'universal', script=old):
+        return
+    check('an old copy is there, and a skill is enabled', h.code == 0 and h.state(name) and h.installed().read_bytes() == old.read_bytes(), h.out)
+    if not h.state(name):
+        return
+    h.edit(name, day='2000-01-01')
+    h.do('run', name, script=old)
+    main = t.WORK / 'main'
+    git = lambda *a: subprocess.run(['git', *a], capture_output=True)
+    git('clone', '-q', '--depth', '1', '--no-checkout', f'https://github.com/Elexort/{t.NAME}', str(main))
+    there = git('-C', str(main), 'show', f'HEAD:{t.SCRIPT.name}')   # as it lies there, whatever ends its lines here
+    if there.returncode or not there.stdout:
+        print(f'skip  the renewal: main cannot be fetched: {there.stderr.decode("utf-8", "replace").strip()}')
+    elif h.installed().read_bytes() != there.stdout and (why := refusal(f'https://raw.githubusercontent.com/Elexort/{t.NAME}/main/{t.SCRIPT.name}')):
+        print(f'skip  the renewal: {why}')
+    else:
+        now = h.state('.program')
+        check('its daily start puts the program that is on main in its place, byte for byte', h.installed().read_bytes() == there.stdout and now and not now['waiting'] and not now['refused'], (h.out, now, len(there.stdout), h.installed().stat().st_size))
 
 
 def quiet(*args):
@@ -202,6 +242,6 @@ def the_scheduler(check):
 
 
 def main(check):
-    for f in (the_readme, the_hosts, the_scheduler):
+    for f in (the_readme, the_hosts, the_renewal, the_scheduler):
         print(f'---- {f.__name__.replace("_", " ")}, for real', flush=True)
         f(check)
