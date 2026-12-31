@@ -312,8 +312,9 @@ This is about ordinary folders. For those that git has installed see the next se
   installed by `git clone`.
 - If there is only a link to a folder elsewhere, the link goes, and what it leads to is not touched. A link to a clone of the
   skill's own repository stays, and git updates that clone.
-- Some programs, Codex for example, read the shared folder and one of their own. Another skill of the name is then moved away
-  from their own folder too, and the new one is only in the shared folder.
+- Some programs, Codex for example, read the shared folder and one of their own. If you choose such a program, the skill is put
+  into the shared folder. Another skill of the name is then moved away from there and from the program's own folder, even if you
+  have not chosen `Universal`.
 - Left alone, and you are told: a folder under git with changes, stashes or commits that are not pushed; one that shares its
   repository with other folders (`git worktree`, a submodule); a folder without a `SKILL.md` of its own, because other skills may
   lie in it.
@@ -323,7 +324,7 @@ This is about ordinary folders. For those that git has installed see the next se
 - The answer says what was there and where it has been moved. It names the source of the old copy if that is written down on this
   computer; otherwise it says that this was another skill of the same name, or one changed by hand. If the new version still has
   to wait and the old copy stays until then, the answer says that too.
-- In programs that you have not chosen, another skill of the name is left alone.
+- In all other programs that you have not chosen, another skill of the name is left alone.
 - A copy counts as this skill if its `SKILL.md` is that of any version of it, or has been edited and is still more than half like
   the present one. An older version that somebody has edited may count as another skill, and so may one whose `SKILL.md` is empty.
   It is then moved away as a whole.
