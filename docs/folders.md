@@ -146,12 +146,12 @@ finished.
 - The daily run, `enable` with a name and the dialogue finish it with the host, even if a newer version has come out meanwhile.
   `disable`, and `install` and `enable` with an address, first finish it without one (`go_on_all`), or, if not all files had come,
   leave the folder as it was. Whichever of them it is says so in its answer, with where the former files are (`moved_before`, by the
-  note in the folder): whoever sees an unexpected change has no other hint. If it is another skill than the one in hand, the text is made
-  while that one is loaded (`tell_later`).
+  note in the folder): whoever sees an unexpected change has no other hint. The text is made while its skill is loaded, and kept under
+  its name (`tell_later`): it must not stand in the answer about another one.
 - What stands there is looked at **now**, not remembered: files that somebody has edited since are moved away like any other
   (`what_goes`), and another skill that somebody has put there is another skill.
 - `disable` first renames `state` to `leaving` and deletes that last; whoever finds it goes on from there (`finish_leaving`). Else
-  nobody would know of the task and of what was begun.
+  nobody would know of the task and of what was begun. The command that has gone on says so, whichever it is.
 
 ## Folders under git
 

@@ -38,7 +38,9 @@ version of a source found already, in the order of the folders, each text once.
    name are looked at (`other_folders` does it for the unusual ones).
 5. **Proof** (`sift`, `proved`): is this SKILL.md a version that the source ever had? Which SKILL.md of a repository is meant is said
    by `ranked` (`ARCHITECTURE.md`). What was read of a history stays (`$T/past.*`)
-   and is read on from there (`further`).
+   and is read on from there (`further`). Before its first change in this folder the skill may have been in another one; that is followed only to a
+   folder that had the same text, or that has no skill now (`given_up`). One that lives on beside it with another text is another skill,
+   whatever its name: followed too, its copies would count as this one's, and `enable` would put this one over them.
 6. **The choice** (`choose`, `by_log`) among the proved ones.
 
 ## The rule

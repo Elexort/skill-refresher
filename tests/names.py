@@ -72,7 +72,7 @@ def overwritten(text):
         sets[f] = [(m.start(), v) for m in re.compile(r'(?<![\w$./{-])(?<!-v )([a-z])=|\bread -r ([\w ]+)|\bfor ([a-z]) in\b').finditer(outer, *span)
                    for v in (m[1] or m[3] or m[2]).split() if len(v) == 1 and v != '_']
         calls[f] = [(m.start(1), m[1]) for m in re.compile(r'(?:[;&|{!)\n]|\b(?:do|then|else|if|elif|while|until))\s*(?:\w+=\S*\s+)*(?!(?:if|elif|while|until|then|do|else)\b)([a-z_]\w*)(?=[\s;])').finditer(outer, *span)
-                    if m[1] in bodies and m[1] != f]
+                    if m[1] in bodies and m[1] != f and outer[bodies[m[1]][0]] != '(']   # one in ( ) is a process of its own
         loops[f], begun = [], []
         for m in re.compile(r'(?:[;&|{!)\n]|\b(?:do|then|else))\s*(while|until|for)\b|\bdone\b').finditer(outer, *span):
             if m[1]:

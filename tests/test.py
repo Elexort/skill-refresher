@@ -4226,6 +4226,12 @@ def a_row_says_all_that_is_lost():
     out = h.talk('1', PAGE, '2', '2')
     rows = rows_in(out.partition(NEXT_DAYS)[0])
     check('one to a copy that was changed by hand: that one is replaced', rows['Claude Code'] == 'will replace a copy changed by hand, in Universal too' and h.has(AGENTS, LATER) and h.has(CLAUDE, LATER) and h.path(CLAUDE, 'demo').resolve() == h.path(AGENTS, 'demo').resolve(), (rows, out))
+    h, r = with_programs(copies=[(CLAUDE, V1), (AGENTS, FOREIGN)])
+    link(h.path(CODEX, 'demo'), h.path(AGENTS, 'demo'))
+    out = h.talk('1', PAGE, '3', '2')
+    rows = rows_in(out.partition(NEXT_DAYS)[0])
+    check('and one of a program that reads the shared folder stays: what it leads to is replaced', rows['Codex'] == 'will replace another skill of this name, in Universal too' and h.has(CODEX, LATER)
+          and h.path(CODEX, 'demo').resolve() == h.path(AGENTS, 'demo').resolve() and h.moved() == FOREIGN, (rows, out))
     # The way back names every program that had the skill, by a link too.
     OTHER = 'https://github.com/other/tools/tree/main/skills/demo'
     h, r = with_programs()
@@ -4257,6 +4263,48 @@ def two_skills_of_a_name_in_one_repository():
           and rows_in(out)['Universal'].startswith('will replace another skill of this name'), out)
     out = h.do('install', ADDRESS, 'claude-code')
     check('the answer names both', h.code == 0 and f'\nDone. It is updated from {TWO} now, and no more from {ONE}. Installed into: Claude Code.' in out and f'the one from {ONE} in Universal, which stays' in out and h.has(AGENTS, LATER) and h.has(CLAUDE, TOOL), out)
+    # The other one came later, beside the first: that is no move of the first.
+    for enabled in True, False:
+        h, r = with_programs()
+        r.push(under('plugins/demo', TOOL), ago=4)
+        if enabled:
+            h.do('enable', PAGE)
+        was = {f: h.path(AGENTS, 'demo', f).read_bytes() for f in ('SKILL.md', 'same.txt')}
+        h.do('enable', ADDRESS)
+        check(f'one that came into the repository later is another skill too, {"enabled" if enabled else "not enabled"}: enable replaces nothing', h.code == 1 and 'none of the copies of demo is from ' in h.out
+              and all(h.path(AGENTS, 'demo', f).read_bytes() == v for f, v in was.items()) and (h.state() or {'path': 'skills/demo'})['path'] == 'skills/demo', h.out)
+    # A second folder that began as a copy of the first has its history.
+    h, r = Home(), world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}))
+    r.push(under('skills/demo', V1), ago=20)
+    r.push(under('plugins/demo', V1), ago=15)
+    r.push({**under('skills/demo', V2), **under('plugins/demo', V2)}, ago=5)
+    h.put(AGENTS, {'SKILL.md': md('demo', 'an earlier one')})
+    h.do('enable', ADDRESS)
+    check('a folder that was made as a copy of the other one: a version of before is from there', h.code == 0 and h.has(AGENTS, LATER) and h.state()['path'] == 'plugins/demo', h.out)
+
+
+@scenario
+def moved_since_the_last_check():
+    """The author has moved the skill to another folder and changed it, an hour ago, and no check has seen it yet. Neither address may pass the wait, nor count as another source."""
+    THERE = 'https://github.com/maker/skills/tree/main/new/demo'
+    for what, page in ('the address of before', PAGE), ('the new one', THERE):
+        h, r = Home(), world.repo('maker/skills', under('skills/demo', V1), age=50)
+        h.path('.claude').mkdir()
+        h.put(AGENTS, V1)
+        h.do('enable', PAGE)
+        r.push({**under('skills/demo', {f: None for f in V1}), **under('new/demo', {f: v for f, v in LATER.items() if v is not None})}, ago=0.04)
+        world.asked.clear()
+        out = h.talk(args=('install', page))
+        check(f'{what}: the question knows it for the same skill', '\nUpdates of demo are enabled where it is installed: Universal.\nWhere else' in out and 'Until now' not in out, out)
+        h.do('install', page, 'claude-code')
+        early = [a for a in world.asked if a.startswith('raw.') and '/new/demo/' in a and not a.endswith(' HEAD')]   # whether it was there before may be asked
+        check('another program gets the version that the others have, and the new one waits', h.code == 0 and h.has(CLAUDE, V1) and h.has(AGENTS, V1) and h.state()['waiting'] and h.state()['days'] == '2' and 'Installed into: Claude Code.' in h.out
+              and 'A new version waits until' in h.out and 'no more from' not in h.out, h.out)
+        check('nothing of it is downloaded', not early, early)
+        h.do('enable', page)
+        check('nor does enable take it for another one', h.code == 0 and h.has(AGENTS, V1) and 'no more from' not in h.out and h.state()['waiting'], h.out)
+        h.daily(2.1)
+        check('after the wait it is there', h.has(CLAUDE, LATER) and h.has(AGENTS, LATER) and h.state()['path'] == 'new/demo', h.state())
 
 
 @scenario
@@ -4304,12 +4352,31 @@ def what_was_broken_off_is_told():
     h = home()
     world.repo('other/things', under('skills/thing', {'SKILL.md': md('thing', 'x')}), age=50)
     h.do('enable', 'https://github.com/other/things/tree/main/skills/thing')
-    check('by a command for another skill that is refused: said beside the refusal', h.code == 1 and 'thing is in no folder of a known program' in h.out and f'\n{FINISHED}: demo.\n' in h.out and h.has(CLAUDE, LATER), h.out)
+    check('by a command for another skill that is refused: said beside the refusal', h.code == 1 and 'thing is in no folder of a known program' in h.out and f'\n{FINISHED}: demo.{PLACE}' in h.out and h.has(CLAUDE, LATER), h.out)
     h = home()
     h.put(AGENTS, {'SKILL.md': md('thing', 'x')}, 'thing')
     world.repo('other/things', under('skills/thing', {'SKILL.md': md('thing', 'x')}), age=50)
     h.do('enable', 'https://github.com/other/things/tree/main/skills/thing')
-    check('and by one that is done', h.code == 0 and f'\n{FINISHED}: demo.\n' in h.out and 'thing (Universal) ENABLED\nDone. Automatic updates are enabled now' in h.out, h.out)
+    check('and by one that is done, apart from what is told of its own skill', h.code == 0 and f'\n{FINISHED}: demo.{PLACE}' in h.out and h.out.count(PLACE) == 1 and 'thing (Universal) ENABLED\nDone. Automatic updates are enabled now' in h.out, h.out)
+    h = home()
+    (h.root / 'demo/state').rename(h.root / 'demo/leaving')
+    h.do('status')
+    check('a disable that was killed is finished by whatever comes next, status too, and that is said', f'Automatic updates of demo are disabled: that had been broken off before.{PLACE}' in h.out and h.has(CLAUDE, LATER) and not h.tasks(), h.out)
+    # An update of files, one of which had been edited: it was moved before the start was killed.
+    before = {'SKILL.md': md('demo', 'one'), 'a.txt': 'a 1', 'b.txt': 'b 1'}
+    now = {'SKILL.md': md('demo', 'one', 'two'), 'a.txt': 'a 2', 'b.txt': 'b 2'}
+    for args in ('enable', 'demo'), ('disable', 'demo'):
+        h = Home()
+        world.repo('maker/skills', under('skills/demo', now), age=50)
+        h.put(AGENTS, now)
+        h.do('enable', PAGE)
+        broken_off(h, AGENTS, before, now, ['a.txt'])
+        to = h.away / f'{NAME}-demo-2026-01-02-abcdef/agents-skills-demo'
+        to.mkdir(parents=True)
+        (to / 'a.txt').write_text('mine')
+        h.put(AGENTS, {NOTE: f'What stood in the way.\n2026-01-02 12:00: a.txt\nis now in {to}\n'})
+        h.do(*args)
+        check(f'{args[0]}: a file that had been moved before is named, with its place', h.code == 0 and FINISHED in h.out.replace('was finished first', 'is finished') and h.tells(AGENTS, 'a.txt') and h.has(AGENTS, now), h.out)
     # Two things done to one skill in one dialogue: what the first has done is not what somebody has broken off.
     h, r = with_programs()
     out = h.talk('1', '1', '4', '2', '2', '1', '2', '3')

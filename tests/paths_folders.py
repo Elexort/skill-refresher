@@ -1662,6 +1662,7 @@ class Folders(Case):
                 self.note(f'{name}: exit code 0, but the skill is nowhere')
             if code and not self.after_break and any(before[p] != after[p] for p in self.slots) and not self.unfinished(status, said):
                 self.note(f'{name}: exit code {code}, and yet something has changed')
+        # A refusal that changes nothing makes no check either: status goes on saying what the last one has found.
         for d in re.findall(r'\d{4}-\d\d-\d\d', self.h.out):
             if 'waits until ' + d in self.h.out and not self.muted and not (code and 'Nothing was changed' in said) and time.mktime(time.strptime(d, '%Y-%m-%d')) + 86400 < world.now():
                 self.note(f'{name}: "waits until" a day that has passed')

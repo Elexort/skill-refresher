@@ -621,11 +621,24 @@ further() {   # further HASHES: reads one part more. 1: there is no more, 2: no 
     elif [ -s "$past.first" ]; then   # where was it before its first change here?
         read -r oldest from _ folder < "$past.first"
         list "$from%5E" '' "$T/then"; case $? in 1) : > "$past.first"; return 1 ;; 2) [ -n "$cut_short" ] || return 2 ;; esac
+        then_cut=$cut_short; given_up "$oldest" || return 2
         # cut: perhaps it was there, and was not named
-        likeliest "$T/then" "$1|$oldest" '' "/$folder" || { [ -z "$cut_short" ] || : > "$past.cut"; : > "$past.first"; return 1; }
+        likeliest "$T/then" "$1|$oldest" '' "/$folder" && has_gone "$likely" "$oldest" || {
+            [ $? != 2 ] || return 2; [ -z "$then_cut" ] || : > "$past.cut"; : > "$past.first"; return 1; }
         : > "$past.first"; echo "- $from%5E $likely"
     else return 1; fi > "$T/next"
     mv "$T/next" "$past.next"
+}
+# given_up HASH: leaves in the list $T/then only the skills that can have been this one, which began here with that text: those with the same text, and
+# those whose folder has none now. One that lives on beside it with another text is another skill, whatever its name. 2: no answer
+given_up() {
+    list HEAD '' "$T/since"; now_cut=; case $? in 0|1) ;; *) now_cut=$cut_short; [ -n "$now_cut" ] || return 2 ;; esac
+    awk -v h="$1" 'FILENAME == ARGV[1] { here[substr($0, 49)]; next }
+        { p = substr($0, 49) } p !~ /(^|\/)SKILL\.md$/ || $2 == h || !(p in here)' "$T/since" "$T/then" > "$T/part"; mv "$T/part" "$T/then"
+}
+has_gone() {   # has_gone FOLDER HASH: the same for one that a list cut short did not name. 1: it lives on, 2: no answer
+    [ -n "$now_cut" ] && ! grep -qxF -e "100644 $2 ${1:+$1/}SKILL.md" -e "100755 $2 ${1:+$1/}SKILL.md" "$T/then" || return 0
+    list HEAD "$1" "$T/since"; case $? in 0) ! is_skill "$T/since" ;; 2) [ -n "$cut_short" ] || return 2 ;; esac
 }
 begin() {   # 2: no answer
     before || return 2
@@ -2089,7 +2102,7 @@ moved_away() {   # moved_away FOLDER NAMES PLACE [WHOSE], for people
 # whose_was FOLDER: the skill there that gives way as a whole
 whose_was() { D=$1 awk -F'\t' '$1 == "whose" && $2 == ENVIRON["D"] { print $3; exit }' "$T/before" 2>/dev/null; }
 tell_moved() {   # what this start has moved, once
-    [ ! -s "$T/told_then" ] || { cat "$T/told_then"; rm -f "$T/told_then"; }
+    ! told_of "$skill" || { sed -n "s/^$skill$TAB//p" "$T/told_then"; grep -v "^$skill$TAB" "$T/told_then" > "$T/told_now"; mv "$T/told_now" "$T/told_then"; }
     [ -s "$T/moved" ] || return 0
     while IFS='	' read -r d names_then at_now; do
         whose=; case $names_then in "$ALL_THERE"|"$ALL_IN"*) whose=$(whose_was "$d")
@@ -2097,8 +2110,9 @@ tell_moved() {   # what this start has moved, once
         moved_away "$d" "$names_then" "$at_now" "$whose"
     done < "$T/moved"; rm -f "$T/moved"
 }
-# is said by the next tell_moved: by then another skill may be in hand, and only the one that is now tells which programs these folders are
-tell_later() { tell_moved > "$T/told_now"; [ ! -s "$T/told_now" ] || cat "$T/told_now" >> "$T/told_then"; }
+# tell_later: the texts are made while this skill is in hand, for its programs are named; they are said with what else is told of it, or by done_before
+tell_later() { tell_moved | sed "s/^/$skill$TAB/" > "$T/told_new"; cat "$T/told_new" >> "$T/told_then"; }
+told_of() { grep -q "^$1$TAB" "$T/told_then" 2>/dev/null; }
 
 
 # ---- Another skill gives way as a whole. All of it happens in a hidden folder beside its place, by renaming: "part", ours that is being
@@ -2160,10 +2174,12 @@ moved_before() {
 }
 was_done() { grep -q "/$1\$" "$T/did"; }   # was_done SKILL: have any files of it been touched since that was last told?
 all_told() { grep -v "/$1\$" "$T/did" > "$T/part"; mv "$T/part" "$T/did"; }   # all_told SKILL
-# of which skills was that finished? To be said whatever comes of the command itself
+# of which other skills was that finished, and what had to give way there? To be said whatever comes of the command itself
 done_before() {
-    [ -s "$T/did" ] || return 0
-    say "What had been broken off is finished: $(sed 's,.*/,,' "$T/did" | awk '!was[$0]++' | listed_in -)."; : > "$T/did"
+    [ -s "$T/did" ] || [ -s "$T/told_then" ] || return 0
+    say "What had been broken off is finished: $({ sed 's,.*/,,' "$T/did"; cut -f1 "$T/told_then" 2>/dev/null; } | awk '!was[$0]++' | listed_in -)."
+    [ ! -s "$T/told_then" ] || cut -f2- "$T/told_then" | show
+    : > "$T/did"; : > "$T/told_then"
 }
 go_on_all() {   # whatever was broken off comes to its end; no host is asked. What does not, into $T/stuck, for people
     : > "$T/stuck"; : > "$T/dir.new"
@@ -2172,7 +2188,11 @@ go_on_all() {   # whatever was broken off comes to its end; no host is asked. Wh
         case $was in
             in|out) begun=; ! there "$(beside "$d")" || begun=1
                 go_on "$d" && { [ -z "$begun" ] || { echo "$d" >> "$T/did"; [ -z "$came" ] || moved_before "$d"; }; } ;;
-            *) if [ -e "$d/.git" ]; then mend "$d"; else [ ! -f "$d/.$NAME/plan" ] || came=1; finish "$d"; fi ;;
+            *) if [ -e "$d/.git" ]; then mend "$d"
+                else   # a note that is not older than the list of what is to be done was written for it
+                    [ ! -f "$d/.$NAME/plan" ] || { came=1; [ ! -f "$d/$NOTE" ] || [ "$d/.$NAME/plan" -nt "$d/$NOTE" ] || moved_before "$d"; }
+                    finish "$d"
+                fi ;;
         esac || { came=; note "$(echo "$d" | whole): $why." >> "$T/stuck"; }
         [ -z "$came" ] || { was=new with=$version; remember "$version" "$T/file"; }   # what a person changes there from now on is an edit of this version
         echo "$was $with $d" >> "$T/dir.new"
@@ -2589,15 +2609,10 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
     trap 'if [ "$(readlink "$S/lock")" != $$ ]; then rmdir "$S" 2>/dev/null; elif [ -f "$S/state" ]; then unlock; else rm -rf "${S:?}"; fi' EXIT
     i=0; until mkdir -p "$S" && lock "$S"; do i=$((i + 1)); [ $i -lt 15 ] || die "$skill is being updated right now. Try again in a few minutes."; sleep 1; done
     new_host=$host new_repo=$repo new_path=$path new_id=$id was_enabled= was_days=$WAIT days_before= woken=; rm -f "$T/state.was"
-    if load "$S"; then days_before=$days woken=$(asleep "$skill"); go_on_all; save; cp "$S/state" "$T/state.was"; fi
-    if [ -n "$host" ] && alike_names "$host $repo" "$new_host $new_repo" && { [ -z "$new_id" ] || [ "$id" = "$new_id" ]; }; then
-        was_days=$days
-        if alike_names "$path" "$new_path" || alike_names "$there" "$new_path"; then was_enabled=1
-        else moment "$new_path" "$T/then"; case $? in
-            0) is_skill "$T/then" || was_enabled=1 ;;
-            1) was_enabled=1 ;;
-            2) [ -n "$cut_short" ] || no_answer ;;
-        esac; fi   # the address of before it was moved
+    enabled_from_here; same=$?; [ $same != 2 ] || no_answer
+    if load "$S"; then
+        days_before=$days woken=$(asleep "$skill"); go_on_all; save; cp "$S/state" "$T/state.was"
+        [ $same != 0 ] || was_enabled=1 was_days=$days
     fi
     installed=$version until_now=
     [ -n "$was_enabled" ] || change_source
@@ -2675,7 +2690,7 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
     release
     sort -u "$T/not_sure" | while IFS= read -r d; do ! grep -qxF "ok - $d" "$T/dir" || superfluous "$d"; done
     ok_ones | while IFS= read -r d; do [ -e "$d/.git" ] || unlike "$d" >> "$T/odd"; done
-    any_moved=; [ ! -s "$T/moved" ] && [ ! -s "$T/told_then" ] || any_moved=1
+    any_moved=; [ ! -s "$T/moved" ] && ! told_of "$skill" || any_moved=1
     tell_moved >> "$T/odd"
 }
 unlike() {   # unlike FOLDER: names the files there that are not as in the version. No host is asked, and whether one was edited or damaged nobody can tell
@@ -3109,14 +3124,15 @@ for_example() {   # the command for the skill in hand. Whoever copies it as it i
 name_new() {   # the skill at the address, by one way for enable and install: sets path, skill and $T/now. What may have to wait is not looked at
     reach || die "$wrong. Nothing was changed."
     if [ -n "$ref" ]; then in_branch || die "$wrong. Nothing was changed."; fi
-    list HEAD "$path" "$T/now"; case $? in 2) [ -n "$cut_short" ] || die "$(why_not). Nothing was changed."; too_many; die "$wrong. Nothing was changed." ;;
-        1) ! goes_by_folder || return 0   # the address of before it was moved
+    : > "$T/now"; list HEAD "$path" "$T/now"
+    case $? in 2) [ -n "$cut_short" ] || die "$(why_not). Nothing was changed."; too_many; die "$wrong. Nothing was changed." ;;
+        1) ! enabled_there || return 0   # the address of before it was moved
             skill=${path##*/} there=$path; named "$skill" && moved
             case $? in 0) ;; 2) die "$(why_not). Nothing was changed." ;; *) die "there is no folder $(shown "$path") at $(label). Nothing was changed." ;; esac
             tell "There is no folder $(shown "$path") at $(label) now. The skill $skill is in ${there:+folder }$(shown "${there:-the root of the repository}")."
             path=$there there= skill= ;; esac
     if ! is_skill "$T/now"; then   # the page of a whole collection, perhaps of one skill
-        ! goes_by_folder || return 0
+        ! enabled_there || return 0
         within=$path; cut -c49- "$T/now" | sed -n 's,/SKILL\.md$,,p' > "$T/names"
         [ -s "$T/names" ] || die "the folder $(shown "${path:-of the repository}") at $(label) has no SKILL.md, so it is no skill. Nothing was changed."
         if [ "$command" = enable ] && several "$T/names"; then   # the one that is installed
@@ -3129,7 +3145,7 @@ name_new() {   # the skill at the address, by one way for enable and install: se
         list HEAD "$path" "$T/now" || die "$(why_not). Nothing was changed."
     fi
     # One that is enabled from there has a name already, and its latest version may have to wait.
-    enabled_from || die "$(why_not). Nothing was changed."
+    enabled_from && { [ -n "$skill" ] || moved_to_it; } || die "$(why_not). Nothing was changed."
     [ -z "$skill" ] || return 0
     folder_name=${path##*/}; folder_name=${folder_name:-${repo##*/}}
     looks_at=$commit
@@ -3153,7 +3169,7 @@ name_new() {   # the skill at the address, by one way for enable and install: se
 goes_by_folder() {   # for enable: is there a copy from there under the name of the folder at the address? Into skill
     skill=${path##*/}; skill=${skill:-${repo##*/}}
     [ "$command" = enable ] && named "$skill" && [ -n "$(copy_of "$skill")" ] && {
-        ! same_repository || return 0   # also by the folder of before it was moved: enable_it finds that out
+        enabled_from_here; case $? in 0) return 0 ;; 2) die "$(why_not). Nothing was changed." ;; esac
         ! grep -qE " ($(texts_at "$skill")) SKILL\.md$" "$T/now" || return 0
         judge; case $? in 0) return 0 ;; 2) die "$(why_not). Nothing was changed." ;; esac; }
     skill=; return 1
@@ -3174,6 +3190,14 @@ enabled_from() {   # the skill that is enabled from this very folder, into skill
     asked_for=$repo; about known || return 2
     for n in $renamed_ones; do [ "$(noted "$n" id)" != "$id" ] || { skill=$n repo=$(noted "$n" repo); return 0; }; done
     repo=$asked_for
+}
+# no skill is at the address now: is one enabled from there, or for enable installed from there? Into skill
+enabled_there() { enabled_from || die "$(why_not). Nothing was changed."; [ -n "$skill" ] || goes_by_folder; }
+moved_to_it() {   # the skill that was enabled from another folder and has been moved to this one since the last check, into skill. 2: no answer
+    for skill in $(enabled_ones); do
+        same_repository || continue
+        enabled_from_here; case $? in 0) return 0 ;; 2) return 2 ;; esac
+    done; skill=
 }
 noted() { sed -n "s/^$2 //p" "$ROOT/$1/state"; }   # noted SKILL KEY: from its state, without loading it over the skill in hand
 # the folders of the programs of $T/meant into $T/into, "name<TAB>folder" into $T/named_for, what is to be told of them into $T/notes,
@@ -3222,7 +3246,7 @@ copies_beside() {   # copies_beside own|none|all: of the programs that come in
 # was there, into $T/before. from_there: a copy from the source is here already. 2: no answer
 survey() {
     (   # what is known of the skill, if it is enabled from the same source; enable_it reads it anew
-        from_here=; ! enabled_from_here || from_here=1
+        from_here=; enabled_from_here; case $? in 0) from_here=1 ;; 2) exit 1 ;; esac
         was_in=$path; S=$ROOT/$skill; cp "$T/now" "$T/now.was"; now_host=$host now_repo=$repo now_id=$id
         load "$S"; cp "$T/dir" "$T/was_enabled"
         [ -n "$from_here" ] || for k in $LISTS now; do : > "$T/$k"; done
@@ -3362,11 +3386,31 @@ edited() {
 }
 # is the skill in hand enabled from the repository in hand?
 same_repository() { is_enabled "$skill" && alike_names "$(noted "$skill" host) $(noted "$skill" repo)" "$host $repo"; }
-# is it enabled from this very source? Another folder there is another source, and so is a repository made anew under the old name
+# is it enabled from this very source? Another folder there is another source, but for the one to which the author has moved it since the last check; so is
+# a repository made anew under the old name. 1: no, 2: no answer
 enabled_from_here() {
-    same_repository && { noted "$skill" path; noted "$skill" there; } | grep -qixF -e "$path" && {
-        its_id=$(noted "$skill" id); [ -z "$id" ] || [ -z "$its_id" ] || [ "$id" = "$its_id" ]; }
+    same_repository || return 1
+    its_id=$(noted "$skill" id); [ -z "$id" ] || [ -z "$its_id" ] || [ "$id" = "$its_id" ] || return 1
+    ! { noted "$skill" path; noted "$skill" there; } | grep -qixF -e "$path" || return 0
+    asked_of="$skill $host $repo $path $(noted "$skill" there) $(noted "$skill" head)"   # it is asked for once, as long as this is so
+    [ "$(sed 1d "$T/moved_here" 2>/dev/null)" = "$asked_of" ] || {
+        moved_here; is_moved=$?
+        [ $is_moved != 2 ] || { IFS=: read -r _ limit < "$T/refusal"; return 2; }
+        printf '%s\n' $is_moved "$asked_of" > "$T/moved_here"
+    }
+    return "$(head -n 1 "$T/moved_here")"
 }
+moved_here() (   # is the folder in hand, another one than the state has, that of the same skill? 1: no, 2: no answer, $T/refusal has whose
+    trap 'k=$?; [ $k != 2 ] || echo "$host:$limit" > "$told_to"' EXIT
+    asked_in=$path told_to=$T/refusal; mkdir -p "$T/aside"; cp "$T"/tree.* "$T/aside" 2>/dev/null; T=$T/aside S=$ROOT/$skill
+    load "$S" || exit 1
+    moment '' "$T/all"; [ $? != 2 ] || [ -n "$cut_short" ] || exit 2
+    list HEAD "$asked_in" "$T/then"   # no skill is there now: it is the address of before it was moved
+    case $? in 0) is_skill "$T/then" || exit 0 ;; 1) exit 0 ;; *) [ -z "$cut_short" ] || exit 1; exit 2 ;; esac
+    list HEAD "$there" "$T/now"; case $? in 0) ! is_skill "$T/now" || exit 1 ;; 1) ;; *) [ -z "$cut_short" ] || exit 1; exit 2 ;; esac
+    moved || exit $?
+    alike_names "$there" "$asked_in"
+)
 # the source in hand, so that it is not taken for the one until now
 source_apart() { if same_repository && ! enabled_from_here; then source_in_full; else label; fi; }
 yields() {   # yields in|out FOLDER_OF_SKILLS: may the other skill there be put out of the way? Into $T/gives, or into $T/taken why not
@@ -3422,7 +3466,8 @@ to_choose_from() {
                 program($3); was[$3]; if ($3 == shared) common = $6
                 if ($4 == "comes" || $6 in good || $5 in good) { if ($4 != "comes") has[$3]; next }
                 k = $6 in word ? word[$6] : word[$5]
-                if (k == "in" && $5 != $6) k = "link"   # what it leads to gives way only if that place is chosen too
+                # what a link leads to gives way only if that place is chosen too, as it is for whoever reads the shared folder
+                if (k == "in" && $5 != $6 && !($6 == common && $3 in reads)) k = "link"
                 if (k == "" || k == "add") next
                 there[$3] = $6 in mine ? own : k == "link" ? link : k == "yes" ? changed : another
                 if ($3 != shared && k != "link" && $6 == common) reads[$3]
@@ -3726,7 +3771,11 @@ bring_on() (   # bring_on SKILL: before an address is given what was broken off 
     unlock; load /nowhere
 )
 # what a disable_it that was killed has left
-finish_leaving() { for f in "$ROOT"/*/leaving; do [ ! -f "$f" ] || { f=${f%/leaving}; (disable_it "${f##*/}"); }; done; }
+finish_leaving() {
+    for f in "$ROOT"/*/leaving; do [ ! -f "$f" ] || (
+        f=${f%/leaving}; disable_it "${f##*/}"; say "Automatic updates of $skill are disabled: that had been broken off before.${nowhere:+ $nowhere}"; tell_moved | show
+    ); done
+}
 how_it_stays() { echo "${finished:+What had been broken off was finished first. }${nowhere:-The skill itself stays where it is.}"; }
 disable_one() {
     enabled_ones > "$T/names"
@@ -4016,7 +4065,7 @@ disable_many() {   # disable_many FILE: the skills named in it, those that are e
     if [ "$(grep -c . "$T/gone")" = 1 ]; then stay="The skill itself stays in its place."; else stay="The skills themselves stay in their places."; fi
     [ ! -s "$T/never" ] || if [ "$(grep -c . "$T/gone")" = 1 ]; then stay=$(cut -d' ' -f2- "$T/never"); else stay="$stay $(paste -sd' ' "$T/never")"; fi
     [ ! -s "$T/gone" ] || tell "" "Done. Automatic updates are disabled: $(listed_in "$T/gone"). $stay$([ ! -s "$T/first" ] || echo " What had been broken off was finished first: $(listed_in "$T/first").")"
-    tell_moved | show
+    [ ! -s "$T/told_then" ] || { cut -f2- "$T/told_then" | show; : > "$T/told_then"; }
     heed_break
 }
 one() {   # one skill, which is not enabled. 1: back

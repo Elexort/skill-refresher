@@ -42,7 +42,7 @@ Both scripts have all of the brief, committed. WSL whole suite: 1773 ok, 0 faile
 
 1. [x] sh, ps1, the scenario `the_end_says_what_happened`; the whole suites; the documents.
 2. [x] `tests/paths.py`, `tests/paths_folders.py`, `tests/real.py` know the new rule and words (not run yet).
-3. [ ] Chains `several`, `sources`, `lies`, a hundred at random with a new seed: before the review; compare what is odd with a run of `788a138`'s scripts.
+3. [x] Chains `several`, `sources`, `lies`, a hundred at random with a new seed: before the review; compare what is odd with a run of `788a138`'s scripts.
 4. [ ] Reviewer (Opus, high), mends, whole suites once more: Windows `--together 4`, WSL, WSL with bash 3.2.
 5. [ ] `report.md` with the screens; own leftovers away (scratch folder, `/tmp` in Git Bash and WSL).
 
@@ -64,5 +64,14 @@ Then the same reviewer once more over the mends (agent `a56ed58d5074488b0`), the
 All of it is written in both scripts, with scenarios (`a_row_says_all_that_is_lost` … `several_and_one_without_a_source`). Beyond the findings:
 - `done_before`: whatever ends a command, a refusal too, says which skills' broken off work it has finished; `tell_later`: what was moved is told with the programs of the skill it belongs to.
 - "Replaced in" also while the folder is still marked `new`.
-- Known, was so before (`further`): a folder of the same name that comes into the repository later counts as the present place of the older one's history, so
-  `enable <its address>` takes a copy of the older one for its own and brings it to the other text. To be named in the report; not mended, for it is in the proof of a source.
+
+## The second review (the scratch folder's `../review-2.md`), over `1bf33c5`
+
+1. [x] `install` skipped the wait for a skill whose author had moved its folder since the last check (older). `enabled_from_here` asks the host now (`moved_here`), and
+   `name_new` asks it before it follows a move (`enabled_there`, `moved_to_it`).
+2. [x] The question said that updates end where they do not: the same function.
+3. [x] What was finished for one skill stood in the answer about another: kept by skill (`told_then`), told by `tell_moved` or `done_before`.
+4. [x] `enable` put another skill of the name that came later over the copy (older): `given_up` and `has_gone` in `further`.
+5. [x] A broken off update names the file that had been moved. 6. [x] A link's row that leads into the shared folder. 7. [x] `finish_leaving` says so.
+Scenarios: `moved_since_the_last_check`, and more checks in `two_skills_of_a_name_in_one_repository`, `a_row_says_all_that_is_lost`, `what_was_broken_off_is_told`.
+Left: the third short look by the same reviewer, over the diff since `1bf33c5`; the chains; the whole suites; the report.

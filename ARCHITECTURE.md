@@ -143,7 +143,8 @@ The scheduler starts `run <skill>` at login and at noon.
   will be. A place with something else of the name counts as an empty one with a note; for a program that reads the shared folder it names
   what gives way there too. For several skills at once nothing is replaced.
 - **Is it enabled from this very source?** (`enabled_from_here`): the repository, its number and the folder; another folder there is
-  another source. `same_repository` asks less, and only where the folder may have moved.
+  another source, unless the author has moved the skill to it since the last check (`moved_here` asks the host). Whoever needs to know asks
+  here, before anything follows a move by itself: else a version that waits passes for another source's, which comes at once.
 
 **Talking to a person**
 
@@ -158,7 +159,8 @@ The scheduler starts `run <skill>` at login and at noon.
   it was asked for, with the reason; or it says that nothing was changed. One place makes these sentences for every command and for the
   dialogue, for one skill and for many (`closing` only sums them up), from what `enable_it` has noted: what was to be done with each
   folder (`$T/to_do`), and where files have changed (`$T/did`). Whatever a command does besides gets its sentence there. What had been
-  broken off before is said too, by whatever command has finished it, a refusal included (`done_before`, in `die`).
+  broken off before is said too, by whatever command has finished it, a refusal included: with its own skill (`tell_moved`), or apart if it
+  was another one (`done_before`, in `die`).
 - **What is told** (`say`, `note`, `show`, `whole`): a paragraph is one line in the code and in a pipe. Only `show`
   breaks it, on a screen, between words, where the window ends: never break a text by hand. No other line of the scripts has more
   than 160 letters (`tests/names.py`). A command or a path goes through
