@@ -7,6 +7,7 @@
 ## With the developer
 
 **Waiting for them** (asked on 31 December, about 07:40): they look at the dialogue on their own computer, started from this checkout, and say what has to be changed or whether 0.6.0 may go into `main`. The question, word for word: «Когда посмотрите: отправляем 0.6.0 в основную ветку или сначала что-то поправить?» Their remarks go into the last section of the rework's brief. I promised: «Пока вы его не посмотрите, пользователям 0.6 не отправлю».
+Their answer on 31 December, 10:44: «Перечитаю ридми и проверю интерактивный режим после перезагрузки». So remarks on both may come at once, on README too (they read `work/second-version/readme-draft-ru.md`); nobody was at work when they restarted the computer.
 
 **Decided on 30 December, 15:38** (`work/second-version/menu/developer.md`, the twenty-third answer): the rework and all that is planned for this version is done now. What is not a dialogue is tried by me and the agents; the developer looks only at the interactive mode, once, when the version is finished. That is for this version, not a standing rule.
 
