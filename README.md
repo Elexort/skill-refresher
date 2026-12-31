@@ -38,8 +38,8 @@ powershell -NoProfile -Command "irm https://raw.githubusercontent.com/Elexort/sk
 This opens the interactive mode: the program finds your skills and explains at every step what to do. Until you enable
 something, nothing on the computer changes.
 
-Once something is enabled, you can call the program by its name, `skill-refresher`. If that works only in a new terminal window, the
-program says so. The full path always works: `~/.local/bin/skill-refresher`, in PowerShell on Windows
+Once something is enabled, you can call the program by its name, `skill-refresher`. If that works only in a new terminal
+window, the program says so. The full path always works: `~/.local/bin/skill-refresher`, in PowerShell on Windows
 `& "$env:USERPROFILE\.skill-refresher\.bin\skill-refresher.cmd"`.
 
 ## Commands
@@ -227,13 +227,14 @@ of its own, except a note if something of the user's had to be moved out of ther
 - A version is what is in the skill's folder. Changes in the rest of the repository do not count.
 - Compares files by their checksums and downloads only those that have changed.
 - Before installing checks that the skill is whole and does not pass off links to other people's files as its own.
-- Updates only copies from the skill's own source. Another skill of the same name is left alone, unless you put this one in its
-  place yourself: by the address of its page or by a yes to the question.
+- Updates every copy of the skill, wherever it lies, and nothing else. Another skill of the same name, or a copy whose `SKILL.md`
+  was edited before, is left alone, unless you put this one in its place yourself: by the address of its page or in the
+  interactive mode.
 - Goes by folders alone. A skill is shown and updated in every program in whose folder it lies. A program is offered for a skill
   if its folder is there, `~/.claude` for example. Whether the program itself is still installed is not checked, for that cannot
   be told for certain.
-- Puts a skill into another program only if you want it, by `install` or in the interactive mode. If you copy it there yourself,
-  the next daily check finds it and updates it there too.
+- Puts a skill into another program only if you want it, by `install` or in the interactive mode, and updates it there from then
+  on. If you copy it there yourself, the next daily check finds it and updates it there too.
 - Updates skills in the home folder, not inside separate projects or plugins.
 - Updates skills, not the programs that they teach to use. If a new version speaks of commands that such a program on your
   computer does not have, update that program too.
