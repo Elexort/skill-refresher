@@ -2401,6 +2401,10 @@ def what_status_says_of_the_program():
     h.edit('.program', seen=str(int(seen) - 9 * 86400))
     check('it has waited long enough', last() == f'{NAME} {VERSION}: a new version has waited long enough and comes at the next check. What has changed: {link}\n', h.out)
     h.edit('.program', seen=seen)
+    was = h.installed().read_bytes()
+    h.installed().write_bytes(new.read_bytes())
+    check('it is in its place, but that is not noted: a start was killed', h.state('.program')['waiting'] and last() == f'{NAME} 0.90.0\n', h.out)
+    h.installed().write_bytes(was)
     h.sleeps()
     check('the scheduler starts none of the skills: then it does not come either', last() == f'{NAME} {VERSION}\n', h.out)
     # A person fetches a later one from the web meanwhile.

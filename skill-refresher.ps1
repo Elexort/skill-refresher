@@ -4052,7 +4052,8 @@ function Show-Status {
     $awake = @($on | Where-Object { -not (Test-Asleep $_) })   # where the scheduler starts none of them there is no next check
     Write-Out '', "$Name $Version$(if ($awake) { Get-OwnNews })"
 }
-function Get-LongAgo {   # the remark on a last check more than a week ago. Of a task that is off the row has said it, and what helps
+# the remark on a last check more than a week ago. Of a task that is off the row says it, and unless the author has removed the skill, what helps
+function Get-LongAgo {
     $seen = if ($X.checked) { $X.checked } else { $X.day }; $sleeps = Test-Asleep $X.Skill
     if (-not $seen -or [string]::CompareOrdinal($seen, (Get-Text ((Get-Now) - 7 * $Day) 'yyyy-MM-dd')) -ge 0 -or ($sleeps -and -not $X.gone)) { return }
     # else the reason stands there already: no answer, or the task
@@ -4062,7 +4063,8 @@ function Get-LongAgo {   # the remark on a last check more than a week ago. Of a
     "The last check was more than a week ago.$why$helps"
 }
 function Get-OwnNews {   # to stand behind the version: what the daily starts have noted of a new one of the program itself. No host is asked
-    if (-not (Read-State $Itself) -or -not $X.waiting) { return }
+    # a start that was killed may have put it in place without noting that
+    if (-not (Read-State $Itself) -or -not $X.waiting -or $X.waiting -eq (Get-FileBlob $Self)) { return }
     $X.days = $Wait; if ($X.refused) { $X.refused = 'it is broken, or older than this one' }
     ": $(Get-WhatWaits). What has changed: https://github.com/$Owner/$Name/commits/main/$Name.ps1"
 }

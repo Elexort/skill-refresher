@@ -10,4 +10,6 @@ Decided:
 
 Done: all five in both scripts, tests, `docs/testing.md` (went in with 7daa324). The renewal tried alone on Windows and in WSL: passes, 5 counted requests each.
 
-Left: review (Opus, high), both whole suites, report. For the report: lines for ARCHITECTURE, README, SKILL.md, SECURITY.md.
+Review: two looks (agent ae6e76c09245324bb), all settled; left as debt: the line "To have them again: … enable" in status when the whole folder has gone (`unlike`).
+
+Left: both whole suites (logs in %TEMP%\sbml: full-w.log, full-l.log), report. For the report: lines for ARCHITECTURE, README, SECURITY.md.

@@ -3794,7 +3794,8 @@ status() {
     done < "$T/names_of_all"
     say "" "$NAME $VERSION$(own_news)"
 }
-# long_ago INDENT: the remark on a last check more than a week ago. Of a task that is off the row has said it, and what helps
+# long_ago INDENT: the remark on a last check more than a week ago. Of a task that is off the row says it, and unless the
+# author has removed the skill, what helps
 long_ago() {
     seen_on=${checked:-$day} sleeps=; ! grep -qxF "$skill" "$T/asleep" || sleeps=1
     [ -n "$seen_on" ] && { [ -z "$sleeps" ] || [ -n "$gone" ]; } || return 0
@@ -3807,8 +3808,9 @@ long_ago() {
     say "$1The last check was more than a week ago.$k"
 }
 own_news() {   # to stand behind the version: what the daily starts have noted of a new one of the program itself. No host is asked
-    # Where the scheduler starts none of the skills there is no next check.
-    [ "$(wc -l < "$T/names_of_all")" -gt "$(wc -l < "$T/asleep")" ] && load "$ITSELF" && [ -n "$waiting" ] || return 0
+    # Where the scheduler starts none of the skills there is no next check. And a start that was killed may have put it in place without noting that.
+    [ "$(wc -l < "$T/names_of_all")" -gt "$(wc -l < "$T/asleep")" ] && load "$ITSELF" && [ -n "$waiting" ] &&
+        [ "$waiting" != "$(blob "$SELF")" ] || return 0
     days=$WAIT; [ -z "$refused" ] || refused="it is broken, or older than this one"
     echo ": $(what_waits). What has changed: https://github.com/$OWNER/$NAME/commits/main/$NAME.sh"
 }
