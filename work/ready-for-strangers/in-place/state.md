@@ -11,6 +11,6 @@
 - Tests: Linux has the raw stream: log as before, and a small terminal for the screens, rules held against every dialogue. Windows: `talk` runs with TERM=dumb, scenarios of their own for replacing.
 
 **Done**: both scripts, tests, documents, first review (Opus), its findings fixed in 6b85e45: Ctrl+Z (trap CONT), "Nowhere else" goes only from the menu (`from_menu`).
-**To do**: second look of the same reviewer; whole suites (logs all-win.log, all-wsl.log, all-mac.log here: delete after); screens.md by `tests/demo.py --answers`; delete look.py, trial.patch, notes.md, wsl.sh.
+**To do**: nothing. Reviewed twice, all three suites passed at ce8acaf. It waits for the lead to accept it.
 
 **For the report**: what others write while a question waits (a job in the background) cannot be known. `install`, Exit at the question: nothing is left on the screen, as nothing was said there before. A review by hand must name both scenarios: the word `in_one_place` runs that one alone.
