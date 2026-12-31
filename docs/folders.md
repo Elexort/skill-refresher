@@ -197,3 +197,6 @@ Found when every chain of events was tried. Nothing is lost in any of them.
   break. The note in the skill's folder names all of it.
 - **Killed right after the skill was written down, then another copy put into the folder, then the address of another source:** the files of the former skill that
   nobody has looked at stay beside the new one, and are named.
+- **A clone that its owner has left in the middle of a merge or a rebase** is called up to date while its commit is the latest one. Nothing in it is touched.
+- **An unedited old copy that a program has only through a link into a checkout** does not vouch for an edited copy of the same old version in another folder:
+  `install` moves that one as a whole.

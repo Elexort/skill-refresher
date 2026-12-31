@@ -20,6 +20,7 @@ version of a source found already, in the order of the folders, each text once.
 - What an installer has written down but never had this text is believed only if no other copy has a source.
 - No answer about one of the copies is not a no: then nothing is chosen without a person.
 - What the searches by name have said of the skill is asked for once for all its copies.
+- `find_sources` is long on purpose: one thing from top to bottom. Split it when the search itself has to change, not before.
 
 ## The way
 
