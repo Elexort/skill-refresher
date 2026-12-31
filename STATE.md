@@ -2,7 +2,7 @@
 
 **In progress:** the items `second-version` and `less-code`. Version 0.5.0 is in `main`; the repository has been public since 28 December 2026 by the developer's word («Для прогонов можем сделать репозиторий публичным, но не релиз»): no release, no tag, no announcement.
 
-**Version 0.7.0** is finished on the branch `dialogue`, where this checkout stands; 0.6.0 was never in `main`. It has one question about programs for the dialogue and for `install`, the commands `enable` and `disable`, the source question for different skills under one name, and an end that says outright what has changed. How it was agreed and built:
+**Version 0.7.0** is finished on the branch `dialogue`; this checkout stands on `ready-for-strangers`, which begins there and is 0.8.0; 0.6.0 was never in `main`. It has one question about programs for the dialogue and for `install`, the commands `enable` and `disable`, the source question for different skills under one name, and an end that says outright what has changed. How it was agreed and built:
 `work/second-version/programs/brief.md` and `report.md` (all the new screens word for word are there), the developer's words: `work/second-version/menu/developer.md`, answers 26 to 36.
 
 **Where it stands** (31 December, 23:30): built, reviewed and accepted. On `46020e0` the whole suites passed here (Windows 1853 checks, WSL 1862, with macOS's bash 3.2 1862), but GitHub's macOS 15 failed: two lines of the sh script had a comparison in `print` without brackets, which the awk of macOS refuses, so no question showed its rows there and
@@ -29,11 +29,12 @@
 
 **`D:\sr-sbml8_o9`**, four empty folders left by a broken-off test: only a person may delete it (Claude Code's own safety check). The developer has been told twice and has the command.
 
-## Who can go on
+## Who is working
 
-Mends of the scripts: the agent `ad59e1c0c63ee9fc2` (the builder, Opus; its reviewer is `a56ed58d5074488b0`). Both are through and wait.
+- **The dialogue keeps to one place** (the first piece of 0.8.0): the agent `a5be8ca758be1c562` (Opus), on the branch `ready-for-strangers`, in this checkout; `work/ready-for-strangers/in-place/brief.md`. It is in charge of the whole piece, its review too, and reports once. The scripts and `tests/` are its own meanwhile.
+- Idle, and could go on: the builder of 0.7.0 `ad59e1c0c63ee9fc2` and its reviewer `a56ed58d5074488b0`.
 
-## After their yes to `main`
+## When GitHub's run on `003309d` is through
 
 Merge, push, look at GitHub's run (the commands of README for `install` run against the real `main` there for the first time) and at its bar of languages (the two scripts only: `.gitattributes`), delete the branch, tell them the command from README.
 What they still change in README goes into `README.md` and into `work/second-version/readme-draft-ru.md`, part by part. `dialogue-ru.md` is out of date and not needed any more: it goes with the folder.
