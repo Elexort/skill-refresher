@@ -13,8 +13,8 @@ spelled `powershell -NoProfile -Command`, git hidden from the tests on macOS too
 ## Next
 
 `brief-3.md` here, the last batch:
-1. The mends of `review-3.md` (1, 3, 5, the sentence for 2), drive D left alone: committed and pushed. Left: GitHub's run of it.
-2. (8), the long lines: over 160 letters, texts excepted; a commit of its own, with the proof that nothing but the layout changes and the check in the tests. Then bash 3.2 `-n`, `tests/names.py`, both suites, push, GitHub's run.
+1. The mends of `review-3.md` (1, 3, 5, the sentence for 2), drive D left alone: `2a84e85`, pushed. GitHub had no macOS machine for its run (52875732449), so that of (8) counts for macOS.
+2. (8), the long lines: committed with this file. Shown to be the same program: ps1 by the tokens and the syntax tree of PowerShell's parser, sh by `declare -f` of the whole, with each awk program as `gawk -o` prints it. Left: GitHub's run of it.
 3. The report. Then the scratch folder `rework` and the builder's own `sr-*` in Temp and WSL are deleted, not `sr-silent`.
 
 ## Decided

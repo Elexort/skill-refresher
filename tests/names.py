@@ -8,8 +8,12 @@ In PowerShell whatever a function calls sees the function's own variables before
 every function that has a parameter or sets a variable with the name of a constant, or of what the start of the script sets for the functions. It
 takes an apostrophe inside double quotes for the beginning of a string, so what follows it on the line may escape it.
 
-The sh of macOS, bash 3.2, takes the ) of a pattern of case for the end of $( ), unless the pattern has its opening bracket too. unopened finds those."""
+The sh of macOS, bash 3.2, takes the ) of a pattern of case for the end of $( ), unless the pattern has its opening bracket too. unopened finds those.
+
+wide finds the lines that are too long to be read."""
 import re
+
+WIDTH = 160
 
 
 def blank(text):
@@ -117,6 +121,15 @@ def unopened(text):
         yield f'line {text.count(chr(10), 0, at) + 1}: {text[text.rfind(chr(10), 0, at) + 1:at + 1].strip()}'
 
 
+def wide(text):
+    """Lines of more letters than that. A text to people is one line, however long: it is known by four plain words in a row. A comment is none, it
+    belongs above the line."""
+    for n, line in enumerate(text.split('\n'), 1):
+        code = re.sub(r'(^|\s)#(?!!) .*', '', line)
+        if len(line) > WIDTH and (len(code) <= WIDTH or not re.search(r"[a-z']+(?: [a-z']+){3}", code)):
+            yield f'line {n}, {len(line)} letters: {line.strip()[:60]}'
+
+
 def hidden(text):
     text = re.sub(r"(?m)@'\n[\s\S]*?^'@|'[^'\n]*'|(?:(?<=\s)|^)#.*", lambda m: blank(m[0]), text)
     functions = list(re.finditer(r'(?m)^function ([\w-]+)(.*\{.*\} *$|[\s\S]*?^\})', text))
@@ -161,4 +174,4 @@ if __name__ == '__main__':
     import sys
     for script in sys.argv[1:]:
         text = open(script, encoding='utf-8').read()
-        print('\n'.join(hidden(text) if script.endswith('.ps1') else [*overwritten(text), *kept(text), *unopened(text)]))
+        print('\n'.join([*(hidden(text) if script.endswith('.ps1') else [*overwritten(text), *kept(text), *unopened(text)]), *wide(text)]))

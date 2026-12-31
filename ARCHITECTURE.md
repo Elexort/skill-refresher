@@ -141,7 +141,8 @@ The scheduler starts `run <skill>` at login and at noon.
 - **The dialogue** (`question`, `reply`, `busy`, `find_given`): read `docs/dialogue.md` before any change there. A question, the
   moving line and a pasted address have one way each.
 - **What is told** (`say`, `note`, `show`, `whole`, `closing`): a paragraph is one line in the code and in a pipe. Only `show`
-  breaks it, on a screen, between words, where the window ends: never break a text by hand. A command or a path goes through
+  breaks it, on a screen, between words, where the window ends: never break a text by hand. No other line of the scripts has more
+  than 160 letters (`tests/names.py`). A command or a path goes through
   `how`, `short`, `shown` or `whole`, which mark its blanks so that it stays in one piece; in sh a text for a file or a variable
   is written by `note`, or the marks are lost. How it went is said by `closing`, in the same words for one skill and for many.
   What the system itself says never stands alone: in ps1 `Get-Refusal` says what ended a command, `Get-Said` a reason in a sentence.

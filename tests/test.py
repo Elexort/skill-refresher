@@ -5808,6 +5808,7 @@ ONLY_SH = {'Or paste the address of the skill\'s page', 'Paste the address of th
 ONLY_PS = {'In WSL install the one for Linux', 'Keeps the agent skill', 'PowerShell is restricted on this machine', 'Repeat the command in a few minutes', 'Task Scheduler is not running', 'Type a number from the list',
            'Windows 10 version 1809 or newer is needed', 'a link to where somebody develops it', 'a policy forbids scripts on this machine', 'is too long for this Windows', 'links to where somebody develops them',
            'the address of the skill\'s page', 'the path of', 'this one is for Windows', 'turn on automatic updates of'}
+WIDE = ['return "@(goto) 2>nul', '\'exec "$SYSTEMROOT', '[void]$G.Mover.AddScript(']   # a line of the .cmd, one of the starter for Git Bash, and a program in a string: a line end would be a part of it
 
 
 @scenario
@@ -5847,6 +5848,10 @@ def both_scripts():
     check('and that check finds one', list(names.unopened(sh.replace('(2) label=$elsewhere', '2) label=$elsewhere')))[0].endswith(': 2)'), list(names.unopened(sh.replace('(2) label=$elsewhere', '2) label=$elsewhere'))))
     check('in the .ps1 no function has a variable of its own with the name of a constant', not list(names.hidden(ps)), list(names.hidden(ps)))
     check('and that check finds one', list(names.hidden(ps.replace('\nfunction Get-Unbroken($Text)', '\nfunction Get-Unbroken($own)'))) == ['Get-Unbroken hides $own'])
+    long = [*names.wide(sh), *names.wide(ps)]
+    check(f'no line is longer than {names.WIDTH} letters but a text to people, and the few that nobody can break', len(long) == len(WIDE) and all(any(w in l for l in long) for w in WIDE), long)
+    long = 'word ' * 40
+    check('and that check finds a comment and a command', len(list(names.wide(f'x=1   # {long}\n# {long}\n{"cat x | " * 30}\nsay "{long}"'))) == 3)
     here, there = names.said(sh), names.said(ps)
     check('they say the same to people, but for what is true of one system only', here - there == ONLY_SH and there - here == ONLY_PS and len(here & there) > 250,
           f'only in the sh script, or no more: {sorted((here - there) ^ ONLY_SH)}; only in the .ps1, or no more: {sorted((there - here) ^ ONLY_PS)}')

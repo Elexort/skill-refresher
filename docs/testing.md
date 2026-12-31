@@ -88,7 +88,9 @@ command than the dialogue. The window is 300 columns wide, so that a paragraph i
 - In PowerShell compare with `-cmatch` when looking for `PACK` in a host's answer: a refusal holds the words `upload-pack`.
 
 - `tests/names.py` reads the scripts themselves: names of variables that one function spoils for another (give the variable another name), and in sh
-  a variable that a function reads before it has set it, so that the value of the attempt before still stands there (set it at the start).
+  a variable that a function reads before it has set it, so that the value of the attempt before still stands there (set it at the start). And
+  lines of more than 160 letters: put the comment above the line and break the code; a text to people stays one line. The few that cannot be
+  broken are in `WIDE` of `tests/test.py`.
 
 ## Not covered
 
