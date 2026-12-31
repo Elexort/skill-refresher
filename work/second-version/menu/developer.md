@@ -350,4 +350,8 @@ Answered: agreed, with a green `auto` at the end of the row; the source stays on
 > Но тогда как быть в режиме без вопросов если натыкаемся на такой конфликт при использовании названия? Либо вообще запретить агентам включать автообновление скилла не по ссылке а по имени, либо только такой конфликтный запрос отбивать с ошибкой где указывать разногласие и просить именно с ссылкой включить?
 > Ничего ли я не упускаю?
 
+Sent right after it:
+
+> Отвечая на твой вопрос прямо: в интерактивном режиме да, выбирает пользователь. а в неинтерактивном я предлагаю отбивать с понятным текстом ошибки что надо не по названию а по ссылке. Мне так кажется. Надо обсудить
+
 (What came of it: the first way, as it was built. A conflict by name is refused, with the links. What was missing: `enable` with a link replaces all that lies under the name, so the advice to use a link would have cost the user the other skill.)
