@@ -379,3 +379,16 @@ Sent right after it:
 ## Thirty-seventh answer: the changelog is too long (31 December, about 16:40)
 
 > В ченжлог очень много пишешь, нужны только громкие и продающие пункты
+
+## Thirty-eighth answer: what goes into 0.8 and 0.9, and the name is not settled (31 December, about 16:55)
+
+It answers the plan up to 1.0 that followed the critic of completeness (`work/release/completeness/report.md`): 1 a way back to the version before, 2 protection of the program itself, 3 the proxy, 4 its own renewal from the
+real repository, 5 an honest list of systems, 6 additions to README; then three questions: the way back before 1.0? the settings of the repository? is the name final?
+
+> Возврат к старой версии и install с адресом целой коллекции откладываем на 0.9 - перед релизом.
+> 2, 3, 4, 5, 6 берем в следующую версию, список не исчерпывающий, еще и другие пункты возможно добавим по ходу работы.
+> По 5 есть замечание: чуть улучшить формулировку: «macOS 15 и новее, на 13 и 14 не тестировалось, но должно работать»
+> Решения:
+> 1 ответил выше
+> 2 да
+> 3 Не окончательное, я думаю над skill-autoupdater но это как будто похоже на всех остальных, но refresher как будто намекает на что-то что надо жать руками. Что посоветуешь?

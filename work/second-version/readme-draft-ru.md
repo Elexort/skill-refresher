@@ -24,7 +24,7 @@
 
 ## Установка
 
-macOS 13 и новее, Linux с systemd и curl. Откройте терминал и вставьте:
+macOS 15 и новее (на 13 и 14 не тестировалось, но должно работать), Linux с systemd и curl. Откройте терминал и вставьте:
 
 ```
 curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh

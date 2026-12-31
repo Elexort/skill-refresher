@@ -23,7 +23,8 @@ and other programs work with the latest versions.
 
 ## Installation
 
-macOS 13 and newer, Linux with systemd and curl. Open a terminal and paste:
+macOS 15 and newer (13 and 14 have not been tested, but it should work there), Linux with systemd and curl. Open a terminal
+and paste:
 
 ```
 curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh
