@@ -37,12 +37,12 @@ if [ -z "$mine" ]; then
     for to; do :; done; [ "$to" != "$SR_AT" ] || kill -9 0
     # git writes a clone's files one after the other: it can be broken off with half of one there.
     case "$SR_HALF NAME $*" in "1 git "*" checkout "*)
-        echo "NAME, broken off in the middle: $*" >> "$SR_KILL/done"; n=$(wc -l < "$SR_KILL/done")
+        echo "NAME, broken off in the middle, or right after it if it writes none of these files: $*" >> "$SR_KILL/done"; n=$(wc -l < "$SR_KILL/done")
         if [ $((n)) = "$SR_AT" ]; then
             d= was=; for a; do [ "$was" != -C ] || d=$a; was=$a; done
             g=$(REAL -C "$d" rev-parse --absolute-git-dir); top=$(REAL -C "$d" rev-parse --show-toplevel); at=$SR_KILL/at
-            mkdir -p "$g/info"; printf '**/%s filter=stop\n' data/same.txt/in.txt data/same.txt tool.sh > "$g/info/attributes"
-            REAL -C "$d" config filter.stop.smudge "head -c 9 > $SR_KILL/half; echo %f > $at; sleep 20"
+            /bin/mkdir -p "$g/info"; printf '**/%s filter=stop\n' data/same.txt/in.txt data/same.txt tool.sh > "$g/info/attributes"
+            REAL -C "$d" config filter.stop.smudge "head -c 3 > $SR_KILL/half; echo %f > $at; sleep 20"
             REAL "$@" & p=$!
             until [ -s "$at" ] || ! kill -0 $p 2>/dev/null; do sleep .1; done
             if [ -s "$at" ]; then kill -9 $p; f=$top/$(cat "$at"); /bin/mkdir -p "$(dirname "$f")"; cat "$SR_KILL/half" > "$f"; fi
@@ -194,6 +194,8 @@ class Folders(Case):
         self.under = '' if root else 'skills/demo/'
         self.under_at_first = self.under
         self.repos, self.pushed, self.all = {}, {}, {}   # pushed: the commits of the versions
+        self.in_the_way = set()   # files of the person's own where a file or a folder of a later version has no room beside them
+        self.lies_in_folder = set()   # theirs in a folder that a later version may make a file of
         self.ours_name = 'maker/demo' if root else OURS
         self.page = {'ours': f'https://github.com/{self.ours_name}' + ('' if root else '/tree/main/skills/demo'), 'theirs': f'https://github.com/{THEIRS}', 'second': f'https://github.com/{OURS}/tree/main/skills/second'}
         self.r = self.repos['ours'] = world.repo(self.ours_name, age=100)
@@ -237,7 +239,6 @@ class Folders(Case):
         self.refuses = False   # nothing can be put into the folder for temporary files
         self.seen_away, self.unnoted, self.former = set(), set(), {}   # former: {place: what lay there when it was last moved away whole}
         self.stays = {}   # {place: what nothing may change there}
-        self.in_the_way = set()   # files of the person's own where a file or a folder of a later version has no room beside them
         self.unanswered = []
         self.gone_again = set()   # numbers of the author's versions that they have taken back
         self.touched = set()   # files of the version that the person has edited, or has one of the same name of
@@ -257,6 +258,8 @@ class Folders(Case):
         self.versions[who].append((files, world.now() - ago * 86400))
         self.pushed.setdefault(who, []).append(c)
         self.all[c] = files
+        if who == 'ours' and 'data/same.txt' in files:
+            self.in_the_way |= self.lies_in_folder
         return c
 
     def new_version(self):
@@ -285,7 +288,7 @@ class Folders(Case):
         self.publish('ours', files={**files, 'data/same.txt/in.txt': f'version {n} has this where a file was\n', 'data/same.txt/more.txt': f'and version {n} has this\n'})
 
     def git_stops_halfway(self):
-        """from now on the places where a start can be broken off have those in which git has half of a file there"""
+        """from now on the places where a start can be broken off have those in which git has half of a file there (not on Windows: there `wait broken off halfway` of paths.py does it)"""
         self.halves = True
 
     def new_second(self):
@@ -744,9 +747,10 @@ class Folders(Case):
             self.edits_in_folder()
         else:
             self.own('data/same.txt', text=f'only here: {self.place_name} data/same.txt {self.edited_times}\n')
+            self.touched.add('data/same.txt')
         if (self.at / 'lib').is_dir():
             (self.at / 'lib/table.txt').write_text(f'mine too {self.edited_times}\n')
-        self.touched |= {'data/same.txt', 'lib/table.txt'}
+        self.touched.add('lib/table.txt')
 
     def edits_in_folder(self):
         """a file of the author's in the folder of `turns file into folder`"""
@@ -756,14 +760,20 @@ class Folders(Case):
             self.edited_times = getattr(self, 'edited_times', 0) + 1
             self.own(name, text=f'only here: {self.place_name} {name} {self.edited_times}\n')
             self.touched.add(name)
-            self.in_the_way.add(name)
+            self.in_folder(name)
 
     def adds_in_folder(self):
         """one of their own there"""
         self.place_name, self.at = self.first()
         if (self.at / 'data/same.txt').is_dir():
             self.own('data/same.txt/own.txt')
-            self.in_the_way.add('data/same.txt/own.txt')
+            self.in_folder('data/same.txt/own.txt')
+
+    def in_folder(self, name):
+        """It has to give way only once a file is to be there again: with a later version (publish), or because a break is taken back"""
+        self.lies_in_folder.add(name)
+        if self.after_break:
+            self.in_the_way.add(name)
 
     def adds_next(self):
         """a file of their own, named like one that the next version brings"""
@@ -849,7 +859,8 @@ class Folders(Case):
         self.lies['shared'] = 'unknown'
         self.lay_unknown()
         self.own('key.txt')
-        self.whole_before = self.snapshot()
+        self.whole_before = {**self.snapshot(), **{p: v for p, v in getattr(self, 'whole_before', {}).items() if p != self.place_name and v[0] == 'nothing' and self.after_break}}   # where nothing was, the break may have left an empty folder of ours
+        self.version_before = {**getattr(self, 'version_before', {}), 'shared': self.told('shared', self.whole_before['shared'])[2]}
 
     def clones_there(self):
         """the clone of another repository, with a commit and a new file"""
@@ -857,7 +868,8 @@ class Folders(Case):
         self.lies['shared'] = 'other clone commit'
         self.lay_other_clone_commit()
         self.own('key.txt')
-        self.whole_before = self.snapshot()
+        self.whole_before = {**self.snapshot(), **{p: v for p, v in getattr(self, 'whole_before', {}).items() if p != self.place_name and v[0] == 'nothing' and self.after_break}}   # where nothing was, the break may have left an empty folder of ours
+        self.version_before = {**getattr(self, 'version_before', {}), 'shared': self.told('shared', self.whole_before['shared'])[2]}
         self.stays = {'shared': self.whole_before['shared'][-1]}
 
     def commits_there(self):
@@ -952,7 +964,7 @@ class Folders(Case):
         self.muted = bool(silence)
         self.h.do('status')
         status = self.clean(self.h.out)
-        self.says_new = bool(silence) and 'up to date;' in self.line(status, 'demo') and 'last checked 2000-01-01' not in self.h.out
+        self.says_new = [k for k in ('demo', 'second') if silence and 'up to date;' in self.line(status, k) and 'last checked 2000-01-01' not in self.h.out]
         self.judge(name or args[0], args, before, after, said, code, status, was_on)
         at_home = {self.slots[p]: self.at_home(self.slots[p], before[p][-1], after[p][-1]) for p in self.slots if before[p][0] in ('folder', 'git', 'link')}
         kept = [f for _, f in self.dirs(self.h.state())]
@@ -1237,7 +1249,7 @@ class Folders(Case):
         self.last_seen, self.now_seen = getattr(self, 'now_seen', {}), after
         self.last_told, self.now_told = getattr(self, 'now_told', {}), {}   # what lay there after the last start, told then: a clone cannot be asked once it is gone
         now = {k: self.h.state(k) for k in ('demo', 'second')}
-        row = dict(step=name, muted=self.muted, says_new=getattr(self, 'says_new', False), at=getattr(self, 'at_step', 0), said=said, code=code, status=status, places={}, copies=[])
+        row = dict(step=name, muted=self.muted, says_new=getattr(self, 'says_new', []), at=getattr(self, 'at_step', 0), said=said, code=code, status=status, places={}, copies=[])
         broken = getattr(self, 'broken', False)
         if broken and not self.after_break:
             self.on_at_first, self.away_at_first = was_on, self.seen_away
@@ -1264,7 +1276,7 @@ class Folders(Case):
             if (a != b or self.after_break) and a[0] in ('git', 'link') and ta[1] in self.versions and not self.muted:   # a clone is told by its commit, and has to have the files too
                 files = {k: data(v) for k, v in self.versions[ta[1]][ta[2] - 1][0].items()}
                 half = [k for k, v in files.items() if a[-1].get(k) != v and k not in self.touched and a[-1].get(k) not in self.precious and (k in a[-1] or k in b[-1] or self.after_break and k in self.whole_before[place][-1]) and b'a line of mine' not in (a[-1].get(k) or b'')]
-                if self.after_break and self.told(place, self.whole_before[place])[2] == ta[2]:   # the same commit as before the break: what differed then is the person's
+                if self.after_break and self.version_before.get(place) == ta[2]:   # the same commit as before the break: what differed then is the person's
                     half = [k for k in half if a[-1].get(k) != self.whole_before[place][-1].get(k)]
                 if half and not self.unfinished(status, said):
                     self.note(f'{name}: {place} is at version {ta[2]} by its commit, but these are not as in it: {half}')
@@ -1345,16 +1357,11 @@ class Folders(Case):
         first = {k: data(v) for k, v in self.versions['ours'][0][0].items()}
         return any(p != place and p != 'second' and all(v[-1].get(k) == x for k, x in first.items()) for p, v in (self.whole_before if self.after_break else self.row_before).items() if v[0] in ('folder', 'git'))   # a link is only on the way to a copy, and may give way itself
 
-    def either_way(self, name, place, b):
-        """May this edited copy go as a whole as well as file by file? An old one, if the same old version is in another program only through a link;
-        and one of the latest version beside an old one that is not edited: `add` must not read the text of a version that may have to wait, `install` knows it"""
+    def either_way(self, place, b):
+        """An old copy that the person has edited may go as a whole as well as file by file, if the same old version is in another program only through a link"""
         text = b[-1].get('SKILL.md', b'') if b[0] == 'folder' else b''
-        if b'a line of mine' not in text:
-            return False
-        first, last = (data(self.versions['ours'][i][0]['SKILL.md']) for i in (0, -1))
-        row = (self.whole_before if self.after_break else self.row_before).items()
-        beside = {v[0] for p, v in row if p not in (place, 'second') and v[-1].get('SKILL.md') == first}
-        return first in text and 'link' in beside or name.startswith('add') and first != last and last in text and bool(beside)
+        first = data(self.versions['ours'][0][0]['SKILL.md'])
+        return b'a line of mine' in text and first in text and any(v[0] == 'link' and v[-1].get('SKILL.md') == first for p, v in (self.whole_before if self.after_break else self.row_before).items() if p not in (place, 'second'))
 
     def hardly_ours(self, place, b):
         """An old version that the person has edited, with hardly anything in common with the ones to be installed: it counts as another skill"""
@@ -1385,21 +1392,24 @@ class Folders(Case):
         """Another skill goes with all that lies in its folder; in a copy of this one, what is the person's own stays"""
         if a == b or ta[1] is None and self.unfinished(status, said) or a[0] == 'link' or b[0] == 'git' == a[0]:
             return
-        if tb[1] == ta[1] and self.either_way(name, place, b):
-            return
-        if self.goes_whole(name, args, place, b, tb, ta[1], was_on) or place == 'codex' and a[0] == 'nothing' and b[0] in ('folder', 'git'):
+        whole = self.goes_whole(name, args, place, b, tb, ta[1], was_on) or place == 'codex' and a[0] == 'nothing' and b[0] in ('folder', 'git')
+        wrong = self.went(place, b, a, ta, whole)
+        if wrong and tb[1] == ta[1] and self.either_way(place, b) and not self.went(place, b, a, ta, not whole):
+            whole, wrong = not whole, []
+        if whole:
             self.former[place] = b
+        for w in wrong:
+            self.note(f'{name}: {w}')
+
+    def went(self, place, b, a, ta, whole):
+        """What is wrong with the way in which it has gone: as a whole, or file by file"""
+        if whole:
             files = {k: v for k, v in b[-1].items() if not k.endswith('/') and k != '.git'}
-            if ta[3]:
-                self.note(f'{name}: another skill has come to {place}, and beside it there lies still {ta[3]}')
             tops = {p for f in set(self.in_away()) - (self.away_at_first if self.after_break else self.seen_away) for p in f.parents if any(d in p.parents for d in (self.h.near, self.h.far))}   # no further up: the folders are read whole
             unedited = not self.at_home(self.slots[place], b[-1], {})
-            if not any(self.files_in(p) == files and (p / '.git').exists() == (b[0] == 'git') for p in tops) and not (place == 'codex' and unedited):   # a second copy, exactly the author's, may be deleted
-                self.note(f'{name}: what was in {place} is not in the folder for temporary files as a whole')
-        elif b[0] == 'folder' and ta[1]:
-            for text, (_, what) in self.precious.items():
-                if b[-1].get(what) == text != a[-1].get(what) and what not in self.touched | self.in_the_way:
-                    self.note(f'{name}: {what} is the person\'s own, in nobody\'s way, and it has gone from {place}')
+            there = any(self.files_in(p) == files and (p / '.git').exists() == (b[0] == 'git') for p in tops) or place == 'codex' and unedited   # a second copy, exactly the author's, may be deleted
+            return [f'another skill has come to {place}, and beside it there lies still {ta[3]}'] * bool(ta[3]) + [f'what was in {place} is not in the folder for temporary files as a whole'] * (not there)
+        return [f'{what} is the person\'s own, in nobody\'s way, and it has gone from {place}' for text, (_, what) in self.precious.items() if b[0] == 'folder' and ta[1] and b[-1].get(what) == text != a[-1].get(what) and what not in self.touched | self.in_the_way]
 
     def half_way(self, name, args, place, b, a, tb, ta, was_on):
         """The start was killed: a folder that gives way is there whole, or ours is, or none. Only an update goes file by file, and what comes to an empty place: there SKILL.md is the last"""
@@ -1411,7 +1421,7 @@ class Folders(Case):
         if self.after_break:   # the second in a row: what was there before the first, if that was to bring the same skill
             b, was_on = self.whole_before[place], self.on_before
             tb = self.told(place, b)
-        if tb[1] == target and self.either_way(name, place, b):
+        if tb[1] == target and self.either_way(place, b):
             return
         if (b[0] == 'nothing' or self.goes_whole(name, args, place, b, tb, target, was_on)) and not (b[0] == 'git' and tb[1] == target and 'fork' not in self.lies.get(place, '')) and (ta[1] is None or ta[3]):
             self.note(f'{name}: broken off, and {place} is neither what it was nor ours, nor empty')
@@ -1679,7 +1689,7 @@ class Folders(Case):
                 self.set_free()
         was, seen = self.snapshot(), self.seen[-1]['status']
         self.at_step = len(self.steps) + 1
-        waiting = lambda: any((self.h.state(k) or {}).get('waiting') for k in ('demo', 'second'))
+        waiting = lambda: {k for k in ('demo', 'second') if (self.h.state(k) or {}).get('waiting')}
         waited = waiting()
         self.day()
         self.after_break = self.after_break and 'it was broken off' in self.seen[-1]['status']
@@ -1687,8 +1697,11 @@ class Folders(Case):
         waits = waiting()
         hindered = self.steps[-1] in ('install', 'on', 'other by address', 'on by address', 'day', 'wait', 'comes', 'again', 'install other') and any(s in ('no network', 'files do not come', 'no git', 'in use') for s in self.steps) or re.search(' (broken|silent|refused|cut off) at', self.text)
         self.steps.append('(day)')
-        if self.snapshot() != was and not hindered and not (paths.BY_LOG and waited and not waits) and not self.linked and 'deletes folder' not in self.text:
-            self.note(f'the next day changes the folders although nothing has happened: {[p for p in was if was[p] != self.snapshot()[p]]}')
+        came = waited - waits if paths.BY_LOG else set()
+        now = self.snapshot()
+        others = [p for p in was if was[p] != now[p] and ('second' if p == 'second' else 'demo') not in came]
+        if others and not hindered and not self.linked and 'deletes folder' not in self.text:
+            self.note(f'the next day changes the folders although nothing has happened: {others}')
         if waits:
             self.steps.append('(wait)')
             self.wait()
@@ -1703,7 +1716,8 @@ class Folders(Case):
             n = self.told(place, was)[2]
             if was[0] == 'folder' and self.told(place, was)[1] == 'ours' and self.is_kept(place, self.h.state(), 'ours') and not self.gone and 'stranger' not in self.versions and n < len(self.versions['ours']) and self.versions['ours'][n - 1][0] != self.versions['ours'][-1][0] and '~/' + '/'.join(NAMES[place]) not in self.seen[-1]['status'] and not re.search('copies stay|switched off or gone', self.seen[-1]['status']) and 'unfit version' not in self.text and 'theirs' not in str(self.told(place, was)):
                 self.note(f'in the end there is still version {n} in {place}, and nobody says why')
-        its_reason = re.search('clone|repository|worktree|fork', self.kind) or 'clones there' in self.text   # git's own, or a person's change there: it is said, and waits for them. But what is tried again by itself has to succeed one day
+        nobody = re.fullmatch('its clone( with own)?(, claude nothing)?', self.kind) and all(re.sub(' broken at .*', '', s) in ('git stops halfway', 'on', 'on by address', 'install', 'comes', 'day', 'wait', 'days pass', 'new version', 'turns file into folder', '(day)', '(wait)') for s in self.steps)   # has changed anything
+        its_reason = not nobody and (re.search('clone|repository|worktree|fork', self.kind) or 'clones there' in self.text)   # git's own, or a person's change there: it is said, and waits for them. But what is tried again by itself has to succeed one day
         if ('will be tried again by itself' if its_reason else 'ot finished') in self.seen[-1]['status']:
             self.note(f'it does not come to an end: {self.seen[-1]["status"]}')
 
@@ -1736,9 +1750,12 @@ class Folders(Case):
         there = self.snapshot()   # after two breaks in a row it is held against what was there before the first, but for what the person has done since
         theirs = lambda p: {k: x for k, x in there[p][-1].items() if isinstance(x, bytes) and x in self.precious}
         self.whole_before = there if not self.after_break else {p: v if p in self.at_kill else there[p] if self.told(p, there[p])[1] else (*v[:-1], {**v[-1], **theirs(p)}) if v[0] == 'folder' else v for p, v in self.whole_before.items()}
+        if not self.after_break:
+            self.version_before = {p: self.told(p, v)[2] for p, v in there.items()}   # a clone is told by its HEAD, which the break may move
         if m[1] in ('comes', 'wait', 'day') and not self.h.state():   # in a chain put together at random it may be off by now
             self.kill_at = None
-        elif m[1] in ('comes', 'wait', 'day'):
+            return getattr(self, m[1])()
+        if m[1] in ('comes', 'wait', 'day'):
             if m[1] == 'comes':
                 self.day_alone()
             world.later(1 if m[1] == 'day' else 2.1)
@@ -1863,7 +1880,7 @@ def together_silent(whole, silent):
                 if v['sums'][1] not in w['places'][p]['sums']:
                     notes.append(f'{s["step"]}: {p} is neither as it was nor as with an answer: {v["now"]}')
             notes += [f'{s["step"]}: says so without an answer: {x}' for x in whole_said(s) if NOT_SO.search(x) and x not in whole_said(w) + (whole_said(whole['seen'][i - 1]) if i else [])]   # or it was so before
-            if s['says_new'] and (not w['says_new'] or any(v['was'][:3] == v['now'][:3] != w['places'][p]['now'][:3] for p, v in s['places'].items() if p != 'second')):   # it has looked today, it says, and yet a folder has not what it has with all answers
+            if any(k not in w['says_new'] or any(v['was'][:3] == v['now'][:3] != w['places'][p]['now'][:3] for p, v in s['places'].items() if (p == 'second') == (k == 'second')) for k in s['says_new']):   # it has looked today, it says, and yet a folder has not what it has with all answers
                 notes.append(f'{s["step"]}: says "up to date" without an answer: {s["status"][:200]}')
             a, b = r['seen'][-1], whole['seen'][-1]
             notes += [f'in the end {p} is another than with all answers: {v["now"]}, not {b["places"][p]["now"]}' for p, v in a['places'].items() if v['sums'][1] != b['places'][p]['sums'][1]]

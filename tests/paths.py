@@ -304,6 +304,7 @@ class Case:
         c, files, _ = self.versions[-1]
         self.versions[-1] = c, files, world.now()   # it is there anew, and waits anew
         self.noted.pop(c, None)
+        self.switched.discard(c)
         self.head_is(c, files)
 
     def head_is(self, c, files):
@@ -334,7 +335,7 @@ class Case:
 
     def branch_renamed(self):
         """The main branch has another name from now on, and nothing else is new"""
-        self.r.rename(f'name{len(self.steps)}{self.n}')
+        self.r.rename(f'name{len(self.r.log)}')
         self.new_main = True
 
     def branch_anew(self):
@@ -841,7 +842,7 @@ class Case:
         own, alone = away
         if alone or set(own) - self.agreed:
             return None, 'there is a commit that ' + ('is not pushed' if alone else 'the source does not have, and no address was given')
-        if any(k not in old and before.get(k) not in (None, new[k]) and before[k] != self.half.get(k) for k in new) and not (self.mending and any(k.startswith(CONFIG + '/') for k in new)):
+        if any(k not in old and before.get(k) not in (None, new[k]) and before[k] != self.half.get(k) and not (self.mending and k.startswith(CONFIG + '/')) for k in new):
             return None, 'a new file of the person\'s is in the way'
         under = lambda k, files: any(k.startswith(f'{n}/') for n in files)
         if not self.mending and any(k not in old and under(k, new) for k in before):
@@ -1016,6 +1017,7 @@ class Case:
         now = world.now()
         for c in set(self.noted) - {v[0] for v in self.versions} if not world.down else ():
             del self.noted[c]   # withdrawn, and a check has seen that
+            self.switched.discard(c)
         fresh = {v[0] for v in self.versions if v[0] not in self.noted}
         if self.new_main and self.knew and not world.down:
             self.switched |= fresh
@@ -1122,7 +1124,7 @@ class Case:
         for c in self.copies:
             if name != 'install' and self.base(c) in young and self.all.get(at[c]) != self.all[self.base(c)]:
                 self.note(f'{name}: version {self.number(self.base(c))} was put there before its time')
-        lay = [c for c in young if any(t <= world.now() - 2 * 86400 and self.all.get(k) == self.all[c] for t, k in self.r.log)]   # by the log it lay there before the wait began, though not all the time since: its text may be asked for, to find out which version a copy is
+        lay = [] if self.knew else [c for c in young if any(t <= world.now() - 2 * 86400 and self.all.get(k) == self.all[c] for t, k in self.r.log)]   # by the log it lay there before the wait began, though not all the time since: its text may be asked for, to find out which version a copy is
         if (name != 'install' or self.knew) and (any(y in q and not (y in lay and q.endswith('/SKILL.md')) for y in young for q in asked) or self.versions[-1][0] in young and self.git_kind and any(' fetch' in q for q in asked)):
             self.note(f'{name}: a version that waits was downloaded: {[self.clean(q) for q in asked][:3]}')
         # Nothing left behind, nothing else touched.
@@ -1329,7 +1331,7 @@ DATES = """
 # A file of the author's becomes a folder, and a file again. "halfway" is for clones alone: only git writes a file right where it is to be.
 TURNS = """
     on, folder there, day, wait broken off, day      | on, folder there, day, wait broken off halfway, day, day | on, folder there, day, wait broken off halfway, off  | on, folder there, day, wait broken off halfway, uninstall
-    on, folder there, day, wait broken off halfway, on by address | on, folder there, day, wait broken off halfway, install shared                  | on, folder there, day, wait broken off halfway, theirs, comes
+    on, folder there, day, wait broken off halfway, on by address | on, folder there, day, wait broken off halfway, install                         | on, folder there, day, wait broken off halfway, theirs, comes
     on, folder there, day, wait broken off, edit inside, day, day | on, folder there, day, wait broken off, edit inside, off                       | on, folder there, day, wait broken off, edit inside, on by address
     on, folder there, day, wait broken off, own inside, day       | on, folder there, day, wait broken off halfway, own inside, day                | on, folder there, day, wait broken off, edit inside, theirs, comes
     on, folder there, comes, theirs, comes           | on, folder there, comes, theirs, day, wait broken off, day   | on, folder there, comes, theirs, day, wait broken off halfway, day, day
