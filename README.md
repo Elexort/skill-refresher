@@ -64,8 +64,8 @@ for whoever wants it done by one line.
   command only shows which programs there are; in a terminal it asks where to put the skill.
 - `skill-refresher enable <skill>`: enable updates of a skill that you have already, in all programs that have it. It is not put
   into any other program, but if you copy it there yourself, it is updated there too. In place of the name you can give the
-  address of the skill's page. Then a skill of that name from elsewhere is replaced by the one from there, and the program says
-  what was there before and where it has been moved.
+  address of the skill's page. It is needed if your programs have different skills under one name, for only one of them can be
+  updated. `enable` replaces nothing: the other one stays as it is.
 - `skill-refresher enable --all`: the same for all skills found. If the updates of one cannot be enabled, the program says why. A
   skill that is only a link to a folder where somebody develops it is left out.
 - `skill-refresher status`: which skills are updated, in which programs and from where, whether a new version is waiting and
@@ -128,8 +128,8 @@ Windows, from any terminal:
 powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) enable exa-search"
 ```
 
-If it is not certain who the author is, the program enables nothing and shows a ready command for each repository it has found:
-let the user choose.
+If it is not certain who the author is, or if the user has different skills under this name, the program enables nothing and
+shows a ready command for each repository it has found: let the user choose.
 
 `enable` puts the skill into no other program. If the user wants it in more of them, use `install`. A copy that you put into
 another program's folder by hand is found too, at the next daily check, and updated from then on.
@@ -146,8 +146,9 @@ follows `)))`, inside the quotes.
   `skill-refresher install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --all --safe-days 5`.
 - Only the updates of an installed skill, without putting it into other programs:
   `skill-refresher enable https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search`. The files that the user has edited
-  stay until the author changes them, while `install` puts the author's back at once and moves the edited ones away. If `SKILL.md`
-  itself has been edited, `enable` does so too. Another skill of that name gives way here as well.
+  stay until the author changes them, while `install` puts the author's back at once and moves the edited ones away. Another skill
+  of that name is left alone, and so is a copy whose `SKILL.md` has been edited. If the skill from the address is nowhere on the
+  computer, nothing is enabled, and the answer has the command that installs it.
 
 ## For authors of skills
 
@@ -214,8 +215,7 @@ of its own, except a note if something of the user's had to be moved out of ther
 - When you enable updates of an installed skill, by `enable` or in the interactive mode, its latest version comes at once if it is
   older than the wait. If not, it comes when the rest of the days is over.
 - If the skill goes into another program at the same time, by `install` or in the interactive mode, its current version comes at
-  once into all programs that have it, and only the next ones wait. So it is if an address replaces another skill, or a copy
-  whose `SKILL.md` has been edited.
+  once into all programs that have it, and only the next ones wait.
 - The days are counted by the log of the site where the skill lies, which an author cannot forge. A version that has lain there
   unchanged for long enough is installed at the first check, also after the computer has been off for long. If a newer one comes
   out before that, the count starts anew.
@@ -228,8 +228,9 @@ of its own, except a note if something of the user's had to be moved out of ther
 - Compares files by their checksums and downloads only those that have changed.
 - Before installing checks that the skill is whole and does not pass off links to other people's files as its own.
 - Updates every copy of the skill, wherever it lies, and nothing else. Another skill of the same name, or a copy whose `SKILL.md`
-  was edited before, is left alone, unless you put this one in its place yourself: by the address of its page or in the
-  interactive mode.
+  was edited before, is left alone, unless you put this one in its place yourself, by `install` or in the interactive mode.
+- One name has one source. If your programs have different skills under one name, only one of them can be updated. In the
+  interactive mode you choose which; `enable` with the name shows their addresses, and you repeat it with the right one.
 - Goes by folders alone. A skill is shown and updated in every program in whose folder it lies. A program is offered for a skill
   if its folder is there, `~/.claude` for example. Whether the program itself is still installed is not checked, for that cannot
   be told for certain.
@@ -261,8 +262,7 @@ This is about ordinary folders. For those that git has installed see the next se
   `install` the address of the skill's page and the programs. Yours are moved away, and the answer names them. Files that the
   skill does not have stay.
 - When you enable updates of a skill that something else has installed, the program finds out which version it is and what you
-  have edited in it. If it cannot, because `SKILL.md` has been edited or is damaged, the author's files are put in, and those of yours that
-  have the same names are moved away. If the site does not answer, nothing is replaced that day.
+  have edited in it. If the site does not answer, nothing is replaced that day.
 - A file that the author keeps by Git LFS cannot be downloaded. Yours stays as long as the author does not change it. A version
   that changes or adds such a file is not installed, and `status` says so.
 
@@ -273,10 +273,10 @@ This is about ordinary folders. For those that git has installed see the next se
 - The folder is left as it is if the new version changes a file that you have edited, if you have not finished a merge, or if
   there are commits that the main branch of the skill's repository never had, yours or of another branch. `status` says why and
   what helps.
-- If you give the address of the skill's page, a folder with such commits is moved away as a whole, but only if all your commits
-  and edits in it are pushed somewhere, to a fork for example. An ordinary folder comes in its place.
+- If you put the skill there by `install` or in the interactive mode, a folder with such commits is moved away as a whole, but only
+  if all your commits and edits in it are pushed somewhere, to a fork for example. An ordinary folder comes in its place.
 - If a skill's folder is only a link into another repository, it is not updated: somebody probably develops the skill there. If you
-  give the address of the skill's page, the link is replaced by a folder that can be updated. What it leads to is not touched.
+  put the skill there in the same way, the link is replaced by a folder that can be updated. What it leads to is not touched.
 
 **Where it takes updates from**
 
@@ -297,14 +297,14 @@ This is about ordinary folders. For those that git has installed see the next se
   address of the old folder. If it is not certain where the skill is now, or the author has removed it, your copy stays, and
   `status` tells you.
 
-**What happens when you give an address**
+**What happens to what is there already**
 
-`install` puts the skill into the programs that you choose. `enable` with an address goes by the same rules, but only where
-something of the skill's name lies already.
+`install` and the interactive mode put the skill into the programs that you choose, and replace what has its name only there. With
+`--all` that is every program found. `enable` replaces nothing, with an address either.
 
 - You may name a program that has no folder on this computer yet: the skill is put there all the same, and you are told.
-- A copy of this very skill, older or edited, is updated. `install` puts the author's files in the place of edited ones, moves
-  yours away and names them. `enable` leaves them, unless `SKILL.md` is one of them.
+- A copy of this very skill, older or edited, is updated. The author's files are put in the place of edited ones, yours are moved
+  away and named.
 - What an older version had and this one has not is deleted if you have not changed it. Anything else that the skill does not
   have stays. Where it is not certain whether a file is yours or left over from an older version, the answer names it once.
 - Another skill of the same name is **replaced as a whole**: its folder is moved away with all that lies in it, also if it was
@@ -330,11 +330,11 @@ something of the skill's name lies already.
 If the updates of the skill are enabled already:
 
 - A program that gets it now gets the version that the others have, and a newer one goes on waiting.
-- An address of another source takes the place of the old one. The latest version from there goes into all the programs that had
-  the skill from the old source, and the wait stays as you have set it. The answer names the old source and gives the command
-  that goes back to it.
-- When the source changes, only the files of the old skill go. Those that you had edited are moved away. What you or the skill have
-  saved beside them stays and is named. A folder installed by `git clone` is moved away as a whole. If the new skill cannot be
+- With the address of another source the skill is updated from there from then on. In the programs that you have not named the
+  former one stays, but is not updated any more. The answer says so and gives the command that goes back. The wait stays as you
+  have set it.
+- Where the former skill is replaced, only its files go. Those that you had edited are moved away. What you or the skill have saved
+  beside them stays and is named. A folder installed by `git clone` is moved away as a whole. If the new skill cannot be
   downloaded, all stays as it was.
 
 **What stays on the computer**

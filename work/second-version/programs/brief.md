@@ -150,14 +150,26 @@ counts as not installed there: sections 3 and 4 as they stand.
 - `install <address>` with the question, for a skill that is updated from another source: the first line says "are enabled" of what is not
   enabled yet. It must say "will be", and in a few words that the updates from the former source end with it.
 
-**Held until the developer answers** (what the commands do with an address; the words above do not depend on it):
+### What the commands do with an address
 
-- `enable <address>` replaces nothing. It enables the updates where a copy from there lies, the rest is left alone in one line. If no copy is from
-  there, it refuses and gives the ready command `install <address> <the programs that have something of the name>`. If the skill was updated from
-  another source, that ends: its copies stay and are not updated any more, which the answer says, with the command that takes it back.
-- `install <address> <programs>`: only what lies in the programs named gives way, also if the skill was updated from another source (today all
-  its folders go over; in the question it is so already, `by_row`).
-- So the skill's warning that `enable` with a wrong address puts a stranger's skill in place of the user's goes, for it does not any more.
+Agreed on 31 December, about 16:10. **`enable` only turns on and replaces nothing; `install` replaces, and only where it was told to**: in the
+programs named, with `--all` in all, without either nowhere (it asks, or names the programs). This takes back "the address is the truth" for
+`enable`; for `install` it stays.
+
+- `enable <address>`: the address only says which source is meant. Which copies are from there is found out as with a name, so an edited
+  `SKILL.md` stays too. They are enabled, everything else under the name is left alone, in the one line.
+- No copy is from there: it refuses, nothing was changed, and gives the ready command `install <address> <the programs that have something of the
+  name>`. Nothing of the name lies anywhere: as today.
+- **The skill is updated from another source so far.** From then on it is updated from the new one. Of the former one's copies only those
+  in the programs named give way (by the list of files, as today); the others stay and are not updated any more, and the answer says so in a line. Today
+  `install <address> Claude Code` puts the new skill into every program that had the former one; in the question it is right already (`by_row`).
+- The command that takes it back must do so: `install <former address> <the programs where it gave way>`, or `enable <former address>` if nothing did.
+- What served only the replacing by `enable` leaves the code, and its scenarios change with it, instead of new ones beside them. The chains (`sources`,
+  `lies`) have the old rule in what they expect.
+- `skills/skill-refresher/SKILL.md`: the warning that `enable` with a wrong address puts a stranger's skill in place of the user's is not true
+  any more; what it says of `install` stays. If the answer of `enable` names several skills, the agent shows them to the user with the programs where
+  they lie, and lets them choose.
+- `docs/folders.md`, `docs/choice.md` and "Installing" in `ARCHITECTURE.md` say the old rule in several places. README is done.
 
 ## 5. `enable` tells where the skill is, and where it is not
 

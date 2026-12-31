@@ -355,3 +355,10 @@ Sent right after it:
 > Отвечая на твой вопрос прямо: в интерактивном режиме да, выбирает пользователь. а в неинтерактивном я предлагаю отбивать с понятным текстом ошибки что надо не по названию а по ссылке. Мне так кажется. Надо обсудить
 
 (What came of it: the first way, as it was built. A conflict by name is refused, with the links. What was missing: `enable` with a link replaces all that lies under the name, so the advice to use a link would have cost the user the other skill.)
+
+## Thirty-third answer: enable replaces nothing, install only where it is told (31 December, about 16:10)
+
+> enable ничего не заменяет - согласен.
+> install заменяет только там, куда назвали - не понимаю. Если передан флаг конкретных харнессов то заменяет только там, если --all то всех. Ты имеешь ввиду поведение по умолчанию без добавочного флага, но что тогда такое "только названный" ? Давай проясним этот момент
+
+(Their rule is the one that was meant. The program broke it in one case: a skill that is updated from another source was replaced in every program that had it, though only one was named.)
