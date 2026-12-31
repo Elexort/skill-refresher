@@ -181,3 +181,19 @@ version.
 - Git is called through `clone_git` only, which writes nothing into the index while it only looks, and for the network through
   `from_remote`: no question, no window for a login.
 - Git says that all went well even where it could not replace a file: look at the files afterwards (`go_to`).
+
+## Known, and left as it is
+
+Found when every chain of events was tried. Nothing is lost in any of them.
+
+- **A pull request that the author has squashed.** The person's own commits stay in their clone and are nowhere in the source, so the clone is left alone until
+  they give the address to `install`. To tell such a commit from any other, its changes would have to be compared with the author's: a guess where today none
+  is needed.
+- **A clone whose skill is the whole repository** is not led on when the author moves the skill into a folder of it: `status` says that the latest version has no
+  `SKILL.md`, and the one that is there stays.
+- **Another skill put by hand into a folder that is updated** is noticed at the next daily check. Until then `status` calls the skill enabled.
+- **After a start that was killed the answer may say less than usual.** If the same command with the address of another source is given again, not where the skill was
+  updated from until then, for the state has the new source already; and `disable` and `uninstall` do not name a former skill that was moved away before the
+  break. The note in the skill's folder names all of it.
+- **Killed right after the skill was written down, then another copy put into the folder, then the address of another source:** the files of the former skill that
+  nobody has looked at stay beside the new one, and are named.

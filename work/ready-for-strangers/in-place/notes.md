@@ -1,7 +1,7 @@
 # The next question in the place of the last one
 
 The developer asked whether what the program prints can be replaced in place, "so that it does not run on like a log", without touching what others have
-printed (forty-first answer, `work/second-version/menu/developer.md`). Tried on a copy of both scripts at `003309d`, 31 December 2026: `trial.patch`, some 20
+printed (`work/ready-for-strangers/developer.md`). Tried on a copy of both scripts at `003309d`, 31 December 2026: `trial.patch`, some 20
 lines in each. Whether it is done, and when, the developer decides.
 
 **How the trial works.** All that the dialogue writes since the last thing that stays is counted in lines: where a text is broken to the width of the window

@@ -2,33 +2,17 @@
 
 Items stand in the order in which they will be taken up.
 
-## second-version
-
-One program in `~/.skill-refresher/` for all skills instead of a copy embedded in each. Updates of a skill are
-enabled by one command with its name or address, or by a dialogue that explains every step. It updates what is there; a
-new skill is put into the programs of one's choice by the command `install`, which authors can give people in place of an installer of their
-own. It replaces files one by one and keeps those that are not the skill's, waits 2 days by default and asks once a day. README is rewritten by the developer's edits, tests get the script's
-own renewal and macOS 15. The design: `work/second-version/design.md`.
-
-## less-code
-
-In progress since 30 December; 0.7.0 goes into `main` only with it. Both scripts had doubled with 0.6.0, which was never in `main`. A critic who had not seen the work read them (`work/less-code/critique/critique.md`) and has reworked them since
-(`work/less-code/rework/`: `brief.md`, `plan.md`): what has to go in a skill's folder is moved to the folder for temporary files, so nothing has to be certain any more before it is deleted; one form of "no answer"; one record for each folder in the state; one
-way to find a skill's folder in a repository; the wait counted by the site's own log; the small faults of 0.6.0, but for those that `work/loose-ends/list.md` leaves on purpose.
-All of it is on the branch `dialogue`. Left: the review and the chains of events, what they find, the long lines of the scripts as the very last commit.
-
 ## first-real-use
 
-After `second-version`, and on the developer's word: turn it on for `exa-search` on the developer's machine and look
-after two weeks whether an update came and whether anything bothered them. `browser-use` next, if its new
-version suits the installed program. Not `unity-cli`: that skill is built into Unity's own tool and is
-renewed with it.
-If it often says that nobody could be chosen because of a collection with too many files: such a one matters only if its repository is
+Since 31 December 2026 the developer has 0.7.0 on their computer, with `exa-search` enabled and a wait of 1 day. Look after two weeks whether an update came
+and whether anything bothered them. `browser-use` next, if its new version suits the installed program. Not `unity-cli`: that skill is built into Unity's own
+tool and is renewed with it.
+If the program often says that nobody could be chosen because of a collection with too many files: such a one matters only if its repository is
 older than the time since when the found one has had the skill. For a source that gave no answer this is done already.
 
 ## ready-for-strangers
 
-Version 0.8.0, after `second-version`, while `first-real-use` goes on. The developer's choice from the report of a critic of completeness (`work/release/completeness/report.md`); more may be added as the work goes on.
+Version 0.8.0, on the branch of this name, while `first-real-use` goes on. The developer's words: `developer.md`. The developer's choice from the report of a critic of completeness (`work/release/completeness/report.md`); more may be added as the work goes on.
 - **One screen:** in the dialogue the next question takes the place of the last one, results stay (`in-place/`); "Nowhere else" is not shown where updates are enabled already.
 - **The program itself is guarded:** `SECURITY.md`; `status` says when a new version of the program is waiting, with a link to the change. Deleting and rewriting `main` is forbidden and private reports are on, since 31 December 2026.
 - **A proxy that only the shell knows** (macOS, Linux): the scheduler's start does not have the variable, so a skill can be enabled and is never updated.
@@ -36,7 +20,7 @@ Version 0.8.0, after `second-version`, while `first-real-use` goes on. The devel
 - **Systems:** `windows-2022` in the tests, the nearest to Windows 10 that GitHub has.
 - **README:** how it differs from `npx skills`; a picture of the interactive mode; how to get a fix at once (`enable <skill> --safe-days 0`); that the wait is for updates, a first `install` comes at once; "One file" in place of "One tiny file"; for
   authors one line in place of the two files. Its Russian text is shown to the developer first.
-- Small: "No skills were found" says that only the home folder is looked at; `status` remarks on a last check over a week ago; a form for reports; the notice of the MIT project that the list of folders came from.
+- Small: `install <address>` without programs refuses at once if the author has deleted the skill, not only after the list of programs; "No skills were found" says that only the home folder is looked at; `status` remarks on a last check over a week ago; a form for reports; the notice of the MIT project that the list of folders came from.
 
 ## way-back-and-collections
 
