@@ -6,9 +6,25 @@ parts. What the hosts can be asked and how they answer: `research.md`.
 The aim: where nothing written down says where a copy came from, name its author's repository by itself, or nobody. A stranger's
 copy must never win: it would then replace the user's skill in silence. So whatever is in doubt goes to a person.
 
+## Which copy
+
+A skill may lie in several programs, and different ones under one name (`find_sources`). So the way below is gone for every copy that is no
+version of a source found already, in the order of the folders, each text once.
+
+- A source that is found is held against all copies (`judge`): what is from there needs no search of its own.
+- What has no source cannot be updated anyway. So if all copies are from one source, or only one of them has any, nobody is asked, and
+  another skill in the first folder does not hide the author's own in the second.
+- Two sources or more: only one can be updated, and which is meant only a person can say (`conflict`). They are shown with the programs in
+  which the copies of each lie (`lies_in`), not sorted by worth: here nobody is looking for the author of one skill. A source that is not
+  certain counts as one too, for the same reason.
+- What an installer has written down but never had this text is believed only if no other copy has a source.
+- No answer about one of the copies is not a no: then nothing is chosen without a person.
+- What the searches by name have said of the skill is asked for once for all its copies.
+
 ## The way
 
-1. **What is written down** (`from_record`): the record of `npx skills` or `gh skill`, a clone's remote, if the copy is from there.
+1. **What is written down** (`from_record`): the record of `npx skills` or `gh skill`, a clone's remote, if the copy is from there. The rest is
+   `from_search`.
 2. **Candidates** (`candidates`): the first five of the catalogue by installs, by stars and by the repository's birthday, the first
    five of each host's search, the links in SKILL.md, the repositories already read for another skill. By installs alone, five
    copies with bought installs would push the author out before any comparison; by stars or by birthday he was among the first five

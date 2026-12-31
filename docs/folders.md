@@ -1,7 +1,7 @@
 # What the program does to a skill's folder
 
 For whoever changes anything that writes, moves or deletes there. What users are promised: README, "Your own files and edits",
-"Skills that git has installed" and "What happens when you give an address". Here: how it is done, why so, and where it is easy to go wrong. After a
+"Skills that git has installed" and "What happens to what is there already". Here: how it is done, why so, and where it is easy to go wrong. After a
 change run `tests/paths.py` too (`testing.md`): nearly every fault of this part was found by chains of events, not by single
 cases. The names are those of the sh script; the twin has the same parts, and a change goes into both.
 
@@ -21,20 +21,20 @@ Above all else:
 ## Is it this skill?
 
 - **`ours`**, at every look over the folders (`look`). Yes, if SKILL.md is that of a version the source ever had, or `gh skill`
-  has noted the source in it (it writes lines of its own into the file, so its hash is in no history). A folder that is kept up to
-  date already stays ours while more than half of the last SKILL.md is in it (`alike`), or while its SKILL.md is empty or all
+  has noted the source in it (it writes lines of its own into the file, so its hash is in no history). A folder that is updated
+  already stays ours while more than half of the last SKILL.md is in it (`alike`), or while its SKILL.md is empty or all
   zeros. Anything else is left alone, and with its hash noted it is not asked about again until it changes.
-- **`edited`**, before something would give way to an address: is more than half of the SKILL.md that is to come, of the one
+- **`edited`**, before something would give way (`install`, and the question about programs): is more than half of the SKILL.md that is to come, of the one
   installed last, or of any copy from there that lies unedited in another folder, in it (`texts_of_it`)? With such a copy
-  `add` does not read the one to come, for the latest version may still have to wait. It is not held against other older
+  the one to come is not read, for the latest version may still have to wait. `enable` does not ask this: such a copy is left alone. It is not held against other older
   versions, by the developer's word: an old copy that somebody has edited is moved as a whole then, a login beside it too; so
-  is one with an empty SKILL.md, if the folder is not kept up to date already.
-- A clone, while git is missing: nobody can tell. One that is on stays in the list; another is written down without a hash (`-`),
+  is one with an empty SKILL.md, if the folder is not updated already.
+- A clone, while git is missing: nobody can tell. One that is updated stays in the list; another is written down without a hash (`-`),
   so that it is asked about again and does not pass for another skill for good.
-- A folder without a SKILL.md of its own is not touched, for other skills may lie in it. It drops out of the list of those kept up
-  to date: whoever has deleted SKILL.md has deleted the skill.
-- Behind a link into a checkout (`by_link`) somebody develops skills. A skill's own link goes when an address is given
-  (`leads_out`); if the whole folder of skills leads into a checkout, it is left alone then too.
+- A folder without a SKILL.md of its own is not touched, for other skills may lie in it. It drops out of the list of those that are
+  updated: whoever has deleted SKILL.md has deleted the skill.
+- Behind a link into a checkout (`by_link`) somebody develops skills. A skill's own link goes when `install` is to put the skill
+  there (`leads_out`); if the whole folder of skills leads into a checkout, it is left alone then too.
 
 ## What is the person's in it: the base
 
@@ -54,15 +54,14 @@ is one that the author never had there):
 | has it not | | anything else | stays |
 
 - `all` in place of `new` in the record: every file of the author's that is not so is moved away and brought. It comes from
-  `install`, or from an address pasted for a copy that is not from there, and holds until the folder is `ok`, over a break and a
-  wait too, for nothing is lost by it.
+  `install`, and holds until the folder is `ok`, over a break and a wait too, for nothing is lost by it.
 - Without a base (`-`) the author's files take the place of all that has their names, so edits move: hence `first_look` comes
   first, or much would be moved for nothing.
 - The base belongs to **one folder**: one may have version 1, another version 2. `had` holds the files of all of them, with `-`
   before what is only known to be the author's, and `~` before what is of the source that the skill had before.
 - **Of a copy from elsewhere the base is found out once, before anything is replaced** (`first_look`, `what_it_has`), and this is
   the easiest place to go wrong. What has to hold: an unedited copy of any version ever published becomes exactly the new one, and
-  an edit made before the skill was turned on stays.
+  an edit made before the updates were enabled stays.
   - SKILL.md alone does not tell the version: authors change scripts without touching it. So of the versions with this text the
     one is taken that has most files in common with the folder; of equals the installed one, then the newest. Every file that does not fit is looked up in
     its own history (`author_ever`): whatever the author ever had there is an old version, the rest an edit.
@@ -76,7 +75,7 @@ is one that the author never had there):
   the folders, the version is refused.
 - Compare with the source's hashes by `hashes` or `same`, not `blob`: a clone made on Windows has other line ends.
 - `status` names what is not as the author has it, without asking anybody; whether it was edited or damaged nobody can tell.
-  Zero-filled files come again with the next version or `add`, missing and empty ones at the next check: to look into every file
+  Zero-filled files come again with the next version or `enable`, missing and empty ones at the next check: to look into every file
   every day costs more than it gives.
 
 ## What is moved away
@@ -104,9 +103,9 @@ is one that the author never had there):
 
 - The state's records `yes`, `in` and `out` hold it, with the hash of what lay there when it was agreed, because **the agreement
   is for that alone, and for the source it was given for** (`gives_way`; `goes_over` leaves them out).
-- `survey` decides about every folder before the first one is changed, by one way for `install` and `add` with an address. Without
-  an address another skill never gives way. Where the dialogue proposes a source and a person says yes (`agree`), the skill's
-  files go in, and whatever else lies there stays.
+- `survey` decides about every folder before the first one is changed, by one way for `install` and the question about programs. Only what lies
+  in the programs that were named or chosen gives way. `enable` never replaces anything, with an address either (`none_from_there`): an
+  address that is wrong must cost nothing.
 - `exchange`: ours is built whole in `.skill-refresher.<skill>/new` beside the place, the note in it. The folder is renamed to
   `old` there, which Windows refuses at once if a program is at work in it, and then nothing has changed; `old` goes to the
   folder for temporary files; `new` is renamed into the place. That place is looked at once, before the move, which may take
@@ -115,16 +114,19 @@ is one that the author never had there):
 - A start that is killed while `old` is on its way may have moved a part of it, and only the note in `new` says to where. So before
   `new` goes for another reason than that it is in its place, that note goes over to the folder that comes back or is there now
   (`clear_beside`). Where no note can be written, `new` stays, and the answer says where the note is.
-- What was put into the empty place between two starts is never written over: it is moved away if an address was given, else it is
-  left and named.
+- What was put into the empty place between two starts is never written over: it is moved away if `install` is to put the skill there, else
+  it is left and named.
 - A clone goes with `.git` and all new files, if `unsent` finds nothing in it that is nowhere else (see below).
 - Of a link only the link goes, also when the source changes (`lets_go`). One to a clone of the very repository stays, and git
   updates that clone.
 - With another source (`change_source`, `goes_over`) what this program has put there goes by its list, file by file; only a folder
-  of which nothing is known, and a clone, goes as a whole. So a wrong address and then the right one cost no login.
+  of which nothing is known, and a clone, goes as a whole. So a wrong address and then the right one cost no login. Only the folders that
+  `install` was told to put the new one into go over; the former one stays in the others and is not updated any more, for a skill has
+  one source. `enable` changes the source without touching any file.
 - The answer says whose what was there was, as far as that is written down on the computer (`what_was_there`), and where it lies
-  now (`tell_moved`); no host is asked for it. A command that takes back is given only for a source that the skill was kept up to
-  date from. If that very start was killed, nobody says it any more: the state has the new source already.
+  now (`tell_moved`); no host is asked for it. A command that takes back is given only for a source that the skill was updated
+  from (`tell_change`): `install` with the programs where it gave way, or `enable` if it did nowhere. If that very start was killed,
+  nobody says it any more: the state has the new source already.
 - The lists of folders hold real paths, but for a link that gives way: that one stands there by its own path.
 
 ## What was broken off
@@ -140,12 +142,12 @@ finished.
   be replaced (`can`), or touches nothing there. Right before a file is written over it is looked at once more (`theirs`): it may
   have been edited while others were being moved. Then it stops there, and the next start moves that one too.
 - Of an exchange what lies beside the place tells what is left to do (`go_on`): `part` is thrown away, `old` goes, `new` comes.
-- The daily run, `add` with a name and the dialogue finish it with the host, even if a newer version has come out meanwhile.
-  `remove`, and `install` and `add` with an address, first finish it without one (`go_on_all`), or, if not all files had come,
+- The daily run, `enable` with a name and the dialogue finish it with the host, even if a newer version has come out meanwhile.
+  `disable`, and `install` and `enable` with an address, first finish it without one (`go_on_all`), or, if not all files had come,
   leave the folder as it was.
 - What stands there is looked at **now**, not remembered: files that somebody has edited since are moved away like any other
   (`what_goes`), and another skill that somebody has put there is another skill.
-- `remove` first renames `state` to `leaving` and deletes that last; whoever finds it goes on from there (`go_on_leaving`). Else
+- `disable` first renames `state` to `leaving` and deletes that last; whoever finds it goes on from there (`finish_leaving`). Else
   nobody would know of the task and of what was begun.
 
 ## Folders under git
@@ -155,7 +157,7 @@ version.
 
 - Two different questions. Before an **update**: is there a commit that the source never had for everybody (`own_commits`)? Then
   the folder is left as it is, wherever else the commit has been pushed, as `git pull --ff-only` would do. Before the folder is
-  **moved away** for an address: is there anything in it that is nowhere else (`unsent`): an edit of a file that git knows, a
+  **moved away** by `install`: is there anything in it that is nowhere else (`unsent`): an edit of a file that git knows, a
   commit or a stash that no remote branch has, or a repository that other folders live from? Both are asked anew each time, and
   what git cannot tell counts as a yes.
 - Tags, commits inside submodules, and files that git was told to pass over are not asked about: they move along with the folder.

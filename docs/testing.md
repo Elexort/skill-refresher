@@ -26,7 +26,7 @@ after the command runs only the scenarios with it in their names; a whole name r
 
 `tests/paths.py` tries whole chains of events on a skill's folder ("clone: on, edit, new version, comes"): what the author, the person and the program
 do, in many orders. After every step it checks what README promises: nothing of the person's lost, the version's files exact, nothing left behind, the answer true. It is not part of the
-suite, nor does it run on GitHub: run it after a change to updates, clones, `add` or `install`, on a copy of a commit if somebody else works in the checkout.
+suite, nor does it run on GitHub: run it after a change to updates, clones, `enable` or `install`, on a copy of a commit if somebody else works in the checkout.
 
 - `python3 tests/paths.py --group NAME --together 4` runs one part, up to ten minutes in WSL, those that try every place or every question longer; without `--group` all of them. The head of `paths.py` names the parts, many also with `-git`
   behind, for clones; that of `paths_folders.py` tells how a chain is written. By what has been changed:

@@ -162,10 +162,10 @@ def said(text):
     text = re.sub(r'(?m)(^|[ \t;])#(?![!}]).*', '', text).replace("''", "'").replace('`n', '\n')
     text = re.sub(r"""@'\n[\s\S]*?\n'@|@"\n[\s\S]*?\n"@|<<END[\s\S]*?\nEND\n|(?m:^(?:OWN|ALSO)="$)[\s\S]*?\n"\n""", '\n', text)
     found = set()
-    for t in re.split(r"""["\n{}|\\`\[\]]|\$\((?:[\w-]+\)?)?|\$(?:\d|[\w.]+)|\w+:[-+]|\)\)+|(?<!\w)'|'(?!\w)|;;|&&|(?<=[.:;?]) """, text):
+    for t in re.split(r"""\$?{|["\n}|\\`\[\]]|\$\((?:[\w-]+\)?)?|\$(?:\d|[\w.]+)|\w+:[-+]|\)\)+|(?<!\w)'|'(?!\w)|;;|&&|(?<=[.:;?]) """, text):
         t = re.sub(r'^\w+\) ', '', ' '.join(t.split())).strip(' ,.:;()')
         if len(re.findall(r"(?:^| )[A-Za-z'][a-z']*(?=[ ,:)]|$)", t)) > 2 and re.fullmatch(r"[\w ,.:;()'/?!-]+", t) \
-                and not re.search(r'(^| )(-[a-z]\w*|in|do|done|fi|then|cp|trap|for \w|\?)$|^(for|while|until|if|elif|foreach|do|then|read|print|case|return|dir|cat|local|many|echo|[A-Z]\w+-[A-Z]\w+|(?:[a-z]+ )?in|function|name|stty|\w+:\w*\)) ', t):
+                and not re.search(r'(^| )(-[a-z]\w*|in|do|done|fi|then|cp|trap|for \w|\?)$|^(for|while|until|if|elif|else|foreach|do|then|read|print|case|return|dir|cat|local|many|echo|[A-Z]\w+-[A-Z]\w+|(?:[a-z]+ )?in|function|name|stty|\w+:\w*\)) ', t):
             found.add(t)
     return found
 

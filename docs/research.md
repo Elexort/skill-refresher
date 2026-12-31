@@ -84,8 +84,8 @@ GitHub tells of the former main branch. symfony/console went from 8.2 to 8.3 in 
 ago. Codeberg should do the same, by the way git works; not tried. GitLab answers 404, but gives its list of pushes without a
 login, `/projects/…/events?action=pushed&per_page=100&before={YYYY-MM-DD}`: `created_at`, `push_data.ref`,
 `push_data.commit_to`, the pushes to other branches among them (tried on 4 projects): it goes by the name of the branch, and
-does not tell of a switch: a main branch that is switched away and back between two checks, or switched right before a skill is
-turned on, is not noticed there.
+does not tell of a switch: a main branch that is switched away and back between two checks, or switched right before a
+skill's updates are enabled, is not noticed there.
 
 The same for a single file, not counted in the 60: `https://raw.githubusercontent.com/{owner}/{repo}/HEAD@%7B30.days.ago%7D/{path}`,
 200 or 404. Minutes work too, `HEAD%40%7B43200.minutes.ago%7D`, and Codeberg takes both in its raw addresses. 371 such questions in ten seconds brought one 429, which is no answer, not a "no".
@@ -221,7 +221,7 @@ So a single file that fits does not tell which version a copy is.
 - **Defender and a command from the web.** It guesses by the words of a command line, by the program that starts it and by how well it knows the address, calls the command
   `Trojan:Win32/Commando.B!ml` and refuses to start it: "Access is denied". Tried on some forty clean machines, with our address on `raw.githubusercontent.com`:
   - `powershell -c "irm … | iex"`: refused when typed into cmd, by `cmd /c` and from Git Bash; from PowerShell it passes. The same with `-ExecutionPolicy Bypass -c`, with `Invoke-RestMethod … | Invoke-Expression`, and with
-    `& ([scriptblock]::Create((irm …)))` without arguments. With `add …` behind it only `cmd /c` is refused.
+    `& ([scriptblock]::Create((irm …)))` without arguments. With a command behind it only `cmd /c` is refused.
   - `powershell -NoProfile -c` is refused by `cmd /c` only. **`powershell -NoProfile -Command "…"` passes from everywhere**, with every command of README, with `-ExecutionPolicy Bypass` too; so do `irm … | iex` typed into an
     open PowerShell, and a file that is downloaded first and started by `-File`.
   - Others fare alike: Bun's `powershell -c "irm bun.sh/install.ps1 | iex"` is refused by `cmd /c`; those of uv and Scoop pass, their addresses are known better.

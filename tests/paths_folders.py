@@ -234,7 +234,7 @@ class Folders(Case):
         self.half_done = set()
         self.unsure, self.leftover = {}, {}   # folders whose version nobody could tell when they were taken on, until one has been put there; what lay in such a one, for older files of the author's stay in it
         self.besides = {}   # what lay in a folder besides the files of the version there
-        self.came_from = {}   # whose skill a folder that is kept up to date had from the program
+        self.came_from = {}   # whose skill a folder that is updated had from the program
         self.at_kill, self.on_before, self.broken_target = {}, {}, None   # what lay there when a start was killed, what was on before it, whose skill it was to bring
         self.refuses = False   # nothing can be put into the folder for temporary files
         self.seen_away, self.unnoted, self.former = set(), set(), {}   # former: {place: what lay there when it was last moved away whole}
@@ -1009,23 +1009,23 @@ class Folders(Case):
         return self.clean(t.replace('\\', '/').replace(str(self.h.dir).replace('\\', '/'), '~'))[:200]
 
     def on(self, *args):
-        self.turned = args or ('add', 'demo')
+        self.turned = args or ('enable', 'demo')
         self.program(*self.turned)
 
     def on_by_address(self):
-        self.on('add', self.page['ours'])
+        self.on('enable', self.page['ours'])
 
     def other_by_address(self):
-        self.on('add', self.page['theirs'])
+        self.on('enable', self.page['theirs'])
 
     def fork_by_address(self):
-        self.on('add', f'https://github.com/{FORK}')
+        self.on('enable', f'https://github.com/{FORK}')
 
     def second_on(self):
-        self.on('add', 'second')
+        self.on('enable', 'second')
 
     def on_by_all(self):
-        self.on('add', '--all')
+        self.on('enable', '--all')
 
     def install(self):
         self.on('install', self.page['ours'], 'universal', 'claude-code')
@@ -1068,10 +1068,10 @@ class Folders(Case):
         self.beside = self.outside()
 
     def off(self):
-        self.program('remove', 'demo')
+        self.program('disable', 'demo')
 
     def off_all(self):
-        self.program('remove', '--all')
+        self.program('disable', '--all')
 
     def uninstall(self):
         self.program('uninstall')
@@ -1319,7 +1319,7 @@ class Folders(Case):
                 mine = [k for k in b[-1] if k in self.touched | self.in_the_way] or self.goes_whole(name, args, place, b, tb, ta[1] if changed else 'ours', was_on)   # something would have to be moved
                 if changed and mine and b[0] != 'link':
                     self.note(f'{name}: nothing can be moved away from {place}, and yet something was replaced there')
-                elif not changed and mine and name in ('wait', 'add', 'install') and tb[1] == 'ours' and tb[2] < len(self.versions['ours']) and place in self.lies and re.search(r'up to date;', self.line(status, 'demo')) and '~/' + '/'.join(NAMES[place]) not in said + status:
+                elif not changed and mine and name in ('wait', 'enable', 'install') and tb[1] == 'ours' and tb[2] < len(self.versions['ours']) and place in self.lies and re.search(r'up to date;', self.line(status, 'demo')) and '~/' + '/'.join(NAMES[place]) not in said + status:
                     self.note(f'{name}: nothing can be moved away from {place}, so it was left alone, and nobody says so')
             if b[0] == 'git' and a[0] == 'folder' and tb[1] and tb[1] == ta[1] and not re.search('fork|commit pushed', self.lies.get(place, '')):
                 self.note(f'{name}: {place} was a clone of this very repository, now it is an ordinary folder')
@@ -1349,7 +1349,7 @@ class Folders(Case):
         return bool((state or {}).get('way')) or any(word != 'ok' for word, _ in self.dirs(state))
 
     def is_kept(self, place, was, who='any', but=()):
-        """Was this folder kept up to date, and with that skill in it? but: not with one of these words in the state"""
+        """Was this folder updated, and with that skill in it? but: not with one of these words in the state"""
         here = os.path.normcase(os.path.realpath(self.slots[place]))
         return any(f == here and word not in but for word, f in self.dirs(was)) and who in ('any', 'theirs' if was['repo'] == THEIRS else 'ours')
 
@@ -1377,7 +1377,7 @@ class Folders(Case):
         return ('theirs' if THEIRS in address else 'ours') if '://' in address else 'theirs' if (was_on['demo'] or {}).get('repo') == THEIRS else 'ours'
 
     def goes_whole(self, name, args, place, b, tb, target, was_on):
-        """Is it moved away as a whole, if it gives way at all? Another skill, a clone; not a copy of this very one, nor one that was kept up to date from another source: of that only the skill's files go"""
+        """Is it moved away as a whole, if it gives way at all? Another skill, a clone; not a copy of this very one, nor one that was updated from another source: of that only the skill's files go"""
         if place == 'second' or b[0] not in ('folder', 'git') or 'SKILL.md' not in b[-1] or place in self.half_done and b is self.whole_before.get(place):
             return False
         if b[0] == 'git':
@@ -1429,15 +1429,15 @@ class Folders(Case):
 
     def addressed(self, name, args):
         """The places that a command with an address is about"""
-        if name not in ('add', 'install') or '://' not in args[1]:
+        if name != 'install':   # `enable` replaces nothing, with an address either
             return []
-        return [p for p, w in (('shared', 'universal'), ('claude', 'claude-code'), ('codex', 'codex')) if name == 'add' or w in args or '--all' in args]
+        return [p for p, w in (('shared', 'universal'), ('claude', 'claude-code'), ('codex', 'codex')) if w in args or '--all' in args]
 
     def known_besides(self, place, b):
         return set(b[-1])
 
     def unfinished(self, status, said):
-        return bool(re.search('ot finished|still has|stays until|could not be|cannot be|will be there as soon', status + said))
+        return bool(re.search('ot finished|still has|stays until|could not be|cannot be|As soon as its version has waited', status + said))
 
     def line(self, status, skill):
         return next((x for x in status.split(' | ') if x.startswith(skill + ' ')), '') + ' ' + status.partition(skill + ' ')[2].split(' | second ')[0]
@@ -1452,7 +1452,7 @@ class Folders(Case):
         """What README and the decisions allow to come of a place, as judge writes it; None: they say nothing"""
         may = self.may_be(name, args, place, b, tb, now, was_on)
         was = was_on['demo'] or {}
-        if may and ('://' not in ''.join(args[1:2]) or place not in self.addressed(name, args) and self.target_of(args, was_on) == self.target_of((), was_on)) and name not in ('remove', 'remove-all', 'uninstall') and self.begun(was):   # what was agreed to before is done now
+        if may and ('://' not in ''.join(args[1:2]) or place not in self.addressed(name, args) and self.target_of(args, was_on) == self.target_of((), was_on)) and name not in ('disable', 'disable-all', 'uninstall') and self.begun(was):   # what was agreed to before is done now
             target = 'theirs' if was.get('repo') == THEIRS else 'ours'
             may = [*may, 'left', *[f'{target} {i}{e}' for i in self.newest(target, name) for e in ('', ' under git', ' behind the link')], *(['nothing', 'folder'] if place == 'codex' else [])]
         if may and 'stranger' in self.versions and len(may) > ('left' in may):   # who has the name now is the source, once their address has been given
@@ -1464,28 +1464,30 @@ class Folders(Case):
         if who is None and what == 'git' and self.last_seen.get(place) == b and self.last_told.get(place):
             who, n = self.last_told[place][1:3]   # it has been moved away, and cannot be asked for its commits any more
         if place == 'second':
-            if name in ('add', 'install') and args[1:2] != ('second',):
+            if name in ('enable', 'install') and args[1:2] != ('second',):
                 return ['left']
             return None
-        if name in ('remove', 'remove-all', 'uninstall'):
+        if name in ('disable', 'disable-all', 'uninstall'):
             was = was_on['demo'] or {}
             if self.begun(was):   # it finishes what was begun
                 return ['left', *[f'{who} {i}' for who in ['theirs' if was['repo'] == THEIRS else 'ours'] for i in self.newest(who, name)]]
             return ['left']
-        if name == 'add' and args[1] == 'second':
+        if name == 'enable' and args[1] == 'second':
             return ['left']
         lies = b[0]
         if '--all' in args:   # every program, with the outcome that it has named by itself
             args = [*args[:2], 'universal', 'claude-code', 'codex']
-        if name in ('add', 'install') and '://' in args[1]:
+        if name in ('enable', 'install') and '://' in args[1]:
             target = 'theirs' if THEIRS in args[1] else 'fork' if FORK in args[1] else 'ours'
             if target == 'ours' and (self.gone or self.under != self.under_at_first) and not getattr(self, 'stranger', None):
                 return ['left', *[x + e for x in [f'ours {i}' for i in self.newest('ours', name)] for e in ('', ' under git', ' behind the link')]]
             if target == 'fork':
                 return None
+            if name == 'enable':
+                return self.of_the_source(name, place, b, who, target, was_on)
             named = {'universal': 'shared', 'claude-code': 'claude', 'codex': 'codex'}
-            meant = {named[x] for x in args[2:] if x in named} if name == 'install' else set(self.slots)
-            if name == 'install' and 'codex' in args:
+            meant = {named[x] for x in args[2:] if x in named}
+            if 'codex' in args:
                 meant |= {'shared'}
             if self.lies.get('claude') == 'through a link' and meant & {'shared', 'claude'}:
                 meant |= {'shared', 'claude'}   # one folder, whichever of its names is given
@@ -1493,28 +1495,27 @@ class Folders(Case):
             kept = any(f == os.path.normcase(led) and word not in ('in', 'out') for word, f in self.dirs(was_on['demo']))
             new = [f'{target} {i}' for i in self.newest(target, name)]
             behind = [x + e for x in new for e in ('', ' under git', ' behind the link')]
-            if name == 'install' and place == 'shared' and args[2:] == ('codex',) and self.told('codex', self.row_before['codex'])[1] == target:
+            if place == 'shared' and args[2:] == ('codex',) and self.told('codex', self.row_before['codex'])[1] == target:
                 return ['left', *behind]   # Codex has a copy of its own already
             kind = self.lies.get(place, '')
-            if place == 'codex' and name == 'install' and 'codex' in args and who == target and lies != 'nothing':
+            if place == 'codex' and 'codex' in args and who == target and lies != 'nothing':
                 if lies == 'link' and 'its clone' not in kind and 'to shared' not in kind:
                     return ['nothing', *new]
                 return ['nothing', *behind, *(['left'] if n in self.newest(target, name) and 'fork' not in kind or lies == 'git' and self.unpushed(place) or 'to shared' in kind else [])]
-            if place == 'codex' and name == 'install' and who == target and lies != 'nothing':
+            if place == 'codex' and who == target and lies != 'nothing':
                 return ['left', 'nothing', *behind]
             if place == 'codex' and lies == 'link' and not b[-1]:
                 return ['left', 'nothing', *new]
-            if name == 'install' and place not in meant and self.hardly_ours(place, b):
-                return ['left', *behind]
-            if name == 'install' and place not in meant and (not kept or who != target and (self.last_told[place] if place in self.last_told else tb)[1] != who):   # another skill has come there meanwhile
-                return ['left', 'nothing', *new] if place == 'codex' else ['left', *new, *[x + e for x in new for e in (' under git', ' behind the link')]] if who == target else ['left']
+            if place not in meant:   # only what is from there is updated there; with another source than before the former one stays
+                goes_on = self.target_of(args, was_on) == self.target_of((), was_on) and (kept or lies == 'nothing')   # what the person has deleted does not have to come back
+                return ['left', *(behind if who == target or goes_on else [])]
             if lies == 'nothing':
-                return ['left'] if name == 'add' or place == 'codex' else new if place in meant else ['left', *new]   # what the person has deleted does not have to come back
+                return ['left'] if place == 'codex' else new
             if lies == 'link' and not b[-1]:
                 return ['left', *new]   # it leads nowhere
             if lies == 'file' or not any(k == 'SKILL.md' for k in b[-1]):
                 return ['left', *(new if not b[-1] else [])] if lies != 'link' else new
-            if place == 'codex' and name == 'install' and who != target:
+            if place == 'codex' and who != target:
                 return ['nothing', 'left']
             kind = self.lies.get(place, '')
             if lies == 'link':
@@ -1542,14 +1543,18 @@ class Folders(Case):
         repo = (now['demo'] or was_on['demo'] or {}).get('repo')
         if not repo:
             return ['left']
-        target = 'theirs' if repo == THEIRS else 'ours'
+        return self.of_the_source(name, place, b, who, 'theirs' if repo == THEIRS else 'ours', was_on)
+
+    def of_the_source(self, name, place, b, who, target, was_on):
+        """Where nothing is replaced: only copies of the source that it is updated from"""
+        lies = b[0]
         if lies in ('nothing', 'file') or not any(k == 'SKILL.md' for k in b[-1]):
             return ['left', *([f'{target} {i}' for i in self.newest(target, name)] if self.begun(was_on['demo']) else [])]
         if who != target:
             return ['left', *([f'{target} {i}' for i in self.newest(target, name)] if self.begun(was_on['demo']) else [])]
         if lies == 'link' and 'checkout' in self.lies.get(place, ''):
             return ['left']
-        if self.hardly_ours(place, b) and name in ('add', 'add-all') and not was_on['demo']:
+        if self.hardly_ours(place, b) and name in ('enable', 'enable-all') and not was_on['demo']:
             return ['left']
         end = {'git': ' under git', 'link': ' behind the link'}.get(lies, '')
         return ['left'] + [f'{target} {i}{end}' for i in self.newest(target, name)]
@@ -1599,7 +1604,7 @@ class Folders(Case):
             if not WINDOWS and ' broken ' not in self.text and any(os.path.lexists(self.h.root / x / 'lock') for x in ('demo', 'second', '.program')):
                 self.note(f'{name}: a lock is left')
             for s, t in now.items():
-                if (t is not None) != (s in self.tasks()) and not (t and 'its task in the scheduler is switched off or gone' in self.line(row['status'], s)):
+                if (t is not None) != (s in self.tasks()) and not (t and 'its task is disabled in the system\'s scheduler, or gone' in self.line(row['status'], s)):
                     self.note(f'{name}: {s} is {"on" if t else "off"}, but of tasks there are {self.tasks()}')
         places = [p.parent.relative_to(self.h.dir).as_posix() + '/' for p in self.slots.values()]
         outside, beside = ({k: v for k, v in x.items() if '.skill-refresher' not in k and k not in places} for x in (self.outside(), self.beside))
@@ -1620,8 +1625,9 @@ class Folders(Case):
         text = said + ' | ' + status
         short = lambda place: '~/' + '/'.join(NAMES[place])
         on = now['demo']
+        called = {'shared': 'Universal', 'claude': 'Claude Code', 'codex': 'Codex'}
         for place in self.slots:
-            if place == 'second' or not on or name in ('remove', 'remove-all', 'uninstall'):
+            if place == 'second' or not on or name in ('disable', 'disable-all', 'uninstall'):
                 continue
             b, a = before[place], after[place]
             ta = self.told(place, a)
@@ -1630,13 +1636,13 @@ class Folders(Case):
             meant = place in self.lies and place in self.addressed(name, args)
             leads = self.clean(str(here)).replace('\\', '/')
             if a[0] != 'nothing' and not kept and short(place) not in text and leads not in text.replace('\\', '/') and ('SKILL.md' in a[-1] or meant and (a[-1] or a[0] == 'link')):
-                self.unfinished(status, said) or 'switched off or gone' in status or 'a new version waits' in status and any(word == 'add' for word, _ in self.dirs(on)) or self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}) is not kept up to date, and nobody says so')
+                self.unfinished(status, said) or 'disabled in the system' in status or 'a new version waits' in status and any(word == 'add' for word, _ in self.dirs(on)) or self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}) is not updated, and nobody says so')
             if self.after_break:   # by now it may be a mixture
                 b = self.whole_before[place]
             other = self.told(place, b)[1]
-            if name in ('add', 'install') and '://' in args[1] and b[0] in ('folder', 'git') and a != b and other != ta[1] and ta[1] and 'SKILL.md' in b[-1] and not (self.after_break and (self.note_in(self.slots[place]) or self.is_kept(place, self.on_before['demo'], other))) and not re.search("was there before|In its place|Until now|AWAY|were replaced by the author's: SKILL\\.md", said):
+            if name == 'install' and b[0] in ('folder', 'git') and a != b and other != ta[1] and ta[1] and 'SKILL.md' in b[-1] and not (self.after_break and (self.note_in(self.slots[place]) or self.is_kept(place, self.on_before['demo'], other))) and not re.search('(Replaced in|Taken out of|Moved out of the skill\'s folder in) [^|:]*' + called[place], said):
                 self.note(f'{name}: what was in {place} has given way, and the answer does not say so')
-            if b[0] == 'link' and re.search(r'What was there before was [^|]*' + re.escape(short(place)) + r'(?![\w/])', said):
+            if b[0] == 'link' and re.search(f'(Replaced in|Taken out of) ([^|:]*, )?{called[place]}(, [^|:]*)?: (?!a link)', said):
                 self.note(f'{name}: what was only a link in {place} is called another skill')
             why = re.search(r'(?:^|Left alone: |\| )' + re.escape(short(place)) + r'[.:] ([^|]*)', text)
             if why and '://' not in ''.join(args[1:2]) and re.search('push them or take|the version comes', why[1]) and (other not in (None, 'theirs' if on['repo'] == THEIRS else 'ours') or self.lies.get(place) == 'own repository'):
@@ -1645,11 +1651,11 @@ class Folders(Case):
                 self.note(f'{name}: the copy in codex was updated, and the answer does not name Codex')
         if 'Nothing was changed' in said and 'and the version comes' in said:
             self.note(f'{name}: "Nothing was changed", and yet "the version comes"')
-        if 'stranger' in self.versions and name == 'add' and args[1] == 'demo' and 'there is no public repository' in said:
+        if 'stranger' in self.versions and name == 'enable' and args[1] == 'demo' and 'there is no public repository' in said:
             self.note(f'{name}: "there is no public repository", but there is another one of the name')
-        if 'stranger' in self.versions and name in ('add', 'install') and '://' in args[1] and not code and was and on and was['repo'] == on['repo'] and was.get('id') != on.get('id') and not re.search('another repository|other repository', said):
+        if 'stranger' in self.versions and name in ('enable', 'install') and '://' in args[1] and not code and was and on and was['repo'] == on['repo'] and was.get('id') != on.get('id') and not re.search('another repository|other repository', said):
             self.note(f'{name}: nobody says that this is another repository of the same name')
-        if name in ('add', 'install') and '://' in args[1]:
+        if name in ('enable', 'install') and '://' in args[1]:
             target = 'theirs' if THEIRS in args[1] else 'ours'
             done = [p for p in self.slots if p != 'second' and self.told(p, after[p])[1] in (target, 'stranger')]
             if FORK not in args[1] and code == 0 and not done and not self.unfinished(status, said):
@@ -1661,12 +1667,12 @@ class Folders(Case):
                 self.note(f'{name}: "waits until" a day that has passed')
         if self.after_break and 'is in no folder of a known program' in said and any(after[p][-1] and not self.told(p, after[p])[1] for p in self.slots):
             self.note(f'{name}: "in no folder", and it is half done')
-        if 'is on already' in said and 'it was broken off' in status:
-            self.note(f'{name}: "is on already", and it is half done')
-        if name in ('add', 'install') and '://' in args[1] and on and on['repo'] != (was or {}).get('repo'):
+        if 'Nothing was changed: automatic updates had been enabled' in said and 'it was broken off' in status:
+            self.note(f'{name}: "nothing was changed", and it is half done')
+        if name in ('enable', 'install') and '://' in args[1] and on and on['repo'] != (was or {}).get('repo'):
             for place, b in before.items():
                 other = self.told(place, b)[1]
-                if b[0] in ('folder', 'git') and 'SKILL.md' in b[-1] and b == after[place] and other != ('theirs' if THEIRS in args[1] else 'ours') and not (was and other == ('theirs' if was['repo'] == THEIRS else 'ours')) and ('add', os.path.normcase(os.path.realpath(self.slots[place]))) in self.dirs(on) and not re.search('What lies there now stays|still has', said) and self.clean(str(self.slots[place])).replace('\\', '/') not in said.replace('\\', '/'):
+                if b[0] in ('folder', 'git') and 'SKILL.md' in b[-1] and b == after[place] and other != ('theirs' if THEIRS in args[1] else 'ours') and not (was and other == ('theirs' if was['repo'] == THEIRS else 'ours')) and any(f == os.path.normcase(os.path.realpath(self.slots[place])) and word in ('in', 'out', 'yes') for word, f in self.dirs(on)) and not re.search('What lies there now stays|still has', said) and self.clean(str(self.slots[place])).replace('\\', '/') not in said.replace('\\', '/'):
                     self.note(f'{name}: another skill in {place} will give way later, and the answer does not say so')
         if re.search(r'not found in|Traceback|Exception|: line \d+:', text):
             self.note(f'{name}: an error on the screen: {said[:200]}')
@@ -1694,7 +1700,7 @@ class Folders(Case):
         waited = waiting()
         self.day()
         self.after_break = self.after_break and 'it was broken off' in self.seen[-1]['status']
-        calm = lambda t: re.sub(r'last checked \S+', '', t).replace('The skill has only just been turned on. ', '')
+        calm = lambda t: re.sub(r'last checked \S+', '', t)
         waits = waiting()
         hindered = self.steps[-1] in ('install', 'on', 'other by address', 'on by address', 'day', 'wait', 'comes', 'again', 'install other') and any(s in ('no network', 'files do not come', 'no git', 'in use') for s in self.steps) or re.search(' (broken|silent|refused|cut off) at', self.text)
         self.steps.append('(day)')
@@ -1863,7 +1869,7 @@ def digest(what):
 
 NOT_SO = re.compile(r"no longer|there is no |never published|none of the copies|in no folder|another skill|no SKILL\.md|not as the author|count as your own|perhaps left over|not in this version|is gone|not found|taken away|removed", re.I)   # what may be said only if it was answered
 plainly = lambda question: re.sub(r'[0-9a-f]{40}', 'HASH', re.sub(r'repositories/\d+|projects/\d+', 'NUMBER', question))
-calm = lambda t: re.sub(r'last checked \S+', '', t).replace('The skill has only just been turned on. ', '')
+calm = lambda t: re.sub(r'last checked \S+', '', t)
 
 
 def together_silent(whole, silent):

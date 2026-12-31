@@ -40,8 +40,8 @@ def the_readme(check):
     commands = [*dict.fromkeys(c.strip() for c in re.findall(r'```\n(.*?)```', (t.HERE / 'README.md').read_text(encoding='utf-8'), re.S)
                                if 'raw.githubusercontent.com' in c and ('powershell' in c) == t.WINDOWS)]
     check('README has a command for a person, two for an agent, with an address and with a name, and one with a question for authors',
-          [re.findall(r' (install|add) | (--all)', c) for c in commands] == [[], [('install', ''), ('', '--all')], [('add', '')], [('install', '')]], commands)
-    for command, answer in zip(commands, ('only in a terminal', 'Done. exa-search is installed: Universal', 'exa-search is in no folder of a known', 'where to install exa-search?')):
+          [re.findall(r' (install|enable) | (--all)', c) for c in commands] == [[], [('install', ''), ('', '--all')], [('enable', '')], [('install', '')]], commands)
+    for command, answer in zip(commands, ('only in a terminal', r'exa-search (is installed: |\()Universal', 'exa-search is in no folder of a known', r'where to install exa-search\?')):   # main may be older
         if ' --all' in command and t.WINDOWS and not os.environ.get('CI'):   # what is on main knows nothing of tests: it makes a real task there
             continue
         # ['cmd'] alone: typed into its window. An antivirus judges that, `cmd /c` and Git Bash each in another way.
@@ -57,13 +57,13 @@ def the_readme(check):
                     check(f'{name}: the system lets it start', False, e)
                     continue
                 out = (p.stdout + p.stderr).decode('utf-8', 'replace')
-                if 'install' in command and 'usage: ' in out and ' install <' not in out:
-                    print('skip  the program on main does not know `install` yet')
+                if 'usage: ' in out and ' enable <' not in out:
+                    print('skip  the program on main does not know this command yet')
                     break
                 if 'too many requests' in out or 'did not answer' in out:
                     print(f'skip  {command}: {out.strip()}')
                     continue
-                check(name, answer in out and h.root.exists() == (' --all' in command), p)
+                check(name, re.search(answer, out) and h.root.exists() == (' --all' in command), p)
                 if h.root.exists():
                     h.do('uninstall')
                     check(f'{name}: it can be taken back', h.code == 0 and not h.root.exists() and h.path(t.AGENTS, 'exa-search', 'SKILL.md').exists(), h.out)
@@ -92,17 +92,17 @@ def the_hosts(check):
                 check(f'{host}: one that has been there for long by its own log does not (unless the author changed the skill in the last two days)', h.code == 0 and now['version'] == s['version'] and not now['waiting'], now)
         h = t.Home()
         h.put(t.AGENTS, {'SKILL.md': 'x', 'own.txt': 'x'}, name)
-        if asked(h, 'add', page, script=script):
-            check(f'{host}: the address replaces another skill of the same name', h.code == 0 and h.has(t.AGENTS, {'own.txt': None}, name) and h.path(t.AGENTS, name, 'SKILL.md').read_bytes() != b'x'
-                  and 'all that was there, another skill of the same name' in h.out and len(list(h.away.rglob('own.txt'))) == 1, h.out)
+        if asked(h, 'enable', page, script=script):
+            check(f'{host}: the address replaces another skill of this name', h.code == 0 and h.has(t.AGENTS, {'own.txt': None}, name) and h.path(t.AGENTS, name, 'SKILL.md').read_bytes() != b'x'
+                  and 'all that was there, another skill of this name' in h.out and len(list(h.away.rglob('own.txt'))) == 1, h.out)
     # The search, with a copy that is as published: of a skill that few have, and of one with dozens of copies.
     for page, name in (PLACES[0][1], 'exa-search'), ('https://github.com/remotion-dev/skills/tree/main/skills/remotion-render', 'remotion-render'):
         h = t.Home()
         h.do('install', page, 'universal', script=script)
         if h.state(name):
-            h.do('remove', name)
+            h.do('disable', name)
             start = time.time()
-            if asked(h, 'add', name):
+            if asked(h, 'enable', name):
                 owner = page.split('/')[3]
                 check(f'the real search finds the author of {name}, in {time.time() - start:.0f} s', h.code == 0 and h.state(name)['repo'].split('/')[0] == owner, h.out)
 
@@ -166,7 +166,7 @@ def the_scheduler(check):
     r.push(t.under(f'skills/{SKILL}', {**t.V2, 'SKILL.md': t.md(SKILL, 'one', 'two')}))
     try:
         h.put(t.AGENTS, {**t.V1, 'SKILL.md': t.md(SKILL, 'one')}, SKILL)
-        h.do('add', f'https://github.com/maker/skills/tree/main/skills/{SKILL}', script=script)
+        h.do('enable', f'https://github.com/maker/skills/tree/main/skills/{SKILL}', script=script)
         check('the scheduler has taken the task', h.code == 0 and task(), h.out)
         time.sleep(3)
         t.world.later(4)

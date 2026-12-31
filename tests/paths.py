@@ -134,7 +134,7 @@ def measured():
 
 
 def called(args):
-    """The name under which a command is judged: `add --all` is not about one skill, as `add` is"""
+    """The name under which a command is judged: `enable --all` is not about one skill, as `enable` is"""
     return args[0] + '-all' * (args[1:] == ('--all',))
 
 
@@ -163,7 +163,7 @@ class Case:
         self.turned = None
         self.mine = None                       # what the person wants to have in the config: None, as it came; False: deleted
         self.hand = []                         # everything the person has ever written there
-        self.blocked = self.by_address = self.hidden = self.removed = False
+        self.blocked = self.replaces = self.hidden = self.removed = False
         self.repairs, self.knew = [], set()   # the folders that `install` names; those whose version is written down
         self.mending = False   # an update has been broken off, and is not finished yet
         self.forgotten = []
@@ -575,14 +575,14 @@ class Case:
             world.later(daily)
             return   # it is not on: nothing is started
         unsent = {c for c in self.copies if away[c][1] or self.unsent(c)}
-        self.agreed |= {k for c in self.copies for k in away[c][0]} if daily is None and '://' in ''.join(args) else set()
+        self.agreed |= {k for c in self.copies for k in away[c][0]} if daily is None and args[0] == 'install' else set()
         world.asked.clear()
         dirs = {f for _, f in self.dirs(self.h.state())}
         self.knew = {c for c in self.copies if os.path.normcase(os.path.realpath(c)) in dirs}
         named = {'universal': AGENTS, 'claude-code': CLAUDE}
         self.repairs = [self.h.path(named[x], 'demo') for x in args[2:] if x in named] if args[:1] == ('install',) and daily is None else []
         if daily is not None:
-            self.by_address = False
+            self.replaces = False
             self.h.daily(daily)
         else:
             self.h.do(*args)
@@ -592,12 +592,12 @@ class Case:
             if kind == 'clone' and c.exists() and not (c / '.git').exists():
                 self.copies[c] = 'plain'
                 self.replaced.add(c)
-                if not (self.by_address and away[c][0]):
+                if not (self.replaces and away[c][0]):
                     self.note(f'{name or called(args)}: a clone of the very repository has become an ordinary folder')
                 elif c in unsent:
                     self.note(f'{name or called(args)}: a clone has been moved away although there is work in it that is not pushed')
-            elif kind == 'clone' and self.by_address and away[c][0] and c not in unsent and self.base(c) != at[c]:
-                self.note(f'{name or called(args)}: a clone with commits of the person\'s own has stayed one, though the address was given')
+            elif kind == 'clone' and self.replaces and away[c][0] and c not in unsent and self.base(c) != at[c]:
+                self.note(f'{name or called(args)}: a clone with commits of the person\'s own has stayed one, though `install` was to put the skill there')
         after = {c: self.tree(c) for c in self.copies}
         if ask:
             self.h.do('status')
@@ -608,33 +608,33 @@ class Case:
 
     def _on(self, *args):
         self.turned = args
-        self.by_address = '://' in ''.join(args)
+        self.replaces = args[0] == 'install'
         self.program(*args)
 
     def on(self):
-        self._on('add', PAGE['clone' if self.git_kind else 'plain']) if not self.git_kind else self._on('add', 'demo')
+        self._on('enable', PAGE['clone' if self.git_kind else 'plain']) if not self.git_kind else self._on('enable', 'demo')
 
     def on_by_name(self):
-        self._on('add', 'demo')
+        self._on('enable', 'demo')
 
     def on_by_address(self):
-        self._on('add', PAGE['clone' if self.git_kind else 'plain'])
+        self._on('enable', PAGE['clone' if self.git_kind else 'plain'])
 
     def on_by_all(self):
-        self._on('add', '--all')
+        self._on('enable', '--all')
 
     def install(self):
         self._on('install', PAGE['clone' if self.git_kind else 'plain'], 'universal')
 
     def again(self):
-        self.by_address = '://' in ''.join(self.turned)
+        self.replaces = self.turned[0] == 'install'
         self.program(*self.turned)
 
     def install_shared(self):
         self._on('install', PAGE['plain'], 'universal')
 
     def off(self):
-        self.program('remove', 'demo')
+        self.program('disable', 'demo')
 
     def uninstall(self):
         self.program('uninstall')
@@ -790,7 +790,7 @@ class Case:
         for c in self.all:
             t = t.replace(c, f'<{self.number(c)}>')
         t = re.sub(r'\d{4}-\d\d-\d\d( \d\d:\d\d)?', 'DATE', t)
-        t = re.sub(r'(?m)^To see how it goes:.*\n?|^In a new terminal window.*\n?|^skill-refresher \d.*\n?|^ *the last update: .*\n?', '', t)
+        t = re.sub(r'(?m)^To see how it goes:.*\n?|^(In a new terminal window|This program is installed now).*\n?|^skill-refresher \d.*\n?|^ *the last update: .*\n?', '', t)
         if WINDOWS:
             t = re.sub(r'~[^:;\n]*', lambda m: m[0].replace('\\', '/'), t)
         return re.sub(r'\s*\n\s*', ' | ', t.strip())
@@ -812,8 +812,8 @@ class Case:
             if c in self.replaced:
                 return new, None
             if before.get('SKILL.md') in self.hand and b'all my own' in before['SKILL.md']:
-                # Hardly a line is left, so it counts as another skill: only an address takes its place, and then the whole folder is moved away.
-                return (new, None) if self.by_address else (None, 'it counts as another skill')
+                # Hardly a line is left, so it counts as another skill: only `install` takes its place, and then the whole folder is moved away.
+                return (new, None) if self.replaces else (None, 'it counts as another skill')
             if to is None:
                 return dict(before), None
             before = {k: v for k, v in before.items() if not k.startswith('.skill-refresher/')}   # prepared for an update that was broken off
@@ -846,7 +846,7 @@ class Case:
             return None, 'git would not tell of an edit'
         own, alone = away
         if alone or set(own) - self.agreed:
-            return None, 'there is a commit that ' + ('is not pushed' if alone else 'the source does not have, and no address was given')
+            return None, 'there is a commit that ' + ('is not pushed' if alone else 'the source does not have, and `install` has not been told to replace it')
         if any(k not in old and before.get(k) not in (None, new[k]) and before[k] != self.half.get(k) and not (self.mending and k.startswith(CONFIG + '/')) for k in new):
             return None, 'a new file of the person\'s is in the way'
         under = lambda k, files: any(k.startswith(f'{n}/') for n in files)
@@ -1028,7 +1028,7 @@ class Case:
             self.switched |= fresh
         self.new_main = self.new_main and world.down
         for v in self.versions if not world.down else ():
-            self.noted.setdefault(v[0], self.since(v) if name in ('add', 'add-all', 'install') and not self.knew else now if v[0] in self.switched else now - (now - self.since(v)) // 86400 * 86400 if BY_LOG else now)
+            self.noted.setdefault(v[0], self.since(v) if name in ('enable', 'enable-all', 'install') and not self.knew else now if v[0] in self.switched else now - (now - self.since(v)) // 86400 * 86400 if BY_LOG else now)
         return [v for v in self.versions if v[0] in self.noted and now - self.noted[v[0]] >= WAIT]
 
     def may_come(self, ripe):
@@ -1071,23 +1071,23 @@ class Case:
             first = lambda k: next(i for i, v in enumerate(self.all.values()) if v == self.all[k])
             if was and is_at and list(self.all).index(is_at) < first(was) and was in [v[0] for v in self.versions]:
                 self.note(f'back from version {self.number(was)} to {self.number(is_at)}')
-            if self.all.get(was) != self.all.get(is_at) or self.copies[c] == 'plain' and a != b and name not in ('remove', 'uninstall') and is_at:
+            if self.all.get(was) != self.all.get(is_at) or self.copies[c] == 'plain' and a != b and name not in ('disable', 'uninstall') and is_at:
                 want, why = self.should(c, b, old[c], is_at, away[c])
                 if want is None:
                     self.note(f'{name}: updated although {why}')
                 elif not self.same_tree(want, a):
                     self.note(f'{name}: version {self.number(is_at)} was put there, but these differ from what was to be: {sorted(k for k in {**want, **a} if want.get(k) != a.get(k))}')
-            elif self.copies[c] == 'plain' and is_at and fine and c not in self.knew and name in ('add', 'add-all', 'install') and (want := self.should(c, b, old[c], is_at, away[c])[0]) and not self.same_tree(want, a):
+            elif self.copies[c] == 'plain' and is_at and fine and c not in self.knew and name in ('enable', 'enable-all', 'install') and (want := self.should(c, b, old[c], is_at, away[c])[0]) and not self.same_tree(want, a):
                 self.note(f'{name}: says "up to date", but these differ from what was to be: {sorted(k for k in {**want, **a} if want.get(k) != a.get(k))}')
             elif self.half and self.copies[c] == 'clone' and not edits.keys() - {CONFIG} and not [x for x in extra if x in self.half]:
                 pass   # what had been put there half has been taken back
-            elif self.mending and name in ('remove', 'uninstall') and is_at == self.versions[-1][0]:   # it finishes what was broken off
+            elif self.mending and name in ('disable', 'uninstall') and is_at == self.versions[-1][0]:   # it finishes what was broken off
                 if not self.same_tree(a, b) and (want := self.should(c, b, old[c], is_at, away[c])[0]) is not None and not self.same_tree(want, a):
                     self.note(f'{name}: finished what was broken off, but these differ from what was to be: {sorted(k for k in {**want, **a} if want.get(k) != a.get(k))}')
             elif not self.same_tree(a, b):
                 k = sorted(k for k in {**b, **a} if a.get(k) != b.get(k))
                 self.note(f'{name}: no new version, but it has changed {k}')
-            if self.copies[c] == 'plain' and is_at and name not in ('remove', 'uninstall') and now:
+            if self.copies[c] == 'plain' and is_at and name not in ('disable', 'uninstall') and now:
                 has = {k: data(v) for k, v in self.all[is_at].items()}
                 replaced = [k for k in has if k in b and a.get(k) == has[k] != b[k] and k in old[c] and b[k] != old[c][k] and k not in self.half and not (self.mending and self.is_theirs(k, b[k]))]
                 if c in self.repairs and [k for k in replaced if k not in said] and not re.search('was there before|all that was there', said):
@@ -1099,14 +1099,14 @@ class Case:
                 self.note(f'{name}: version {self.number(is_at)} was put there, but the author has another one there now')
             lost = [k for k, v in self.at_home(c, b, a).items() if v not in self.in_away().values()]   # moved says so
             older = [k for k in extra if k in b and any(k in x for x in self.all.values()) and k not in said + status]
-            if older and name in ('add', 'add-all', 'install') and now and c not in self.knew and is_at and self.copies[c] == 'plain' and fine:
+            if older and name in ('enable', 'enable-all', 'install') and now and c not in self.knew and is_at and self.copies[c] == 'plain' and fine:
                 self.note(f'{name}: perhaps left over from an older version, and not named: {older}')
             if lost:
                 row['copies'][-1]['lost'] = lost[0]
             newest = self.versions[-1] if self.versions[-1] in ripe else None   # another one that comes out meanwhile starts the wait anew
             if fine and now and is_at and newest and now.get('version') and is_at != newest[0] and list(self.all).index(is_at) < list(self.all).index(newest[0]) and self.all[is_at] != newest[1]:
                 self.note(f'{name}: says "up to date", but the version is {self.number(is_at)} and {self.number(newest[0])} has waited long enough')
-            if name != 'remove' and not self.h.no_git and now and newest and is_at != newest[0] and self.all.get(is_at) != newest[1]:
+            if name != 'disable' and not self.h.no_git and now and newest and is_at != newest[0] and self.all.get(is_at) != newest[1]:
                 want, why = self.should(c, b, old[c], newest[0], away[c])
                 if self.mending and self.copies[c] == 'clone' and self.edits(c, b, old[c]) and 'you have changed' in status:
                     pass   # after a break an edit may be moved away, or git refuses because of it as ever
@@ -1115,17 +1115,13 @@ class Case:
                     self.note(f'{name}: version {self.number(newest[0])} was not put there, though nothing of the promises stands against it')
                 elif why and not re.search('not pushed|in its way|edited|your|changed|could not be replaced|git cannot|could not fetch|in use|index.lock|not finished in this folder|a new version waits|in the place of', status):
                     self.note(f'{name}: left alone and not said')
-        if name in ('add', 'add-all', 'install') and not now and all(k == 'clone' for k in self.copies.values()) and not any(self.edits(c, before[c], old[c]) or away[c][0] for c in self.copies):
+        if name in ('enable', 'enable-all', 'install') and not now and all(k == 'clone' for k in self.copies.values()) and not any(self.edits(c, before[c], old[c]) or away[c][0] for c in self.copies):
             self.note(f'{name}: a clone of the very repository, with nothing changed in it, is refused: {said[:200]}')
         if any(x in status for x in ('Exception', 'Traceback')):
             self.note('an error on the screen')
         # A version that waits is not downloaded.
         old = self.may_come(ripe) | {c for c in self.all if c not in [v[0] for v in self.versions]}
         young = [v[0] for v in self.versions if v[0] not in old]
-        if self.by_address and name == 'add' and not self.knew and all(k == 'plain' for k in self.copies.values()) and not any(data(x['SKILL.md']) == b.get('SKILL.md') for b in before.values() for x in self.all.values()):
-            young = []   # an address, and no copy with a SKILL.md as the author once had it: the latest version comes at once
-            if now and not any(self.all.get(self.base(c)) == self.versions[-1][1] for c in self.copies) and not re.search('ot finished|cannot be', status):
-                self.note(f'{name}: an address and an edited SKILL.md, and the latest version has not come')
         for c in self.copies:
             if name != 'install' and self.base(c) in young and self.all.get(at[c]) != self.all[self.base(c)]:
                 self.note(f'{name}: version {self.number(self.base(c))} was put there before its time')
@@ -1357,7 +1353,7 @@ def split(text):
 
 
 def orders(longest=5):
-    """All orders of the plain steps: turned on once, up to two edits, taken back or not, up to two versions of the author's, noted only or brought too.
+    """All orders of the plain steps: enabled once, up to two edits, taken back or not, up to two versions of the author's, noted only or brought too.
     Only those that are not the beginning of another one: what they come to on the way is seen as well."""
     found = []
 
