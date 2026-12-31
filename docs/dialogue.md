@@ -18,7 +18,7 @@ to try it: `testing.md`, "A person at the terminal".
   skill too; else the new folder would be empty until the wait is over. "Nowhere else" and "back" leave nothing of it (`no_address`).
 - **Several at once** (`enable_many`): their sources are not known when the programs are asked about, so nothing is replaced then, and one line
   at the end says where a skill did not go. One whose source a person has to name, and of which no copy is from there, gets the question
-  for itself (`source_of_one`).
+  for itself (`source_of_one`). Those left without a source, skipped or not asked about any more, are named at the end (`undecided`).
 - **The line that moves** (`busy`, `calm`, `tell`; `Show-Busy`, `Hide-Busy`, `Write-Out`): `busy` says what is being done, and
   does nothing where nobody asks. Whatever is written meanwhile goes through `tell`, or it lands in that line. Whatever may take
   more than a second sets its own `busy`. `leave` gives the terminal back as it was.

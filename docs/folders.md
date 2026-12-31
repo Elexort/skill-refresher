@@ -125,7 +125,8 @@ is one that the author never had there):
   one source. `enable` changes the source without touching any file.
 - The answer says whose what was there was, as far as that is written down on the computer (`what_was_there`), and where it lies
   now (`tell_moved`); no host is asked for it. A command that takes back is given only for a source that the skill was updated
-  from (`tell_change`): `install` with the programs where it gave way, or `enable` if it did nowhere. If that very start was killed,
+  from (`tell_change`): `install` with the programs where it gave way, a mere link to the former one included, or `enable` if it did
+  nowhere. If that very start was killed,
   nobody says it any more: the state has the new source already.
 - The lists of folders hold real paths, but for a link that gives way: that one stands there by its own path.
 
@@ -144,7 +145,9 @@ finished.
 - Of an exchange what lies beside the place tells what is left to do (`go_on`): `part` is thrown away, `old` goes, `new` comes.
 - The daily run, `enable` with a name and the dialogue finish it with the host, even if a newer version has come out meanwhile.
   `disable`, and `install` and `enable` with an address, first finish it without one (`go_on_all`), or, if not all files had come,
-  leave the folder as it was.
+  leave the folder as it was. Whichever of them it is says so in its answer, with where the former files are (`moved_before`, by the
+  note in the folder): whoever sees an unexpected change has no other hint. If it is another skill than the one in hand, the text is made
+  while that one is loaded (`tell_later`).
 - What stands there is looked at **now**, not remembered: files that somebody has edited since are moved away like any other
   (`what_goes`), and another skill that somebody has put there is another skill.
 - `disable` first renames `state` to `leaving` and deletes that last; whoever finds it goes on from there (`finish_leaving`). Else

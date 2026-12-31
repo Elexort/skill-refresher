@@ -140,7 +140,10 @@ The scheduler starts `run <skill>` at login and at noon.
   `where_they_lie` once for a whole list, it goes over all folders; `asleep` tells whose task the scheduler will not start.
 - **The question about programs** (`ask_where`, `to_choose_from`, `into_wanted`): one for the dialogue and for `install`, its list for
   agents too. `to_choose_from` lets `targets` and `survey` do all that `install` would do, and makes the rows of it: so what a row says is what
-  will be. A place with something else of the name counts as an empty one with a note. For several skills at once nothing is replaced.
+  will be. A place with something else of the name counts as an empty one with a note; for a program that reads the shared folder it names
+  what gives way there too. For several skills at once nothing is replaced.
+- **Is it enabled from this very source?** (`enabled_from_here`): the repository, its number and the folder; another folder there is
+  another source. `same_repository` asks less, and only where the folder may have moved.
 
 **Talking to a person**
 
@@ -154,7 +157,8 @@ The scheduler starts `run <skill>` at login and at noon.
 - **The end** (`what_happened`, `tell_it`; `new_name`): whatever was asked for ends with all that has changed, and all that has not though
   it was asked for, with the reason; or it says that nothing was changed. One place makes these sentences for every command and for the
   dialogue, for one skill and for many (`closing` only sums them up), from what `enable_it` has noted: what was to be done with each
-  folder (`$T/to_do`), and where files have changed (`$T/did`). Whatever a command does besides gets its sentence there.
+  folder (`$T/to_do`), and where files have changed (`$T/did`). Whatever a command does besides gets its sentence there. What had been
+  broken off before is said too, by whatever command has finished it, a refusal included (`done_before`, in `die`).
 - **What is told** (`say`, `note`, `show`, `whole`): a paragraph is one line in the code and in a pipe. Only `show`
   breaks it, on a screen, between words, where the window ends: never break a text by hand. No other line of the scripts has more
   than 160 letters (`tests/names.py`). A command or a path goes through
@@ -162,7 +166,8 @@ The scheduler starts `run <skill>` at login and at noon.
   is written by `note`, or the marks are lost. Programs are named, not folders (`programs_with`); a folder only where something was moved to.
   What the system itself says never stands alone: in ps1 `Get-Refusal` says what ended a command, `Get-Said` a reason in a sentence.
 - **A command to be copied** (`how`): every text that shows one asks here. It is the one from the web while the program is
-  not in its folder, or goes away when it ends because nothing is enabled yet.
+  not in its folder, or goes away when it ends because nothing is enabled yet. One that takes the place of the command just given is
+  `how_again`: it keeps the `--safe-days` that was asked for.
 - **Why an address is no good** (`wrong` with `kind`): a sentence for people, and beside it a code by which the program knows what
   helps: `later` (no answer), `look` (the address), `folder` (that of the skill's own folder is needed), `other`. No sentence is
   read by the program, but those of its own note (`docs/folders.md`): whoever needs to know a reason adds a code.

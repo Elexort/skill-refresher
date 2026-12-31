@@ -1663,7 +1663,7 @@ class Folders(Case):
             if code and not self.after_break and any(before[p] != after[p] for p in self.slots) and not self.unfinished(status, said):
                 self.note(f'{name}: exit code {code}, and yet something has changed')
         for d in re.findall(r'\d{4}-\d\d-\d\d', self.h.out):
-            if 'waits until ' + d in self.h.out and not self.muted and time.mktime(time.strptime(d, '%Y-%m-%d')) + 86400 < world.now():
+            if 'waits until ' + d in self.h.out and not self.muted and not (code and 'Nothing was changed' in said) and time.mktime(time.strptime(d, '%Y-%m-%d')) + 86400 < world.now():
                 self.note(f'{name}: "waits until" a day that has passed')
         if self.after_break and 'is in no folder of a known program' in said and any(after[p][-1] and not self.told(p, after[p])[1] for p in self.slots):
             self.note(f'{name}: "in no folder", and it is half done')

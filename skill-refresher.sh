@@ -175,7 +175,7 @@ show() (   # what comes in, for a person. The rest of a row goes on under the be
     }'
 )
 whole() { tr ' ' '\037'; }   # what must not be broken: a command to be copied, a path. Its blanks are marked until show
-die() { calm; say "$NAME: $*" >&2; exit 1; }
+die() { calm; say "$NAME: $*" >&2; done_before >&2; exit 1; }
 terminal() { [ -t 1 ] && (: < /dev/tty) 2>/dev/null; }   # an agent's shell may well have /dev/tty, but not the first
 how() {   # how [ARGUMENTS]: the command to be typed here. It is the one from the web while the program is not in its folder, or goes away when it ends
     if [ -d "$ITSELF/fresh" ] || [ ! -f "$SELF" ]; then c="curl -fsSL ${WEB}raw.githubusercontent.com/$OWNER/$NAME/main/$NAME.sh | sh${*:+ -s --}"
@@ -183,6 +183,7 @@ how() {   # how [ARGUMENTS]: the command to be typed here. It is the one from th
     else c="\"$SELF\""; fi
     echo "$c${*:+ $*}" | whole
 }
+how_again() { how "$@" ${want_days:+--safe-days $want_days}; }   # how_again enable|install …: a command to be given in place of this one, with the same wait
 short() { case $1 in "$HOME"/*) echo "~${1#"$HOME"}" ;; *) echo "$1" ;; esac | whole; }   # a path as people write it
 # What must not stop halfway: a Ctrl+C is passed over, and so is the end of the session. They may stand one in the other.
 hold() { held=$((${held:-0} + 1)); trap '' HUP INT TERM; }
@@ -1308,6 +1309,8 @@ copies_of() {
     } | awk '!was[$0]++'
 }
 copy_of() { copies_of "$1" "${2:-any}" first; }   # copy_of SKILL [own]: the first of them
+# texts_at SKILL: the hashes of all of them, as proved takes them
+texts_at() { copies_of "$1" any | while IFS= read -r d; do hashes "$d/SKILL.md"; done | awk '!was[$0]++' | paste -sd'|' -; }
 shown() { printf %s "$1" | tr -cs ' -~' '?' | whole; }   # a name from a repository, safe for the screen
 named() { case $1 in ''|[.-]*|*[!A-Za-z0-9._-]*) return 1 ;; esac; }
 # every_copy [SKILL]: goes over the folders once. For each copy of a skill "skill<TAB>program<TAB>folder in the program's<TAB>folder that this really is", for
@@ -1362,7 +1365,7 @@ where_they_lie() {
         mkdir -p "$T/aside"
         while IFS='	' read -r s name word place real <&6; do
             if [ "$name$place" = ".?" ]; then place=$(T=$T/aside skill=$s; load "$ROOT/$s"; outcome)
-            elif [ "$word" = unseen ] && [ ! -L "$real/SKILL.md" ] && ! in_git "$real"; then
+            elif [ "$word" = unseen ] && ! lies_apart "$real" "$s"; then
                 N=$s awk -F'\t' '$1 == ENVIRON["N"] && $3 == "updated" { print $5 }' "$T/lie" > "$T/aside/like"
                 while IFS= read -r k; do ! cmp -s "$k/SKILL.md" "$real/SKILL.md" || word=updated; done < "$T/aside/like"
             fi
@@ -1398,6 +1401,12 @@ rows_of() {
 row_of() { echo "$1" | rows_of; }   # row_of SKILL
 row_tells() { grep -q "^$skill$TAB[.]$TAB[a-z]*$TAB[^$TAB]" "$T/lie"; }   # has the row of the skill in hand said how it stands with it?
 standing_too() { row_tells || echo " $(standing)"; }
+
+# lies_apart REAL_FOLDER SKILL: does it lie where somebody develops it, seen from every folder of skills? As by_link for one of them
+lies_apart() {
+    [ ! -L "$1/SKILL.md" ] || return 0
+    [ ! -e "$1/.git" ] && in_git "$1" && ! folders | while IFS= read -r d; do [ "$(straight "$d")/$2" != "$1" ] || echo 1; done | grep -q 1
+}
 
 # Goes over the folders: drops those that are gone, takes new ones with this very skill, leaves others alone.
 look() {   # sets unasked, if there was no answer about a new one: it is asked about the next time
@@ -2070,7 +2079,8 @@ moved_away() {   # moved_away FOLDER NAMES PLACE [WHOSE], for people
     out_of=$1; case $2 in "$ALL_IN"*) out_of=${2#"$ALL_IN"}; case $out_of in "~"/*) out_of=$HOME${out_of#"~"} ;; esac ;; esac
     in_these=$(echo "$out_of" | programs_with | listed_in -); in_these=${in_these:-$(short "$out_of")}
     case $2 in
-        "$ALL_THERE") k="$(grep -qxF "ok - $out_of" "$T/dir" && echo "Replaced in" || echo "Taken out of") $in_these: ${4:-$ALL_THERE}" ;;
+        "$ALL_THERE") k=$(record_of "$T/dir" "$out_of")
+            case $k in ok*|new*|all*) k="Replaced in" ;; *) k="Taken out of" ;; esac; k="$k $in_these: ${4:-$ALL_THERE}" ;;
         "$ALL_IN"*) k="Taken out of $in_these: ${4:-$ALL_THERE}" ;;
         *) k="Moved out of the skill's folder in $in_these: $2" ;;
     esac
@@ -2079,6 +2089,7 @@ moved_away() {   # moved_away FOLDER NAMES PLACE [WHOSE], for people
 # whose_was FOLDER: the skill there that gives way as a whole
 whose_was() { D=$1 awk -F'\t' '$1 == "whose" && $2 == ENVIRON["D"] { print $3; exit }' "$T/before" 2>/dev/null; }
 tell_moved() {   # what this start has moved, once
+    [ ! -s "$T/told_then" ] || { cat "$T/told_then"; rm -f "$T/told_then"; }
     [ -s "$T/moved" ] || return 0
     while IFS='	' read -r d names_then at_now; do
         whose=; case $names_then in "$ALL_THERE"|"$ALL_IN"*) whose=$(whose_was "$d")
@@ -2086,6 +2097,8 @@ tell_moved() {   # what this start has moved, once
         moved_away "$d" "$names_then" "$at_now" "$whose"
     done < "$T/moved"; rm -f "$T/moved"
 }
+# is said by the next tell_moved: by then another skill may be in hand, and only the one that is now tells which programs these folders are
+tell_later() { tell_moved > "$T/told_now"; [ ! -s "$T/told_now" ] || cat "$T/told_now" >> "$T/told_then"; }
 
 
 # ---- Another skill gives way as a whole. All of it happens in a hidden folder beside its place, by renaming: "part", ours that is being
@@ -2139,12 +2152,26 @@ clear_beside() {
     fi
     why="${why:+$why; }where the former files are is said in $(short "$by/new/$NOTE")" again=" "; return 1
 }
+# moved_before FOLDER: what had to give way there may have been moved by the start that was killed. It is said now, by the last line of the note
+moved_before() {
+    still_away "$1" | tail -n 1 | while IFS='	' read -r _ names_then at_now; do
+        printf '%s\t%s\t%s\n' "$1" "$names_then" "$at_now" > "$T/part"; grep -qxF -f "$T/part" "$T/moved" 2>/dev/null || cat "$T/part" >> "$T/moved"
+    done
+}
+was_done() { grep -q "/$1\$" "$T/did"; }   # was_done SKILL: have any files of it been touched since that was last told?
+all_told() { grep -v "/$1\$" "$T/did" > "$T/part"; mv "$T/part" "$T/did"; }   # all_told SKILL
+# of which skills was that finished? To be said whatever comes of the command itself
+done_before() {
+    [ -s "$T/did" ] || return 0
+    say "What had been broken off is finished: $(sed 's,.*/,,' "$T/did" | awk '!was[$0]++' | listed_in -)."; : > "$T/did"
+}
 go_on_all() {   # whatever was broken off comes to its end; no host is asked. What does not, into $T/stuck, for people
     : > "$T/stuck"; : > "$T/dir.new"
     while read -r was with d <&4; do
         came=
         case $was in
-            in|out) go_on "$d" ;;
+            in|out) begun=; ! there "$(beside "$d")" || begun=1
+                go_on "$d" && { [ -z "$begun" ] || { echo "$d" >> "$T/did"; [ -z "$came" ] || moved_before "$d"; }; } ;;
             *) if [ -e "$d/.git" ]; then mend "$d"; else [ ! -f "$d/.$NAME/plan" ] || came=1; finish "$d"; fi ;;
         esac || { came=; note "$(echo "$d" | whole): $why." >> "$T/stuck"; }
         [ -z "$came" ] || { was=new with=$version; remember "$version" "$T/file"; }   # what a person changes there from now on is an edit of this version
@@ -2384,7 +2411,7 @@ renew() {   # the program itself, by the same steps
     [ -z "$commit" ] || main=$branch
     if due; then
         web "$T/program" "$(raw "$waiting_at" "$NAME.sh")" && [ "$(blob "$T/program")" = "$waiting" ] || return
-        [ -f "$ROOT/$skill/state" ] || return   # turned off, and the program perhaps deleted
+        [ -f "$ROOT/$skill/state" ] || return   # disabled meanwhile, and the program perhaps deleted
         if sound "$T/program" $VERSION; then settle_in "$T/program"; waiting=; else refused=1; fi
     fi
     [ ! -f "$ROOT/$skill/state" ] || { day=$today; save first; }
@@ -2528,7 +2555,11 @@ change_source() {
     if [ -n "$replacing" ] && [ -n "$host" ]; then   # those of its folders go over to the new source that it was told to go into, and no others
         goes_over
         awk '{ d = $0; sub(/^[^ ]* [^ ]* /, "", d) } FILENAME == ARGV[1] { told[d]; next } d in told' "$T/gives" "$T/over" > "$T/part"; mv "$T/part" "$T/over"
-        grep -v '^add ' "$T/over" > "$T/part"; folders_of "$T/part" | programs_with > "$T/gave_way"
+        {
+            grep -v '^add ' "$T/over" | sed 's/^[^ ]* [^ ]* //'
+            # of a link into a folder of the former one only the link goes, but the program had the skill by it
+            sed -n 's/^in link //p' "$T/gives" | while IFS= read -r d; do ! real_path "$d" | grep -qxF -f "$T/former" || echo "$d"; done
+        } | programs_with > "$T/gave_way"
         [ -z "$version" ] || sed "s/^[^ ]*/~$version/" "$T/file" > "$T/over.had"
         { sed 's/^[^ ]*/~-/' "$T/file"; sed 's/^~*/~/' "$T/had"; } >> "$T/over.had"
     fi
@@ -2542,13 +2573,14 @@ none_from_there() {   # none of the copies is from the source: says whose they a
         k=$(echo "$d" | whole)
         if [ "$h" = link ]; then say "$k is a link to where somebody develops the skill."
         elif held_by_git "$d"; then echo "$d" >> "$T/held"; say "$k: $why."
+        elif [ -n "$until_now" ] && grep -qxF "$d" "$T/former"; then say "$k is the skill from $until_now, and stays so."
         else say "$k is another skill of the same name, or somebody has changed it by hand: its SKILL.md was never published there."; fi
     done < "$T/other" >&2
     [ -z "$unasked" ] || no_answer
     [ -s "$T/other" ] || die "$skill is in no folder of a known program: install it first. Nothing was changed."
     sed 's/^[^ ]* //' "$T/other" | awk 'FILENAME == ARGV[1] { held[$0]; next } !($0 in held)' "$T/held" - | programs_with > "$T/names"
     [ -s "$T/names" ] || die "automatic updates of $skill were not enabled. Nothing was changed."   # what git holds install does not replace either
-    die "none of the copies of $skill is from $(label). Nothing was changed. To put the one from there in their place: $(how install "$(address)" $(cat "$T/names"))"
+    die "none of the copies of $skill is from $(source_apart). Nothing was changed. To put the one from there in their place: $(how_again install "$(address)" $(cat "$T/names"))"
 }
 enable_it() {   # skill, host, repo, path, ref and id are set. In a process of its own: a refusal ends only this
     trap 'exit 1' HUP INT TERM
@@ -2625,8 +2657,9 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
     hold
     save first
     schedule || {
-        if [ -n "$until_now" ]; then
-            cp "$T/state.was" "$S/state.was" && mv -f "$S/state.was" "$S/state"; die "the scheduler refused the task. $skill stays as it was, from $until_now."
+        if [ -f "$T/state.was" ]; then
+            cp "$T/state.was" "$S/state.was" && mv -f "$S/state.was" "$S/state"
+            die "the scheduler refused the task. $skill stays as it was${until_now:+, from $until_now}.$([ -z "$(asleep "$skill")" ] || echo " Its former task is disabled in the system's scheduler, or gone, so nothing is updated.")"
         fi
         rm -rf "${S:?}"; unschedule "$skill"; die "the scheduler refused the task. Automatic updates of $skill were not enabled."
     }
@@ -2635,14 +2668,14 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
         [ -z "$d" ] || cp "$d/SKILL.md" "$S/SKILL.md" 2>/dev/null
     fi
     in_place
-    finished=; ! grep -q "/$skill\$" "$T/did" 2>/dev/null || finished=1   # that was broken off before
-    cp "$T/dir" "$T/to_do"; : > "$T/did"
+    finished=; ! was_done "$skill" || finished=1   # that was broken off before
+    cp "$T/dir" "$T/to_do"; all_told "$skill"
     { [ "$late" != 2 ] && settle && [ -z "$unasked" ]; } || { error=$(why_not); save; }
     [ -n "$error" ] || { day=$(date +%Y-%m-%d); save; }
     release
     sort -u "$T/not_sure" | while IFS= read -r d; do ! grep -qxF "ok - $d" "$T/dir" || superfluous "$d"; done
     ok_ones | while IFS= read -r d; do [ -e "$d/.git" ] || unlike "$d" >> "$T/odd"; done
-    any_moved=; [ ! -s "$T/moved" ] || any_moved=1
+    any_moved=; [ ! -s "$T/moved" ] && [ ! -s "$T/told_then" ] || any_moved=1
     tell_moved >> "$T/odd"
 }
 unlike() {   # unlike FOLDER: names the files there that are not as in the version. No host is asked, and whether one was edited or damaged nobody can tell
@@ -2868,12 +2901,12 @@ in_branch() {   # the folder that the address names, into path. 1: it cannot be 
 not_told() { kind=later wrong=$(why_not); return 1; }
 too_many() { kind=folder wrong="$(label) has too many files to look through: give the address of the skill's own folder"; }
 # not_installed NAME ADDRESS [PROGRAMS]
-not_installed() { die "$1 is in no folder of a known program. Nothing was changed. To install it and enable its automatic updates: $(shift; how install "$@")"; }
+not_installed() { die "$1 is in no folder of a known program. Nothing was changed. To install it and enable its automatic updates: $(shift; how_again install "$@")"; }
 under_another_name() {   # a skill may be installed under another name than its folder has: looks for the same file as in $T/now, now or ever. Sets skill
     tail=$path
     for skill in $(skills); do
         named "$skill" || continue
-        h=$(hashes "$(copy_of "$skill")/SKILL.md" | paste -sd'|' -)
+        h=$(texts_at "$skill")
         ! grep -qE " ($h) SKILL\.md$" "$T/now" || return 0
         ! proved "$h" || return 0
     done
@@ -2891,7 +2924,7 @@ find_given() {
     esac
     wrong="$(label)${within:+, folder $(shown "$within"),} has no skill $skill"
     W=$within awk 'BEGIN { w = ENVIRON["W"] } { p = substr($0, 49) } w == "" || index(p, w "/") == 1' "$T/all" > "$T/part"; mv "$T/part" "$T/all"
-    wanted=$(hashes "$(copy_of "$skill")/SKILL.md" | paste -sd'|' -)
+    wanted=$(texts_at "$skill")
     ranked "$T/all" "$wanted" > "$T/ranked"
     [ -s "$T/ranked" ] || { [ -n "$within" ] || return 1   # the address of before it was moved
         there=$within; moved; case $? in 0) path=$there there=; return 0 ;; 2) not_told; return ;; esac; return 1; }
@@ -2934,8 +2967,8 @@ enable_one() {   # enable_one ADDRESS|NAME
             else find_sources; case $? in 1) [ -z "$elsewhere" ] || die "$(foreign), so it cannot be updated. Nothing was changed."; die "$(unknown)
 Nothing was changed." ;; 2) die "$(why_not). Nothing was changed." ;; esac; fi ;;
     esac
-    (enable_it; report; [ -z "$error" ] || [ -n "$(ok_ones)" ]) || { new_name; exit 1; }   # as with install
-    say "To see how it goes: $(how status)"; new_name
+    (enable_it; report; [ -z "$error" ] || [ -n "$(ok_ones)" ]) || { done_before; new_name; exit 1; }   # as with install
+    done_before; say "To see how it goes: $(how status)"; new_name
 }
 source_in_full() { echo "$(label)${path:+, folder $(shown "$path")}"; }
 # What this command has done with the skill in hand: a short sentence for each thing, and only for what has been done. The one place for these words: every
@@ -2949,22 +2982,27 @@ what_happened() {
             add/*) k=installed ;;
             out/*|in/*) continue ;;   # tell_moved and tell_links say it
             */"~"*) k=over ;;
-            *) grep -qxF "$d" "$T/did" || continue; if [ "$with" = "$version" ] && [ ! -e "$d/.git" ]; then k=mended; else k=brought; fi ;;
+            *) grep -qxF "$d" "$T/did" || {   # one that somebody has copied there since the last check
+                    [ -z "$was_enabled" ] || sed -n 's/^dir [^ ]* [^ ]* //p' "$T/state.was" | grep -qxF "$d" || printf 'found\t%s\n' "$d"; continue; }
+                if [ "$with" = "$version" ] && [ ! -e "$d/.git" ]; then k=mended; else k=brought; fi ;;
         esac
         printf '%s\t%s\n' "$k" "$d"
     done 4< "$T/to_do" > "$T/ends"
+    all_told "$skill"
     s=
     [ -z "$finished" ] || s="$s What had been broken off is finished."
     ! ended installed || s="$s Installed into: $these."
     ! ended over || s="$s Replaced in $these: the skill from $until_now."
     ! ended brought || s="$s Brought to the latest version${waiting:+ that has waited long enough}: $these."; brought=$these
+    ! ended found || s="$s Found there since the last check, and updated from now on: $these."
     ! ended mended || s="$s The author's files were put back where they were missing or changed: $these."
     [ -z "$days_before" ] || [ "$days_before" = "$days" ] || s="$s New versions wait $days $(day_or_days) now, until now it was $days_before."
-    k="$(label)$(alike_names "$there" "$new_path" || echo ", now in ${there:+folder }$(shown "${there:-the root of the repository}")")"
+    k=$(label); case $until_now in "$k,"*) k=$(source_in_full) ;; esac   # another folder of the same repository
+    k="$k$(alike_names "$there" "$new_path" || echo ", now in ${there:+folder }$(shown "${there:-the root of the repository}")")"
     if [ -n "$until_now" ]; then s=" It is updated from $k now, and no more from $until_now.$s"
     elif [ -z "$was_enabled" ]; then s=" Automatic updates are enabled now, from $k.$s"
     elif [ -n "$woken" ]; then s=" Automatic updates are enabled again, from $k: their task had been disabled in the system's scheduler, or was gone.$s"
-    elif [ -z "$s$any_moved$waits_now" ] && ! grep -q '^link' "$T/before"; then
+    elif [ -z "$s$any_moved$waits_now" ] && [ ! -s "$T/did" ] && ! grep -q '^link' "$T/before"; then
         s=" Nothing was changed: automatic updates had been enabled before, from $k." did_nothing=1
     else s="$s Automatic updates had been enabled before, from $k."; fi
     [ -n "$did_nothing" ] || : > "$T/something"
@@ -3039,7 +3077,7 @@ Nothing was changed."
 For example: $(for_example)
 To install it into all of them write --all in place of the names. Nothing was changed." ;;
             1) show < "$T/lines" >&2; [ -n "$has_it" ] || die "$NOWHERE Nothing was changed."
-                die "$NOWHERE Nothing was changed.$(enabled_from_here || echo " To enable its automatic updates: $(how enable "$(as_given)" ${want_days:+--safe-days $want_days})")" ;;
+                die "$NOWHERE Nothing was changed.$(enabled_from_here || echo " To enable its automatic updates: $(how_again enable "$(as_given)")")" ;;
             *) die "$(why_not). Nothing was changed." ;;
         esac
     fi
@@ -3066,7 +3104,7 @@ example() {
         END { if (word != "") print word; if (long != "") print long }' | paste -sd' ' -
 }
 for_example() {   # the command for the skill in hand. Whoever copies it as it is must not lose anything by it: only programs that have nothing there
-    k=$(sed -n "s/$TAB\$//p" "$T/offered" | example); how install "$(as_given)" "${k:-<programs>}" ${want_days:+--safe-days $want_days}
+    k=$(sed -n "s/$TAB\$//p" "$T/offered" | example); how_again install "$(as_given)" "${k:-<programs>}"
 }
 name_new() {   # the skill at the address, by one way for enable and install: sets path, skill and $T/now. What may have to wait is not looked at
     reach || die "$wrong. Nothing was changed."
@@ -3115,8 +3153,8 @@ name_new() {   # the skill at the address, by one way for enable and install: se
 goes_by_folder() {   # for enable: is there a copy from there under the name of the folder at the address? Into skill
     skill=${path##*/}; skill=${skill:-${repo##*/}}
     [ "$command" = enable ] && named "$skill" && [ -n "$(copy_of "$skill")" ] && {
-        ! enabled_from_here || return 0
-        ! grep -qE " ($(hashes "$(copy_of "$skill")/SKILL.md" | paste -sd'|' -)) SKILL\.md$" "$T/now" || return 0
+        ! same_repository || return 0   # also by the folder of before it was moved: enable_it finds that out
+        ! grep -qE " ($(texts_at "$skill")) SKILL\.md$" "$T/now" || return 0
         judge; case $? in 0) return 0 ;; 2) die "$(why_not). Nothing was changed." ;; esac; }
     skill=; return 1
 }
@@ -3184,9 +3222,10 @@ copies_beside() {   # copies_beside own|none|all: of the programs that come in
 # was there, into $T/before. from_there: a copy from the source is here already. 2: no answer
 survey() {
     (   # what is known of the skill, if it is enabled from the same source; enable_it reads it anew
-        was_at="$host $repo"; was_in=$path; S=$ROOT/$skill; cp "$T/now" "$T/now.was"; now_host=$host now_repo=$repo now_id=$id
+        from_here=; ! enabled_from_here || from_here=1
+        was_in=$path; S=$ROOT/$skill; cp "$T/now" "$T/now.was"; now_host=$host now_repo=$repo now_id=$id
         load "$S"; cp "$T/dir" "$T/was_enabled"
-        [ -n "$host" ] && alike_names "$host $repo" "$was_at" && { [ -z "$now_id" ] || [ "$id" = "$now_id" ]; } || for k in $LISTS now; do : > "$T/$k"; done
+        [ -n "$from_here" ] || for k in $LISTS now; do : > "$T/$k"; done
         mv "$T/now.was" "$T/now"; host=$now_host repo=$now_repo path=$was_in id=$now_id adding=1; look
         [ -z "$unasked" ] || { echo "$host:$limit" > "$T/refusal"; exit 1; }
     ) || { IFS=: read -r _ limit < "$T/refusal"; return 2; }
@@ -3321,7 +3360,15 @@ edited() {
     for k in "$T"/skill.md*; do ! alike "$k" "$1/SKILL.md" || return 0; done
     enabled_from_here && alike "$ROOT/$skill/SKILL.md" "$1/SKILL.md"
 }
-enabled_from_here() { is_enabled "$skill" && alike_names "$(noted "$skill" host) $(noted "$skill" repo)" "$host $repo"; }
+# is the skill in hand enabled from the repository in hand?
+same_repository() { is_enabled "$skill" && alike_names "$(noted "$skill" host) $(noted "$skill" repo)" "$host $repo"; }
+# is it enabled from this very source? Another folder there is another source, and so is a repository made anew under the old name
+enabled_from_here() {
+    same_repository && { noted "$skill" path; noted "$skill" there; } | grep -qixF -e "$path" && {
+        its_id=$(noted "$skill" id); [ -z "$id" ] || [ -z "$its_id" ] || [ "$id" = "$its_id" ]; }
+}
+# the source in hand, so that it is not taken for the one until now
+source_apart() { if same_repository && ! enabled_from_here; then source_in_full; else label; fi; }
 yields() {   # yields in|out FOLDER_OF_SKILLS: may the other skill there be put out of the way? Into $T/gives, or into $T/taken why not
     its_at=$2/$skill real=$(real_path "$its_at") at=$(real_path "$2")/$skill
     if [ "$(real_path "$2")" != "$(straight "$2")" ] && in_git "$(real_path "$2")"; then
@@ -3360,33 +3407,39 @@ to_choose_from() {
         done < "$T/dir" > "$T/in_it"
         {
             cat "$T/in_it"; sed "s/^\([^ ]*\) \([^ ]*\) /gives$TAB\1$TAB\2$TAB/" "$T/gives"
-            sed "s/^/free$TAB/" "$T/free"; sed "s/^/into$TAB/" "$T/named_for"; sed "s/^/offer$TAB/" "$T/offers"; sed "s/^/lie$TAB/" "$T/lie"
+            sed "s/^/free$TAB/" "$T/free"; sed "s/^/into$TAB/" "$T/named_for"; sed "s/^/offer$TAB/" "$T/offers"; sed -n "s/^none$TAB/reads$TAB/p" "$T/copies"
+            sed "s/^/lie$TAB/" "$T/lie"
         } | N=$skill awk -F'\t' -v another="another skill of this name" -v changed="a copy changed by hand" \
-            -v link="a link to another folder" -v own="a git folder with commits of your own" '
+            -v link="a link to another folder" -v own="a git folder with commits of your own" -v shared="$UNIVERSAL" '
             function program(p) { if (!(p in known)) { known[p]; name[++n] = p } }
             $1 == "ours" { good[$2]; next } $1 == "own" { mine[$2]; next }
             $1 == "gives" { word[$4] = $3 == "link" ? "link" : $2; next }
-            $1 == "free" { free[$2]; next } $1 == "offer" { program($2); next }
+            $1 == "free" { free[$2]; next } $1 == "offer" { program($2); next } $1 == "reads" { reads[$2]; next }
             $1 == "into" && $3 in free { can[$2]; if (word[$3 "/" ENVIRON["N"]] == "link") there[$2] = link }   # one that leads nowhere is no copy
             $1 == "into" { next }
             $2 != ENVIRON["N"] || $3 == "." { next }
             {
-                program($3); was[$3]
+                program($3); was[$3]; if ($3 == shared) common = $6
                 if ($4 == "comes" || $6 in good || $5 in good) { if ($4 != "comes") has[$3]; next }
                 k = $6 in word ? word[$6] : word[$5]
-                if (k != "" && k != "add") there[$3] = $6 in mine ? own : k == "link" ? link : k == "yes" ? changed : another
+                if (k == "in" && $5 != $6) k = "link"   # what it leads to gives way only if that place is chosen too
+                if (k == "" || k == "add") next
+                there[$3] = $6 in mine ? own : k == "link" ? link : k == "yes" ? changed : another
+                if ($3 != shared && k != "link" && $6 == common) reads[$3]
             }
             END { for (i = 1; i <= n; i++) {
                 p = name[i]
                 if (p in has) print "has\t" p
-                if (p in there) print "row\t" p "\twill replace " there[p]
+                if (p in there) print "row\t" p "\twill replace " there[p] (!(p in reads) || !(shared in there) ? "" : \
+                    there[p] == there[shared] ? ", in " shared " too" : ", and in " shared " " there[shared])
                 else if (!(p in was) && p in can) print "row\t" p "\t"
             } }' > "$T/part"
         sed -n "s/^row$TAB//p" "$T/part" > "$T/offered"; sed -n "s/^has$TAB//p" "$T/part" > "$T/names"; has_it=; [ ! -s "$T/names" ] || has_it=1
         enabled_from_here && [ ! -s "$T/asleep" ] && k=are || k="will be"
         (
             ! is_enabled "$skill" || enabled_from_here ||
-                echo "Until now $skill is updated from $(host=$(noted "$skill" host) repo=$(noted "$skill" repo); label). It can have one source only: where you do not replace it, it is not updated any more."
+                echo "Until now $skill is updated from $(apart=; ! same_repository || apart=1; host=$(noted "$skill" host) repo=$(noted "$skill" repo) path=$(noted "$skill" path)
+                    if [ -n "$apart" ]; then source_in_full; else label; fi). It can have one source only: where you do not replace it, it is not updated any more."
             [ -z "$has_it" ] || echo "Updates of $skill $k enabled where it is installed: $(listed_in "$T/names")."
             inner=1; to_come ""; cat "$T/taken"
         ) > "$T/lines"
@@ -3446,11 +3499,11 @@ foreign() { echo "it was installed from $elsewhere, which is not on GitHub, GitL
 unknown() {   # what to do when no source was chosen
     if [ -n "$conflict" ]; then
         note "different skills lie under this name, and only one of them can be updated. Look which one is meant:"
-        while read -r row <&3; do take "$row"; note "    in $(lies_in): $(how enable "$(address)")"; done 3< "$T/proved"
+        while read -r row <&3; do take "$row"; note "    in $(lies_in): $(how_again enable "$(address)")"; done 3< "$T/proved"
     elif [ -s "$T/proved" ]; then
         note "not certain where it is from. These have published this very version; look which one is the author's:"
-        while read -r row <&3; do take "$row"; note "    $(how enable "$(address)")"; done 3< "$T/proved"
-    else note "not found where it is from. If you know it: $(how enable "<address of its page>")"; fi
+        while read -r row <&3; do take "$row"; note "    $(how_again enable "$(address)")"; done 3< "$T/proved"
+    else note "not found where it is from. If you know it: $(how_again enable "<address of its page>")"; fi
     not_seen
 }
 not_seen() { while read -r row <&3; do take "$row"; note "It may also be from $(address), which has too many files to look through."; done 3< "$T/unseen"; }
@@ -3591,16 +3644,20 @@ one_of_many() {
     find_sources; result=$?; [ $result = 0 ] || ! hourly || return 4
     return $result
 }
+as_it_was() {   # as_it_was SKILL: one that is enabled, in hand as if it had been enabled anew and nothing had been done. 1: that would do something
+    take_up "$1"; load "$ROOT/$1" || return 1
+    was_enabled=1 days_before=$days new_path=$there until_now= woken= finished= any_moved=; rm -f "$T/incomplete"
+    ok_ones | while IFS= read -r d; do [ -e "$d/.git" ] || { unlike "$d"; [ ! -s "$T/names_bad" ] || : > "$T/incomplete"; }; done > "$T/odd"
+    [ -z "$want_days" ] && [ -z "$(asleep "$1")" ] && [ ! -f "$T/incomplete" ] || return 1
+    ! unfinished || { [ -n "$waiting" ] && [ "$seen" != 0 ]; } || return 1   # else it was broken off
+    where_they_lie "$1"; ! grep -q "${TAB}unseen$TAB" "$T/lie"
+}
 enable_all() {
     patient=1 stopped= nth= failed=; : > "$T/later"; skills > "$T/every"
     [ -s "$T/every" ] || die "no skills were found in the folders of known programs. Nothing was changed."
     while read -r skill <&4; do
         named "$skill" || { say "$skill: left out, its name has characters that are not allowed."; continue; }
-        # else it was broken off
-        if is_enabled "$skill" && load "$ROOT/$skill" && [ -z "$want_days" ] && [ -z "$(asleep "$skill")" ] &&
-            ! { unfinished && { [ -z "$waiting" ] || [ "$seen" = 0 ]; }; }; then
-            no_address; was_enabled=1 days_before=$days new_path=$there until_now= woken= finished= any_moved=; tell_it "    "; continue
-        fi
+        if is_enabled "$skill" && as_it_was "$skill"; then tell_it "    "; continue; fi
         one_of_many "$skill"; result=$?
         case $result in 0) enable_for_all; continue ;; 3) continue ;; 4) stopped="$skill: $(why_not). The same command will go on from here."; break ;; esac
         text=$(why_left $result); [ -n "$text" ] || text=$(unknown)
@@ -3641,11 +3698,12 @@ status() {
 # disable_it SKILL. Whatever moment it is killed at, "leaving" is still there, the state under another name, and the next command goes on from
 # it: without it nobody would know of the task, nor of what was broken off
 disable_it() {
-    hold
+    hold; finished=; all_told "$1"
     skill=$1 S=$ROOT/$1; [ ! -f "$S/state" ] || mv -f "$S/state" "$S/leaving"   # a run that is going on stops when it sees this
     i=0 quiet=; until { lock "$S" && quiet=1; } || [ ! -d "$S" ] || [ $i -ge 15 ]; do sleep 1; i=$((i + 1)); done
     load "$S" leaving; was_known=$?
-    [ -z "$quiet" ] || { go_on_all; while IFS= read -r line; do say "$1: $line"; done < "$T/stuck"   # else somebody may be putting files there
+    [ -z "$quiet" ] || { go_on_all; tell_later; ! was_done "$1" || finished=1; all_told "$1"
+        while IFS= read -r line; do say "$1: $line"; done < "$T/stuck"   # else somebody may be putting files there
         folders_of "$T/dir" | while IFS= read -r d; do [ ! -e "$d/.git" ] || [ -z "$(begun_at "$d")" ] ||
             say "$1: some of the files in $(short "$d") may be of the new version already. To have all of one version, enable the updates once more when nothing is in the way any longer, or see what git status says there."
             done; }
@@ -3664,12 +3722,12 @@ disable_it() {
 bring_on() (   # bring_on SKILL: before an address is given what was broken off comes to its end. In a process of its own; no host is asked
     S=$ROOT/$1; sed -n 's/^dir //p' "$S/state" 2>/dev/null | grep -qv '^ok ' || exit 0
     i=0; until lock "$S"; do [ -d "$S" ] && [ $i -lt 15 ] || exit 0; sleep 1; i=$((i + 1)); done
-    skill=$1; load "$S" && { hold; go_on_all; (save); release; }
+    skill=$1; load "$S" && { hold; go_on_all; tell_later; (save); release; }
     unlock; load /nowhere
 )
 # what a disable_it that was killed has left
 finish_leaving() { for f in "$ROOT"/*/leaving; do [ ! -f "$f" ] || { f=${f%/leaving}; (disable_it "${f##*/}"); }; done; }
-how_it_stays() { echo "${nowhere:-The skill itself stays where it is.}"; }
+how_it_stays() { echo "${finished:+What had been broken off was finished first. }${nowhere:-The skill itself stays where it is.}"; }
 disable_one() {
     enabled_ones > "$T/names"
     if [ -z "$1" ] || ! grep -qxF "$1" "$T/names"; then
@@ -3681,7 +3739,8 @@ disable_one() {
 disable_all() {
     enabled_ones > "$T/names"; [ -s "$T/names" ] || [ "$command" != disable ] || say "Nothing was changed: automatic updates are not enabled for any skill."
     while read -r one_of_all; do
-        disable_it "$one_of_all"; say "Automatic updates of $one_of_all are disabled.$([ -z "$nowhere" ] || echo " $(how_it_stays)")"; tell_moved | show
+        disable_it "$one_of_all"
+        say "Automatic updates of $one_of_all are disabled.$([ -z "$nowhere$finished" ] || echo " $(how_it_stays)")"; tell_moved | show
     done < "$T/names"
 }
 uninstall() {
@@ -3850,28 +3909,28 @@ closing() {   # of many, those in $T/enabled. newly: with some of them more has 
     else echo "Done. New versions now wait $days $(day_or_days): $(listed_in "$T/enabled")."; fi
 }
 give_skill() (   # the program's own skill for agents. In a process and a folder of its own: it may be asked for in the middle of another question
-    T=$T/apart; mkdir -p "$T"; spin= want_days=
+    T=$T/apart; mkdir -p "$T"; : > "$T/did"; spin= want_days=
     busy "Installing the skill for agents"; trap 'calm; exit 1' HUP INT TERM
     take_up "$NAME"; understand "https://github.com/$OWNER/$NAME"; path=skills/$NAME bring=1
     places | cut -f1 > "$T/meant"; targets; survey
     enable_and_tell report_one
 )
 # offers RESULT_OF_find_sources: keeps what is to be shown in $found: the sources in offer, their rows in rows, and what is
-# to be said before them in before
+# to be said before them in lead
 offers() {
-    found=$T/found.$skill first=; mkdir -p "$found"; : > "$T/offer"; : > "$T/before"
-    case $1 in 0) first="$host $repo" ;; *) [ -z "$limit" ] && [ "$1" != 2 ] || note "$(why_not)." >> "$T/before" ;; esac
-    if [ -n "$elsewhere" ]; then capital "$(foreign)." >> "$T/before"; : > "$T/proved"; : > "$T/similar"; : > "$T/unseen"; fi
-    [ -z "$gone_from" ] || note "$gone_from had it, but has no such skill now." >> "$T/before"
+    found=$T/found.$skill first=; mkdir -p "$found"; : > "$T/offer"; : > "$T/lead"
+    case $1 in 0) first="$host $repo" ;; *) [ -z "$limit" ] && [ "$1" != 2 ] || note "$(why_not)." >> "$T/lead" ;; esac
+    if [ -n "$elsewhere" ]; then capital "$(foreign)." >> "$T/lead"; : > "$T/proved"; : > "$T/similar"; : > "$T/unseen"; fi
+    [ -z "$gone_from" ] || note "$gone_from had it, but has no such skill now." >> "$T/lead"
     if [ -s "$T/proved" ]; then cp "$T/proved" "$T/offer"
-        [ -z "$conflict" ] || note "These are different skills under one name, and only one of them can be updated." >> "$T/before"
+        [ -z "$conflict" ] || note "These are different skills under one name, and only one of them can be updated." >> "$T/lead"
         [ -n "$first$conflict" ] || ! several "$T/offer" ||
-            note "All of these have published this very version, but it is not certain which of them is the author." >> "$T/before"
-        [ -n "$first$conflict" ] || several "$T/offer" || note "This one has published this very version, but it is not certain that it is the author." >> "$T/before"
+            note "All of these have published this very version, but it is not certain which of them is the author." >> "$T/lead"
+        [ -n "$first$conflict" ] || several "$T/offer" || note "This one has published this very version, but it is not certain that it is the author." >> "$T/lead"
     elif [ -s "$T/similar" ]; then cp "$T/similar" "$T/offer"
-        note "These are only similar: it is not proved that they have ever published your copy. Take one only if you know that it is the right one." >> "$T/before"
+        note "These are only similar: it is not proved that they have ever published your copy. Take one only if you know that it is the right one." >> "$T/lead"
     fi
-    [ -n "$first" ] || not_seen >> "$T/before"
+    [ -n "$first" ] || not_seen >> "$T/lead"
     [ -n "$conflict" ] || {   # else they stand in the order of the programs
         R=$first awk '{ print ((tolower($7 " " $8) == tolower(ENVIRON["R"])) ? 0 : 1), $0 }' "$T/offer" | sort -k1,1n -k3,3nr | cut -d' ' -f2- > "$T/part"
         mv "$T/part" "$T/offer"
@@ -3885,7 +3944,7 @@ offers() {
         l=${l#, }; [ "$first" != "$host $repo" ] || l="$l: $reason"
         printf '%s\t%s\n' "$(label)" "$l"
     done < "$T/offer" > "$found/rows"
-    cp "$T/offer" "$T/before" "$T/proved" "$found"; why_left "$1" > "$found/why"; echo "$as_written" > "$found/written"
+    cp "$T/offer" "$T/lead" "$T/proved" "$found"; why_left "$1" > "$found/why"; echo "$as_written" > "$found/written"
 }
 # big 102078 install: ", 102,078 installs"
 big() {
@@ -3909,8 +3968,8 @@ set_source() {
     asked_source=1 again=
     while :; do
         if [ -z "$again" ]; then
-            if [ -s "$found/rows" ]; then question "$(cat "$found/before"; note "Where to update $skill from?")"
-            else question "$(cat "$found/before"; note "Where to update $skill from? It was not found.")"; fi
+            if [ -s "$found/rows" ]; then question "$(cat "$found/lead"; note "Where to update $skill from?")"
+            else question "$(cat "$found/lead"; note "Where to update $skill from? It was not found.")"; fi
             cat "$found/rows" > "$T/rows"; address=1 help=help_source
             [ -z "$1" ] || { row "Skip this skill"; back="Back to the list of skills"; }
             if [ ! -s "$T/rows" ]; then under "Paste the address of the skill's page. $IF_NOT_KNOWN"
@@ -3946,16 +4005,17 @@ ask_days() {   # ask_days [LINES to be said before]: sets want_days. 1: back
 good_days() { case $1 in [0-9]|[12][0-9]|30) ;; *) return 1 ;; esac; }
 is_enabled() { [ -f "$ROOT/$1/state" ]; }
 disable_many() {   # disable_many FILE: the skills named in it, those that are enabled
-    : > "$T/gone"; : > "$T/never"; note_break
+    : > "$T/gone"; : > "$T/never"; : > "$T/first"; note_break
     while [ -z "$broken" ] && read -r skill <&4; do
         ! is_enabled "$skill" || {
-            busy "$skill: disabling automatic updates"; (disable_it "$skill"; [ -z "$nowhere" ] || echo "$skill: $nowhere" >> "$T/never")
+            busy "$skill: disabling automatic updates"
+            (disable_it "$skill"; [ -z "$nowhere" ] || echo "$skill: $nowhere" >> "$T/never"; [ -z "$finished" ] || echo "$skill" >> "$T/first")
             is_enabled "$skill" || echo "$skill" >> "$T/gone"
         }
     done 4< "$1"
     if [ "$(grep -c . "$T/gone")" = 1 ]; then stay="The skill itself stays in its place."; else stay="The skills themselves stay in their places."; fi
     [ ! -s "$T/never" ] || if [ "$(grep -c . "$T/gone")" = 1 ]; then stay=$(cut -d' ' -f2- "$T/never"); else stay="$stay $(paste -sd' ' "$T/never")"; fi
-    [ ! -s "$T/gone" ] || tell "" "Done. Automatic updates are disabled: $(listed_in "$T/gone"). $stay"
+    [ ! -s "$T/gone" ] || tell "" "Done. Automatic updates are disabled: $(listed_in "$T/gone"). $stay$([ ! -s "$T/first" ] || echo " What had been broken off was finished first: $(listed_in "$T/first").")"
     tell_moved | show
     heed_break
 }
@@ -4026,6 +4086,7 @@ many_closing() {   # what is said at the end
         host=github.com
         tell "$(why_not)." "$([ ! -s "$T/enabled" ] || echo "Automatic updates are enabled: $(rows_of updated < "$T/enabled" | listed_in -). ")Choose the rest again $stopped_by: the program will go on from the same place."
     elif [ -s "$T/enabled" ]; then days=$want_days; tell "$(closing)"; else tell "Nothing was changed."; fi
+    [ ! -s "$T/undecided" ] || tell "Not enabled, because no source was chosen: $(listed_in "$T/undecided")."
     # Where the sources were not known yet nobody could be asked whether something is to be replaced.
     awk -F'\t' '
         FILENAME == ARGV[1] { chosen[$0]; next } FILENAME == ARGV[2] { alone[$0]; next } FILENAME == ARGV[3] { enabled[$0]; next }
@@ -4039,7 +4100,7 @@ many_closing() {   # what is said at the end
 # them one by one, so only those are asked about whose source is proved but not certain
 enable_many() {
     patient=1 nth=0 of=$(wc -l < "$T/picked" | tr -d ' ') stopped_by= alone=
-    : > "$T/unclear"; : > "$T/enabled"; : > "$T/alone"; rm -f "$T/something"; newly=; tell ""
+    for k in unclear enabled alone undecided; do : > "$T/$k"; done; rm -f "$T/something"; newly=; tell ""
     while read -r skill <&4; do nth=$((nth + 1))
         one_of_many "$skill"; result=$?
         case $result in 0) ;; 3) continue ;; 4) stopped_by=$(when_over); break ;; *) offers $result; echo "$skill" >> "$T/unclear"; continue ;; esac
@@ -4049,7 +4110,12 @@ enable_many() {
     while [ -z "$stopped_by" ] && read -r skill <&5; do
         take_up "$skill"
         source_of_one
-        case $? in 0) enable_one_of_many || break ;; 3) ;; 4) [ -z "$limit" ] || ! hourly || { stopped_by=$(when_over); break; } ;; *) break ;; esac
+        case $? in
+            0) enable_one_of_many || break ;;
+            3) echo "$skill" >> "$T/undecided" ;;
+            4) [ -z "$limit" ] || ! hourly || { stopped_by=$(when_over); break; } ;;
+            *) { echo "$skill"; cat <&5; } >> "$T/undecided"; break ;;
+        esac
     done 5< "$T/to_ask"
     many_closing
 }
@@ -4059,7 +4125,7 @@ source_of_one() {
     while :; do
         alone=; set_source skip || return
         busy "$skill: comparing your copy with what is published"
-        judge; case $? in 0) no_address; return 0 ;; 2) tell "$(why_not)."; return 4 ;; esac
+        judge; case $? in 0) no_address; return 0 ;; 2) tell "$skill: $(why_not). Its automatic updates were not enabled."; return 4 ;; esac
         cp "$T/wanted" "$T/wanted.all"; ask_where; result=$?; mv "$T/wanted.all" "$T/wanted"
         [ $result = 1 ] || { alone=1; return 0; }
     done
@@ -4218,7 +4284,7 @@ parse "$@"
 [ "$command" != run ] || ! grep -qx "day $(date +%Y-%m-%d)" "$ROOT/$target/state" 2>/dev/null || exit 0
 T=$(mktemp -d) || die "there is no place for temporary files."
 trap leave EXIT; trap 'exit 1' HUP INT TERM
-: > "$T/into"
+: > "$T/into"; : > "$T/did"
 starts=; case $command in enable|install|'') starts=1 ;; *) [ -f "$SELF" ] || die "it is not installed." ;; esac
 case $command:$programs_given$to_all in
     :|install:)

@@ -45,3 +45,24 @@ Both scripts have all of the brief, committed. WSL whole suite: 1773 ok, 0 faile
 3. [ ] Chains `several`, `sources`, `lies`, a hundred at random with a new seed: before the review; compare what is odd with a run of `788a138`'s scripts.
 4. [ ] Reviewer (Opus, high), mends, whole suites once more: Windows `--together 4`, WSL, WSL with bash 3.2.
 5. [ ] `report.md` with the screens; own leftovers away (scratch folder, `/tmp` in Git Bash and WSL).
+
+## The review (its text: the scratch folder's `../review.md`), to be mended in both scripts, each with a scenario
+
+1. [x] The row of a program that reads the shared folder names what gives way in Universal too ("will replace X, in Universal too" / ", and in Universal Y"): my decision,
+   for "every row can be chosen, and says what is lost"; README's "In programs that you have not chosen …" needs the exception: tell the lead. A link's row says "a link" if only the link goes.
+2. [x] The way back counts a program where only a link gave way.
+3. [x] "Enabled from here" is one function: repository, number and folder.
+4. [x] A scheduler that refuses: `state.was` back whenever there was a state.
+5. [x] An exchange finished by `go_on` is said, by `disable` too.
+6. [x] `did` is emptied for each enabling in one dialogue.
+7. [x] `enable --all`, an enabled skill: `unlike` without a host; 8. nothing left from the skill before it.
+9. [x] `enable <address>` with another folder name, and a pasted address: over all copies.
+10. [x] `--safe-days` in the ready commands. 11. [x] Several: one without a source is named at the end.
+12. [x] A copy just taken in is said; the comment "turned off"; `$T/before` with two meanings; `find_sources` too long: left, named in the report as debt.
+Then the same reviewer once more over the mends (agent `a56ed58d5074488b0`), then the whole suites.
+
+All of it is written in both scripts, with scenarios (`a_row_says_all_that_is_lost` … `several_and_one_without_a_source`). Beyond the findings:
+- `done_before`: whatever ends a command, a refusal too, says which skills' broken off work it has finished; `tell_later`: what was moved is told with the programs of the skill it belongs to.
+- "Replaced in" also while the folder is still marked `new`.
+- Known, was so before (`further`): a folder of the same name that comes into the repository later counts as the present place of the older one's history, so
+  `enable <its address>` takes a copy of the older one for its own and brings it to the other text. To be named in the report; not mended, for it is in the proof of a source.
