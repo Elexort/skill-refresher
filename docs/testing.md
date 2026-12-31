@@ -20,8 +20,8 @@ after the command runs only the scenarios with it in their names; a whole name r
 - `python tests/demo.py`: the dialogue by hand, with made-up skills, home folder and hosts, started by the command from README.
   `--first`, `--many` and `--install` show other screens; `--answers "4,1,2"` types the answers and prints the screen at each question, `--columns` sets the width of its window;
   its head says more.
-- `python tests/picture.py`: makes README's moving picture of the interactive mode, `.github/interactive-mode.svg`, from what the real program shows with the skills of `demo.py`. Run it after a change to
-  the texts of the dialogue. If the dialogue no longer goes as the story does (`STORY` at its head), it says so and leaves the picture as it was.
+- `python tests/picture.py`: makes README's moving picture of the interactive mode, `.github/interactive-mode.svg`, from what the real program shows with the skills of `demo.py`. Run it when the
+  scenario `the_picture` fails: then the picture no longer shows what the program says. If the dialogue does not go as the story does (`STORY` at its head), it says so and leaves the picture as it was.
 - `AWK=mawk python3 tests/test.py`: with another awk, by name or path. Debian and Ubuntu have mawk, others gawk, macOS the
   one that Debian packs as `original-awk`: run it before a push that changes the sh script. What it is known to stumble over, a comparison in
   `print` without brackets, `tests/names.py` finds.
@@ -75,6 +75,8 @@ where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said
 - An answer too few or too many shifts all that follow, and the check that fails is then a later one: read the screen from its top.
 - A Ctrl+C on Windows is sent by `terminal.py` as a signal only where the console would send one itself: while the program puts files
   in place, it takes this key as an ordinary one.
+- A program that a script has started with `&` does not hear Ctrl+C, and what it starts does not either: so the scenarios about that key fail in a suite started this way.
+- After a Ctrl+Z macOS breaks off whatever waits for a key (`Interrupted system call`), Linux does not. What is typed within some milliseconds hides it.
 - GitHub allows 60 lookups an hour for an internet address, shared with everything else on it. A host that refuses is
   printed as `skip`, not as a failure: look for that word.
 - In WSL copy the repository into Linux's own temporary folder and start with `wsl --cd '~'`. Run from a folder on a
