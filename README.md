@@ -2,8 +2,8 @@
 
 *Not released yet: it is being tried out, and things may still change.*
 
-A small program that keeps the skills of your AI agents up to date by itself. Turn it on once, and Claude Code, Codex,
-Cursor and other programs work with the latest versions.
+A small program that keeps the skills of your AI agents up to date by itself. Enable it once, and Claude Code, Codex, Cursor
+and other programs work with the latest versions.
 
 - **In all programs at once.** Knows the folders of practically every AI agent there is, about a hundred of them, and
   updates a skill wherever you have it. A new skill goes into all your programs or only into those that you choose.
@@ -35,19 +35,22 @@ Windows 10 version 1809 and newer. Open PowerShell or the command prompt and pas
 powershell -NoProfile -Command "irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1 | iex"
 ```
 
-This opens the interactive mode: the program finds your skills and explains at every step what to do. Until you turn
-something on, nothing on the computer changes.
+This opens the interactive mode: the program finds your skills and explains at every step what to do. Until you enable
+something, nothing on the computer changes.
 
-Once something is on, you can call the program by its name, `skill-refresher`. If that works only in a new terminal window, the
+Once something is enabled, you can call the program by its name, `skill-refresher`. If that works only in a new terminal window, the
 program says so. The full path always works: `~/.local/bin/skill-refresher`, in PowerShell on Windows
 `& "$env:USERPROFILE\.skill-refresher\.bin\skill-refresher.cmd"`.
 
 ## Commands
 
-**For people there is the interactive mode.** Type `skill-refresher`: it shows your skills and asks what to do with them. You
-can turn updates on and off there and change the wait, without knowing any command. You choose by numbers, `?` explains every
-question, Esc or -1 leads back. To install a new skill, give the address of its page:
-`skill-refresher install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search`. The program asks where to put it.
+**For people there is the interactive mode.** Type `skill-refresher`: it shows your skills, in which programs each of them is,
+and asks what to do with them. There you can enable and disable their updates, put a skill into more of your programs and
+change the wait, without knowing any command. You choose by numbers, `?` explains every question, Esc or -1 leads back.
+
+Copy a new skill once into the skills folder of any program, and the interactive mode puts it into the others. Or give the
+address of its page: `skill-refresher install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search`. The program
+asks where to put it.
 
 **The commands in this list ask nothing.** They are for agents, for authors whose skill is installed through this program, and
 for whoever wants it done by one line.
@@ -59,23 +62,24 @@ for whoever wants it done by one line.
   that you name, without quotes. `Universal` is the folder of skills that programs share, `~/.agents/skills`: Codex, Cline and
   dozens of others read it. Claude Code and some others do not, and need the skill in a folder of their own. If you name none, the
   command only shows which programs there are; in a terminal it asks where to put the skill.
-- `skill-refresher add <skill>`: turn on updates of a skill that you have already, in all programs that have it. It is not put
-  into any other program. In place of the name you can give the address of the skill's page. Then a skill of that name from
-  elsewhere is replaced by the one from there, and the program says what was there before and where it has been moved.
-- `skill-refresher add --all`: the same for all skills found. If one cannot be turned on, the program says why. A skill that
-  is only a link to a folder where somebody develops it is left out.
-- `skill-refresher status`: what is updated and from where, whether a new version is waiting and until what day, whether all
-  is well. It notices, for example, that updates were switched off in the system's scheduler. For GitHub it also gives a link
-  to what the last update changed. The last line is the version of the program itself.
-- `skill-refresher remove <skill>`: turn off updates of a skill.
-- `skill-refresher remove --all`: turn off updates of all skills.
-- `skill-refresher uninstall`: turn off all updates and delete the program.
+- `skill-refresher enable <skill>`: enable updates of a skill that you have already, in all programs that have it. It is not put
+  into any other program, but if you copy it there yourself, it is updated there too. In place of the name you can give the
+  address of the skill's page. Then a skill of that name from elsewhere is replaced by the one from there, and the program says
+  what was there before and where it has been moved.
+- `skill-refresher enable --all`: the same for all skills found. If the updates of one cannot be enabled, the program says why. A
+  skill that is only a link to a folder where somebody develops it is left out.
+- `skill-refresher status`: which skills are updated, in which programs and from where, whether a new version is waiting and
+  until what day, whether all is well. It notices, for example, that updates were disabled in the system's scheduler. For GitHub
+  it also gives a link to what the last update changed. The last line is the version of the program itself.
+- `skill-refresher disable <skill>`: disable updates of a skill. The skill itself stays.
+- `skill-refresher disable --all`: disable updates of all skills.
+- `skill-refresher uninstall`: disable all updates and delete the program.
 - `skill-refresher --help`: the list of commands.
 
-Add `--safe-days 5` to `install` or `add`, and a new version waits for 5 days before it is installed. It can be from 0 to 30 days;
-without this it is 2.
+Add `--safe-days 5` to `install` or `enable`, and a new version waits for 5 days before it is installed. It can be from 0 to 30
+days; without this it is 2.
 
-When you turn updates off or delete the program, the skills stay where they are and work as before.
+When you disable updates or delete the program, the skills stay where they are and work as before.
 
 ## For an agent
 
@@ -110,22 +114,25 @@ skill-refresher install https://github.com/Elexort/skill-refresher/tree/main/ski
 ```
 
 **If you do not know the address** and the skill is installed already, its name is enough. The program finds out by itself where
-the skill is from and turns on its updates in all programs that have it. Put the skill's name in place of `exa-search`.
+the skill is from and enables its updates in all programs that have it. Put the skill's name in place of `exa-search`.
 
 macOS and Linux:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- add exa-search
+curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- enable exa-search
 ```
 
 Windows, from any terminal:
 
 ```
-powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) add exa-search"
+powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) enable exa-search"
 ```
 
-If it is not certain who the author is, the program turns nothing on and shows a ready command for each repository it has found:
+If it is not certain who the author is, the program enables nothing and shows a ready command for each repository it has found:
 let the user choose.
+
+`enable` puts the skill into no other program. If the user wants it in more of them, use `install`. A copy that you put into
+another program's folder by hand is found too, at the next daily check, and updated from then on.
 
 **What else can be chosen.** These commands are for when the program is on the computer already. If it is not, take a command from
 above and put what stands here after `skill-refresher` in place of what follows `sh -s --` there; on Windows in place of what
@@ -138,9 +145,9 @@ follows `)))`, inside the quotes.
 - Another wait. A new version is held for 2 days before it is installed, here for 5:
   `skill-refresher install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --all --safe-days 5`.
 - Only the updates of an installed skill, without putting it into other programs:
-  `skill-refresher add https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search`. The files that the user has edited
+  `skill-refresher enable https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search`. The files that the user has edited
   stay until the author changes them, while `install` puts the author's back at once and moves the edited ones away. If `SKILL.md`
-  itself has been edited, `add` does so too. Another skill of that name gives way here as well.
+  itself has been edited, `enable` does so too. Another skill of that name gives way here as well.
 
 ## For authors of skills
 
@@ -181,19 +188,19 @@ powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.github
 
 **If people get your skill in another way**, it can still keep itself up to date. Put the program's two files,
 [skill-refresher.sh](skill-refresher.sh) and [skill-refresher.ps1](skill-refresher.ps1), into the skill's folder and have the
-command below run from that folder when the skill is set up. It asks nothing and turns updates on in all programs that have the
+command below run from that folder when the skill is set up. It asks nothing and enables updates in all programs that have the
 skill, so ask the user first.
 
 macOS and Linux:
 
 ```
-sh skill-refresher.sh add https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search
+sh skill-refresher.sh enable https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search
 ```
 
 Windows:
 
 ```
-powershell -ExecutionPolicy Bypass -File skill-refresher.ps1 add https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search
+powershell -ExecutionPolicy Bypass -File skill-refresher.ps1 enable https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search
 ```
 
 The program settles in its own folder, `~/.skill-refresher`, and schedules the updates. In the skill's folder it leaves nothing
@@ -204,10 +211,11 @@ of its own, except a note if something of the user's had to be moved out of ther
 **When it updates**
 
 - Checks once a day: at 12:00 or after login. Days that were missed are made up by one start.
-- When you turn on updates of an installed skill, by `add` or in the interactive mode, its latest version comes at once if it is
+- When you enable updates of an installed skill, by `enable` or in the interactive mode, its latest version comes at once if it is
   older than the wait. If not, it comes when the rest of the days is over.
-- If the updates of a skill are not on yet, `install` brings its current version at once, and only the next ones wait. So does an
-  address that replaces another skill, or a copy whose `SKILL.md` has been edited.
+- If the skill goes into another program at the same time, by `install` or in the interactive mode, its current version comes at
+  once into all programs that have it, and only the next ones wait. So it is if an address replaces another skill, or a copy
+  whose `SKILL.md` has been edited.
 - The days are counted by the log of the site where the skill lies, which an author cannot forge. A version that has lain there
   unchanged for long enough is installed at the first check, also after the computer has been off for long. If a newer one comes
   out before that, the count starts anew.
@@ -221,13 +229,16 @@ of its own, except a note if something of the user's had to be moved out of ther
 - Before installing checks that the skill is whole and does not pass off links to other people's files as its own.
 - Updates only copies from the skill's own source. Another skill of the same name is left alone, unless you put this one in its
   place yourself: by the address of its page or by a yes to the question.
-- Does not put a skill where it is not, only `install` does. If you copy it into the folder of a new program, it is updated
-  there too.
+- Goes by folders alone. A skill is shown and updated in every program in whose folder it lies. A program is offered for a skill
+  if its folder is there, `~/.claude` for example. Whether the program itself is still installed is not checked, for that cannot
+  be told for certain.
+- Puts a skill into another program only if you want it, by `install` or in the interactive mode. If you copy it there yourself,
+  the next daily check finds it and updates it there too.
 - Updates skills in the home folder, not inside separate projects or plugins.
 - Updates skills, not the programs that they teach to use. If a new version speaks of commands that such a program on your
   computer does not have, update that program too.
 - If a variable such as `CLAUDE_CONFIG_DIR` or `CODEX_HOME` puts a program's folder elsewhere, the new place is noted when
-  you turn a skill on. If you set the variable later, repeat `add`.
+  you enable updates of a skill. If you set the variable later, repeat `enable`.
 
 **Your own files and edits**
 
@@ -243,12 +254,13 @@ This is about ordinary folders. For those that git has installed see the next se
   and yours is moved away: an edit never holds updates up.
 - Files that the skill does not have stay. If a later version brings a file of the same name, yours stays too and from then on
   counts as one that you have edited.
-- A missing or empty file is brought again at the next check, one full of zeros with the next version. `add` brings them at once.
+- A missing or empty file is brought again at the next check, one full of zeros with the next version. `enable` brings them at
+  once.
 - `status` names the files that are not as the author has them: edited, damaged or missing. To have the author's again, give
   `install` the address of the skill's page and the programs. Yours are moved away, and the answer names them. Files that the
   skill does not have stay.
-- When you turn on a skill that something else has installed, the program finds out which version it is and what you have edited
-  in it. If it cannot, because `SKILL.md` has been edited or is damaged, the author's files are put in, and those of yours that
+- When you enable updates of a skill that something else has installed, the program finds out which version it is and what you
+  have edited in it. If it cannot, because `SKILL.md` has been edited or is damaged, the author's files are put in, and those of yours that
   have the same names are moved away. If the site does not answer, nothing is replaced that day.
 - A file that the author keeps by Git LFS cannot be downloaded. Yours stays as long as the author does not change it. A version
   that changes or adds such a file is not installed, and `status` says so.
@@ -286,13 +298,12 @@ This is about ordinary folders. For those that git has installed see the next se
 
 **What happens when you give an address**
 
-`install` puts the skill into the programs that you choose. `add` with an address goes by the same rules, but only where
+`install` puts the skill into the programs that you choose. `enable` with an address goes by the same rules, but only where
 something of the skill's name lies already.
 
-- A program counts as found if its folder has anything besides skills in it. You may name one that was not found: the skill is
-  put into its folder all the same, and you are told.
+- You may name a program that has no folder on this computer yet: the skill is put there all the same, and you are told.
 - A copy of this very skill, older or edited, is updated. `install` puts the author's files in the place of edited ones, moves
-  yours away and names them. `add` leaves them, unless `SKILL.md` is one of them.
+  yours away and names them. `enable` leaves them, unless `SKILL.md` is one of them.
 - What an older version had and this one has not is deleted if you have not changed it. Anything else that the skill does not
   have stays. Where it is not certain whether a file is yours or left over from an older version, the answer names it once.
 - Another skill of the same name is **replaced as a whole**: its folder is moved away with all that lies in it, also if it was
@@ -315,7 +326,7 @@ something of the skill's name lies already.
   the present one. An older version that somebody has edited may count as another skill, and so may one whose `SKILL.md` is empty.
   It is then moved away as a whole.
 
-If the skill is kept up to date already:
+If the updates of the skill are enabled already:
 
 - A program that gets it now gets the version that the others have, and a newer one goes on waiting.
 - An address of another source takes the place of the old one. The latest version from there goes into all the programs that had
@@ -332,8 +343,8 @@ If the skill is kept up to date already:
 - If your terminal knows the folder `~/.local/bin`, the name is put there and works at once. If not, on Windows the program's own
   folder is added to your PATH variable, and on macOS and Linux a few marked lines are added to the end of your shell's file,
   such as `~/.zprofile` or `~/.bashrc`. `uninstall` removes all of it.
-- Every skill has a task of its own in the scheduler, under its name. You can switch it off there too.
-- If a skill has been deleted everywhere, its updates turn themselves off after a month.
+- Every skill has a task of its own in the scheduler, under its name. You can disable it there too.
+- If a skill has been deleted everywhere, its updates are disabled by themselves after a month.
 
 The list of folders started from the one in [skills](https://github.com/vercel-labs/skills) (MIT).
 
