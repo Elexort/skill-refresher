@@ -89,8 +89,8 @@ command than the dialogue. The window is 300 columns wide, so that a paragraph i
   where a count is to begin at the first look.
 - `r.push(files, new=True)` rewrites the history: give it all files, `{**r.files, …}`. `r.push(files, to='side')` pushes to another branch,
   `r.switch('side')` makes that the main one, `r.rename(name)` gives the main one another name; the logs then answer as those of the real hosts.
-- `real.py` starts the commands of README as they are, and what is on `main` answers: a command there must be one that changes nothing in
-  an empty home folder, so `install` stands there without programs in the commands for the web.
+- `real.py` starts README's commands for the web as they are, and what is on `main` answers. The one with `--all` really installs, into a
+  made-up home folder: on Windows it makes a real task, so there it runs only where `CI` is set. The others must change nothing.
 - In PowerShell compare with `-cmatch` when looking for `PACK` in a host's answer: a refusal holds the words `upload-pack`.
 
 - `tests/names.py` reads the scripts themselves: names of variables that one function spoils for another (give the variable another name), and in sh

@@ -133,6 +133,11 @@ def measured():
         sh.symlink_to(shutil.which('bash'))
 
 
+def called(args):
+    """The name under which a command is judged: `add --all` is not about one skill, as `add` is"""
+    return args[0] + '-all' * (args[1:] == ('--all',))
+
+
 class Case:
     cleared, replaced = False, set()   # cleared: the system has cleared the folder for temporary files, and no daily run has come since
     KINDS = {'plain': 'an ordinary folder', 'clone': 'a clone', 'windows clone': 'a clone with Windows line ends', 'short clone': 'a clone of the last commit alone', 'linked clone': 'a clone elsewhere behind a link',
@@ -588,17 +593,17 @@ class Case:
                 self.copies[c] = 'plain'
                 self.replaced.add(c)
                 if not (self.by_address and away[c][0]):
-                    self.note(f'{name or args[0]}: a clone of the very repository has become an ordinary folder')
+                    self.note(f'{name or called(args)}: a clone of the very repository has become an ordinary folder')
                 elif c in unsent:
-                    self.note(f'{name or args[0]}: a clone has been moved away although there is work in it that is not pushed')
+                    self.note(f'{name or called(args)}: a clone has been moved away although there is work in it that is not pushed')
             elif kind == 'clone' and self.by_address and away[c][0] and c not in unsent and self.base(c) != at[c]:
-                self.note(f'{name or args[0]}: a clone with commits of the person\'s own has stayed one, though the address was given')
+                self.note(f'{name or called(args)}: a clone with commits of the person\'s own has stayed one, though the address was given')
         after = {c: self.tree(c) for c in self.copies}
         if ask:
             self.h.do('status')
         status = self.clean(self.h.out) if ask else 'a new version waits'
-        self.judge(name or args[0], before, at, old, away, asked, after, said, code, status)
-        self.moved(name or args[0], {c: self.at_home(c, before[c], after[c]) for c in self.copies}, raw, self.h.out if ask else None, daily is None)
+        self.judge(name or called(args), before, at, old, away, asked, after, said, code, status)
+        self.moved(name or called(args), {c: self.at_home(c, before[c], after[c]) for c in self.copies}, raw, self.h.out if ask else None, daily is None)
         self.mending = self.mending and 'not finished' in status
 
     def _on(self, *args):
@@ -616,7 +621,7 @@ class Case:
         self._on('add', PAGE['clone' if self.git_kind else 'plain'])
 
     def on_by_all(self):
-        self._on('add-all')
+        self._on('add', '--all')
 
     def install(self):
         self._on('install', PAGE['clone' if self.git_kind else 'plain'], 'universal')

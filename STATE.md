@@ -2,12 +2,17 @@
 
 **In progress:** the items `second-version` and `less-code`. Version 0.5.0 is in `main`; the repository has been public since 28 December 2026 by the developer's word («Для прогонов можем сделать репозиторий публичным, но не релиз»): no release, no tag, no announcement.
 
-**Version 0.6.0** (the dialogue, the command `install`, clones in "all", the rework) is on the branch `dialogue`, where this checkout stands. **It is finished as far as we know: `3bb31de`** (31 December, 06:36), and waits for the developer's look at the dialogue.
+**Version 0.6.0** (the dialogue, the command `install`, clones in "all", the rework) is on the branch `dialogue`, where this checkout stands. It was finished with `3bb31de` (31 December, 06:36); since then only the commands have changed by the developer's remarks on README (below).
 
 ## With the developer
 
-**Waiting for them** (asked on 31 December, about 07:40): they look at the dialogue on their own computer, started from this checkout, and say what has to be changed or whether 0.6.0 may go into `main`. The question, word for word: «Когда посмотрите: отправляем 0.6.0 в основную ветку или сначала что-то поправить?» Their remarks go into the last section of the rework's brief. I promised: «Пока вы его не посмотрите, пользователям 0.6 не отправлю».
-Their answer on 31 December, 10:44: «Перечитаю ридми и проверю интерактивный режим после перезагрузки». So remarks on both may come at once, on README too (they read `work/second-version/readme-draft-ru.md`); nobody was at work when they restarted the computer.
+**README, their remarks of 31 December, about 13:05** (`work/second-version/menu/developer.md`, the twenty-fifth answer): they have read it down to "Technical details". All of it is done: `README.md` and `work/second-version/readme-draft-ru.md` are written anew and were read twice by an agent that had
+not seen them; `add --all` and `remove --all` take the place of `add-all` and `remove-all`, `--version` is gone, `status` always tells the version. They have the Russian text since about 13:35.
+
+**Waiting for them:** they look at the dialogue on their own computer as soon as README is mended («Жду правок и затем буду тестировать интерактивный режим»), started from this checkout, and say what has to be changed or whether 0.6.0 may go into `main`. The question, word for word: «Когда посмотрите: отправляем 0.6.0 в основную ветку или сначала
+что-то поправить?» Their remarks go into the last section of the rework's brief. I promised: «Пока вы его не посмотрите, пользователям 0.6 не отправлю».
+
+**To put to them with it:** the dialogue cannot install a new skill, only `install <address>` can (it asks into which programs). Shall it have an item for that, so that README may say that it covers everything? I recommend yes.
 
 **Decided on 30 December, 15:38** (`work/second-version/menu/developer.md`, the twenty-third answer): the rework and all that is planned for this version is done now. What is not a dialogue is tried by me and the agents; the developer looks only at the interactive mode, once, when the version is finished. That is for this version, not a standing rule.
 
@@ -18,7 +23,7 @@ builder's brief, the rule in `CLAUDE.md` is changed. **Nothing waits for their a
 If they turn `browser-use` off and on while GitLab refuses, the program may ask where to update it from. That is by the rule: its newest version is of 9 December, and a repository on GitLab that is older gave no answer. The command: `powershell -ExecutionPolicy Bypass -File` with the full path of `skill-refresher.ps1` in this checkout, in a `powershell` block of its own.
 
 **To ask later:**
-- When they read README, at the end: whether its words about hacked skills ("With protection") are to be softened too, as they wanted in the dialogue; whether "One tiny file" may stay (their words, when a script had 110 KB; now 251 and 279).
+- Whether README's words about hacked skills ("With protection") are to be softened too, as they wanted in the dialogue: they have read them on 31 December and said nothing, so no question is needed. Whether "One tiny file" may stay (their words, when a script had 110 KB; now 251 and 279).
 
 ## The rework
 
@@ -41,7 +46,7 @@ What has to go and is not certainly the author's moves to the folder for tempora
 ## After their yes to `main`
 
 Merge, push, look at GitHub's run (the commands of README for `install` run against the real `main` there for the first time) and at its bar of languages (the two scripts only: `.gitattributes`), delete the branch, tell them the command from README.
-**README with the developer** comes right after it (their words: «потом разберу README как закончим с текущей версией»): the Russian text to read is `work/second-version/readme-draft-ru.md`, the README of `3bb31de` part by part; what they change goes into `README.md`. If the dialogue changes something before, correct both. `dialogue-ru.md` is out of date and not needed any more: it goes with the folder.
+What they still change in README goes into `README.md` and into `work/second-version/readme-draft-ru.md`, part by part. `dialogue-ru.md` is out of date and not needed any more: it goes with the folder.
 Then close `second-version` and `less-code`: move what is lasting out, delete the folders, `local/npx-skills` and `%TEMP%\answers` with them. Next is `first-real-use`, on the developer's word.
 
 **Owed:** rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md` and `local/test-in-wsl.sh`.

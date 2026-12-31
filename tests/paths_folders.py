@@ -8,7 +8,7 @@ What else has to come of a step is worked out in Folders.may from README and the
 """
 import hashlib, json, os, random, re, shutil, signal, subprocess, threading, time
 import paths, test
-from paths import Case, Place, data, is_link
+from paths import Case, Place, called, data, is_link
 from test import AGENTS, CLAUDE, CODEX, ME, WINDOWS, WORK, link, md, world
 from hosts import git as at_host, wipe
 
@@ -965,10 +965,10 @@ class Folders(Case):
         self.h.do('status')
         status = self.clean(self.h.out)
         self.says_new = [k for k in ('demo', 'second') if silence and 'up to date;' in self.line(status, k) and 'last checked 2000-01-01' not in self.h.out]
-        self.judge(name or args[0], args, before, after, said, code, status, was_on)
+        self.judge(name or called(args), args, before, after, said, code, status, was_on)
         at_home = {self.slots[p]: self.at_home(self.slots[p], before[p][-1], after[p][-1]) for p in self.slots if before[p][0] in ('folder', 'git', 'link')}
         kept = [f for _, f in self.dirs(self.h.state())]
-        self.moved(name or args[0], {**{p: {} for p in self.folders()}, **at_home}, raw, self.h.out, daily is None and args[0] != 'run' and not self.after_break, broken=getattr(self, 'broken', False), told=all(os.path.normcase(os.path.realpath(p)) in kept for p in self.folders() if (p / paths.NOTE).is_file()))
+        self.moved(name or called(args), {**{p: {} for p in self.folders()}, **at_home}, raw, self.h.out, daily is None and args[0] != 'run' and not self.after_break, broken=getattr(self, 'broken', False), told=all(os.path.normcase(os.path.realpath(p)) in kept for p in self.folders() if (p / paths.NOTE).is_file()))
         self.muted = False
         if not getattr(self, 'broken', False):
             self.after_break = self.after_break and 'it was broken off' in status
@@ -1025,7 +1025,7 @@ class Folders(Case):
         self.on('add', 'second')
 
     def on_by_all(self):
-        self.on('add-all')
+        self.on('add', '--all')
 
     def install(self):
         self.on('install', self.page['ours'], 'universal', 'claude-code')
@@ -1071,7 +1071,7 @@ class Folders(Case):
         self.program('remove', 'demo')
 
     def off_all(self):
-        self.program('remove-all')
+        self.program('remove', '--all')
 
     def uninstall(self):
         self.program('uninstall')

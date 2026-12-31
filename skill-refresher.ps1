@@ -196,11 +196,11 @@ function Get-Broken($Text, $Width) {   # the lines as they fit into a window. Th
 }
 # what must not be broken: a command to be copied, a path. Its blanks are marked until Write-Out
 function Get-Unbroken($Text) { "$Text".Replace(' ', [string][char]31) }
-# Get-How ARGUMENTS: the command to be typed here. While nothing is turned on yet it is the one from the web: the
-# program goes away when it ends
+# Get-How ARGUMENTS: the command to be typed here. It is the one from the web while the program is not in its folder, or
+# goes away when it ends
 function Get-How {
     $with = if ($args) { " $args" }
-    if (Test-Folder "$Itself\fresh") {
+    if ((Test-Folder "$Itself\fresh") -or -not (Test-File $Self)) {
         $from = "irm ${Web}raw.githubusercontent.com/$Owner/$Name/main/$Name.ps1"
         # Spelled just so: with -c Windows Defender takes the command for a trojan. The same in README, in the skill and in the sh script.
         return Get-Unbroken "powershell -NoProfile -Command `"$(if ($with) { "& ([scriptblock]::Create(($from)))$with" } else { "$from | iex" })`""
@@ -3576,7 +3576,7 @@ function Enable-OneOfAll {
 }
 function Show-Status {
     $on = @(Get-TurnedOn)
-    if (-not $on) { Write-Out "No skill is kept up to date yet. To begin: $(Get-How)"; return }
+    if (-not $on) { Write-Out "No skill is kept up to date yet. To begin: $(Get-How)" }
     foreach ($s in $on) {
         if (-not (Read-State "$Root\$s")) { Write-Out "$($s): its state cannot be read. Turn it on again: $(Get-How add $s)"; continue }
         Write-Out "$s   $(Get-Label)$(if ($X.there) { ", folder $(Get-Shown $X.there)" })",
@@ -4172,22 +4172,21 @@ function Install-Itself {   # the program goes into its folder, if there is none
 }
 $usage = "$Name $Version keeps the skills of AI agents up to date, in the background.", '',
     "  $Name                                asks what to do: for people, in a terminal",
-    "  $Name add <skill>                    keeps an installed skill up to date from now on",
-    "  $Name add-all                        the same for every installed skill",
+    "  $Name add <skill>                    keeps an installed skill up to date, in all programs that have it",
+    "  $Name add --all                      the same for every installed skill",
     "  $Name install <address> <programs>   installs a new skill into these programs, keeps it up to date",
+    "  $Name install <address> --all        the same, into every program found here",
     "  $Name status                         what is kept up to date and from where, what waits or failed",
     "  $Name remove <skill>                 turns the updates of a skill off; the skill stays",
-    "  $Name remove-all                     the same for all skills; this program stays",
+    "  $Name remove --all                   the same for all skills; this program stays",
     "  $Name uninstall                      turns all updates off and deletes this program",
-    "  $Name --version                      the version of this program",
     "",
     "  <skill>                                        the name of its folder; with add its address will do too",
     "  <address>                                      the page of the skill's folder on GitHub, GitLab or Codeberg",
     "  <programs>                                     their names, for example Universal Antigravity LM Studio;",
     "                                                 Universal is the folder that most programs read. Without any,",
     "                                                 install asks, or lists those found here",
-    "  --all                                          with install: all programs found here",
-    "  --safe-days N                                  with install, add, add-all: how many days a new version waits,",
+    "  --safe-days N                                  with install and add: how many days a new version waits,",
     "                                                 from 0 to 30; without it $Wait"
 # hands the command over to the copy in its folder, and waits for its end even after a Ctrl+C: it has to clear up, and to write to this very
 # screen. Returns the exit code
@@ -4206,7 +4205,6 @@ try {
     if ($PSVersionTable.PSVersion.Major -lt 6) { $env:PSModulePath = "$PSHOME\Modules" }
     $given = @($args | Where-Object { $null -ne $_ } | ForEach-Object { "$_" })
     $command = "$($given[0])"; $target = ''; $programs = @(); $toAll = $false; $bad = $false
-    if ("$given" -ceq '--version') { Write-Out "$Name $Version"; return }
     if ("$given" -ceq 'help' -or $given -ccontains '--help' -or $given -ccontains '-h') { Write-Out -AsItIs $usage; return }
     for ($i = 1; $i -lt $given.Count; $i++) {
         if ($given[$i] -eq '--safe-days') {
@@ -4219,15 +4217,15 @@ try {
         else { $bad = $true }
     }
     $form = "$($command):$([int][bool]$target)$([int][bool]"$($G.Days)")$([int]$toAll)"
-    if ($bad -or $form -cnotmatch '^(add:1.0|add-all:0.0|install:1..|run:100|remove:.00|(|status|remove-all|uninstall):000)$') {
+    if ($bad -or $form -cnotmatch '^(add:(1.0|0.1)|install:1..|run:100|remove:(.00|001)|(|status|uninstall):000)$') {
         Write-Out -Bad -AsItIs $usage; $G.Exit = 2; return
     }
     if (-not $UserHome -or -not (Test-Folder $UserHome)) { throw 'there is no home folder.' }
-    $starts = $command -in 'add', 'add-all', 'install', ''
+    $starts = $command -in 'add', 'install', ''
     if ($starts) {
         if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { throw 'PowerShell is restricted on this machine. Nothing was installed.' }
         if (-not $command -and -not $Terminal) {
-            throw "it asks questions only in a terminal. Without one say what to do: $(Get-Unbroken "$Name add <skill>"), or add-all."
+            throw "it asks questions only in a terminal. Without one say in the command what to do. For an installed skill: $(Get-How add '<skill>'). For a new one: $(Get-How install '<address>' --all)"
         }
         $G.Asking = $Terminal -and (-not $command -or ($command -eq 'install' -and -not $programs -and -not $toAll))
         if (-not $command -and $Me -eq $Self) { Write-Out "$Name $Version" }
@@ -4244,12 +4242,10 @@ try {
     if ($command -ne 'run') { Complete-Leaving }
     switch ($command) {
         '' { Start-Talk }
-        'add' { Add-One $target }
-        'add-all' { Add-All; Write-NewName }
+        'add' { if ($toAll) { Add-All; Write-NewName } else { Add-One $target } }
         'install' { Install-Skill }
         'status' { Show-Status }
-        'remove' { Remove-One $target }
-        'remove-all' { Remove-All }
+        'remove' { if ($toAll) { Remove-All } else { Remove-One $target } }
         'uninstall' { Uninstall-Program }
         'run' { try { Invoke-Run $target } catch { } }
     }

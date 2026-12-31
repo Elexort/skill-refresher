@@ -146,8 +146,8 @@ The scheduler starts `run <skill>` at login and at noon.
   `how`, `short`, `shown` or `whole`, which mark its blanks so that it stays in one piece; in sh a text for a file or a variable
   is written by `note`, or the marks are lost. How it went is said by `closing`, in the same words for one skill and for many.
   What the system itself says never stands alone: in ps1 `Get-Refusal` says what ended a command, `Get-Said` a reason in a sentence.
-- **A command to be copied** (`how`): every text that shows one asks here. While nothing is on yet it is the one from the web: the
-  program goes away when it ends.
+- **A command to be copied** (`how`): every text that shows one asks here. It is the one from the web while the program is
+  not in its folder, or goes away when it ends because nothing is on yet.
 - **Why an address is no good** (`wrong` with `kind`): a sentence for people, and beside it a code by which the program knows what
   helps: `later` (no answer), `look` (the address), `folder` (that of the skill's own folder is needed), `other`. No sentence is
   read by the program, but those of its own note (`docs/folders.md`): whoever needs to know a reason adds a code.

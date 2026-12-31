@@ -12,15 +12,15 @@ only by the command `install`. A new version waits 2 days before it is put in pl
 
 | Command | What it does |
 |---|---|
-| `skill-refresher status` | what is updated and from where, whether a new version waits and until when, which files are not as the author has them, for GitHub a link to the last changes, the last error, whether the task was switched off in the system's scheduler |
-| `skill-refresher add <skill>` | turns updates of an installed skill on, or changes the settings if they are on. With the address of its page in place of the name that address counts: whatever is installed under the skill's name and is not from there is replaced by the skill from there, without a question |
-| `skill-refresher add-all` | turns them on for every skill found, and says why for those it leaves out |
-| `skill-refresher install <address> <programs>` | installs a skill from the address of its page into the programs named, and turns its updates on. Another skill that they have under that name is moved away without a question, with everything in its folder, and if the skill was updated from elsewhere, this address takes over in every program that has it; `--all` in place of the names: into all found |
+| `skill-refresher status` | what is updated and from where, whether a new version waits and until when, which files are not as the author has them, for GitHub a link to the last changes, the last error, whether the task was switched off in the system's scheduler; the version of the program |
+| `skill-refresher add <skill>` | turns updates of an installed skill on in all programs that have it, or changes the settings if they are on. With the address of its page in place of the name that address counts: whatever is installed under the skill's name and is not from there is replaced by the skill from there, without a question |
+| `skill-refresher add --all` | turns them on for every skill found, and says why for those it leaves out |
+| `skill-refresher install <address> --all` | installs a skill from the address of its page into every program found, and turns its updates on. Into some only: their names in place of `--all`. Another skill that they have under that name is moved away without a question, with everything in its folder, and if the skill was updated from elsewhere, this address takes over in every program that has it |
 | `skill-refresher remove <skill>` | turns them off for a skill; the skill stays |
-| `skill-refresher remove-all` | turns them off for all |
+| `skill-refresher remove --all` | turns them off for all |
 | `skill-refresher uninstall` | turns all off and deletes the program; the skills stay |
 
-`--safe-days N`, 0 to 30, goes with `add`, `add-all` and `install`: how many days a new version waits.
+`--safe-days N`, 0 to 30, goes with `add` and `install`: how many days a new version waits.
 
 If the terminal does not know the name yet, give the full path:
 
@@ -28,16 +28,17 @@ If the terminal does not know the name yet, give the full path:
 - Windows, PowerShell: `& "$env:USERPROFILE\.skill-refresher\.bin\skill-refresher.cmd" status`; Git Bash:
   `~/.skill-refresher/.bin/skill-refresher status`
 
-If the program is not there at all, this gets it and turns a skill on. macOS and Linux:
+If the program is not there at all, `add` and `install` work from the web and bring it along: put the same words at the end. macOS and
+Linux:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- add <skill>
+curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- add exa-search
 ```
 
 Windows, from any shell, Git Bash too:
 
 ```
-powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) add <skill>"
+powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) add exa-search"
 ```
 
 ## Rules
@@ -46,11 +47,11 @@ powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.github
 - The address is the page of the skill's folder on GitHub, GitLab or Codeberg, for example
   `https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search`. If you do not know it, do not guess, many skills have
   the same name, and `add` with a wrong address puts a stranger's skill in place of the user's: give the skill's name, and the program finds out where the installed copy is from.
-- With `install` always name the programs, or give `--all`. If the user has not said which, run it with the address alone: it
-  changes nothing and answers with the programs of this computer. Show them to the user, let them choose, then run it with the
-  names as they stand there, without quotes: `Universal Antigravity LM Studio`. In a real terminal it asks instead of ending: the
-  list is there too, and `-1` leaves. `Universal` is the folder that most programs read; Claude Code does not.
-- `add-all`, `remove-all` and `uninstall` only when the user has said that they want all of them.
+- `install` always with `--all`, or with the names of programs if the user wants the skill only in some. To learn the names, run it
+  with the address alone: it changes nothing and answers with the programs of this computer. Show them to the user, let them choose,
+  then run it with the names as they stand there, without quotes: `Universal Antigravity LM Studio`. In a real terminal it asks
+  instead of ending: the list is there too, and `-1` leaves. `Universal` is the folder that most programs read; Claude Code does not.
+- After `add` and `remove`, `--all` means all skills: run these, and `uninstall`, only when the user has said that they want all of them.
 - Always give a command. Without one the program asks questions, which only a person can answer in a terminal.
 - After `add` and `install` tell the user what the program answered: from where the skill is updated, what waits until when, what was
   there before and where it lies now. If the address was a mistake, turn the skill off with `remove` and put the former folder back in its place.

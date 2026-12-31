@@ -6,6 +6,7 @@ What changes for those who use it. Nothing has been released yet: the versions b
 
 - A new dialogue: you choose by numbers, several skills at once if you like; Esc or -1 leads back from every question; ? helps
   with each of them. Updates can be changed and turned off there too. While the program is busy, it says with what.
+- `add --all` and `remove --all` take the place of `add-all` and `remove-all`. `--version` is gone: `status` tells the version.
 - `install`: puts a new skill into the programs that you name, or into all with `--all`, and keeps it up to date. In a terminal it
   asks where to. It takes the place of `--force-install`, which is gone. The programs are named as the list shows them, without
   quotes: `Universal Antigravity LM Studio`. The address you give counts: another skill that those programs have under the
@@ -26,7 +27,7 @@ What changes for those who use it. Nothing has been released yet: the versions b
   anew, and so does one that comes because another branch is the main one now.
 - A skill that its author moves into the root of the repository, and changes, is no longer given up.
 - Ctrl+C at any moment leaves the terminal as it was and nothing half done.
-- `add-all` and "choose all" take skills installed with `git clone` too. In a folder under git a file that you have edited
+- `add --all` and "choose all" take skills installed with `git clone` too. In a folder under git a file that you have edited
   stays, and the others are updated; it is left as it is if the new version changes the same file, or if there are commits
   that the main branch of the skill's repository never had. With the address of the skill such a folder is moved away as a
   whole, if they are pushed somewhere, and an ordinary one comes in its place. It is updated also when the author has
@@ -43,8 +44,8 @@ What changes for those who use it. Nothing has been released yet: the versions b
   if it is another skill.
 - If another repository has the name of the former one now, the answers say so.
 - If a skill goes over to another source, and back, your own files in its folder stay.
-- `remove`, `remove-all` and `uninstall` first finish an update that was broken off, without the network; if they are broken
-  off themselves, the next command finishes them. `add`, `add-all` and `install` finish first what was broken off.
+- `remove` and `uninstall` first finish an update that was broken off, without the network; if they are broken
+  off themselves, the next command finishes them. `add` and `install` finish first what was broken off.
 - If an update of a `git clone` was broken off, what you have put in the place of its files since is moved away like anything else,
   not deleted. If you turn the updates off then, you are told that its files may be of two versions.
 - A `git clone` with edits, commits or stashes that are nowhere else, or one that shares its repository with other folders, is
@@ -58,7 +59,7 @@ What changes for those who use it. Nothing has been released yet: the versions b
   checked" is the day of the last check, even if nothing could be put in place.
 - If a program has only a link to a folder where somebody develops the skill, `add` or `install` with the address puts a
   folder that can be updated in its place.
-- `add-all` names the folders that it leaves alone, and ends as failed if one of the skills could not be turned on, as `add` does.
+- `add --all` names the folders that it leaves alone, and ends as failed if one of the skills could not be turned on, as `add` does.
 - A `git clone` is not taken for another skill, and does not drop out of the list, because git is missing for a while.
 - Windows: if you take the program's folder out of your PATH variable, it does not come back.
 - `--help` explains the commands. `add` with the name of a skill that you do not have says how to install it.

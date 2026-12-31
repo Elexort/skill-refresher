@@ -177,8 +177,8 @@ show() (   # what comes in, for a person. The rest of a row goes on under the be
 whole() { tr ' ' '\037'; }   # what must not be broken: a command to be copied, a path. Its blanks are marked until show
 die() { calm; say "$NAME: $*" >&2; exit 1; }
 terminal() { [ -t 1 ] && (: < /dev/tty) 2>/dev/null; }   # an agent's shell may well have /dev/tty, but not the first
-how() {   # how [ARGUMENTS]: the command to be typed here. While nothing is turned on yet it is the one from the web: the program goes away when it ends
-    if [ -d "$ITSELF/fresh" ]; then c="curl -fsSL ${WEB}raw.githubusercontent.com/$OWNER/$NAME/main/$NAME.sh | sh${*:+ -s --}"
+how() {   # how [ARGUMENTS]: the command to be typed here. It is the one from the web while the program is not in its folder, or goes away when it ends
+    if [ -d "$ITSELF/fresh" ] || [ ! -f "$SELF" ]; then c="curl -fsSL ${WEB}raw.githubusercontent.com/$OWNER/$NAME/main/$NAME.sh | sh${*:+ -s --}"
     elif c=$(command -v "$NAME") && [ "$c" -ef "$SELF" ]; then c=$NAME
     else c="\"$SELF\""; fi
     echo "$c${*:+ $*}" | whole
@@ -3252,7 +3252,7 @@ add_all() {
 }
 status() {
     turned_on > "$T/names"
-    [ -s "$T/names" ] || { say "No skill is kept up to date yet. To begin: $(how)"; exit 0; }
+    [ -s "$T/names" ] || say "No skill is kept up to date yet. To begin: $(how)"
     while read -r skill; do
         load "$ROOT/$skill" || { say "$skill: its state cannot be read. Turn it on again: $(how add $skill)"; continue; }
         say "$skill   $(label)${there:+, folder $(shown "$there")}" "    $(outcome); the wait is $days $(day_or_days); last checked ${checked:-${day:-never}}"
@@ -3698,7 +3698,7 @@ put_on_one_of_many() {   # 1: GitHub's limit has come
     elif [ -s "$T/refusal" ]; then IFS=: read -r host limit < "$T/refusal"; ! hourly || { stopped_by=$(when_over); return 1; }; fi
     return 0
 }
-everyone() {   # all skills into $T/picked, but as add-all does: without those that are nothing but links to where somebody develops them, which go into $T/left
+everyone() {   # all skills into $T/picked, but as add --all does: without those that are only links to where somebody develops them, which go into $T/left
     while read -r skill; do
         if is_on "$skill" || [ -n "$(copy_of "$skill" own)" ]; then echo "$skill" >> "$T/picked"; else echo "$skill" >> "$T/left"; fi
     done < "$T/mine"
@@ -3776,22 +3776,21 @@ talk() {
 usage() {   # in columns, as wide as it is
     note "$NAME $VERSION keeps the skills of AI agents up to date, in the background." "" \
         "  $NAME                                asks what to do: for people, in a terminal" \
-        "  $NAME add <skill>                    keeps an installed skill up to date from now on" \
-        "  $NAME add-all                        the same for every installed skill" \
+        "  $NAME add <skill>                    keeps an installed skill up to date, in all programs that have it" \
+        "  $NAME add --all                      the same for every installed skill" \
         "  $NAME install <address> <programs>   installs a new skill into these programs, keeps it up to date" \
+        "  $NAME install <address> --all        the same, into every program found here" \
         "  $NAME status                         what is kept up to date and from where, what waits or failed" \
         "  $NAME remove <skill>                 turns the updates of a skill off; the skill stays" \
-        "  $NAME remove-all                     the same for all skills; this program stays" \
+        "  $NAME remove --all                   the same for all skills; this program stays" \
         "  $NAME uninstall                      turns all updates off and deletes this program" \
-        "  $NAME --version                      the version of this program" \
         "" \
         "  <skill>                                        the name of its folder; with add its address will do too" \
         "  <address>                                      the page of the skill's folder on GitHub, GitLab or Codeberg" \
         "  <programs>                                     their names, for example Universal Antigravity LM Studio;" \
         "                                                 Universal is the folder that most programs read. Without any," \
         "                                                 install asks, or lists those found here" \
-        "  --all                                          with install: all programs found here" \
-        "  --safe-days N                                  with install, add, add-all: how many days a new version waits," \
+        "  --safe-days N                                  with install and add: how many days a new version waits," \
         "                                                 from 0 to 30; without it $WAIT"
 }
 misused() { usage >&2; exit 2; }
@@ -3807,7 +3806,7 @@ parse() {
         shift
     done
     case $command:$target:$want_days:$to_all in
-        add:?*:*:|add-all::*:|install:?*|run:?*::|remove:*::|:::|status:::|remove-all:::|uninstall:::) ;;
+        add:?*:*:|add::*:1|install:?*:*:*|run:?*::|remove:*::|remove:::1|:::|status:::|uninstall:::) ;;
         *) misused ;;
     esac
 }
@@ -3824,7 +3823,7 @@ bring_itself() {   # the program goes into its folder, if there is none there or
     settle_in "$from" || die "cannot write to $ROOT. Nothing was installed."
 }
 
-case $* in --version) say "$NAME $VERSION"; exit 0 ;; help) usage; exit 0 ;; esac
+[ "$*" != help ] || { usage; exit 0; }
 for word in "$@"; do case $word in --help|-h) usage; exit 0 ;; esac; done
 parse "$@"
 [ -n "$HOME" ] && [ -d "$HOME" ] || die "there is no home folder."
@@ -3832,13 +3831,13 @@ parse "$@"
 T=$(mktemp -d) || die "there is no place for temporary files."
 trap leave EXIT; trap 'exit 1' HUP INT TERM
 for f in into agreed; do : > "$T/$f"; done
-starts=; case $command in add|add-all|install|'') starts=1 ;; *) [ -f "$SELF" ] || die "it is not installed." ;; esac
+starts=; case $command in add|install|'') starts=1 ;; *) [ -f "$SELF" ] || die "it is not installed." ;; esac
 case $command:$programs_given$to_all in
     :|install:)
         if terminal; then
             screen_on
         elif [ -z "$command" ]; then
-            die "it asks questions only in a terminal. Without one say what to do: $(echo "$NAME add <skill>" | whole), or add-all."
+            die "it asks questions only in a terminal. Without one say in the command what to do. For an installed skill: $(how add "<skill>"). For a new one: $(how install "<address>" --all)"
         fi
         ;;
 esac
@@ -3852,12 +3851,10 @@ fi
 [ "$command" = run ] || go_on_leaving
 case $command in
     '') talk ;;
-    add) add "$target" ;;
-    add-all) add_all; result=$?; new_name; exit $result ;;
+    add) if [ -z "$to_all" ]; then add "$target"; else add_all; result=$?; new_name; exit $result; fi ;;
     install) install ;;
     status) status ;;
-    remove) remove_one "$target" ;;
-    remove-all) remove_all ;;
+    remove) if [ -z "$to_all" ]; then remove_one "$target"; else remove_all; fi ;;
     uninstall) uninstall ;;
     run) run "$target" ;;
 esac

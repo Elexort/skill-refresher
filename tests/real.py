@@ -37,15 +37,18 @@ def asked(h, *args, script=None):
 
 def the_readme(check):
     """Its commands word for word, in each shell they may be pasted into. What is on main answers, not what is being tested."""
-    commands = [c.strip() for c in re.findall(r'```\n(.*?)```', (t.HERE / 'README.md').read_text(encoding='utf-8'), re.S)
-                if 'raw.githubusercontent.com' in c and ('powershell' in c) == t.WINDOWS]
-    check('README has a command for a person, one for an agent and one for authors', len(commands) == 3, commands)
-    for command, answer in zip(commands, ('only in a terminal', 'exa-search is in no folder of a known', 'where to install exa-search?')):
+    commands = [*dict.fromkeys(c.strip() for c in re.findall(r'```\n(.*?)```', (t.HERE / 'README.md').read_text(encoding='utf-8'), re.S)
+                               if 'raw.githubusercontent.com' in c and ('powershell' in c) == t.WINDOWS)]
+    check('README has a command for a person, two for an agent, with an address and with a name, and one with a question for authors',
+          [re.findall(r' (install|add) | (--all)', c) for c in commands] == [[], [('install', ''), ('', '--all')], [('add', '')], [('install', '')]], commands)
+    for command, answer in zip(commands, ('only in a terminal', 'Done. exa-search is installed: Universal', 'exa-search is in no folder of a known', 'where to install exa-search?')):
+        if ' --all' in command and t.WINDOWS and not os.environ.get('CI'):   # what is on main knows nothing of tests: it makes a real task there
+            continue
         # ['cmd'] alone: typed into its window. An antivirus judges that, `cmd /c` and Git Bash each in another way.
         for shell in ([['cmd', '/c'], ['cmd'], ['powershell', '-c'], ['pwsh', '-c'], [t.git_bash(), '-c']] if t.WINDOWS else [['sh', '-c'], ['bash', '-c'], ['zsh', '-c']]):
             if shutil.which(shell[0]):
                 h = t.Home()
-                name = f"the command for {('a person', 'an agent', 'authors')[commands.index(command)]}, in {pathlib.Path(shell[0]).stem}{' /c' if shell == ['cmd', '/c'] else ''}"
+                name = f"the command for {('a person', 'an agent', 'an agent with a name', 'authors')[commands.index(command)]}, in {pathlib.Path(shell[0]).stem}{' /c' if shell == ['cmd', '/c'] else ''}"
                 line = shell[0] if len(shell) == 1 else f'cmd /c {command}' if shell[0] == 'cmd' else [*shell, command]   # a list would be quoted once more
                 typed = {'input': f'{command}\r\n'.encode()} if len(shell) == 1 else {'stdin': subprocess.DEVNULL}
                 try:
@@ -60,7 +63,10 @@ def the_readme(check):
                 if 'too many requests' in out or 'did not answer' in out:
                     print(f'skip  {command}: {out.strip()}')
                     continue
-                check(name, answer in out and not h.root.exists(), p)
+                check(name, answer in out and h.root.exists() == (' --all' in command), p)
+                if h.root.exists():
+                    h.do('uninstall')
+                    check(f'{name}: it can be taken back', h.code == 0 and not h.root.exists() and h.path(t.AGENTS, 'exa-search', 'SKILL.md').exists(), h.out)
 
 
 def the_hosts(check):

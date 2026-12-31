@@ -1,7 +1,7 @@
 # What the program does to a skill's folder
 
-For whoever changes anything that writes, moves or deletes there. What users are promised: README, "What it updates" and "Where it
-installs a new skill, and what an address replaces". Here: how it is done, why so, and where it is easy to go wrong. After a
+For whoever changes anything that writes, moves or deletes there. What users are promised: README, "Your own files and edits",
+"Skills that git has installed" and "What happens when you give an address". Here: how it is done, why so, and where it is easy to go wrong. After a
 change run `tests/paths.py` too (`testing.md`): nearly every fault of this part was found by chains of events, not by single
 cases. The names are those of the sh script; the twin has the same parts, and a change goes into both.
 
