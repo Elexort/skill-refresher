@@ -42,10 +42,15 @@ has code of its own for a few). By the developer's rule the program therefore do
 a skill's own screen, the lines of many, the end, `enable`, `enable --all`, `install`, `status`.
 
 - Not enabled: the name and the programs, no word.
-- `ENABLED` belongs to the skill, not to a program: every copy of an enabled skill is updated. What lies under its name and is not updated
-  is something else, and is called what it is, in the words that `left_alone` has: `exa-search (Universal, Claude Code) ENABLED, in LM Studio
-  another skill of this name or one changed by hand`; and so for a link to where it is developed, and for changes that are not pushed. A
-  copy that no check has seen yet: a few words that it is looked at in the next one. There is no word `installed` and no second colour.
+- `ENABLED` belongs to the skill, not to a program: every copy of an enabled skill is updated. The brackets of an enabled skill name the
+  programs in whose folder it is updated, and the row says nothing more: `exa-search (Universal, Claude Code) ENABLED`, also if LM Studio has
+  another skill of this name. There is no word `installed` and no second colour.
+- A copy that no check has seen yet is named among the others if its `SKILL.md` is the same as that of a copy which is updated: somebody has
+  copied the folder, and the next check takes it in. No host is asked for that. Any other is not named until the check has looked at it.
+- **What lies under the name and is not this skill is spoken of once in each mode**: in the dialogue only in the rows of the question about
+  programs (section 4), not at the end and not on the skill's own screen; in the answer of `enable`, `enable --all`, `install` with programs named, and in
+  `status` in the one line "Left alone: …". What cannot be chosen there, such as a git folder with changes that are not pushed, is said on the
+  skill's own screen too, for there nobody would learn of it otherwise.
 - An enabled skill of which no copy can be updated: what `outcome` says of it, in place of `ENABLED`.
 - Its task is disabled in the scheduler or gone: no ENABLED but those words, and in the dialogue the first row of its menu enables it
   again, without a command to be typed. Ask the scheduler once for all skills if it can be asked so (the twin's `Test-Off` nearly does).
@@ -70,7 +75,7 @@ Where else to install it and enable updates?
   -1) Back (or Esc)
    1) OpenClaw
    2) Antigravity
-   3) LM Studio      another skill of this name, it will be replaced
+   3) LM Studio      will replace another skill of this name
    4) Choose all
    5) Nowhere else
 Type the number of each program to install it into.
@@ -82,12 +87,16 @@ Type the number of each program to install it into.
   too. For an enabled skill: "Updates of exa-search are enabled where it is installed: …". What is never touched, such as a git folder with
   changes that are not pushed, is named in a line of its own with the reason, in the words of `left_alone`.
 - **Every row can be chosen.** Nothing of the name lies there: the name alone (`Universal` with its explanation, as today). Another skill of the
-  name, or a copy whose `SKILL.md` somebody has changed, or only a link: the row says what lies there and that it will be replaced, and
-  choosing it is the person's yes; what happens then is what `install` does there with an address, by the same code, note in the skill's
-  folder included. Not chosen, it stays and is named at the end. A program that reads the shared folder has a row only if such a thing lies
-  in its own folder.
-- So `agree` asks no more about single copies that are not from the source while others are: they are rows here. It still asks when no copy at
-  all is from there, for then the source itself is in doubt.
+  name, or a copy whose `SKILL.md` somebody has changed, or only a link: such a place counts as an empty one, on the same terms as the others,
+  and its row says in a few words what is lost: "will replace another skill of this name", "will replace a copy changed by hand", "will replace
+  a link to another folder". Choosing it is the person's yes; what happens then is what `install` does there with an address, by the same code,
+  note in the skill's folder included. Not chosen, it stays, and nothing is said of it at the end: the person has just seen the row. A program
+  that reads the shared folder has a row only if such a thing lies in its own folder.
+- **No copy at all is from the chosen source** (its address was pasted, or a source was chosen that is only similar): the same, all of these places are
+  empty ones. So the question is "Where to install pdf and enable updates?", as for a skill that lies nowhere, each such place with its note.
+  Nothing is replaced where the person has not chosen the row. With that the question of `agree` and the sentence "Your copy is not from
+  there, it will be replaced" are gone from the dialogue, and `by_address` with them. The commands stay as they are: `enable <address>` asks
+  nothing, the address is the truth, and what lies under the name gives way everywhere.
 - "Choose all" means all rows. "Nowhere else": an empty Enter does nothing (the developer's rule), so "no more" needs a row; typed together with
   programs it only means "no others".
 - **A skill that lies nowhere yet** (only in `install`): "Where to install exa-search and enable updates?", without the first line and without
@@ -95,9 +104,12 @@ Type the number of each program to install it into.
 - **Several skills**: "Updates will be enabled wherever these skills are installed." ("are enabled", if all of them are) and "Where else to install
   them and enable updates?", once for all of them; they have been named just before. A row says how many of them the program has: "has 1 of
   2". One that has all of them has no row. Into each program chosen goes what is not there yet. The sources are not known at this moment, so
-  nothing is replaced here: what lies there under a skill's name and is not it stays, and is named at the end.
+  nothing is replaced here. If a chosen program did not get one of the skills because another skill of the name lies there, the end says so
+  in one line, with how to replace it: choose that skill alone. Of a program that was not chosen nothing is said.
 - No question if there is no row: it goes on, and the end names the programs.
 - `install` shows the same command without questions below it, as today; the dialogue does not.
+- `install <address>` without programs where nobody can answer names the programs by the same function, so with the same notes. The programs in its
+  example, and in the ready command that `enable` gives, are never ones with a note: an agent copies the command as it is.
 
 Where it comes:
 
@@ -117,6 +129,18 @@ version at once, and in the folders that had it as well, as with `install`: or e
 "Nowhere else": as `enable` today, a version that is too young waits. If it was enabled, the new folder gets what the others have.
 
 At the end the answer names the programs: "Done. Automatic updates are enabled: exa-search (Universal, Claude Code, Antigravity)."
+
+### Different skills under one name: which one is meant
+
+**Held: the developer is being asked. Do not build it until the lead writes.** Tried on 31 December with made-up skills: today the source of the first copy
+is looked for, in the order of `folders`, and of no other. So if Universal has a copy changed by hand and Claude Code the author's own, `enable pdf`
+says "not found where it is from"; and if they have skills of two authors, the dialogue offers the first one's source as if there were no
+other. Proposed:
+
+- The dialogue, for one skill: the question about the source has a row for each source that one of the different copies is from, and the row
+  says in which programs that copy lies. A copy that is a version of a source found already is not searched for again; if all are, everything
+  is as today.
+- Commands, and several skills at once: the first copy, in the order of `folders`, whose source is certain. The others are left alone, as today.
 
 ## 5. `enable` tells where the skill is, and where it is not
 

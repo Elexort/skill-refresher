@@ -322,7 +322,7 @@ something of the skill's name lies already.
 - The answer says what was there and where it has been moved. It names the source of the old copy if that is written down on this
   computer; otherwise it says that this was another skill of the same name, or one changed by hand. If the new version still has
   to wait and the old copy stays until then, the answer says that too.
-- In programs that you have not chosen, another skill of the name is left alone, and you are told.
+- In programs that you have not chosen, another skill of the name is left alone.
 - A copy counts as this skill if its `SKILL.md` is that of any version of it, or has been edited and is still more than half like
   the present one. An older version that somebody has edited may count as another skill, and so may one whose `SKILL.md` is empty.
   It is then moved away as a whole.

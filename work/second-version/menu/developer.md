@@ -334,3 +334,11 @@ Answered: agreed, with a green `auto` at the end of the row; the source stays on
 ## Thirtieth answer: another skill of the name, told apart or taken for an empty place (31 December, about 15:40)
 
 > Тогда у нас два варинта: либо различать такой стейт писать приписку "in ... another skill of this name", тогда нужны и для доустановки будут другие формулировки типа "где не установлено установить а для тех где скилл с тем же именем заменить на наш" и прочее в других местах честное разделение и слова об этом. Либо второй вариант: просто сразу считать такой скилл как неустановленное место, и на общих правах предлагать туда установить скилл так же как в пустые папки, без лишних заметок. Давай подумаем как лучше, плюсы и минусы
+
+## Thirty-first answer: which of several skills of one name is the truth, and look at all cases once more (31 December, about 15:35)
+
+> Кстати, а если несколько скиллов установлено с одним именем в разных харнессах, то что покажет включение автообновлений а затем и доустановка, какой она выберет за истину которой будет перезаписывать все остальные?
+> "Если такой харнесс не выбрали, там ничего не изменится, и она скажет, что в нём остался другой скилл." - кажется лишнее.
+> В остальном давай еще раз проверим все враинты при которых этот случай может быть встречен и как это будет выглядеть в разных режимах - интерактивных и не очень, и если все звучит логично и лакончино то можно считать что принято, если не очень то приноси на согласование
+
+(What came of it: all cases were tried with made-up skills. Accepted by these words: a place with another skill of the name counts as an empty one, with a note in its row; it is spoken of once in each mode; nothing of it at the end of the dialogue; with a source that no copy is from, all such places are rows. Taken back to them: which source is offered when the copies are of different ones.)
