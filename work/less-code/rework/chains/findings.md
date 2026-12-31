@@ -1,8 +1,8 @@
 # What the chains found for the rework
 
-## On the finished rework: `99791ea`, `484f5a2`, `b746a77`, `2628a38`, `2a84e85` (part 3)
+## On the finished rework: `99791ea`, `484f5a2`, `b746a77`, `2628a38`, `2a84e85`, `3bb31de` (part 3)
 
-**On `2628a38` and `2a84e85` nothing of the person's is lost in any chain, no version comes before its time, and none of what is left needs a mend.** What ran where, each time with the wait by the site's log alone; "clean" means: nothing odd but what is listed under "What stays".
+**On `2628a38` and later nothing of the person's is lost in any chain, no version comes before its time, and none of what is left needs a mend.** What ran where, each time with the wait by the site's log alone; "clean" means: nothing odd but what is listed under "What stays".
 
 | On | What | Result |
 |---|---|---|
@@ -12,8 +12,9 @@
 | `b746a77`, Windows | 35 chains, 7 of them broken off or without an answer at every place; 30 random orders (seed 301) | finding 3, the rest clean |
 | `2628a38`, Linux | `moved` 57, `late` 13, `log` 16, `broken-far` 8, `broken-moved-git` 3, another main branch and the wait 57; broken off at every place: `day`, `own`, `person` and `day`, `person`, `twice`, `again`, `off` of clones, 35; `refused` and `cut-off` (-git) 122; 100 random orders (seed 401), and those 65 of seed 201 that have another disk or a filled place | clean |
 | `2628a38`, Windows | 24 on clones, the wait, the moving; 4 at every place, another disk among them; 15 random orders (seed 403) | clean, 0, 1 and 3 are gone |
-| `2a84e85`, Linux | a file becomes a folder and back: 44 chains, 12 broken off at every place, 150 random orders (seeds 501 to 503); `broken-twice`, `-again`, `-off` | RESULT |
+| `2a84e85`, Linux | a file becomes a folder and back: 44 chains, 12 broken off at every place, 150 random orders (seeds 501 to 503); `broken-twice`, `-again`, `-off`, 30; once more with the checks as they are at last: the wait, `late`, `moved`, `several`, 128 orders with a break | clean |
 | `2a84e85`, Windows | 12 of the same, 2 at every place | clean |
+| `3bb31de` (only lines broken), a sample | Linux: 100 random orders (seed 402), 15 with forks; Windows: 10 chains, 12 random orders (seed 405) | clean |
 
 The reviewer's finding 1 (`../review-3.md`) was found by the new chains on `2628a38`, 12 of 32 and 2 of 50 random orders; on `2a84e85` it is gone. **Until then no chain with a clone could have found such a dead end:** the check "it does not come to an end" passed over clones. What was written down of all earlier runs was searched for "it will be tried again by itself" at the end: no other chain has it.
 

@@ -1286,7 +1286,7 @@ class Folders(Case):
             if changed and ta[1] is None and a[0] not in ('nothing',) and not all(v in self.precious for v in a[-1].values()) and not (self.after_break and a == self.whole_before[place]) and not self.unfinished(status, said):
                 self.note(f'{name}: {place} holds neither this skill nor what was there: {sorted(a[-1])[:8]}')
             if kept and not self.muted and 'up to date' in self.line(status, skill) and kept[0] == 'ok' and not (a[0] == 'nothing' and 'are missing or empty' in status) and not (place in self.last_seen and a == b != self.last_seen[place] and re.search(r'edited or damaged: [^|]*SKILL\.md', status)):   # the person has put something else there since the last check: until the next one all of it is named as missing or edited
-                if ta[1] is None or b'a line of mine' in a[-1].get('SKILL.md', b'') and (place in self.addressed(name, args) or not was_on[skill]) or ta[3] and a[0] == 'folder' and [x for x in ta[3] if a[-1][x] not in self.precious and x not in self.known_besides(place, b)]:
+                if ta[1] is None or b'a line of mine' in a[-1].get('SKILL.md', b'') and (place in self.addressed(name, args) or not was_on[skill]) or ta[3] and a[0] == 'folder' and [x for x in ta[3] if a[-1][x] not in self.precious and x not in self.known_besides(place, b) and not (x == 'fork.txt' and (now[skill] or {}).get('repo') == 'fan/demo')]:   # that comes with the fork's version
                     self.note(f'{name}: says "up to date", but in {place} there is {ta[:3]} and besides {ta[3]}')
             may = None if self.after_break else self.may(name, args, place, b, tb, now, was_on)   # what is begun is finished or put back, whatever is asked for next
             did = 'left' if not changed else f'{ta[1]} {ta[2]}' + (' under git' if a[0] == 'git' else ' behind the link' if a[0] == 'link' else '') if ta[1] else a[0]
@@ -1325,7 +1325,8 @@ class Folders(Case):
                 self.note(f'{name}: {place} was a clone of this very repository, now it is an ordinary folder')
             waits = did == 'left' and 'waits until' in said and any(word != 'ok' and f == os.path.normcase(real) for word, f in self.dirs(now[skill]))   # it comes with the version
             refused = waits or did == 'left' and place not in self.addressed(name, args) and (code and 'Nothing was changed' in said or self.after_break and 'Left alone: ~/' + '/'.join(NAMES[place]) in said)   # where nothing could be put into the places asked for, the others stay too
-            if may is not None and did not in may and not refused and not (self.unfinished(status, said) and (did == 'left' or ta[1] is None)) and not self.obstacle and not self.muted:   # a silent start is held against one that is not, in together_silent
+            there = did == 'left' and 'fork' in self.lies.get(place, '') and b[0] == 'git' and tb[1] in self.versions and tb[2] == len(self.versions[tb[1]])   # a clone of a fork that has the newest version already
+            if may is not None and did not in may and not refused and not there and not (self.unfinished(status, said) and (did == 'left' or ta[1] is None)) and not self.obstacle and not self.muted:   # a silent start is held against one that is not, in together_silent
                 self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}): {did}, but by the promises: {" or ".join(may)}')
         self.lost(name, after, row)
         self.beyond(name, row, now)
