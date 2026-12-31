@@ -15,7 +15,8 @@ mended.
 
 - A new version of a skill is not installed on the day it comes out, but when it has lain on the site unchanged for some days: 2 unless you choose otherwise. If
   somebody hacks a skill and that is noticed in this time, the hacked version never reaches you.
-- The program renews itself in the same way, from this repository, always after 2 days. `skill-refresher status` says which version you have.
+- The program renews itself in the same way, from this repository, always after 2 days. `skill-refresher status` says which version you have and, while a
+  new one waits, until when, with a link to what has changed.
 - The days are counted by the site's own log, which an author cannot forge, and every file is checked against the site's checksums.
 
 ## What this does not guard against
