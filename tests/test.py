@@ -4419,8 +4419,10 @@ def a_refusal_leaves_it_as_it_was():
     h.path('no-tasks').write_text('')
     h.sleeps()
     h.do('enable', 'demo', '--safe-days', '9')
+    # launchd lets go of the old task before it is asked for the new one; it takes the file again at the next login
     check('its task had been disabled: all stays, and it is said that nothing is updated', h.code == 1 and "the scheduler refused the task. demo stays as it was. Its former task is disabled in the system's scheduler, or gone, so nothing is updated.\n" in h.out
-          and h.state() == was and len(h.tasks()) == 1, (h.out, was, h.state()))
+          and h.state() == was and (h.path('Library/LaunchAgents', f'{NAME}.demo.plist').is_file() if MAC else len(h.tasks()) == 1),
+          (h.out, was, h.state(), h.tasks()))
     h.path('no-tasks').unlink()
     h.do('enable', 'demo')
     check('later it goes on', h.code == 0 and 'are enabled again' in h.out, h.out)
