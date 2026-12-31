@@ -89,8 +89,8 @@ esac
 }
 
 
-def patched(version=None, web=None, stubs=True):
-    """stubs: with a made-up scheduler; on macOS and Linux it is in PATH."""
+def patched(version=None, web=None, stubs=True, wait=None):
+    """stubs: with a made-up scheduler; on macOS and Linux it is in PATH. wait: so many days in place of two."""
     t, web = SCRIPT.read_text(encoding='utf-8'), web or world.web
     was = {"$Web = 'https://'": f"$Web = '{web}'{TASKS if stubs else ''}"} if WINDOWS else {'\nWEB=https://\n': f'\nWEB={web}\n'}
     if WINDOWS and stubs:
@@ -105,6 +105,8 @@ def patched(version=None, web=None, stubs=True):
         was.update({"$AwayTo = \"$([Environment]::GetFolderPath('LocalApplicationData'))\\Temp\"": '$AwayTo = $env:SR_AWAY'} if WINDOWS else {'\nAWAY=/var/tmp ': '\nAWAY=$SR_AWAY '})
         if not WINDOWS:   # where git may lie although PATH does not say so: see without_git
             was['PATH=$PATH:/opt/homebrew/bin:/usr/local/bin '] = 'PATH=$PATH${SR_PATH-:/opt/homebrew/bin:/usr/local/bin} '
+    if wait is not None:
+        was.update({'\n$Wait = 2 ': f'\n$Wait = {wait} '} if WINDOWS else {'\nWAIT=2 ': f'\nWAIT={wait} '})
     for k, v in was.items():
         assert t.count(k) == 1, k
         t = t.replace(k, v)
@@ -648,6 +650,30 @@ def the_skill_is_gone():
     h.daily()
     check('a skill removed by its author stays as it is', h.has(AGENTS, LATER) and h.code == 0 and h.tasks())
     check('status says so', 'removed it' in h.do('status'), h.out)
+    REASON = 'there is no such skill at GitHub: maker/skills, folder skills/demo: its author has removed it, or has moved it and it is not certain where. Nothing was changed.'
+    was = h.state()
+    h.path('.claude').mkdir()
+    for programs in (), ('claude-code',), ('--all',):
+        h.do('install', PAGE, *programs)
+        check(f'install {" ".join(programs) or "without programs"} refuses with the reason', h.code == 1 and h.out == f'{NAME}: {REASON}\n' and h.state() == was, h.out)
+    out = h.talk(args=('install', PAGE))
+    check('and asks a person nothing', h.code == 1 and REASON in out and 'Where to install' not in out, out)
+    r.push({'skills/demo/README.md': 'moved out'})
+    h.do('install', PAGE)
+    check('the folder is there, but no skill in it: the same', h.code == 1 and h.out == f'{NAME}: the folder skills/demo at GitHub: maker/skills has no SKILL.md, so it is no skill. Nothing was changed.\n', h.out)
+    r.push({'skills/demo/README.md': None})
+    world.instead = lambda asked: (503, b'down') if re.search(r'git/trees/HEAD\?', asked) else None   # whether it has moved
+    h.do('install', PAGE)
+    check('no answer is no reason', h.code == 1 and 'did not answer' in h.out and 'removed' not in h.out, h.out)
+    world.instead = None
+    r.push({k.replace('skills/', 'other/', 1): v for k, v in under('skills/demo', LATER).items()})
+    h.do('install', PAGE)
+    check('it has only moved: where to install it is asked', h.code == 1 and 'where to install demo? Name the programs' in h.out and 'removed' not in h.out, h.out)
+    h.do('install', PAGE, 'claude-code')
+    check('and it is installed, although the address is the old one', h.code == 0 and h.has(CLAUDE, LATER) and h.state()['there'] == 'other/demo', (h.out, h.state()))
+    wipe(h.path('.claude'))
+    r.push(under('other/demo', {k: None for k in LATER}))
+    h.daily()
     world.asked.clear()
     h.daily()
     check('and it costs one request a day', len([a for a in world.asked if NAME not in a]) == 1, world.asked)
@@ -2282,6 +2308,96 @@ def what_status_says_of_the_time():
     wipe(h.path(AGENTS, 'demo'))
     h.daily(2.1)
     check('the folder is gone and the wait is over: no date that has passed', 'waits until' not in h.do('status') and 'it is in no folder now' in h.out, h.out)
+
+
+LONG_AGO, PERHAPS = 'The last check was more than a week ago.', ' Perhaps this computer has been off since, or the scheduler does not start its task.'
+
+
+@scenario
+def a_last_check_long_ago():
+    day = lambda n: str(datetime.date.today() - datetime.timedelta(n))
+    remark = lambda h: [line.strip() for line in h.do('status').splitlines() if LONG_AGO in line]
+    h, r = on()
+    known = h.state()
+    for n in 0, 7, -30:
+        h.edit(checked=day(n))
+        check(f'checked {n} days ago: nothing is remarked', remark(h) == [], h.out)
+    h.edit(checked=day(9), day=day(9))
+    said = remark(h)
+    check('more than a week ago: status says so, and what helps', len(said) == 1 and re.fullmatch(re.escape(f'{LONG_AGO}{PERHAPS} To check now and make its task anew: ') + '.*enable demo', said[0]) and f'; last checked {day(9)}\n    {LONG_AGO}' in h.out, h.out)
+    task = h.path('.tasks', h.tasks()[0])
+    task.write_text('no good')
+    r.push({'skills/demo/new.txt': 'x'})
+    world.later(3)
+    h.do('enable', 'demo')
+    check('and that does it: checked at once, and the task is made anew', h.code == 0 and h.has(AGENTS, {'new.txt': 'x'}) and h.state()['checked'] == day(0) and task.read_text() != 'no good' and remark(h) == [], (h.out, h.state()))
+    h.edit(checked='', day=day(9))
+    check('without a day of the check that of the start counts', len(remark(h)) == 1 and f'last checked {day(9)}' in h.out, h.out)
+    h.edit(checked=day(9), error='GitHub did not answer, or there is no network')
+    said = remark(h)
+    check('the last start had no answer: that is the reason already', len(said) == 1 and said[0].startswith(f'{LONG_AGO} To check now and make its task anew: ') and 'not finished, it will be tried again by itself: GitHub did not answer' in h.out, h.out)
+    h.edit(error='')
+    h.sleeps()
+    check('its task is disabled: what helps is said once, by that', remark(h) == [] and h.out.count('enable demo') == 1 and "disabled in the system's scheduler, or gone" in h.out, h.out)
+    h.do('enable', 'demo')
+    r.push(under('skills/demo', {k: None for k in (*V1, 'new.txt')}))
+    h.daily()
+    h.edit(checked=day(9))
+    said = remark(h)
+    check('its author has removed it: the command asks, but no task is promised', len(said) == 1 and re.fullmatch(re.escape(f'{LONG_AGO}{PERHAPS} To check now: ') + '.*enable demo', said[0]), h.out)
+    h.do('enable', 'demo')
+    check('and it does ask', h.code == 1 and 'its author has removed it' in h.out and 'Nothing was changed.' in h.out, h.out)
+    h, r = on()
+    wipe(h.path(AGENTS, 'demo'))
+    h.daily()
+    h.edit(checked=day(9))
+    check('it is in no folder: no command that would be refused', remark(h) == [LONG_AGO + PERHAPS] and 'it is in no folder now' in h.out and 'enable demo' not in h.out, h.out)
+
+
+@scenario
+def what_status_says_of_the_program():
+    old, new = program(), program('0.90.0')
+    link = f'https://github.com/Elexort/{NAME}/commits/main/{SCRIPT.name}'
+    h, r = Home(), two_versions(5)
+    own = world.repo(f'Elexort/{NAME}', {SCRIPT.name: old.read_bytes()}, id=OWN_ID)
+    last = lambda: h.do('status').rpartition('\n\n')[2]
+    h.put(AGENTS, V1)
+    h.do('enable', PAGE, script=old)
+    check('before the first daily start: its version', last() == f'{NAME} {VERSION}\n', h.out)
+    h.daily()
+    check('nothing new: the same', h.state('.program') and last() == f'{NAME} {VERSION}\n', h.out)
+    own.push({SCRIPT.name: new.read_bytes()})
+    h.daily()
+    until = time.strftime('%Y-%m-%d %H:%M', time.localtime(int(h.state('.program')['seen']) + 2 * 86400 - 10800))
+    world.asked.clear()
+    waits = last()
+    check('a new version waits: until when, and where to see what has changed', waits == f'{NAME} {VERSION}: a new version waits until {until}. What has changed: {link}\n', h.out)
+    check('no host is asked for it', not world.asked, world.asked)
+    check('the skill is up to date all the same', 'up to date; the wait is' in h.out, h.out)
+    seen = h.state('.program')['seen']
+    h.edit('.program', seen=str(int(seen) - 9 * 86400))
+    check('it has waited long enough', last() == f'{NAME} {VERSION}: a new version has waited long enough and comes at the next check. What has changed: {link}\n', h.out)
+    h.edit('.program', seen=seen)
+    # A person fetches it from the web meanwhile.
+    h.do('enable', PAGE, script=new)
+    check('it has come by another way: nothing waits any more', h.state('.program')['waiting'] and last() == f'{NAME} 0.90.0\n', h.out)
+    own.push({SCRIPT.name: old.read_bytes()})
+    h.daily()
+    h.daily(2.1)
+    refused = f'the latest version cannot be installed: it is broken, or older than this one; waiting for the next one. What has changed: {link}\n'
+    check('an older one is refused, and that is said', h.installed().read_bytes() == new.read_bytes() and last() == f'{NAME} 0.90.0: {refused}', h.out)
+    own.push({SCRIPT.name: program('0.91.0').read_text(encoding='utf-8')[:-200]})
+    h.daily()
+    check('another one waits anew', f'{NAME} 0.90.0: a new version waits until ' in last(), h.out)
+    h.daily(2.1)
+    check('half a file is refused too', last() == f'{NAME} 0.90.0: {refused}', h.out)
+    check('the dialogue does not speak of it', 'cannot be installed' not in h.talk() and link not in h.out, h.out)
+    h.do('disable', 'demo')
+    check('with no skill enabled nothing is checked, so nothing is said', last() == f'{NAME} 0.90.0\n' and 'not enabled for any skill yet' in h.out, h.out)
+    h.do('enable', PAGE)
+    own.push({SCRIPT.name: new.read_bytes()})
+    h.daily()
+    check('and when the installed one is the latest again, nothing either', last() == f'{NAME} 0.90.0\n', h.out)
 
 
 @scenario
@@ -5982,7 +6098,7 @@ def dialogue():
     out = SHOWN['only similar'] = h.talk('1', '1')
     check('one that is not proved is offered as similar, with a warning, and a copy is not replaced without a yes', 'only similar' in out and '\nWhere to install demo and enable updates?\n' in out and ') Universal   will replace another skill of this name; the folder' in out and h.has(AGENTS, {'SKILL.md': changed}) and not h.state(), out)
     h = Home()
-    check('without a skill it says so', 'No skills were found' in h.talk() and h.code == 0 and not h.root.exists(), h.out)
+    check('without a skill it says so, and where it has looked', 'No skills were found in the folders of known programs. Only the folders in your home folder are looked at, not those of single projects. Install a skill first' in h.talk() and h.code == 0 and not h.root.exists(), h.out)
 
 
 @scenario

@@ -1760,6 +1760,7 @@ function Find-Moved {
     $X.there = $found[0]
     , (Get-List 'HEAD' $X.there)
 }
+$Removed = 'its author has removed it, or has moved it and it is not certain where'
 function Update-Knowledge {   # asks what is new. $false: no answer
     $X.error = ''
     if (-not (Get-Refs)) { if ($G.Code -in 401, 404) { $X.Commit = '' } else { return $false } }
@@ -1777,7 +1778,7 @@ function Update-Knowledge {   # asks what is new. $false: no answer
                 $touch = ''; $found = Find-Moved
                 if ($null -eq $found) { return $false }
                 if ($false -ne $found) { $list = $found }
-                elseif (-not $list.Count) { $gone = 'its author has removed it, or has moved it and it is not certain where' }
+                elseif (-not $list.Count) { $gone = $Removed }
             }
         } elseif ($G.Code -eq 404) { $gone = 'the repository is no longer there'; $X.Commit = '' } else { return $false }
         $X.gone = $gone; $X.touched = if ($gone -or $X.Commit -ne $first) { '' } else { $touch }
@@ -2979,11 +2980,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         # to be installed at once. If the skill is enabled already, the new folder gets what the others have, and what waits goes on waiting
         $G.Fresh = $G.Placing -and -not $wasEnabled -and ($G.Bring -or -not $G.FromThere)
         if (-not (Update-Knowledge)) { Stop-NoAnswer }
-        $in = if ($X.path) { ", folder $(Get-Shown $X.path)" }
-        if ($X.gone) { throw "there is no such skill at $(Get-Label)$($in): $($X.gone). Nothing was changed." }
-        if ($X.refused -and -not (Test-Skill $X.Now)) {
-            throw "the folder $(if ($X.path) { Get-Shown $X.path } else { 'of the repository' }) at $(Get-Label) has no SKILL.md, so it is no skill. Nothing was changed."
-        }
+        if ($X.gone -or ($X.refused -and -not (Test-Skill $X.Now))) { Stop-Unchanged (Get-NoneThere) }
         if (-not $X.dir) {
             if ($wasEnabled -and -not $X.Unasked) { $X.days = $days; Save-State }   # so that status does not call it up to date
             Stop-NoneThere
@@ -3035,6 +3032,10 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         $G.AnyMoved = [bool]($G.Moved + @($G.ToldThen | Where-Object { $_.Skill -eq $X.Skill })); $G.Odd += @(Show-Moved)
     } finally { if ($held) { Resume-Break }; Unlock-Folder; if ($locked -and -not (Test-File "$folder\state")) { try { Remove-Folder $folder } catch { } } }
 }
+function Get-NoneThere {   # why there is no skill at the address in hand
+    if ($X.gone) { "there is no such skill at $(Get-Label)$(if ($X.path) { ", folder $(Get-Shown $X.path)" }): $($X.gone)" }
+    else { "the folder $(if ($X.path) { Get-Shown $X.path } else { 'of the repository' }) at $(Get-Label) has no SKILL.md, so it is no skill" }
+}
 function Get-Unlike($Folder) {   # names the files there that are not as in the version. No host is asked, and whether one was edited or damaged nobody can tell
     $odd = @(); $bad = @()
     foreach ($e in $X.file) {
@@ -3063,12 +3064,14 @@ function Get-Outcome {   # what a person wants to know about a skill, in a line
     elseif ($X.error -like '!*') { "not finished: $($X.error.Substring(1))" }
     elseif ($X.error) { "not finished, it will be tried again by itself: $($X.error)" }
     elseif ($X.missing) { "$(if ($X.other) { 'none of its copies can be updated' } else { 'it is in no folder' }) now; after a month its updates are disabled by themselves" }
-    elseif ($X.waiting -and $X.refused) { "the latest version cannot be installed: $($X.refused); waiting for the next one" }
-    elseif ($X.waiting -and "$($X.seen)" -eq '0') { 'not finished, it will be tried again by itself: it was broken off' }
-    elseif ($X.waiting -and (Get-Now) -ge (Get-WaitEnd)) { 'a new version has waited long enough and comes at the next check' }
-    elseif ($X.waiting) { "a new version waits until $(Get-Text (Get-WaitEnd) 'yyyy-MM-dd HH:mm')" }
-    elseif (@($X.dir | Where-Object { $_.Was -ne 'ok' })) { 'not finished, it will be tried again by itself: it was broken off' }
+    elseif ($X.waiting -and ($X.refused -or "$($X.seen)" -ne '0')) { Get-WhatWaits }
+    elseif ($X.waiting -or (Get-Unfinished)) { 'not finished, it will be tried again by itself: it was broken off' }
     else { 'up to date' }
+}
+function Get-WhatWaits {   # how it stands with the version that waits, be it of a skill or of the program itself
+    if ($X.refused) { "the latest version cannot be installed: $($X.refused); waiting for the next one" }
+    elseif ((Get-Now) -ge (Get-WaitEnd)) { 'a new version has waited long enough and comes at the next check' }
+    else { "a new version waits until $(Get-Text (Get-WaitEnd) 'yyyy-MM-dd HH:mm')" }
 }
 # the same as a sentence
 function Get-Standing {
@@ -3365,6 +3368,9 @@ function Install-Skill {   # install: the address is $target, the names of progr
     if ($toAll) { $G.Meant += @(Get-Installable | ForEach-Object { $_.Name }); $G.Everywhere = $true }
     Read-Address $target
     Show-Busy 'Checking the address'; Set-NewName; Resume-Skill $X.Skill
+    if ($X.NoSkillNow) {   # before anybody is asked for programs
+        $why = Get-Deleted; if ($null -eq $why) { Stop-Unchanged (Get-WhyNot) } elseif ($why) { Stop-Unchanged $why }
+    }
     if ($G.Meant) {
         Set-Targets; if (-not (Test-Targets)) { Stop-Unchanged (Get-WhyNot) }
         if (-not $G.Free) { Write-Out -Bad $G.Taken; Stop-Unchanged "$($X.Skill) was not installed" }
@@ -3410,7 +3416,7 @@ function Set-NewName {   # the skill at the address, by one way for enable and i
     $now = Get-List 'HEAD' $X.path
     if ($null -eq $now) { Stop-Unchanged $(if ($G.Cut) { Get-TooMany } else { Get-WhyNot }) }
     if (-not (Test-Skill $now)) {   # the address of before it was moved
-        $s = Get-EnabledFrom; if ($null -eq $s) { Stop-Unchanged (Get-WhyNot) }; if ($s) { $X.Skill = $s; return }
+        $s = Get-EnabledFrom; if ($null -eq $s) { Stop-Unchanged (Get-WhyNot) }; if ($s) { $X.Skill = $s; $X.NoSkillNow = $true; return }
         if (Test-ByFolder $now) { return }
     }
     if (-not $now.Count) {
@@ -3421,9 +3427,7 @@ function Set-NewName {   # the skill at the address, by one way for enable and i
     }
     if (-not (Test-Skill $now)) {   # the page of a whole collection, perhaps of one skill
         $names = @(Get-FoldersIn $now)
-        if (-not $names) {
-            Stop-Unchanged "the folder $(if ($X.path) { Get-Shown $X.path } else { 'of the repository' }) at $(Get-Label) has no SKILL.md, so it is no skill"
-        }
+        if (-not $names) { Stop-Unchanged (Get-NoneThere) }
         if ($command -eq 'enable' -and $names.Count -gt 1) {   # the one that is installed
             $mine = @(Get-Skills); $both = @($names | Where-Object { ($_ -split '/')[-1] -in $mine }); if ($both.Count -eq 1) { $names = $both }
         }
@@ -3493,6 +3497,20 @@ function Test-MovedHere($Noted) {
         $now = Get-List 'HEAD' $X.there; if ($null -eq $now) { return $(if ($G.Cut) { $false } else { $null }) }
         if (Test-Skill $now) { return $false }
         $now = Find-Moved; if ($null -eq $now) { return $null }; [bool]$now -and "$($X.there)" -eq $in
+    } finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }
+}
+# The skill in hand is enabled from the address, and none is there now: why, or '' if its author has only moved it. Found out as Update-Knowledge does.
+# $null: no answer
+function Get-Deleted {
+    $keep = $X.Clone(); $n = Get-Noted
+    try {
+        $X.Clear(); foreach ($k in @($n.Keys)) { $X[$k] = $n[$k] }
+        if ($null -eq (Get-Moment '') -and -not $G.Cut) { return $null }
+        $now = Get-List 'HEAD' $X.there; if ($null -eq $now) { return $(if ($G.Cut) { '' } else { $null }) }
+        if (Test-Skill $now) { return '' }
+        $found = Find-Moved; if ($null -eq $found) { return $null } elseif ($found) { return '' }
+        $X.gone = if ($now.Count) { '' } else { $Removed }
+        Get-NoneThere
     } finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }
 }
 # the skill that was enabled from another folder and has been moved to this one since the last check; '' if there is none, $null: no answer
@@ -4017,6 +4035,7 @@ function Show-Status {
         Write-Out (Get-Rows $s), "    updated from $(Get-Label)$(if ($X.there) { ", folder $(Get-Shown $X.there)" })",
             "    $(if (-not $G.Instead[$s]) { "$(Get-Outcome); " })the wait is $($X.days) $(Get-DayWord); last checked $(
                 if ($X.checked) { $X.checked } elseif ($X.day) { $X.day } else { 'never' })"
+        Write-Out @(Get-LongAgo | ForEach-Object { "    $_" })
         if ($X.host -eq 'github.com' -and $X.changed) {
             Write-Out "    $(
                 if (@($X.dir | Where-Object { $_.Was -eq 'ok' })) { 'the last update' } else { 'the new version' }
@@ -4030,7 +4049,22 @@ function Show-Status {
             if (Test-LinkAt $d.Path) { continue }; foreach ($m in @(Get-StillAway $d.Path)) { Write-Out "    $(Get-MovedText $d.Path $m.Names $m.To)" }
         }
     }
-    Write-Out '', "$Name $Version"
+    Write-Out '', "$Name $Version$(if ($on) { Get-OwnNews })"   # with no skill enabled there is no next check
+}
+function Get-LongAgo {   # the remark on a last check more than a week ago. Of a task that is off the row has said it, and what helps
+    $seen = if ($X.checked) { $X.checked } else { $X.day }
+    if (-not $seen -or [string]::CompareOrdinal($seen, (Get-Text ((Get-Now) - 7 * $Day) 'yyyy-MM-dd')) -ge 0 -or (Test-Asleep $X.Skill)) { return }
+    # An error says the reason itself. Enable-Skill refuses a skill that is in no folder. One that its author has removed it asks for, but makes no
+    # task unless it is back.
+    $why = if (-not $X.error) { ' Perhaps this computer has been off since, or the scheduler does not start its task.' }
+    $helps = if (-not $X.missing) { " To check now$(if (-not $X.gone) { ' and make its task anew' }): $(Get-How enable $X.Skill)" }
+    "The last check was more than a week ago.$why$helps"
+}
+function Get-OwnNews {   # to stand behind the version: what the daily starts have noted of a new one of the program itself. No host is asked
+    # the one that is noted may have come from the web since
+    if (-not (Read-State $Itself) -or -not $X.waiting -or $X.waiting -eq (Get-FileBlob $Self)) { return }
+    $X.days = $Wait; if ($X.refused) { $X.refused = 'it is broken, or older than this one' }
+    ": $(Get-WhatWaits). What has changed: https://github.com/$Owner/$Name/commits/main/$Name.ps1"
 }
 # Whatever moment it is killed at, "leaving" is still there, the state under another name, and the next command goes on from it: without it nobody
 # would know of the task, nor of what was broken off. Returns what to say if the skill is in none of its folders.
@@ -4588,7 +4622,7 @@ function Start-Talk {
         Find-WhereTheyLie; $on = @(Get-Enabled); $G.Picked = @(); $G.GoesTo = @()
         $mine = [string[]]@($G.Lie.Keys | Where-Object { @($G.Lie[$_] | Where-Object { $_.Word -ne 'comes' }) })
         [Array]::Sort($mine, [StringComparer]::OrdinalIgnoreCase); $G.Mine = $mine
-        if (-not $mine) { Write-Out 'No skills were found in the folders of known programs. Install a skill first, then start this again.'; return }
+        if (-not $mine) { Write-Out 'No skills were found in the folders of known programs. Only the folders in your home folder are looked at, not those of single projects. Install a skill first, then start this again.'; return }
         if ($mine.Count -gt 20 -and -not $all) {
             New-Question "Installed skills: $($mine.Count), with automatic updates enabled: $(@($G.State.Values | Where-Object { $_ -eq 'enabled' }).Count)."
             Add-Row 'Show all skills, to choose among them'; Add-Row 'Enable automatic updates for all skills'

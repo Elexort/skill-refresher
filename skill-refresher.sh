@@ -1568,6 +1568,7 @@ moved() {   # to where has its author moved the skill? Sets there and $T/now. 1:
     IFS= read -r there < "$T/both"
     list HEAD "$there" "$T/now"
 }
+REMOVED="its author has removed it, or has moved it and it is not certain where"
 learn() {   # asks what is new. 2: no answer
     error=
     refs; case $? in 1) commit= ;; 2) return 2 ;; esac
@@ -1579,7 +1580,7 @@ learn() {   # asks what is new. 2: no answer
         current "$there" "$T/now"; case $? in
             0) is_skill "$T/now" || { moved; [ $? != 2 ] || return 2; }; gone= ;;
             2) return 2 ;;
-            1) moved; case $? in 0) gone= ;; 2) return 2 ;; *) gone="its author has removed it, or has moved it and it is not certain where" ;; esac ;;
+            1) moved; case $? in 0) gone= ;; 2) return 2 ;; *) gone=$REMOVED ;; esac ;;
             3) gone="the repository is no longer there" commit= ;;
         esac
         head=$commit touched=
@@ -2659,9 +2660,7 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
     # to be installed at once. If the skill is enabled already, the new folder gets what the others have, and what waits goes on waiting
     fresh=; [ -n "$was_enabled" ] || [ -z "$placing" ] || { [ -z "$bring" ] && [ -n "$from_there" ]; } || fresh=1
     learn || no_answer
-    [ -z "$gone" ] || die "there is no such skill at $(label)${path:+, folder $(shown "$path")}: $gone. Nothing was changed."
-    [ -z "$refused" ] || is_skill "$T/now" ||
-        die "the folder $(shown "${path:-of the repository}") at $(label) has no SKILL.md, so it is no skill. Nothing was changed."
+    [ -z "$gone" ] && { [ -z "$refused" ] || is_skill "$T/now"; } || die "$(none_there). Nothing was changed."
     if [ ! -s "$T/dir" ]; then
         [ -z "$was_enabled" ] || [ -n "$unasked" ] || { days=$was_days; save; }   # so that status does not call it up to date
         none_from_there
@@ -2707,6 +2706,10 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
     ok_ones | while IFS= read -r d; do [ -e "$d/.git" ] || unlike "$d" >> "$T/odd"; done
     any_moved=; [ ! -s "$T/moved" ] && ! told_of "$skill" || any_moved=1
     tell_moved >> "$T/odd"
+}
+none_there() {   # why there is no skill at the address in hand
+    if [ -n "$gone" ]; then echo "there is no such skill at $(label)${path:+, folder $(shown "$path")}: $gone"
+    else echo "the folder $(shown "${path:-of the repository}") at $(label) has no SKILL.md, so it is no skill"; fi
 }
 unlike() {   # unlike FOLDER: names the files there that are not as in the version. No host is asked, and whether one was edited or damaged nobody can tell
     cut -c 49- "$T/file" | hashed "$1" > "$T/is"
@@ -2791,12 +2794,14 @@ outcome() {   # what a person wants to know about a skill, in a line
     elif [ -n "$error" ]; then echo "not finished, it will be tried again by itself: ${error# }"
     elif [ -n "$missing" ]; then
         echo "$([ -s "$T/other" ] && echo "none of its copies can be updated" || echo "it is in no folder") now; after a month its updates are disabled by themselves"
-    elif [ -n "$waiting" ] && [ -n "$refused" ]; then echo "the latest version cannot be installed: $refused; waiting for the next one"
-    elif [ -n "$waiting" ] && [ "$seen" = 0 ]; then echo "not finished, it will be tried again by itself: it was broken off"
-    elif [ -n "$waiting" ] && [ "$(date +%s)" -ge "$(wait_ends)" ]; then echo "a new version has waited long enough and comes at the next check"
-    elif [ -n "$waiting" ]; then echo "a new version waits until $(date_of "$(wait_ends)" '+%Y-%m-%d %H:%M')"
-    elif unfinished; then echo "not finished, it will be tried again by itself: it was broken off"
+    elif [ -n "$waiting" ] && { [ -n "$refused" ] || [ "$seen" != 0 ]; }; then what_waits
+    elif [ -n "$waiting" ] || unfinished; then echo "not finished, it will be tried again by itself: it was broken off"
     else echo "up to date"; fi
+}
+what_waits() {   # how it stands with the version that waits, be it of a skill or of the program itself
+    if [ -n "$refused" ]; then echo "the latest version cannot be installed: $refused; waiting for the next one"
+    elif [ "$(date +%s)" -ge "$(wait_ends)" ]; then echo "a new version has waited long enough and comes at the next check"
+    else echo "a new version waits until $(date_of "$(wait_ends)" '+%Y-%m-%d %H:%M')"; fi
 }
 # the same as a sentence
 standing() {
@@ -3096,7 +3101,12 @@ install() {   # install: the address is in target, the names of programs in prog
 Nothing was changed."
     wrong=$(understand "$target") || die "$wrong. Nothing was changed."
     understand "$target"
-    busy "Checking the address"; name_new; bring_on "$skill"
+    busy "Checking the address"; name_new; no_skill_now=; is_skill "$T/now" || no_skill_now=1   # but one is enabled from there
+    bring_on "$skill"
+    [ -z "$no_skill_now" ] || {   # before anybody is asked for programs
+        wrong=$(deleted) || { IFS=: read -r _ limit < "$T/refusal"; die "$(why_not). Nothing was changed."; }
+        [ -z "$wrong" ] || die "$wrong. Nothing was changed."
+    }
     if [ -s "$T/meant" ]; then
         targets; survey || die "$(why_not). Nothing was changed."
         [ -s "$T/free" ] || { say_all < "$T/taken" >&2; die "$skill was not installed. Nothing was changed."; }
@@ -3150,7 +3160,7 @@ name_new() {   # the skill at the address, by one way for enable and install: se
     if ! is_skill "$T/now"; then   # the page of a whole collection, perhaps of one skill
         ! enabled_there || return 0
         within=$path; cut -c49- "$T/now" | sed -n 's,/SKILL\.md$,,p' > "$T/names"
-        [ -s "$T/names" ] || die "the folder $(shown "${path:-of the repository}") at $(label) has no SKILL.md, so it is no skill. Nothing was changed."
+        [ -s "$T/names" ] || die "$(none_there). Nothing was changed."
         if [ "$command" = enable ] && several "$T/names"; then   # the one that is installed
             skills > "$T/mine"; while IFS= read -r p; do ! grep -qxF "${p##*/}" "$T/mine" || echo "$p"; done < "$T/names" > "$T/both"
             [ "$(wc -l < "$T/both")" -ne 1 ] || cp "$T/both" "$T/names"
@@ -3423,16 +3433,32 @@ enabled_from_here() {
     }
     return "$(head -n 1 "$T/moved_here")"
 }
-moved_here() (   # is the folder in hand, another one than the state has, that of the same skill? 1: no, 2: no answer, $T/refusal has whose
-    asked_in=$path main_t=$T; mkdir -p "$T/aside"; cp "$T"/tree.* "$T/aside" 2>/dev/null; T=$T/aside S=$ROOT/$skill
+# aside: for a process of its own, which looks for the skill in hand by its state, and leaves what is in hand as it is. If it ends with 2, no answer,
+# $T/refusal has whose. 1: there is no state
+aside() {
+    main_t=$T; mkdir -p "$T/aside"; cp "$T"/tree.* "$T/aside" 2>/dev/null; T=$T/aside S=$ROOT/$skill
     trap 'k=$?; cp "$T"/tree.* "$main_t" 2>/dev/null; [ $k != 2 ] || echo "$host:$limit" > "$main_t/refusal"' EXIT   # no list is asked for twice
-    load "$S" || exit 1
+    load "$S"
+}
+moved_here() (   # is the folder in hand, another one than the state has, that of the same skill? 1: no, 2: no answer
+    asked_in=$path; aside || exit 1
     moment '' "$T/all"; [ $? != 2 ] || [ -n "$cut_short" ] || exit 2
     list HEAD "$asked_in" "$T/then"   # no skill is there now: it is the address of before it was moved
     case $? in 0) is_skill "$T/then" || exit 0 ;; 1) exit 0 ;; *) [ -z "$cut_short" ] || exit 1; exit 2 ;; esac
     list HEAD "$there" "$T/now"; case $? in 0) ! is_skill "$T/now" || exit 1 ;; 1) ;; *) [ -z "$cut_short" ] || exit 1; exit 2 ;; esac
     moved || exit $?
     alike_names "$there" "$asked_in"
+)
+# The skill in hand is enabled from the address, and none is there now: says why, unless its author has only moved it. Found out as learn does. 2: no answer
+deleted() (
+    aside || exit 0
+    moment '' "$T/all"; [ $? != 2 ] || [ -n "$cut_short" ] || exit 2
+    list HEAD "$there" "$T/now"; listed=$?
+    [ $listed != 2 ] || { [ -z "$cut_short" ] || exit 0; exit 2; }
+    ! is_skill "$T/now" || exit 0
+    moved; case $? in 0) exit 0 ;; 2) exit 2 ;; esac
+    gone=; [ $listed = 0 ] || gone=$REMOVED
+    none_there
 )
 # the source in hand, so that it is not taken for the one until now
 source_apart() { if same_repository && ! enabled_from_here; then source_in_full; else label; fi; }
@@ -3757,6 +3783,7 @@ status() {
         load "$ROOT/$skill" || { say "$skill: its state cannot be read. Enable its updates again: $(how enable $skill)"; continue; }
         say "$(row_of "$skill")" "    updated from $(label)${there:+, folder $(shown "$there")}"
         say "    $(row_tells || echo "$(outcome); ")the wait is $days $(day_or_days); last checked ${checked:-${day:-never}}"
+        long_ago "    "
         [ "$host" != github.com ] || [ -z "$changed" ] ||
             say "    $([ -n "$(ok_ones)" ] && echo "the last update" || echo "the new version"): https://github.com/$repo/compare/$changed"
         to_come "    "; left_alone "    "
@@ -3765,7 +3792,22 @@ status() {
             [ -L "$d" ] || still_away "$d" | while IFS='	' read -r _ names_then at_now; do say "    $(moved_away "$d" "$names_then" "$at_now")"; done
         done
     done < "$T/names_of_all"
-    say "" "$NAME $VERSION"
+    say "" "$NAME $VERSION$(own_news)"
+}
+# long_ago INDENT: the remark on a last check more than a week ago. Of a task that is off the row has said it, and what helps
+long_ago() {
+    seen_on=${checked:-$day}; [ -n "$seen_on" ] && ! grep -qxF "$skill" "$T/asleep" || return 0
+    [ "$(echo "$seen_on" | tr -d -)" -lt "$(date_of $(($(date +%s) - 7 * 86400)) +%Y%m%d)" ] || return 0
+    k=; [ -n "$error" ] || k=" Perhaps this computer has been off since, or the scheduler does not start its task."   # else the reason stands there
+    # enable refuses a skill that is in no folder. One that its author has removed it asks for, but makes no task unless it is back
+    [ -n "$missing" ] || k="$k To check now$([ -n "$gone" ] || echo " and make its task anew"): $(how enable "$skill")"
+    say "$1The last check was more than a week ago.$k"
+}
+own_news() {   # to stand behind the version: what the daily starts have noted of a new one of the program itself. No host is asked
+    # With no skill enabled there is no next check; and the one that is noted may have come from the web since.
+    [ -s "$T/names_of_all" ] && load "$ITSELF" && [ -n "$waiting" ] && [ "$waiting" != "$(blob "$SELF")" ] || return 0
+    days=$WAIT; [ -z "$refused" ] || refused="it is broken, or older than this one"
+    echo ": $(what_waits). What has changed: https://github.com/$OWNER/$NAME/commits/main/$NAME.sh"
 }
 # disable_it SKILL. Whatever moment it is killed at, "leaving" is still there, the state under another name, and the next command goes on from
 # it: without it nobody would know of the task, nor of what was broken off
@@ -4286,7 +4328,7 @@ talk() {
         blank_first=1; busy "Looking for installed skills"; skill= left_out= want_days= patient= all_meant=
         rm -rf "${T:?}"/found.* "${T:?}"/asked.*; for k in picked left wanted; do : > "$T/$k"; done
         where_they_lie; awk -F'\t' '$2 != "." && $3 != "comes" { print $1 }' "$T/lie" | sort -fu > "$T/mine"; count=$(wc -l < "$T/mine" | tr -d ' ')
-        [ "$count" -gt 0 ] || { say "No skills were found in the folders of known programs. Install a skill first, then start this again."; return 0; }
+        [ "$count" -gt 0 ] || { say "No skills were found in the folders of known programs. Only the folders in your home folder are looked at, not those of single projects. Install a skill first, then start this again."; return 0; }
         if [ "$count" -gt 20 ] && [ -z "$all_shown" ]; then
             enabled_ones > "$T/on"
             question "Installed skills: $count, with automatic updates enabled: $(grep -c "$TAB[.]${TAB}enabled$TAB" "$T/lie")."
