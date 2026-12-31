@@ -12,4 +12,4 @@ Done: all five in both scripts, tests, `docs/testing.md` (went in with 7daa324).
 
 Review: two looks (agent ae6e76c09245324bb), all settled; left as debt: the line "To have them again: … enable" in status when the whole folder has gone (`unlike`).
 
-Left: both whole suites (logs in %TEMP%\sbml: full-w.log, full-l.log), report. For the report: lines for ARCHITECTURE, README, SECURITY.md.
+Both whole suites have passed at c8adbba (Windows 1941 checks, WSL with the shell and awk of macOS 1952). Left: nothing but the report.
