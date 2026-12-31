@@ -39,7 +39,8 @@ What has to go and is not certainly the author's moves to the folder for tempora
 
 ## After their yes to `main`
 
-Before they read them, bring `work/second-version/dialogue-ru.md` and `readme-draft-ru.md` in line: the second is that of 29 December, without moving, the site's log and what `add` does with an address. Merge, push, look at GitHub's run (the commands of README for `install` run against the real `main` there for the first time) and at its bar of languages (the two scripts only: `.gitattributes`), delete the branch, tell them the command from README.
+Merge, push, look at GitHub's run (the commands of README for `install` run against the real `main` there for the first time) and at its bar of languages (the two scripts only: `.gitattributes`), delete the branch, tell them the command from README.
+**README with the developer** comes right after it (their words: «потом разберу README как закончим с текущей версией»): the Russian text to read is `work/second-version/readme-draft-ru.md`, the README of `3bb31de` part by part; what they change goes into `README.md`. If the dialogue changes something before, correct both. `dialogue-ru.md` is out of date and not needed any more: it goes with the folder.
 Then close `second-version` and `less-code`: move what is lasting out, delete the folders, `local/npx-skills` and `%TEMP%\answers` with them. Next is `first-real-use`, on the developer's word.
 
 **Owed:** rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md` and `local/test-in-wsl.sh`.
