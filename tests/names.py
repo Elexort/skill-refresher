@@ -11,7 +11,9 @@ takes an apostrophe inside double quotes for the beginning of a string, so what 
 The sh of macOS, bash 3.2, takes the ) of a pattern of case for the end of $( ), unless the pattern has its opening bracket too. unopened finds those.
 Its awk takes no comparison in a print but between brackets, for there a > is where to print to. compared finds those.
 
-wide finds the lines that are too long to be read."""
+wide finds the lines that are too long to be read.
+
+past finds what writes to the screen by a way of its own: whatever the dialogue has not counted spoils the erasing of the question before."""
 import re
 
 WIDTH = 160
@@ -152,6 +154,24 @@ def wide(text):
             yield f'line {n}, {len(line)} letters: {line.strip()[:60]}'
 
 
+# who may write to the screen itself; everybody else says, notes or asks
+WRITERS = {'say', 'ask', 'remark', 'screen_off', 'busy', 'calm', 'wipe', 'read_line',
+           'Write-Out', 'Write-Screen', 'Write-Remark', 'Show-Question', 'Show-Busy', 'Hide-Busy', 'Stop-Screen', 'Clear-Question', 'Read-Keys'}
+
+
+def past(text):
+    text = re.sub(r'(?m)(^|[ \t;])#(?![!}]).*', '', text)
+    f = ''
+    for n, line in enumerate(text.split('\n'), 1):
+        if m := re.match(r'(?:function )?([\w-]+)(?:\(\))? *(?:\(.*\) *)?[{(]', line):
+            f = m[1]
+        if f not in WRITERS and re.search(r'(?<![\w-])show(?= counted| <|;| *$)|> ?/dev/(?:tty|stdout|stderr)|\[Console\]::Write|\$Host\.UI\.Write|\bWrite-(?:Host|Screen)\b|\s-OfQ', line) \
+                and not line.startswith('$Frame ='):   # what Show-Busy draws
+            yield f'{f}, line {n}: {line.strip()[:120]}'
+        if re.match(r'[})]', line) or re.search(r'[})] *$', line) and not line.startswith(' '):
+            f = ''
+
+
 def hidden(text):
     text = re.sub(r"(?m)@'\n[\s\S]*?^'@|'[^'\n]*'|(?:(?<=\s)|^)#.*", lambda m: blank(m[0]), text)
     functions = list(re.finditer(r'(?m)^function ([\w-]+)(.*\{.*\} *$|[\s\S]*?^\})', text))
@@ -196,4 +216,4 @@ if __name__ == '__main__':
     import sys
     for script in sys.argv[1:]:
         text = open(script, encoding='utf-8').read()
-        print('\n'.join([*(hidden(text) if script.endswith('.ps1') else [*overwritten(text), *kept(text), *unopened(text), *compared(text)]), *wide(text)]))
+        print('\n'.join([*(hidden(text) if script.endswith('.ps1') else [*overwritten(text), *kept(text), *unopened(text), *compared(text)]), *wide(text), *past(text)]))

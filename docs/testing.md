@@ -58,6 +58,11 @@ returns the screen with `.code`, `.green` (what is painted), `.moved` (what the 
 an answer: `ESC`, `CTRL_C`, `UP`, or `when(text or file, keys)`, which waits for something else than a prompt. `cmd=` starts another
 command than the dialogue. The window is 300 columns wide, so that a paragraph is one line; `columns=60` shows how lines are broken. Open no window for a test: the person at the computer may be typing.
 
+What is returned is all that was written, although the program puts each question in the place of the last one: on macOS and Linux the raw stream has it, on Windows, where
+only the end can be read, `talk` sets `TERM=dumb`. The screen itself, at each question and at the end, is in `.screens`. `place(h, …)` is `talk` with the replacing on both systems;
+`narrow(columns, answer)` changes the width of the window before the answer. In every dialogue with the replacing, so in all of them on macOS and Linux, `terminal.py` looks (`wrong`)
+whether the lines that stood there before are whole, there is one question at most and none at the end, and no line of a former one is left.
+
 ## Traps
 
 - The tests change the script by replacing its constants `WEB` / `$Web`, the registry key and, on Windows, where it asks for the

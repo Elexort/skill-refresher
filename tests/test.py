@@ -11,13 +11,14 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hosts, names, terminal
 from hosts import wipe
-from terminal import CTRL_C, ESC, UP, when
+from terminal import CTRL_C, ESC, UP, narrow, when
 
 WINDOWS, MAC = os.name == 'nt', sys.platform == 'darwin'
 NAME = 'skill-refresher'
 OWN_ID = 1513520631
 HERE = pathlib.Path(__file__).resolve().parent.parent
 SCRIPT = HERE / (NAME + ('.ps1' if WINDOWS else '.sh'))
+VERSION = re.search(r'(?m)^VERSION=(.+)$', (HERE / f'{NAME}.sh').read_text(encoding='utf-8'))[1]
 WORK = pathlib.Path(tempfile.mkdtemp(prefix='sr-')).resolve()
 POWERSHELL = [os.path.expandvars(r'%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile', '-ExecutionPolicy', 'Bypass']
 KEY = f'sr-test-{os.getpid()}'   # in place of the user's real PATH
@@ -190,10 +191,13 @@ class Home:
         return self.out
 
     def talk(self, *answers, args=(), script=None, env=None, columns=300, cmd=None):
-        """At a terminal; returns what is on the screen at the end, the answers included. Whatever is not answered gets Esc."""
-        self.out = terminal.play(cmd or self.cmd(*args, script=script), answers, {**self.env(), **({'SR_WIDTH': str(columns)} if columns > 120 else {}), **(env or {})}, WORK, columns)
+        """At a terminal; returns all that was written there, the answers included. Whatever is not answered gets Esc. TERM=dumb: on Windows only the end can
+        be read, so nothing is replaced there but in the scenarios about that."""
+        self.out = terminal.play(cmd or self.cmd(*args, script=script), answers, {**self.env(), 'TERM': 'dumb' if WINDOWS else 'xterm', **({'SR_WIDTH': str(columns)} if columns > 120 else {}), **(env or {})}, WORK, columns)
         self.code = self.out.code
         quiet(self.out)
+        for at, what, screen in self.out.wrong:
+            check(f'the screen keeps to its rules, at question {at}: {what}', False, screen)
         return self.out
 
     def state(self, name='demo'):
@@ -3766,11 +3770,11 @@ def where_else_for_an_enabled_one():
     check('the first row of its menu leads to it, and it says that updates are enabled', '\n   1) Install into other programs\n   2) Change how long they wait\n   3) Disable automatic updates\n' in out and f'\nUpdates of demo are enabled where it is installed: Universal.\n{QUESTION}   1) Claude Code\n' in out and 'How many days' not in out, out)
     check('the new folder gets what the others have, and what waits goes on waiting', waits and h.has(CLAUDE, LATER | {'new.txt': None}) and h.state()['waiting'] == waits and not [a for a in asked if 'new.txt' in a], (out, asked))
     check('the end: into which it was put, and nothing of what has not changed', '\ndemo (Universal, Claude Code) ENABLED\nDone. Installed into: Claude Code. Automatic updates had been enabled before, from GitHub: maker/skills. A new version waits until ' in out, out)
-    out = h.talk('1', '1', '4', '1', '-1', '-1', '-1')
-    check('nowhere else and back lead to its menu, and change nothing', out.count('\n   1) Install into other programs\n') == 3 and 'Done' not in out and not h.path('.trae/skills').exists(), out)
+    out = h.talk('1', '1', '-1', '-1', '-1')
+    check('back leads to its menu and changes nothing; "Nowhere else" would do the same, so it is not there', 'Nowhere else' not in out and out.count('\n   1) Install into other programs\n') == 2 and 'Done' not in out and not h.path('.trae/skills').exists(), out)
     h.sleeps()
     out = h.talk('1', '2', '1')
-    check('its task was disabled: "will be"', '\n   1) Enable automatic updates again\n   2) Install into other programs\n' in out and '\nUpdates of demo will be enabled where it is installed: Universal, Claude Code.\n' in out and 'scheduler' not in h.do('status') and '(Universal, Claude Code, Antigravity) ENABLED' in h.out, (out, h.out))
+    check('its task was disabled: "will be", and no "Nowhere else" from this menu either', 'Nowhere else' not in out and '\n   1) Enable automatic updates again\n   2) Install into other programs\n' in out and '\nUpdates of demo will be enabled where it is installed: Universal, Claude Code.\n' in out and 'scheduler' not in h.do('status') and '(Universal, Claude Code, Antigravity) ENABLED' in h.out, (out, h.out))
     out = h.talk('1', '1', '1')
     check('once every program has it there is no such row', h.has('.trae/skills', LATER | {'new.txt': None}) and 'Install into other programs' not in h.talk('1'), (out, h.out))
     h.daily(2.1)
@@ -4020,6 +4024,11 @@ def where_to_install():
     check('installed and enabled', h.code == 0 and h.has(CLAUDE, LATER) and h.moved(CLAUDE) == FOREIGN and h.has('.gemini/config/skills', LATER) and not h.path(AGENTS).exists() and f'\ndemo (Claude Code, Antigravity) ENABLED\n{NOW} Installed into: Antigravity. The latest version is installed.\nReplaced in Claude Code: ' in out, out)
     out = h.talk('1', args=('install', PAGE))
     check('it is enabled already', '\nUpdates of demo are enabled where it is installed: Claude Code, Antigravity.\nWhere else to install it and enable updates?\n' in out and h.has(AGENTS, LATER), out)
+    check('so "Nowhere else" would do nothing, and is not there', 'Nowhere else' not in out, out)
+    wipe(h.path(AGENTS, 'demo'))
+    out = h.talk('3', args=('install', PAGE, '--safe-days', '7'))
+    check('but it is with another number of days', '\n   2) Choose all\n   3) Nowhere else\n' in out and h.state()['days'] == '7' and not h.path(AGENTS, 'demo').exists(), out)
+    h.talk('1', args=('install', PAGE))
     h.edit(days='5')
     out = h.talk(args=('install', PAGE))
     check('every program has it: no question', 'Where' not in out and h.code == 0 and h.state()['days'] == '5', out)
@@ -6050,7 +6059,7 @@ def dialogue_several():
     check('several: the days are asked once and count for those that are enabled too', out.count('How many days') == 1 and h.state()['days'] == h.state('second')['days'] == '4', out)
     check('the question names those that are chosen, and not which of them are enabled; what stands first is -1', '\nChosen skills: demo, lost, own, second. What to do with them?\n  -1) Back (or Esc)\n   1) Enable automatic updates\n   2) Disable automatic updates\n> ' in out, out)
     check('first all that needs no question, with a row for each that is newly enabled, then the unclear ones', re.search(r'> 4\n\ndemo \(Universal\) ENABLED\n    Automatic updates are enabled now, from GitHub: maker/skills\. Brought to the latest version: Universal\.\nsecond \(Universal\) ENABLED\n    New versions wait 4 days now, until now it was 9\. [^\n]*\n\nWhere to update lost from\?', out) and out.index('Where to update lost') < out.index('Where to update own'), out)
-    check('each can be skipped, after a wrong address too', not h.state('lost') and not h.state('own') and out.count('Skip this skill') == 2 and '\nDone. Automatic updates are enabled: demo (Universal), second (Universal).\n' in out, out)
+    check('each can be skipped, after a wrong address too', not h.state('lost') and not h.state('own') and out.count('Skip this skill') == 3 and '\nDone. Automatic updates are enabled: demo (Universal), second (Universal).\n' in out, out)
     h.do('disable', 'demo')
     out = h.talk('2 5', '1', '5', '5', '1', '7')
     check('of one after a group with a new one: only the wait has changed', '\nsecond (Universal) ENABLED\nDone. New versions wait 7 days now, until now it was 5. Automatic updates had been' in out and h.state('second')['days'] == '7' and h.state()['days'] == '5', out)
@@ -6080,6 +6089,113 @@ def dialogue_several():
     world.left = 60
     h.talk('7', '1', '2')
     check('and the next time it takes up the rest', all(h.state(n) for n in names), h.out)
+
+
+def place(h, *answers, **more):
+    """The same on a screen where the next question takes the place of the last one, on Windows too."""
+    return h.talk(*answers, env={'TERM': 'xterm', **more.pop('env', {})}, **more)
+
+
+def steps(out, n):
+    """The screens, of which there have to be so many."""
+    check(f'{n - 1} questions', len(out.screens) == n, '\n~~~~\n'.join(out.screens))
+    return (out.screens + [''] * n)[:n]
+
+
+def rows_of_menus(screen):
+    return len(re.findall(r'(?m)^ +-1\) ', screen))
+
+
+@scenario
+def in_one_place():
+    HEAD, DAYS = f'{NAME} {VERSION}', 'How many days to wait? From 0 to 30\n>'
+    def home():
+        h, r = with_programs()
+        h.path('.agents/.skill-lock.json').write_text('{"skills": {"demo": {"sourceUrl": "https://github.com/maker/skills.git", "skillPath": "skills/demo/SKILL.md"}}}')
+        world.repo(f'Elexort/{NAME}', {f'skills/{NAME}/SKILL.md': md(NAME, 'x')}, id=OWN_ID)
+        return h
+    h = home()
+    out = SHOWN['in one place'] = place(h, '1', '-1', '1', '9', 'x', '1', '-1', '1', '2')
+    first, where, back, again, wrong, wrong_too, days, back_again, _, offer, last, end = steps(out, 12)
+    check('the next question takes the place of the last one', first.startswith(f'{HEAD}\n\nInstalled skills found:\n') and where.startswith(f'{HEAD}\n\ndemo will be updated from GitHub: maker/skills\n\nUpdates of demo will be') and days.startswith(f'{HEAD}\n\nNew versions') and days.endswith(DAYS), (first, where, days))
+    check('going back leaves the screen as it was', back == first and again == where and back_again == where.replace('demo will be updated from GitHub: maker/skills\n\n', ''), (first, back, where, again, back_again))
+    check('wrong answers stay with their question', wrong == where + ' 9\nThere is no 9 in the list, so nothing was chosen. Type the numbers from the list.\n>' and wrong_too == wrong + ' x\nType the numbers from the list.\n>', (wrong, wrong_too))
+    done = f'{HEAD}\n\ndemo (Universal, Claude Code) ENABLED\nDone. '
+    check('results stay, the question before them goes', offer.startswith(done) and last.startswith(done) and 'Installed skills found' in last and 'Install this program as a skill' not in last and '\nThis program is installed now' in last, (offer, last))
+    check('after Exit they are the last thing on the screen', end.startswith(done) and end == last.partition('\n\nInstalled skills found')[0] + '\n', end)
+    out = place(h, '1', '3')
+    check('disabling', out.screens[2].startswith(f'{HEAD}\n\nDone. Automatic updates are disabled: demo.') and 'Installed skills' not in out.screens[-1] and h.state() is None, out.screens)
+    out = place(h, '1', '2', CTRL_C)
+    check('Ctrl+C: the question stays', re.search(re.escape(DAYS) + r' ?(\^C)?\n*$', out.screens[-1]) and rows_of_menus(out.screens[-1]) == 1, out.screens[-1])
+
+    h = home()
+    out = place(h, '?', ESC, '?', ESC, '1')
+    first, helped, after, helped_again, after_again, where, *_ = steps(out, 8)
+    check('?: the help, with the question inside it', '\n\nThese are the skills' in helped and '-1) Back to the question' in helped and 'Installed skills found' not in helped and helped_again == helped, helped)
+    check('then with the question that it is about', after == first.replace('\n\nInstalled', helped[len(HEAD):helped.index('\n\nIt is easier')] + '\n\nInstalled') and after_again == after, (first, after))
+    check('and it goes with that', 'These are the skills' not in where, where)
+    out = place(h, '?', '1', ESC)
+    first, helped, after, end = steps(out, 4)
+    check('the skill for agents out of the help: its result stays, and the question comes back', f'{HEAD}\n\n{NAME} (' in after and 'Installed skills found' in after and end.startswith(f'{HEAD}\n\n{NAME} (') and 'Installed skills' not in end, (after, end))
+    out = place(h, '?', '?', ESC)
+    check('once it is installed the help stands above the question at once, and only once', out.screens[1] == out.screens[2] and out.screens[1].count('These are the skills') == 1 and 'Or leave it to your agent' in out.screens[1] and 'Installed skills found' in out.screens[1], out.screens)
+
+    h = home()
+    out = h.talk('1', '1', ESC, env={'TERM': 'dumb'})
+    check('TERM=dumb: one under the other', [*re.findall('Installed skills|Where else|How many days', out.screens[-1])] == ['Installed skills', 'Where else', 'How many days', 'Where else', 'Installed skills'], out.screens[-1])
+    if not WINDOWS:
+        out = h.talk('1', '1', env={'TERM': ''})
+        check('and without TERM', [*re.findall('Installed skills|Where else|How many days', out.screens[-1])] == ['Installed skills', 'Where else', 'How many days', 'Where else', 'Installed skills'], out.screens[-1])
+    out = place(h, narrow(150, '1'), ESC, ESC)
+    first, where, back, end = steps(out, 4)
+    check('the window got narrower: that question stays, the next ones are replaced', all(x.count('Installed skills found') == n for x, n in zip(out.screens, (1, 1, 2, 1))) and all(x.count('Where else to install') == n for x, n in zip(out.screens, (0, 1, 0, 0))), out.screens)
+    check('and nothing of what stood there before is lost', not [w for w in terminal.wrong([([], terminal.THEIRS + x.split('\n')) for x in out.screens], True)], out.screens)
+    out = place(h, '1', ESC, columns=20)
+    check('a window in which lines are not broken: one under the other', out.screens[-1].count('Installed') == 2, out.screens[-1])
+
+
+@scenario
+def in_one_place_and_the_rest():
+    HEAD = f'{NAME} {VERSION}'
+    h, r = Home(), two_versions(5)
+    h.put(AGENTS, {'SKILL.md': md('own', 'x')}, 'own')
+    r.push({'tools/own/SKILL.md': md('own', 'x')}, ago=50)
+    far = 'https://github.com/maker/skills/tree/main/' + 'a-folder-with-a-long-name/' * 9 + 'own'
+    for width in 300, 80:
+        out = place(h, '1', far, 'https://example.com/a', 'https://github.com/maker/skills', ESC, ESC, columns=width)
+        first, source, wrong, other, days, back, after, end = steps(out, 8)
+        flat = lambda s: re.sub(r'\s+', ' ', s)
+        check(f'{width} columns. a wrong address: its reason stands above the question, which comes once more', 'has no skill own' in flat(wrong) and wrong.index('has no') < wrong.index('Where to update own') and rows_of_menus(wrong) == 1 and wrong.endswith(source[len(HEAD):]) and 'a-folder' not in other, (source, wrong, other))
+        check(f'{width} columns. the right one: it stands above the next question, and goes with it', 'It fits: GitHub: maker/skills, folder tools/own' in days and 'How many days' in flat(days) and back == source and after == first and end == HEAD + '\n', (days, back, after, end))
+    letters = 'д' * 90 + ' ' + 'x' * 60   # these take a place each, but there are some that take none
+    out = place(h, letters, letters + 'x' * 87, '1' + ' ' * 77, ESC, ESC, columns=80)
+    check('an answer of several lines, one that fills the line to its edge', out.screens[-2].count('Installed skills') == 1 and not out.wrong, (out.wrong, out.screens))
+
+    h, r = Home(), two_versions(5)
+    world.catalogue = [('demo', 'maker/skills', 300)]
+    h.put(AGENTS, V1)
+    for n in 'lost', 'own':
+        h.put(AGENTS, {'SKILL.md': md(n, 'x')}, n)
+    r.push({'tools/own/SKILL.md': md('own', 'x')}, ago=50)
+    out = SHOWN['in one place: several'] = place(h, '1 2 3', '2', '1', 'https://github.com/maker/skills', '2')
+    days, lost, own, offer = out.screens[1:5]
+    done = f'{HEAD}\n\ndemo (Universal) ENABLED\n    Automatic updates are enabled now, from GitHub: maker/skills. Brought to the latest version: Universal.\n'
+    check('several: a question comes between the results and goes again', lost.startswith(done + '\nWhere to update lost from?') and own.startswith(done + '\nWhere to update own from?') and 'lost' not in own, (lost, own))
+    check('and the results stand one under the other', offer.startswith(done + 'own (Universal) ENABLED\n    Automatic updates are enabled now, from GitHub: maker/skills.') and '\nDone. Automatic updates are enabled: demo (Universal), own (Universal).\nNot enabled, because no source was chosen: lost.\n' in offer and 'It fits' not in offer, offer)
+
+    h, r = with_programs(copies=[])
+    out = SHOWN['in one place: install'] = place(h, '1', args=('install', PAGE))
+    check('install with its question: the answer alone is left', rows_of_menus(out.screens[0]) == 1 and out.screens[-1].startswith('\ndemo (Universal) ENABLED\nDone. ') and 'Where' not in out.screens[-1], out.screens)
+    h, r = with_programs(copies=[])
+    out = place(h, ESC, args=('install', PAGE))
+    check('Exit from it: nothing is left', out.screens[-1].strip() == '' and h.code == 0 and not h.root.exists(), out.screens)
+
+    h = Home()
+    for i in range(1, 71):
+        h.put(AGENTS, {'SKILL.md': md(f's{i}', 'x')}, f's{i}')
+    out = place(h, '1', '1', ESC, ESC, ESC, columns=100)
+    lists = [x.count('70) ') for x in out.screens]
+    check('a list longer than the window: what is in the window goes', 'Choose all' in out.screens[1] and 'Choose all' not in out.screens[2] and 'Where to update' in out.screens[2] and 'Choose all' not in out.screens[-1] and '> ' not in out.screens[-1], out.screens)
 
 
 @scenario
@@ -7048,14 +7164,16 @@ def both_scripts():
     check(f'no line is longer than {names.WIDTH} letters but a text to people, and the few that nobody can break', len(long) == len(WIDE) and all(any(w in l for l in long) for w in WIDE), long)
     long = 'word ' * 40
     check('and that check finds a comment and a command', len(list(names.wide(f'x=1   # {long}\n# {long}\n{"cat x | " * 30}\nsay "{long}"'))) == 3)
+    check('nobody writes to the screen past the ways that count the lines', not [*names.past(sh), *names.past(ps)], [*names.past(sh), *names.past(ps)])
+    for script, line, where in (sh, 'say_it() {\n    tell_moved | show\n}', 'say_it'), (sh, 'draw() { echo x > /dev/tty; }', 'draw'), (ps, "function Set-It($A) {\n    $Host.UI.WriteLine('x')\n}", 'Set-It'):
+        check(f'and that check finds {where}', [w.split(',')[0] for w in names.past(f'{line}\n{script}')] == [where], [*names.past(f'{line}\n{script}')])
     here, there = names.said(sh), names.said(ps)
     check('they say the same to people, but for what is true of one system only', here - there == ONLY_SH and there - here == ONLY_PS and len(here & there) > 250,
           f'only in the sh script, or no more: {sorted((here - there) ^ ONLY_SH)}; only in the .ps1, or no more: {sorted((there - here) ^ ONLY_PS)}')
     twice = [f for s, one in ((sh, r'(?m)^(\w+)\(\)'), (ps, r'(?m)^function ([\w-]+)')) for f, n in collections.Counter(re.findall(one, s)).items() if n > 1]
     check('no function is there twice', not twice, twice)
-    version = re.search(r'(?m)^VERSION=(\d+\.\d+\.\d+)$', sh)[1]
-    check('so is the version', f"\n$Version = '{version}'\n" in ps)
-    check('the changelog tells of this version', f'\n## {version}\n' in (HERE / 'CHANGELOG.md').read_text(encoding='utf-8'))
+    check('so is the version', f"\n$Version = '{VERSION}'\n" in ps)
+    check('the changelog tells of this version', f'\n## {VERSION}\n' in (HERE / 'CHANGELOG.md').read_text(encoding='utf-8'))
     check('the .ps1 is ASCII', ps.isascii())
     skill = (HERE / f'skills/{NAME}/SKILL.md').read_text(encoding='utf-8')
     # Automatic updates are enabled or disabled, and the program enables and disables them: one thing has one name.

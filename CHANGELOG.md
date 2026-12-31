@@ -2,6 +2,11 @@
 
 Nothing has been released yet: the versions before 1.0 are for trying out.
 
+## 0.8.0
+
+- **The interactive mode keeps to one place.** Each question takes the place of the last one, and only what was done stays on the
+  screen.
+
 ## 0.7.0
 
 - **An interactive mode instead of commands.** It shows your skills and the programs they are in. You choose by numbers what to

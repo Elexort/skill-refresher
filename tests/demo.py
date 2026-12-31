@@ -6,7 +6,8 @@ hosts and scheduler. Nothing outside a temporary folder is changed.
     python tests/demo.py --many        more than twenty skills, one of them in the folders of over forty programs
     python tests/demo.py --install     the command `install` for a new skill, in a terminal
     ... --shell pwsh                   in another PowerShell than the built-in one
-    ... --answers "2,1,2"              types the answers by itself, Esc for whatever is not answered, and prints the screen
+    ... --answers "2,1,2"              types the answers by itself, Esc for whatever is not answered, and prints the screen at each question
+    ... --columns 100                  the width of the window for that
     ... --command "enable pdf"         another command, as an agent runs it, without a terminal; then --answers is not needed
 
 In the made-up home are: exa-search, with two possible authors, and another skill of this name in LM Studio; frontend-design, whose updates are
@@ -72,7 +73,9 @@ def main():
             print(h.do(*option('--command').split()), flush=True)
             return
         if option('--answers') is not None:
-            print(terminal.play(shell, option('--answers').split(','), h.env(), h.dir, 200), flush=True)
+            given = option('--answers').split(',')
+            for i, s in enumerate(terminal.play(shell, [terminal.ESC if a == 'Esc' else a for a in given], {**h.env(), 'TERM': 'xterm'}, h.dir, int(option('--columns') or 200)).screens):
+                print(f'~~~~~~~~ after {given[i - 1] if 0 < i <= len(given) else "Esc" if i else "the start"}\n{s}', flush=True)
         else:
             subprocess.call(shell, env=h.env(), cwd=h.dir)
         if h.installed().exists():

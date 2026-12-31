@@ -2,7 +2,7 @@
 # Windows 10 and newer, the built-in PowerShell 5.1. macOS and Linux have its twin, skill-refresher.sh: change both
 # together. How it works: ARCHITECTURE.md. The file stays ASCII: PowerShell 5.1 reads it in the local code page.
 & {   # One block: half a download does nothing, and "irm ... | iex" leaves nothing behind in the user's session.
-$Version = '0.7.0'
+$Version = '0.8.0'
 $Name = 'skill-refresher'
 $Owner = 'Elexort'; $Number = 1513520631   # the repository the program renews itself from; the number outlives a renaming
 $Web = 'https://'
@@ -164,17 +164,24 @@ $G = @{ Limit = $null; Code = 0; Lock = $null; Exit = 0; Asking = $false; Days =
     Did = @(); ToDo = @(); Former = @(); GaveWay = @(); Finished = $false; AnyMoved = $false; Something = $false
     AllMeant = $false; Replacing = $false; Everywhere = $false; Gives = @(); Copies = @(); WasThere = @(); Notes = @()
     Odd = @(); Moved = @(); Away = $null; FromThere = $false; Placing = $false; HasCome = $false; Latest = $null
+    Drawn = @(); Notices = @(); Apart = $false; FromMenu = $false
     Untold = ''; Repos = @{}; BranchBorn = @{}; Trees = @{}; TreeAt = @{}; Past = @{}; Before = @{}
     Big = @{}; Main = @{}; Pushes = @{}; Now = 0L; Silent = $null }
 $X = @{}                                      # the skill in hand: see "State"
 
 # Whatever is told is written as whole paragraphs: only Get-Broken breaks a line, and only on a screen, between words, where the window ends.
-function Write-Out($Lines, [switch]$Bad, [switch]$AsItIs) {    # a program that reads us gets UTF-8, a console every letter, whatever its code page
+# What is written stays on the screen for good, in the dialogue too, where the answered question goes first. What belongs to a question: Add-Notice and
+# Write-Remark. OfQuestion: it goes with the question; only Show-Question and Write-Remark say so. A program that reads us gets UTF-8, a console every
+# letter, whatever its code page
+function Write-Out($Lines, [switch]$Bad, [switch]$AsItIs, [switch]$OfQuestion) {
     if (-not @($Lines).Count) { return }
-    Hide-Busy; $text = (@($Lines) -join "`r`n") + "`r`n"
+    Hide-Busy
+    if ($G.Asking -and -not $OfQuestion) { Clear-Question; $G.Notices = @(); if ($G.Apart) { $Lines = @('') + $Lines; $G.Apart = $false } }
+    $text = (@($Lines) -join "`r`n") + "`r`n"
     $screen = -not ([Console]::IsOutputRedirected -or [Console]::IsErrorRedirected)
     if ($Bad) { $to = [Console]::Error; $piped = [Console]::IsErrorRedirected } else { $to = [Console]::Out; $piped = [Console]::IsOutputRedirected }
     if (-not $AsItIs) { $text = Get-Broken $text $(if (-not $piped) { try { [Console]::WindowWidth } catch { } }) }
+    if ($OfQuestion) { Add-Drawn ($text.TrimEnd() -split "`r?`n") }
     if ($screen) { Write-Screen $text; return }
     if (-not $piped) { $to.Write($text); return }
     $stream = if ($Bad) { [Console]::OpenStandardError() } else { [Console]::OpenStandardOutput() }
@@ -3362,7 +3369,7 @@ function Install-Skill {   # install: the address is $target, the names of progr
         Set-Targets; if (-not (Test-Targets)) { Stop-Unchanged (Get-WhyNot) }
         if (-not $G.Free) { Write-Out -Bad $G.Taken; Stop-Unchanged "$($X.Skill) was not installed" }
     } elseif ($G.Asking) {
-        if ((Read-Where) -eq 'back') { return }
+        if ((Read-Where) -eq 'back') { Clear-Question; return }
     } else {
         switch (Test-Choice) {
             'silent' { Stop-Unchanged (Get-WhyNot) }
@@ -3720,7 +3727,7 @@ function Test-Choice {
     Find-WhereTheyLie $X.Skill; $offered = @(Get-Installable | ForEach-Object { $_.Name }); $G.Offered = @(); $G.Lines = @(); $G.HasIt = $true
     if (-not $X.Skill) {   # their sources are not known yet, so nothing can be said of what lies there under their names
         $all = @($G.Picked).Count; $on = @($G.Picked | Where-Object { $G.State[$_] -eq 'enabled' })
-        $G.Lines = @("Updates $(if ($on.Count -eq $all) { 'are' } else { 'will be' }) enabled wherever these skills are installed.")
+        $G.AreOn = $on.Count -eq $all; $G.Lines = @("Updates $(if ($G.AreOn) { 'are' } else { 'will be' }) enabled wherever these skills are installed.")
         foreach ($p in $offered) {
             $has = @($G.Picked | Where-Object { @($G.Lie[$_] | Where-Object { $_.Program -eq $p }) }).Count
             if ($has -ne $all) { $G.Offered += @{ Name = $p; Remark = $(if ($has) { "has $has of $all" }) } }
@@ -3764,7 +3771,7 @@ function Test-Choice {
         } elseif (-not $its -and $p -in $can) { $G.Offered += @{ Name = $p } }
     }
     $here = Test-EnabledFromHere; $noted = Get-Noted
-    $G.HasIt = [bool]$names; $is = if ($G.State[$X.Skill] -eq 'enabled' -and $here) { 'are' } else { 'will be' }
+    $G.HasIt = [bool]$names; $G.AreOn = $G.State[$X.Skill] -eq 'enabled' -and $here; $is = if ($G.AreOn) { 'are' } else { 'will be' }
     $before = if (-not $noted -or $here) { '' } elseif (Test-SameRepository $noted) { Get-SourceInFull $noted } else { Get-Label $noted }
     $G.Lines = @(if ($before) {
         "Until now $($X.Skill) has been updated from $before. It can have one source only: where you do not replace it, it is not updated any more."
@@ -3782,13 +3789,15 @@ function Read-Where($Before) {
                 if (-not $X.Skill) { return 'none' }
                 if ($G.HasIt) { Clear-Address; return 'none' }   # no copy is from the source, and none can be put anywhere
                 if ($installs) { Write-Out -Bad $G.Lines; throw "$NoOther Nothing was changed." }
-                Write-Out (@('') + $G.Lines + $NoOther); return 'back'
+                Add-Notice $G.Lines $NoOther; return 'back'
             }
-            'silent' { if ($installs) { Stop-Unchanged (Get-WhyNot) }; Write-Out "$(Get-WhyNot)."; return 'back' }
+            'silent' { if ($installs) { Stop-Unchanged (Get-WhyNot) }; Add-Notice "$(Get-WhyNot)."; return 'back' }
         }
         New-Question @(if ($Before) { $Before }) $G.Lines "$(if ($G.HasIt) { "Where else to install $them" } else { "Where to install $($X.Skill)" }) and enable updates?"
         foreach ($p in $G.Offered) { Add-Row $p.Name (Get-RowText $p) }
-        $free = @($G.Offered | ForEach-Object { $_.Name }); Add-Row 'Choose all'; if ($G.HasIt) { Add-Row 'Nowhere else' }
+        $free = @($G.Offered | ForEach-Object { $_.Name }); Add-Row 'Choose all'
+        # only where something is still to be done then: updates are to be enabled, or other days were asked for
+        if ($G.HasIt -and -not $G.FromMenu -and (-not $G.AreOn -or "$($G.Days)")) { Add-Row 'Nowhere else' }
         $G.Ask.Wants = 'many'; $G.Ask.Help = 'Get-HelpWhere'; $G.Ask.Under = @("Type the number of each program to install $them into.")
         if ($installs) { $G.Ask.Back = 'Exit'; $G.Ask.Under += "The same without questions: $(Get-ForExample)" }
         if (-not (Read-Reply)) { return 'back' }
@@ -3796,9 +3805,10 @@ function Read-Where($Before) {
         if (-not $X.Skill) { return 'yes' }
         if (-not $G.GoesTo) { Clear-Address; return 'yes' }
         Show-Busy 'Looking at what is there'
-        switch (Set-GoesTo) { 'yes' { return 'yes' } 'nowhere' { Write-Out $G.Taken } 'silent' { Write-Out "$(Get-WhyNot)." } }
+        switch (Set-GoesTo) { 'yes' { return 'yes' } 'nowhere' { Add-Notice $G.Taken } 'silent' { Add-Notice "$(Get-WhyNot)." } }
     }
 }
+function Read-WhereElse { $G.FromMenu = $true; try { Read-Where } finally { $G.FromMenu = $false } }   # the same for what is enabled already, from its menu
 # the skill in hand is to go into the programs of $G.GoesTo; what lies there under its name gives way, as with install. Gaps: only into those that have
 # nothing there. Sets $G.Bring. 'yes'; 'nowhere': it can go into none of them, $G.Taken says why, 'silent': no answer
 function Set-GoesTo([switch]$Gaps) {
@@ -4160,17 +4170,38 @@ function Resume-Break {
 function Test-Break { try { while ([Console]::KeyAvailable) { if ([int][Console]::ReadKey($true).KeyChar -eq 3) { $G.Broken = $true } } } catch { }; $G.Broken }
 function Assert-NotBroken { if ($G.Broken) { throw [OperationCanceledException]::new() } }
 
+# The screen is kept to one place: what comes next takes the place of the question that was answered, and results stay (docs/dialogue.md). $G.Drawn has
+# what was written since the last result. Nothing of anybody else's may ever go, so it is counted rather too low than too high: a letter that is
+# not ASCII may take no room, and a line that fills the window to its edge does not always begin a new one.
+function Get-Wide { try { if ([Console]::WindowWidth -gt 20) { return [Console]::BufferWidth } } catch { }; 0 }   # 0: lines are not broken there
+function Add-Drawn($Texts) {
+    $wide = Get-Wide; $n = 0
+    foreach ($t in $Texts) { $n += 1 + [Math]::Floor([Math]::Max(0, ($t -replace '[^\x20-\x7e]').Length - 1) / [Math]::Max(1, $wide)) }
+    $G.Drawn += @{ Wide = $wide; Lines = $n }
+}
+# the question on the screen goes, with all that belongs to it. Not if the window has another width by now: the lines are others then
+function Clear-Question {
+    Hide-Busy; $drawn = $G.Drawn; $G.Drawn = @(); $wide = Get-Wide
+    if (-not $drawn.Count -or -not $wide -or $env:TERM -eq 'dumb' -or @($drawn | Where-Object { $_.Wide -ne $wide }).Count) { return }
+    $end = [Console]::CursorTop; $n = 0; foreach ($d in $drawn) { $n += $d.Lines }; $y = [int][Math]::Max(0, $end - $n)
+    [Console]::SetCursorPosition(0, $y); [Console]::Write(' ' * (($end - $y) * $wide)); [Console]::SetCursorPosition(0, $y)
+}
+function Add-Notice { $G.Notices += @($args | ForEach-Object { $_ }) }   # helps with the next question, stands above it and goes with it
+function Write-Remark($Text) { Write-Out $Text -OfQuestion }   # under the question that is on the screen, to a wrong answer
+
 # A question: "New-Question LINES", then an "Add-Row" for each answer that has a number, $G.Ask.Under for what stands below them, and
 # "Read-Reply". Back: the words for -1; Wants: one number, many, or days, a number from 0 to 30; Address: may it be an address? Help:
 # the function that explains this question.
 function New-Question {
-    $G.Ask = @{ Lead = @('') + @($args | ForEach-Object { $_ }); Rows = @(); Under = @(); Back = 'Back'; Wants = 'one'; Address = $false; Help = '' }
+    $above = @(if ($G.Notices) { '' }) + $G.Notices; $G.Notices = @()
+    $G.Ask = @{ Lead = $above + '' + @($args | ForEach-Object { $_ }); Rows = @(); Under = @(); Back = 'Back'; Wants = 'one'; Address = $false; Help = ''
+        Helped = @() }
 }
 function Add-Row($Text, $Remark) { $G.Ask.Rows += @{ Name = $Text; Remark = $Remark } }
-function Show-Question {
-    $a = $G.Ask; $n = 0
+function Show-Question {   # in the place of the last one. Helped: what was explained is seen with it
+    Clear-Question; $a = $G.Ask; $n = 0
     $w = [int]($a.Rows | Where-Object { $_.Remark } | ForEach-Object { $_.Name.Length } | Measure-Object -Maximum).Maximum
-    Write-Out (@($a.Lead) + @(if ($a.Back) { "  -1) $($a.Back) (or Esc)" }) + @($a.Rows | ForEach-Object {
+    Write-Out -OfQuestion (@(if ($a.Helped) { '' }) + $a.Helped + @($a.Lead) + @(if ($a.Back) { "  -1) $($a.Back) (or Esc)" }) + @($a.Rows | ForEach-Object {
         $n++; if ($_.Remark) { '{0,4}) {1}   {2}' -f $n, $_.Name.PadRight($w), $_.Remark } else { '{0,4}) {1}' -f $n, $_.Name }
     }) + @($a.Under))
 }
@@ -4180,7 +4211,7 @@ function Read-Keys {   # a line, $null for Esc. A Ctrl+C does not break off a Re
     while ($true) {
         if (-not [Console]::KeyAvailable) { [Threading.Thread]::Sleep(20); continue }
         $k = [Console]::ReadKey($true)
-        if ($k.Key -in 'Escape', 'Enter') { [Console]::WriteLine(); $G.Waiting = $false; return $(if ($k.Key -eq 'Enter') { $s }) }
+        if ($k.Key -in 'Escape', 'Enter') { [Console]::WriteLine(); $G.Waiting = $false; Add-Drawn "> $s"; return $(if ($k.Key -eq 'Enter') { $s }) }
         if ($k.Key -eq 'Backspace') {
             if (-not $s) { continue }
             $s = $s.Substring(0, $s.Length - 1)
@@ -4196,10 +4227,9 @@ function Read-Keys {   # a line, $null for Esc. A Ctrl+C does not break off a Re
         }
     }
 }
-# asks until there is an answer; Again: the question is on the screen already. Sets $G.Chosen, the numbers, or
-# $G.Given, an address. $false: back
-function Read-Reply([switch]$Again) {
-    Hide-Busy; $a = $G.Ask; if (-not $Again) { Show-Question }
+# asks until there is an answer. Sets $G.Chosen, the numbers, or $G.Given, an address. $false: back
+function Read-Reply {
+    $a = $G.Ask; Show-Question
     while ($true) {
         $line = Read-Keys; $G.Chosen = @(); $G.Given = ''
         if ($null -eq $line) { return $false }
@@ -4208,14 +4238,14 @@ function Read-Reply([switch]$Again) {
         if ($line -eq '?') { if ($a.Help) { Show-Help }; Show-Question; continue }
         if ($line -match '://|^((github|gitlab)\.com|codeberg\.org)/|^www\.|^git@') {   # before the numbers: there may be some in it
             if ($a.Address) { $G.Given = $line -replace '\s' -replace '^git@([^:]*):', 'https://$1/' -replace '^ssh://', 'https://'; return $true }
-            Write-Out "An address is not asked for here. $(Get-Expected)"; continue
+            Write-Remark "An address is not asked for here. $(Get-Expected)"; continue
         }
         $low, $high = if ($a.Wants -eq 'days') { 0, 30 } else { 1, $a.Rows.Count }
         $numbers = @([regex]::Matches($line, '[0-9]+') | ForEach-Object { $_.Value -replace '^0+(?=.)' } | Select-Object -Unique)
         $wrong = @($numbers | Where-Object { $_.Length -gt 6 -or [int]$_ -lt $low -or [int]$_ -gt $high })
-        if (-not $numbers.Count -or ($a.Wants -eq 'days' -and $wrong.Count)) { Write-Out (Get-Expected) }
-        elseif ($wrong.Count) { Write-Out "There is no $($wrong -join ', ') in the list, so nothing was chosen. $(Get-Expected)" }
-        elseif ($a.Wants -ne 'many' -and $numbers.Count -gt 1) { Write-Out "Only one number is needed here. $(Get-Expected)" }
+        if (-not $numbers.Count -or ($a.Wants -eq 'days' -and $wrong.Count)) { Write-Remark (Get-Expected) }
+        elseif ($wrong.Count) { Write-Remark "There is no $($wrong -join ', ') in the list, so nothing was chosen. $(Get-Expected)" }
+        elseif ($a.Wants -ne 'many' -and $numbers.Count -gt 1) { Write-Remark "Only one number is needed here. $(Get-Expected)" }
         else { $G.Chosen = @($numbers | ForEach-Object { [int]$_ }); return $true }
     }
 }
@@ -4224,12 +4254,13 @@ function Get-Expected {
     elseif (-not $G.Ask.Rows) { 'Paste an address that begins with https://.' }
     else { "Type a number from the list$(if ($G.Ask.Address) { ' or paste an address that begins with https://' })." }
 }
-function Show-Help {   # what helps with this question, then what helps with all of them
-    Write-Out (@('') + @(& $G.Ask.Help))
+# what helps with this question, then what helps with all of them. It stands above the question from then on, and above the one inside it
+function Show-Help {
+    $ask = $G.Ask; $ask.Helped = @(& $ask.Help)
     if (Test-Enabled $Name) {
-        Write-Out "Or leave it to your agent: it has the skill for this already. Say `"enable automatic updates of my skills with $Name`"."; return
+        $ask.Helped += "Or leave it to your agent: it has the skill for this already. Say `"enable automatic updates of my skills with $Name`"."; return
     }
-    $ask = $G.Ask
+    Add-Notice $ask.Helped
     New-Question "It is easier to leave this to an agent: install this program for it as a skill and say `"enable automatic updates of $(if ($X.Skill) { $X.Skill } else { $G.Mine[0] }) with $Name`". It will do everything for you."
     Add-Row 'Install the program as a skill for agents'; $G.Ask.Back = 'Back to the question'
     if (Read-Reply) { Add-OwnSkill }
@@ -4263,9 +4294,8 @@ function Test-Hourly($Of, $Limit) { $Of -eq 'github.com' -and $null -ne $Limit -
 function Get-WhenOver($Limit) { if ($Limit) { "after $(Get-Text $Limit 'HH:mm')" } else { 'in an hour' } }
 function Start-Updates($Report) {   # enables the skill in hand and says how it went. $false: it was refused
     $skill = $X.Skill; $G.Refusal = $null; Show-Busy "$($skill): enabling automatic updates"
-    $apart = @(if ($Report -eq 'Write-One') { '' })   # one of many stands under another
-    $well = try { Enable-Skill; Write-Out $apart; (& $Report) -ne $false }
-    catch { Write-Out ($apart + "$($skill): $(Get-Refusal $_)" + @(Get-DoneBefore)); $false }
+    if ($Report -eq 'Write-One') { $G.Apart = $true }   # one of many stands under another
+    $well = try { Enable-Skill; (& $Report) -ne $false } catch { Write-Out (@("$($skill): $(Get-Refusal $_)") + @(Get-DoneBefore)); $false }
     Assert-NotBroken; $well
 }
 function Write-One { Write-Answer; Test-WentThere }   # what is said of one skill. As Test-WentThere
@@ -4337,30 +4367,27 @@ function Select-Source([switch]$Skip) {
     } elseif ($found.Written -and -not $G.Unlike[$skill]) { Use-Source $found.Written; $takes = $G.AskedSource = $true }
     if ($takes) {   # it is written down. If the copy is not like it, whoever comes back is asked for another one
         if ($G.AskedSource) { $G.Unlike[$skill] = 1 }
-        Write-Out '', (Get-Green "$skill will be updated from $(Get-Label)"); Clear-Address; return 'yes'
+        Add-Notice (Get-Green "$skill will be updated from $(Get-Label)"); Clear-Address; return 'yes'
     }
-    $found = $G.Found[$skill]; $G.AskedSource = $true; $again = $false
+    $found = $G.Found[$skill]; $G.AskedSource = $true
     while ($true) {
-        if (-not $again) {
-            New-Question $found.Before "Where to update $skill from?$(if (-not $found.Rows) { ' It was not found.' })"
-            $G.Ask.Rows = @($found.Rows); $G.Ask.Address = $true; $G.Ask.Help = 'Get-HelpSource'
-            if ($Skip) { Add-Row 'Skip this skill'; $G.Ask.Back = 'Back to the list of skills' }
-            $G.Ask.Under = "$(if ($G.Ask.Rows) { 'Or paste' } else { 'Paste' }) the address of the skill's page.$(if (-not $found.Rows) { " $IfNotKnown" })"
-        }
-        if (-not (Read-Reply -Again:$again)) { return 'back' }
-        $again = $false
+        New-Question $found.Before "Where to update $skill from?$(if (-not $found.Rows) { ' It was not found.' })"
+        $G.Ask.Rows = @($found.Rows); $G.Ask.Address = $true; $G.Ask.Help = 'Get-HelpSource'
+        if ($Skip) { Add-Row 'Skip this skill'; $G.Ask.Back = 'Back to the list of skills' }
+        $G.Ask.Under = "$(if ($G.Ask.Rows) { 'Or paste' } else { 'Paste' }) the address of the skill's page.$(if (-not $found.Rows) { " $IfNotKnown" })"
+        if (-not (Read-Reply)) { return 'back' }
         if ($G.Given) {
             Show-Busy 'Checking the address'
             try { Read-Address $G.Given }
-            catch { Write-Out "$(Get-Capital ((Get-Refusal $_) -replace ' Nothing was changed\.$')) $IfNotKnown"; $again = $true; continue }
+            catch { Add-Notice "$(Get-Capital ((Get-Refusal $_) -replace ' Nothing was changed\.$')) $IfNotKnown"; continue }
             if (-not (Find-Given)) {
                 $more = if ($G.Kind -eq 'later') { 'Paste it again in a while.' }
                 elseif ($G.Kind -eq 'look') { "Check the address and paste it again. $IfNotKnown" }
                 elseif ($G.Kind -eq 'folder') { $IfNotKnown }
                 else { "Paste another address. $IfNotKnown" }
-                Write-Out "$(Get-Capital $G.Wrong). $more"; $again = $true; continue
+                Add-Notice "$(Get-Capital $G.Wrong). $more"; continue
             }
-            Write-Out "It fits: $(Get-SourceInFull)"
+            Add-Notice "It fits: $(Get-SourceInFull)"
         } elseif ($G.Chosen[0] -gt $found.Rows.Count) { return 'skip' }
         else { Use-Source $found.Offer[$G.Chosen[0] - 1] }
         Clear-Address; return 'yes'
@@ -4382,7 +4409,7 @@ function Disable-Many($Skills) {
         }
     })
     if ($gone) {
-        Write-Out '', "Done. Automatic updates are disabled: $($gone -join ', '). $(
+        Write-Out "Done. Automatic updates are disabled: $($gone -join ', '). $(
             if ($gone.Count -eq 1) { if ($never.Count) { @($never.Values)[0] } else { 'The skill itself stays in its place.' } }
             else { "The skills themselves stay in their places.$(foreach ($s in $never.Keys) { " $($s): $($never[$s])" })" }
         )$(if ($ended) { " $($EndedFirst): $($ended -join ', ')." })"
@@ -4391,7 +4418,7 @@ function Disable-Many($Skills) {
     Assert-NotBroken
 }
 function Set-One {   # one skill, which is not enabled. $false: back
-    if (-not (Get-Copy $X.Skill -Straight)) { Write-Out '', "$($X.Skill) is a link to where somebody develops it, so it is left alone."; return $false }
+    if (-not (Get-Copy $X.Skill -Straight)) { Write-Out "$($X.Skill) is a link to where somebody develops it, so it is left alone."; return $false }
     while ($true) {
         if ((Select-Source) -ne 'yes') { return $false }
         if (Read-WhereAndDays) { break }
@@ -4420,7 +4447,7 @@ function Edit-Enabled($Skill) {   # one that is enabled. $false: back
         $act = Get-Act
         if ($act -eq 'off') { Disable-Many $Skill; return $true }
         if ($act -eq 'go') {
-            if ((Read-Where) -eq 'none') { Write-Out (@('', $NoOther) + $G.Lines) }; if (-not $G.GoesTo) { continue }
+            if ((Read-WhereElse) -eq 'none') { Add-Notice $NoOther $G.Lines }; if (-not $G.GoesTo) { continue }
         }
         if ($act -eq 'days' -and -not (Read-Days)) { continue }
         [void](Start-Updates 'Write-One'); return $true
@@ -4470,7 +4497,7 @@ function Write-ManyClosing {   # what is said at the end
 # one, so only those are asked about whose source is proved but not certain
 function Enable-Many {
     $G.Patient = $true; $G.StoppedBy = $null; $G.Enabled = @(); $G.AskedAlone = @(); $G.Undecided = @(); $G.Newly = $G.Something = $false
-    $unclear = @(); $nth = 0; Write-Out ''
+    $unclear = @(); $nth = 0
     foreach ($s in $G.Picked) {
         $nth++; $a = Start-OneOf $s ", $nth of $($G.Picked.Count)"
         if ($a -eq 'limit') { $G.StoppedBy = @{ Limit = $G.Limit }; break } elseif ($a -eq 'no') { Save-Offers $G.Source; $unclear += $s }
@@ -4541,7 +4568,7 @@ function Edit-Many {   # what to do with the skills of $G.Picked, which are more
         $G.Ask.Help = 'Get-HelpAction'; if (-not (Read-Reply)) { return $false }
         $act = Get-Act
         if ($act -eq 'off') { Disable-Many $on; return $true }
-        if ($act -eq 'go' -and ((Read-Where) -ne 'yes' -or -not $G.GoesTo)) { continue }
+        if ($act -eq 'go' -and ((Read-WhereElse) -ne 'yes' -or -not $G.GoesTo)) { continue }
         if ($act -eq 'days' -and -not (Read-Days)) { continue }
         if ($act -eq 'on' -and -not (Read-WhereAndDays)) { continue }
         Enable-Many; return $true
@@ -4555,7 +4582,7 @@ function Read-OfferSkill {   # once, when the first skill has been enabled
 function Start-Talk {
     $first = -not @(Get-Enabled); $all = $false
     while ($true) {
-        Show-Busy 'Looking for installed skills'; New-Skill ''; $G.LeftOut = ''; $G.Days = $null
+        $G.Apart = $true; Show-Busy 'Looking for installed skills'; New-Skill ''; $G.LeftOut = ''; $G.Days = $null
         $G.Patient = $false; $G.AllMeant = $false; $G.Found = @{}; $G.Asked = @{}; $G.Unlike = @{}
         Find-WhereTheyLie; $on = @(Get-Enabled); $G.Picked = @(); $G.GoesTo = @()
         $mine = [string[]]@($G.Lie.Keys | Where-Object { @($G.Lie[$_] | Where-Object { $_.Word -ne 'comes' }) })
@@ -4569,7 +4596,7 @@ function Start-Talk {
             if ($G.Chosen[0] -eq 1) { $all = $true; continue }
             elseif ($G.Chosen[0] -eq 2) {
                 $G.AllMeant = $true; $G.Picked = @(Select-Everyone $mine); $G.LeftOut = Get-LeftOut $mine $G.Picked
-                if (-not $G.Picked) { Write-Out '', $G.LeftOut; continue }
+                if (-not $G.Picked) { Write-Out $G.LeftOut; continue }
                 if (-not (Read-WhereAndDays $G.LeftOut)) { continue }
                 Enable-Many
             } else {
@@ -4586,10 +4613,10 @@ function Start-Talk {
             # a clone that is chosen by its number is meant
             $picked = @(if ($G.AllMeant) { Select-Everyone $mine }) + @($numbers | Where-Object { $_ -le $mine.Count } | ForEach-Object { $mine[$_ - 1] })
             $G.Picked = $picked = @($mine | Where-Object { $_ -cin $picked }); if ($G.AllMeant) { $G.LeftOut = Get-LeftOut $mine $picked }
-            if (-not $picked) { Write-Out '', $G.LeftOut; continue }
+            if (-not $picked) { Write-Out $G.LeftOut; continue }
             if ($picked.Count -gt 1 -or ($G.AllMeant -and -not (Test-Enabled $picked[0]))) { $done = Edit-Many }
             else {
-                if ($G.LeftOut) { Write-Out '', $G.LeftOut; $G.LeftOut = '' }
+                if ($G.LeftOut) { Add-Notice $G.LeftOut; $G.LeftOut = '' }
                 if (Test-Enabled $picked[0]) { $done = Edit-Enabled $picked[0] } else { Start-Skill $picked[0]; $done = Set-One }
             }
             if (-not $done) { continue }
@@ -4695,7 +4722,7 @@ try {
     if ($starts) { Save-Moved }
     if ($command -ne 'run') { Complete-Leaving }
     switch ($command) {
-        '' { Start-Talk }
+        '' { Start-Talk; Clear-Question }   # the last list goes, and the results are the last thing on the screen
         'enable' { if ($toAll) { Enable-All; Write-NewName } else { Enable-One $target } }
         'install' { Install-Skill }
         'status' { Show-Status }

@@ -1,7 +1,7 @@
 #!/bin/sh
 # skill-refresher: keeps the skills of AI agents up to date in the folders of all their programs, in the background.
 # macOS and Linux. Windows has its twin, skill-refresher.ps1: change both together. How it works: ARCHITECTURE.md.
-VERSION=0.7.0
+VERSION=0.8.0
 { # Read whole before anything runs: half a download does nothing, and the file may be replaced while it runs.
 NAME=skill-refresher
 OWNER=Elexort NUMBER=1513520631   # the repository the program renews itself from; the number outlives a renaming
@@ -153,13 +153,21 @@ case $(curl --version) in 'curl 8.6.'*|'curl 8.7.'*) TOGETHER="--http1.1 $TOGETH
 # Whatever is told is written as whole paragraphs: only show breaks a line, and only on a screen, between words, where the window ends.
 # note: a text that is still to be told, for a file or a variable. In a process whose words are told by another one (inner), say is the same.
 note() { printf '%s\n' "$@"; }
-say() { if [ -n "$inner" ]; then note "$@"; else note "$@" | show; fi; }
-show() (   # what comes in, for a person. The rest of a row goes on under the beginning of its text
+# What is said stays on the screen for good, in the dialogue too, where the answered question goes first. What belongs to a question: notice and remark.
+say() {
+    if [ -n "$inner" ]; then note "$@"; return; fi
+    [ -z "$asking" ] || { wipe; : > "$T/notices"; [ -z "$apart" ] || set -- "" "$@"; apart=; }
+    note "$@" | show
+}
+say_all() { told=$(cat); [ -z "$told" ] || say "$told"; }   # what comes in, if there is anything
+# show [counted]: what comes in, for a person; only say, ask and remark write by it. counted: it goes with the question. The rest of a row goes on
+# under the beginning of its text
+show() (
     trap '' HUP INT TERM   # these are moments, and after a Ctrl+C it is still to be said how it went
     if [ -n "$inner" ]; then exec cat; fi
-    width=; [ ! -t 1 ] || width=$({ stty size < /dev/tty; } 2>/dev/null | cut -d' ' -f2)
-    if [ "${width:-0}" -le 20 ]; then exec tr '\037' ' '; fi
-    awk -v width=$((width - 1)) '{
+    width=0; [ ! -t 1 ] || width=$(wide)
+    if [ "$width" -le 20 ]; then [ -z "$1" ] || took 0 1; exec tr '\037' ' '; fi
+    awk -v width=$((width - 1)) -v wide="$width" -v drawn="${1:+$DRAWN}" '{
         match($0, /^ *(-?[0-9]+\) )?/); hang = RLENGTH; if (hang < 0 || hang * 2 > width) hang = 0
         under = ""; while (length(under) < hang) under = under " "
         rest = $0; out = ""; at = 0
@@ -172,8 +180,13 @@ show() (   # what comes in, for a person. The rest of a row goes on under the be
             out = out gap word; at += length(gap) + length(seen)
         }
         gsub(/\037/, " ", out); print out
-    }'
+        # how many lines of the screen that is, as took counts them
+        gsub(/\033\[[0-9]*m/, "", out); gsub(/[\200-\377]/, "", out); n = split(out, piece, "\n"); if (n == 0) lines++
+        for (i = 1; i <= n; i++) lines += 1 + int((length(piece[i]) - 1) / wide)
+    }
+    END { if (drawn != "") print wide, lines + 0 >> drawn }'
 )
+wide() { k=$({ stty size < /dev/tty; } 2>/dev/null | cut -d' ' -f2); echo "${k:-0}"; }   # the columns of the window, 0 if nobody knows
 whole() { tr ' ' '\037'; }   # what must not be broken: a command to be copied, a path. Its blanks are marked until show
 die() { calm; say "$NAME: $*" >&2; done_before >&2; exit 1; }
 terminal() { [ -t 1 ] && (: < /dev/tty) 2>/dev/null; }   # an agent's shell may well have /dev/tty, but not the first
@@ -2180,7 +2193,7 @@ all_told() { grep -v "/$1\$" "$T/did" > "$T/part"; mv "$T/part" "$T/did"; }   # 
 done_before() {
     [ -s "$T/did" ] || [ -s "$T/told_then" ] || return 0
     say "What had been broken off is finished: $({ sed 's,.*/,,' "$T/did"; cut -f1 "$T/told_then" 2>/dev/null; } | awk '!was[$0]++' | listed_in -)."
-    [ ! -s "$T/told_then" ] || cut -f2- "$T/told_then" | show
+    [ ! -s "$T/told_then" ] || cut -f2- "$T/told_then" | say_all
     : > "$T/did"; : > "$T/told_then"
 }
 go_on_all() {   # whatever was broken off comes to its end; no host is asked. What does not, into $T/stuck, for people
@@ -2811,7 +2824,7 @@ in_place() {   # the first skill is enabled: the program stays, and gets its nam
 }
 new_name() {   # said once, when the first skill has been enabled
     [ -f "$T/new_name" ] || return 0
-    k=$(cat "$T/new_name"); rm -f "$T/new_name"; tell "$k"
+    k=$(cat "$T/new_name"); rm -f "$T/new_name"; say "$k"
 }
 shell_file() {   # the file that the person's shell reads in every new window; nothing for a shell that is not known
     case ${SHELL##*/}:$OS in
@@ -3086,15 +3099,15 @@ Nothing was changed."
     busy "Checking the address"; name_new; bring_on "$skill"
     if [ -s "$T/meant" ]; then
         targets; survey || die "$(why_not). Nothing was changed."
-        [ -s "$T/free" ] || { show < "$T/taken" >&2; die "$skill was not installed. Nothing was changed."; }
+        [ -s "$T/free" ] || { say_all < "$T/taken" >&2; die "$skill was not installed. Nothing was changed."; }
     elif [ -n "$asking" ]; then
-        ask_where; [ $? != 1 ] || return 0
+        ask_where; [ $? != 1 ] || { wipe; return 0; }
     else
         to_choose_from; case $? in
             0) die "where to install $skill? Name the programs in the command, or start it in a terminal. $(on_this_computer)
 For example: $(for_example)
 To install it into all of them write --all in place of the names. Nothing was changed." ;;
-            1) show < "$T/lines" >&2; [ -n "$has_it" ] || die "$NOWHERE Nothing was changed."
+            1) say_all < "$T/lines" >&2; [ -n "$has_it" ] || die "$NOWHERE Nothing was changed."
                 die "$NOWHERE Nothing was changed.$(enabled_from_here || echo " To enable its automatic updates: $(how_again enable "$(as_given)")")" ;;
             *) die "$(why_not). Nothing was changed." ;;
         esac
@@ -3132,7 +3145,7 @@ name_new() {   # the skill at the address, by one way for enable and install: se
         1) ! enabled_there || return 0   # the address of before it was moved
             skill=${path##*/} there=$path; named "$skill" && moved
             case $? in 0) ;; 2) die "$(why_not). Nothing was changed." ;; *) die "there is no folder $(shown "$path") at $(label). Nothing was changed." ;; esac
-            tell "There is no folder $(shown "$path") at $(label) now. The skill $skill is in ${there:+folder }$(shown "${there:-the root of the repository}")."
+            say "There is no folder $(shown "$path") at $(label) now. The skill $skill is in ${there:+folder }$(shown "${there:-the root of the repository}")."
             path=$there there= skill= ;; esac
     if ! is_skill "$T/now"; then   # the page of a whole collection, perhaps of one skill
         ! enabled_there || return 0
@@ -3442,8 +3455,8 @@ yields() {   # yields in|out FOLDER_OF_SKILLS: may the other skill there be put 
 to_choose_from() {
     where_they_lie "$skill"; places > "$T/offers"
     if [ -z "$skill" ]; then   # their sources are not known yet, so nothing can be said of what lies there under their names
-        has_it=1; cmp -s "$T/on" "$T/picked" && ! grep -qxF -f "$T/asleep" "$T/picked" && k=are || k="will be"
-        echo "Updates $k enabled wherever these skills are installed." > "$T/lines"
+        has_it=1; cmp -s "$T/on" "$T/picked" && ! grep -qxF -f "$T/asleep" "$T/picked" && are_or_will=are || are_or_will="will be"
+        echo "Updates $are_or_will enabled wherever these skills are installed." > "$T/lines"
         awk -F'\t' '
             FILENAME == ARGV[1] { wanted[$0]; all++; next } FILENAME == ARGV[2] { name[++n] = $1; next }
             $1 in wanted && $2 != "." && !was[$1, $2]++ { has[$2]++ }
@@ -3490,12 +3503,12 @@ to_choose_from() {
                 else if (!(p in was) && p in can) print "row\t" p "\t"
             } }' > "$T/part"
         sed -n "s/^row$TAB//p" "$T/part" > "$T/offered"; sed -n "s/^has$TAB//p" "$T/part" > "$T/names"; has_it=; [ ! -s "$T/names" ] || has_it=1
-        enabled_from_here && [ ! -s "$T/asleep" ] && k=are || k="will be"
+        enabled_from_here && [ ! -s "$T/asleep" ] && are_or_will=are || are_or_will="will be"
         (
             ! is_enabled "$skill" || enabled_from_here ||
                 echo "Until now $skill has been updated from $(apart=; ! same_repository || apart=1; host=$(noted "$skill" host) repo=$(noted "$skill" repo) path=$(noted "$skill" path)
                     if [ -n "$apart" ]; then source_in_full; else label; fi). It can have one source only: where you do not replace it, it is not updated any more."
-            [ -z "$has_it" ] || echo "Updates of $skill $k enabled where it is installed: $(listed_in "$T/names")."
+            [ -z "$has_it" ] || echo "Updates of $skill $are_or_will enabled where it is installed: $(listed_in "$T/names")."
             inner=1; to_come ""; cat "$T/taken"
         ) > "$T/lines"
     fi
@@ -3510,15 +3523,17 @@ ask_where() {
         to_choose_from; case $? in
             1)  [ -n "$skill" ] || return 3
                 [ -z "$has_it" ] || { no_address; return 3; }   # no copy is from the source, and none can be put anywhere
-                [ "$command" != install ] || { show < "$T/lines" >&2; die "$NOWHERE Nothing was changed."; }
-                tell "" "$(cat "$T/lines")" "$NOWHERE"; return 1 ;;
-            2) [ "$command" != install ] || die "$(why_not). Nothing was changed."; tell "$(why_not)."; return 1 ;;
+                [ "$command" != install ] || { say_all < "$T/lines" >&2; die "$NOWHERE Nothing was changed."; }
+                notice "$(cat "$T/lines")" "$NOWHERE"; return 1 ;;
+            2) [ "$command" != install ] || die "$(why_not). Nothing was changed."; notice "$(why_not)."; return 1 ;;
         esac
         them=it; [ -n "$skill" ] || them=them
+        # "Nowhere else" is there only where something is still to be done then: updates are to be enabled, or other days were asked for
+        leads_on=$has_it; [ -z "$from_menu" ] && { [ "$are_or_will" != are ] || [ -n "$want_days" ]; } || leads_on=
         [ -z "$has_it" ] && k="Where to install $skill" || k="Where else to install $them"
         if [ -s "$T/lines" ]; then question "$@" "$(cat "$T/lines")" "$k and enable updates?"; else question "$@" "$k and enable updates?"; fi
         with_universal < "$T/offered" > "$T/rows"
-        row "Choose all"; [ -z "$has_it" ] || row "Nowhere else"
+        row "Choose all"; [ -z "$leads_on" ] || row "Nowhere else"
         wants=many help=help_where; under "Type the number of each program to install $them into."
         [ "$command" != install ] || { back=Exit; echo "The same without questions: $(for_example)" >> "$T/under"; }
         reply || return 1
@@ -3528,9 +3543,10 @@ ask_where() {
         done | cut -f1 > "$T/wanted"
         [ -n "$skill" ] || return 0
         [ -s "$T/wanted" ] || { no_address; return 0; }
-        busy "Looking at what is there"; into_wanted; case $? in 0) return 0 ;; 1) tell "$(cat "$T/taken")" ;; 2) tell "$(why_not)." ;; esac
+        busy "Looking at what is there"; into_wanted; case $? in 0) return 0 ;; 1) notice "$(cat "$T/taken")" ;; 2) notice "$(why_not)." ;; esac
     done
 }
+where_else() { from_menu=1; ask_where; result=$?; from_menu=; return $result; }   # the same for what is enabled already, from its menu
 # into_wanted [gaps]: the skill in hand is to go into the programs of $T/wanted; what lies there under its name gives way, as with install. gaps: only
 # into those that have nothing there. Sets bring. 1: it can go into none of them, $T/taken says why, 2: no answer
 into_wanted() {
@@ -3694,7 +3710,7 @@ enable_for_all() {
 one_of_many() {
     take_up "$1"; limit=
     if is_enabled "$skill"; then load "$ROOT/$skill"; id=; return 0; fi
-    [ -n "$(copy_of "$skill" own)" ] || { tell "$skill: left out, it is a link to where somebody develops it."; return 3; }
+    [ -n "$(copy_of "$skill" own)" ] || { say "$skill: left out, it is a link to where somebody develops it."; return 3; }
     busy "$skill: looking for where to update it from${nth:+, $nth of $of}"
     find_sources; result=$?; [ $result = 0 ] || ! hourly || return 4
     return $result
@@ -3784,12 +3800,12 @@ bring_on() (   # bring_on SKILL: before an address is given what was broken off 
 )
 # what a disable_it that was killed has left
 finish_leaving() {
-    for f in "$ROOT"/*/leaving; do [ ! -f "$f" ] || (
+    for f in "$ROOT"/*/leaving; do [ ! -f "$f" ] || { calm; (
         f=${f%/leaving}; disable_it "${f##*/}"
         [ -z "$quiet" ] || [ $was_known != 0 ] ||   # else another command is at it right now
             say "Automatic updates of $skill are disabled: that had been broken off before.${nowhere:+ $nowhere}"
-        tell_moved | show
-    ); done
+        tell_moved | say_all
+    ); }; done
 }
 how_it_stays() { echo "${finished:+What had been broken off was finished first. }${nowhere:-The skill itself stays where it is.}"; }
 disable_one() {
@@ -3798,13 +3814,13 @@ disable_one() {
         [ -s "$T/names" ] || die "automatic updates are not enabled for any skill."
         die "${1:+automatic updates of $1 are not enabled. }Say which one: $(how disable "<skill>"). They are enabled for: $(paste -sd' ' "$T/names")"
     fi
-    disable_it "$1"; say "Automatic updates of $1 are disabled. $(how_it_stays)"; tell_moved | show
+    disable_it "$1"; say "Automatic updates of $1 are disabled. $(how_it_stays)"; tell_moved | say_all
 }
 disable_all() {
     enabled_ones > "$T/names"; [ -s "$T/names" ] || [ "$command" != disable ] || say "Nothing was changed: automatic updates are not enabled for any skill."
     while read -r one_of_all; do
         disable_it "$one_of_all"
-        say "Automatic updates of $one_of_all are disabled.$([ -z "$nowhere$finished" ] || echo " $(how_it_stays)")"; tell_moved | show
+        say "Automatic updates of $one_of_all are disabled.$([ -z "$nowhere$finished" ] || echo " $(how_it_stays)")"; tell_moved | say_all
     done < "$T/names"
 }
 uninstall() {
@@ -3822,7 +3838,7 @@ uninstall() {
 ESC=$(printf '\033') TAB=$(printf '\t')
 green= plain=; [ -n "$NO_COLOR" ] || [ ! -t 1 ] || { green="$ESC[32m" plain="$ESC[0m"; }
 screen_on() {   # from here on it asks
-    asking=yes; kept=$(stty -g < /dev/tty)
+    asking=yes apart= from_menu=; kept=$(stty -g < /dev/tty) DRAWN=$T/drawn; : > "$DRAWN"
 }
 screen_off() {   # the terminal as it was
     [ -n "$asking" ] && [ -z "$inner" ] || return 0
@@ -3835,7 +3851,7 @@ busy() {   # busy TEXT: what is being done, on a line in which something moves, 
     [ -z "$spin$inner" ] || return 0
     stty -echo < /dev/tty   # what is typed meanwhile would spoil the line
     (
-        trap - EXIT HUP TERM; text=$1; width=$(stty size < /dev/tty | cut -d' ' -f2); width=$((${width:-0} - 4)); [ $width -gt 9 ] || width=70
+        trap - EXIT HUP TERM; text=$1; width=$(($(wide) - 4)); [ $width -gt 9 ] || width=70
         while kill -0 $$; do for c in - '\' '|' /; do   # until the program has ended, whatever way
             ! IFS= read -r line < "$T/busy" || text=${line:-$text}
             printf "\\r%s %.${width}s$ESC[K" "$c" "$text"; sleep 0.15 || sleep 1
@@ -3848,23 +3864,38 @@ calm() {   # the moving line goes: before anything else is written
     { kill "$spin"; wait "$spin"; } 2>/dev/null; spin=
     printf "\\r$ESC[K" > /dev/tty; stty "$kept" < /dev/tty
 }
-tell() { calm; say "$@"; }
 paint() { echo "$green$1$plain"; }
+
+# The screen is kept to one place: what comes next takes the place of the question that was answered, and results stay (docs/dialogue.md). $DRAWN has
+# what was written since the last result, "WIDTH LINES" for each piece. Nothing of anybody else's may ever go, so it is counted rather too low than
+# too high: a letter that is not ASCII may take no room, and a line that fills the window to its edge does not always begin a new one.
+took() { echo "$1 $2" >> "$DRAWN"; }
+wipe() {   # the question on the screen goes, with all that belongs to it. Not if the window has another width by now: the lines are others then
+    calm; [ -n "$asking" ] && [ -s "$DRAWN" ] || return 0
+    up=$(awk -v wide="$(wide)" '$1 != wide || $1 == 0 { other = 1 } { n += $2 } END { print other ? 0 : n }' "$DRAWN"); : > "$DRAWN"
+    case $TERM in ''|dumb) ;; *) [ "$up" = 0 ] || printf "\\r$ESC[${up}A$ESC[J" > /dev/tty ;; esac
+}
+notice() { note "$@" >> "$T/notices"; }   # helps with the next question, stands above it and goes with it
+remark() { note "$@" | show counted; }   # under the question that is on the screen, to a wrong answer
 
 # A question: "question LINES", then a "row" for each answer that has a number, "under LINES" for what stands below them, and "reply".
 # back: the words for -1; wants: one number, many, or days, a number from 0 to 30; address: may it be an address? help: the function
 # that explains this question.
-question() { calm; note "" "$@" > "$T/lead"; : > "$T/rows"; : > "$T/under"; back=Back wants=one address= help=; }
+question() {
+    { [ ! -s "$T/notices" ] || { echo; cat "$T/notices"; }; note "" "$@"; } > "$T/lead"
+    for q in notices rows under; do : > "$T/$q"; done; back=Back wants=one address= help= helped=
+}
 row() { printf '%s\t%s\n' "$1" "$2" >> "$T/rows"; }   # row NAME [REMARK]
 under() { note "$@" > "$T/under"; }
-ask() { {   # shows the question
+ask() { wipe; {   # shows the question, in the place of the last one. helped: what was explained is seen with it
+    [ -z "$helped" ] || note "" "$helped"
     cat "$T/lead"
     [ -z "$back" ] || note "  -1) $back (or Esc)"
     awk -F'\t' '
         NR == FNR { if ($2 != "" && length($1) > w) w = length($1); next }
         { printf "%4d) %s\n", FNR, ($2 == "" ? $1 : sprintf("%-" w "s   %s", $1, $2)) }' "$T/rows" "$T/rows"
     cat "$T/under"
-} | show; }
+} | show counted; }
 read_line() {   # sets line. 1: Esc, or there is nobody any more
     # What was typed while the program was busy was not meant for this question. Esc is made a second end of the line; the rest of the
     # editing is the terminal's own.
@@ -3877,37 +3908,38 @@ read_line() {   # sets line. 1: Esc, or there is nobody any more
 ") line=$line${got%?}; break ;;
             *"$ESC")   # the key itself, or an arrow and the like, which begin with the same character?
                 stty -icanon min 0 time 1 < /dev/tty; rest=$(dd bs=64 count=1 2>/dev/null < /dev/tty; echo x); stty icanon eol "$ESC" < /dev/tty
-                if [ "$rest" = x ]; then gone_back=1; printf '\b\b  \b\b\n'; break; fi   # the terminal has shown it as ^[
+                if [ "$rest" = x ]; then gone_back=1 line=$line${got%?}; printf '\b\b  \b\b\n'; break; fi   # the terminal has shown it as ^[
                 line=$line${got%?}; printf "\\r$ESC[K> %s" "$line" ;;
             *) gone_back=1; echo; break ;;
         esac
     done
     waits_for_answer=; stty "$kept" < /dev/tty
+    typed_at=$(wide) letters=$(printf '> %s' "$line" | tr -d '\200-\377')
+    took "$typed_at" $((1 + (${#letters} - 1) / (typed_at ? typed_at : 1)))
     [ -z "$gone_back" ]
 }
-# reply [again]: asks until there is an answer; again: the question is on the screen already. Sets chosen, the
-# numbers, or given, an address. 1: back
+# asks until there is an answer. Sets chosen, the numbers, or given, an address. 1: back
 reply() {
-    calm; [ -n "$1" ] || ask
+    ask
     while :; do
         read_line || return 1
         chosen= given=; line=$(printf %s "$line" | tr '\t' ' ' | sed 's/^ *//; s/ *$//')
         case $line in
             '') continue ;;
             -1) return 1 ;;
-            '?') if [ -n "$help" ]; then help_out; fi; ask; continue ;;
+            '?') [ -z "$help" ] || help_out; ask; continue ;;
             *://*|[Gg][Ii][Tt][Hh][Uu][Bb].com/*|[Gg][Ii][Tt][Ll][Aa][Bb].com/*|[Cc]odeberg.org/*|www.*|git@*)   # before the numbers: there may be some in it
                 if [ -n "$address" ]; then given=$(printf %s "$line" | tr -d ' ' | sed 's,^git@\([^:]*\):,https://\1/,; s,^ssh://,https://,'); return 0; fi
-                say "An address is not asked for here. $(expected)"; continue ;;
+                remark "An address is not asked for here. $(expected)"; continue ;;
         esac
         low=1 high=$(wc -l < "$T/rows"); [ "$wants" != days ] || low=0 high=30
         chosen=$(printf '%s\n' "$line" | grep -oE '[0-9]+' | sed 's/^0*\(.\)/\1/' | awk '!was[$0]++')
         wrong=$(printf '%s\n' "$chosen" |
             awk -v low="$low" -v high="$((high))" 'NF && (length($0) > 6 || $0 + 0 < low || $0 + 0 > high)' | paste -sd, - | sed 's/,/, /g')
-        if [ -z "$chosen" ]; then say "$(expected)"
-        elif [ "$wants" = days ] && [ -n "$wrong" ]; then say "$(expected)"
-        elif [ -n "$wrong" ]; then say "There is no $wrong in the list, so nothing was chosen. $(expected)"
-        elif [ "$wants" != many ] && [ "$(echo "$chosen" | wc -l)" -gt 1 ]; then say "Only one number is needed here. $(expected)"
+        if [ -z "$chosen" ]; then remark "$(expected)"
+        elif [ "$wants" = days ] && [ -n "$wrong" ]; then remark "$(expected)"
+        elif [ -n "$wrong" ]; then remark "There is no $wrong in the list, so nothing was chosen. $(expected)"
+        elif [ "$wants" != many ] && [ "$(echo "$chosen" | wc -l)" -gt 1 ]; then remark "Only one number is needed here. $(expected)"
         else return 0; fi
     done
 }
@@ -3916,15 +3948,16 @@ expected() {
         if [ ! -s "$T/rows" ]; then echo "Paste an address that begins with https://."
         else echo "Type a number from the list${address:+ or paste an address that begins with https://}."; fi ;; esac
 }
-help_out() {   # what helps with this question, then what helps with all of them
-    say "" "$($help)"; [ ! -f "$ROOT/$NAME/state" ] || { say "$AGENT_TOO"; return 0; }
+help_out() {   # what helps with this question, then what helps with all of them. It stands above the question from then on, and above the one inside it
+    helped=$($help); [ ! -f "$ROOT/$NAME/state" ] || { helped=$(note "$helped" "$AGENT_TOO"); return 0; }
     for q in lead rows under; do cp "$T/$q" "$T/$q.kept"; done
-    kept_back=$back kept_wants=$wants kept_address=$address kept_help=$help
+    kept_back=$back kept_wants=$wants kept_address=$address kept_help=$help kept_helped=$helped
+    notice "$helped"
     question "It is easier to leave this to an agent: install this program for it as a skill and say \"enable automatic updates of ${skill:-$(head -n 1 "$T/mine")} with $NAME\". It will do everything for you."
     row "Install the program as a skill for agents"; back="Back to the question"
     ! reply || give_skill
     for q in lead rows under; do cp "$T/$q.kept" "$T/$q"; done
-    back=$kept_back wants=$kept_wants address=$kept_address help=$kept_help
+    back=$kept_back wants=$kept_wants address=$kept_address help=$kept_help helped=$kept_helped
 }
 AGENT_TOO="Or leave it to your agent: it has the skill for this already. Say \"enable automatic updates of my skills with $NAME\"."
 
@@ -3960,8 +3993,8 @@ enable_and_tell() {
     said=$( { inner=1; enable_it; : > "$T/went"; "$1"; } 2>&1 ); result=$?
     [ $result = 0 ] || [ -z "$broken" ] || heed_break
     [ -f "$T/went" ] || said="$skill: $(printf '%s\n' "$said" | sed "s/^$NAME: //")"
-    [ "$1" != report_one ] || tell ""   # one of many stands under another
-    [ -z "$said" ] || tell "$said"; heed_break; return $result
+    [ "$1" != report_one ] || apart=1   # one of many stands under another
+    [ -z "$said" ] || say "$said"; heed_break; return $result
 }
 report_one() { tell_it ""; went_there; }   # what is said of one skill. 1: as went_there
 report_row() {   # one of many
@@ -4023,28 +4056,25 @@ set_source() {
     if [ ! -d "$found" ]; then
         busy "$skill: looking for where to update it from"
         find_sources $([ -f "$found.not" ] || echo asked); result=$?
-        case $result in 0) takes=$written ;; 5) takes=1 asked_source=1 ;; *) ! hourly || { tell "$(why_not)." "Nothing was changed."; return 4; } ;; esac
+        case $result in 0) takes=$written ;; 5) takes=1 asked_source=1 ;; *) ! hourly || { say "$(why_not)." "Nothing was changed."; return 4; } ;; esac
         [ -n "$takes" ] || offers $result
     elif [ ! -f "$found.not" ] && grep -q . "$found/written"; then take "$(cat "$found/written")"; takes=1 asked_source=1; fi
     if [ -n "$takes" ]; then   # it is written down. If the copy is not like it, whoever comes back is asked for another one
         [ -z "$asked_source" ] || : > "$found.not"
-        tell "" "$(paint "$skill will be updated from $(label)")"; no_address; return 0
+        notice "$(paint "$skill will be updated from $(label)")"; no_address; return 0
     fi
-    asked_source=1 again=
+    asked_source=1
     while :; do
-        if [ -z "$again" ]; then
-            if [ -s "$found/rows" ]; then question "$(cat "$found/lead"; note "Where to update $skill from?")"
-            else question "$(cat "$found/lead"; note "Where to update $skill from? It was not found.")"; fi
-            cat "$found/rows" > "$T/rows"; address=1 help=help_source
-            [ -z "$1" ] || { row "Skip this skill"; back="Back to the list of skills"; }
-            if [ ! -s "$T/rows" ]; then under "Paste the address of the skill's page. $IF_NOT_KNOWN"
-            elif [ -s "$found/rows" ]; then under "Or paste the address of the skill's page."
-            else under "Or paste the address of the skill's page. $IF_NOT_KNOWN"; fi
-        fi
-        reply $again || return 1
-        again=
+        if [ -s "$found/rows" ]; then question "$(cat "$found/lead"; note "Where to update $skill from?")"
+        else question "$(cat "$found/lead"; note "Where to update $skill from? It was not found.")"; fi
+        cat "$found/rows" > "$T/rows"; address=1 help=help_source
+        [ -z "$1" ] || { row "Skip this skill"; back="Back to the list of skills"; }
+        if [ ! -s "$T/rows" ]; then under "Paste the address of the skill's page. $IF_NOT_KNOWN"
+        elif [ -s "$found/rows" ]; then under "Or paste the address of the skill's page."
+        else under "Or paste the address of the skill's page. $IF_NOT_KNOWN"; fi
+        reply || return 1
         if [ -n "$given" ]; then
-            if ! wrong=$(understand "$given"); then tell "$(capital "$wrong"). $IF_NOT_KNOWN"; again=again; continue; fi
+            if ! wrong=$(understand "$given"); then notice "$(capital "$wrong"). $IF_NOT_KNOWN"; continue; fi
             busy "Checking the address"; understand "$given"
             if ! find_given; then
                 case $kind in
@@ -4053,9 +4083,9 @@ set_source() {
                     folder) more=$IF_NOT_KNOWN ;;
                     *) more="Paste another address. $IF_NOT_KNOWN" ;;
                 esac
-                tell "$(capital "$wrong"). $more"; again=again; continue
+                notice "$(capital "$wrong"). $more"; continue
             fi
-            tell "It fits: $(source_in_full)"
+            notice "It fits: $(source_in_full)"
         elif [ "$chosen" -gt "$(wc -l < "$found/rows")" ]; then return 3
         else take "$(sed -n "${chosen}p" "$found/offer")"; fi
         no_address; return 0
@@ -4080,12 +4110,12 @@ disable_many() {   # disable_many FILE: the skills named in it, those that are e
     done 4< "$1"
     if [ "$(grep -c . "$T/gone")" = 1 ]; then stay="The skill itself stays in its place."; else stay="The skills themselves stay in their places."; fi
     [ ! -s "$T/never" ] || if [ "$(grep -c . "$T/gone")" = 1 ]; then stay=$(cut -d' ' -f2- "$T/never"); else stay="$stay $(paste -sd' ' "$T/never")"; fi
-    [ ! -s "$T/gone" ] || tell "" "Done. Automatic updates are disabled: $(listed_in "$T/gone"). $stay$([ ! -s "$T/first" ] || echo " What had been broken off was finished first: $(listed_in "$T/first").")"
-    [ ! -s "$T/told_then" ] || { cut -f2- "$T/told_then" | show; : > "$T/told_then"; }
+    [ ! -s "$T/gone" ] || say "Done. Automatic updates are disabled: $(listed_in "$T/gone"). $stay$([ ! -s "$T/first" ] || echo " What had been broken off was finished first: $(listed_in "$T/first").")"
+    [ ! -s "$T/told_then" ] || { cut -f2- "$T/told_then" | say_all; : > "$T/told_then"; }
     heed_break
 }
 one() {   # one skill, which is not enabled. 1: back
-    if [ -z "$(copy_of "$skill" own)" ]; then tell "" "$skill is a link to where somebody develops it, so it is left alone."; return 1; fi
+    if [ -z "$(copy_of "$skill" own)" ]; then say "$skill is a link to where somebody develops it, so it is left alone."; return 1; fi
     while :; do
         set_source || return 1
         ! where_and_days || break
@@ -4116,7 +4146,7 @@ one_enabled() {   # one that is enabled. 1: back
         act days "Change how long they wait"; act off "Disable automatic updates"; help=help_action
         reply || return 1
         case $(acted) in
-            go) ask_where; [ $? != 3 ] || tell "" "$NOWHERE" "$(cat "$T/lines")"
+            go) where_else; [ $? != 3 ] || notice "$NOWHERE" "$(cat "$T/lines")"
                 [ -s "$T/wanted" ] || continue ;;
             days) ask_days || continue ;;
             off) echo "$skill" > "$T/on"; disable_many "$T/on"; return 0 ;;
@@ -4136,22 +4166,22 @@ sort_unclear() {
             if [ $result != 3 ]; then if hourly; then stopped_by=$(when_over); break; fi; [ ! -s "$T/proved" ] || offers $result; fi
         fi
         if [ -z "$all_meant" ] || [ -s "$found/proved" ]; then echo "$skill" >> "$T/to_ask"
-        elif [ -s "$found/why" ]; then tell "$skill: $(cat "$found/why")"
+        elif [ -s "$found/why" ]; then say "$skill: $(cat "$found/why")"
         else echo "$skill" >> "$T/not_found"; fi
     done 4< "$T/unclear"
 }
 many_closing() {   # what is said at the end
     if several "$T/not_found"; then
-        tell "It was not found where these come from, so they were left out: $(listed_in "$T/not_found"). To enable the updates of one, choose it by its number."
+        say "It was not found where these come from, so they were left out: $(listed_in "$T/not_found"). To enable the updates of one, choose it by its number."
     elif [ -s "$T/not_found" ]; then
-        tell "It was not found where this one comes from, so it was left out: $(cat "$T/not_found"). To enable its updates, choose it by its number."
+        say "It was not found where this one comes from, so it was left out: $(cat "$T/not_found"). To enable its updates, choose it by its number."
     fi
     where_they_lie
     if [ -n "$stopped_by" ]; then
         host=github.com
-        tell "$(why_not)." "$([ ! -s "$T/enabled" ] || echo "Automatic updates are enabled: $(rows_of updated < "$T/enabled" | listed_in -). ")Choose the rest again $stopped_by: the program will go on from the same place."
-    elif [ -s "$T/enabled" ]; then days=$want_days; tell "$(closing)"; else tell "Nothing was changed."; fi
-    [ ! -s "$T/undecided" ] || tell "Not enabled, because no source was chosen: $(listed_in "$T/undecided")."
+        say "$(why_not)." "$([ ! -s "$T/enabled" ] || echo "Automatic updates are enabled: $(rows_of updated < "$T/enabled" | listed_in -). ")Choose the rest again $stopped_by: the program will go on from the same place."
+    elif [ -s "$T/enabled" ]; then days=$want_days; say "$(closing)"; else say "Nothing was changed."; fi
+    [ ! -s "$T/undecided" ] || say "Not enabled, because no source was chosen: $(listed_in "$T/undecided")."
     # Where the sources were not known yet nobody could be asked whether something is to be replaced.
     awk -F'\t' '
         FILENAME == ARGV[1] { chosen[$0]; next } FILENAME == ARGV[2] { alone[$0]; next } FILENAME == ARGV[3] { enabled[$0]; next }
@@ -4159,13 +4189,13 @@ many_closing() {   # what is said at the end
         { if (!($1 in at)) name[++n] = $1; at[$1] = at[$1] (at[$1] ? ", " : "") $2 }
         END { for (i = 1; i <= n; i++) print name[i] " (" at[name[i]] ")" }' "$T/wanted" "$T/alone" "$T/enabled" "$T/lie" > "$T/names"
     [ ! -s "$T/names" ] ||
-        tell "Not installed where another one of the name lies already: $(listed_in "$T/names"). To replace it there, choose that skill alone."
+        say "Not installed where another one of the name lies already: $(listed_in "$T/names"). To replace it there, choose that skill alone."
 }
 # enable_many: enables the skills of $T/picked, by itself as far as it can, and puts them into the programs of $T/wanted too. all_meant: nobody has named
 # them one by one, so only those are asked about whose source is proved but not certain
 enable_many() {
     patient=1 nth=0 of=$(wc -l < "$T/picked" | tr -d ' ') stopped_by= alone=
-    for k in unclear enabled alone undecided; do : > "$T/$k"; done; rm -f "$T/something"; newly=; tell ""
+    for k in unclear enabled alone undecided; do : > "$T/$k"; done; rm -f "$T/something"; newly=
     while read -r skill <&4; do nth=$((nth + 1))
         one_of_many "$skill"; result=$?
         case $result in 0) ;; 3) continue ;; 4) stopped_by=$(when_over); break ;; *) offers $result; echo "$skill" >> "$T/unclear"; continue ;; esac
@@ -4190,7 +4220,7 @@ source_of_one() {
     while :; do
         alone=; set_source skip || return
         busy "$skill: comparing your copy with what is published"
-        judge; case $? in 0) no_address; return 0 ;; 2) tell "$skill: $(why_not). Its automatic updates were not enabled."; return 4 ;; esac
+        judge; case $? in 0) no_address; return 0 ;; 2) say "$skill: $(why_not). Its automatic updates were not enabled."; return 4 ;; esac
         cp "$T/wanted" "$T/wanted.all"; ask_where; result=$?; mv "$T/wanted.all" "$T/wanted"
         [ $result = 1 ] || { alone=1; return 0; }
     done
@@ -4199,8 +4229,8 @@ enable_one_of_many() {   # 1: GitHub's limit has come
     old_one=; ! is_enabled "$skill" || old_one=1
     if [ -z "$alone" ] && [ -s "$T/wanted" ]; then
         busy "$skill: looking at what is there"; into_wanted gaps; case $? in
-            1) tell "$skill: $(cat "$T/taken")"; no_address ;;
-            2) tell "$skill: $(why_not). Nothing was changed."; ! hourly || { stopped_by=$(when_over); return 1; }; return 0 ;;
+            1) say "$skill: $(cat "$T/taken")"; no_address ;;
+            2) say "$skill: $(why_not). Nothing was changed."; ! hourly || { stopped_by=$(when_over); return 1; }; return 0 ;;
         esac
     fi
     [ -z "$old_one" ] || [ -n "$bring$want_days" ] || return 0   # it is everywhere already
@@ -4235,7 +4265,7 @@ several_picked() {   # what to do with the skills of $T/picked, which are more t
         act off "Disable automatic updates"
         help=help_action; reply || return 1
         case $(acted) in
-            go) ask_where && [ -s "$T/wanted" ] || continue ;;
+            go) where_else && [ -s "$T/wanted" ] || continue ;;
             days) ask_days || continue ;;
             on) where_and_days || continue ;;
             off) disable_many "$T/on"; return 0 ;;
@@ -4251,10 +4281,10 @@ offer_skill() {   # once, when the first skill has been enabled
 talk() {
     first_time=1 all_shown=; [ -z "$(enabled_ones)" ] || first_time=
     while :; do
-        busy "Looking for installed skills"; skill= left_out= want_days= patient= all_meant=
+        apart=1; busy "Looking for installed skills"; skill= left_out= want_days= patient= all_meant=
         rm -rf "${T:?}"/found.* "${T:?}"/asked.*; for k in picked left wanted; do : > "$T/$k"; done
         where_they_lie; awk -F'\t' '$2 != "." && $3 != "comes" { print $1 }' "$T/lie" | sort -fu > "$T/mine"; count=$(wc -l < "$T/mine" | tr -d ' ')
-        [ "$count" -gt 0 ] || { tell "No skills were found in the folders of known programs. Install a skill first, then start this again."; return 0; }
+        [ "$count" -gt 0 ] || { say "No skills were found in the folders of known programs. Install a skill first, then start this again."; return 0; }
         if [ "$count" -gt 20 ] && [ -z "$all_shown" ]; then
             enabled_ones > "$T/on"
             question "Installed skills: $count, with automatic updates enabled: $(grep -c "$TAB[.]${TAB}enabled$TAB" "$T/lie")."
@@ -4263,7 +4293,7 @@ talk() {
             back=Exit help=help_start; reply || return 0
             case $chosen in
                 1) all_shown=1; continue ;;
-                2)  all_meant=1; everyone; name_left; [ -s "$T/picked" ] || { tell "" "$left_out"; continue; }
+                2)  all_meant=1; everyone; name_left; [ -s "$T/picked" ] || { say "$left_out"; continue; }
                     where_and_days ${left_out:+"$left_out"} || continue
                     enable_many ;;
                 3)  question "Disable automatic updates for all skills? Enabled now: $(listed_in "$T/on")."
@@ -4278,10 +4308,10 @@ talk() {
             if echo "$chosen" | grep -qx "$((count + 1))"; then all_meant=1; everyone; fi
             for n in $chosen; do sed -n "${n}p" "$T/mine" >> "$T/picked"; done   # a clone that is chosen by its number is meant
             sort -fu "$T/picked" > "$T/part"; mv "$T/part" "$T/picked"; name_left
-            [ -s "$T/picked" ] || { tell "" "$left_out"; continue; }
+            [ -s "$T/picked" ] || { say "$left_out"; continue; }
             if several "$T/picked" || { [ -n "$all_meant" ] && ! is_enabled "$(cat "$T/picked")"; }; then several_picked
             else
-                read -r skill < "$T/picked"; [ -z "$left_out" ] || tell "" "$left_out"; left_out=
+                read -r skill < "$T/picked"; [ -z "$left_out" ] || notice "$left_out"; left_out=
                 if is_enabled "$skill"; then one_enabled; else take_up "$skill"; one; fi
             fi || continue
         fi
@@ -4369,7 +4399,7 @@ if [ ! "$0" -ef "$SELF" ]; then
 fi
 [ "$command" = run ] || finish_leaving
 case $command in
-    '') talk ;;
+    '') talk; wipe ;;   # the last list goes, and the results are the last thing on the screen
     enable) if [ -z "$to_all" ]; then enable_one "$target"; else enable_all; result=$?; new_name; exit $result; fi ;;
     install) install ;;
     status) status ;;

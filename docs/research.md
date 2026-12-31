@@ -235,6 +235,11 @@ So a single file that fits does not tell which version a copy is.
   back, `dd bs=4096 count=1` does. Tried in dash and bash on Linux.
 - **Esc in PowerShell.** `Read-Host` and `[Console]::ReadLine` clear the line at Esc and tell nobody. `[Console]::ReadKey` tells, but
   then the program does the editing. A Ctrl+C does not break off a `ReadKey` that waits: ask `KeyAvailable` every 20 ms.
+- **Going back to erase.** `ESC[nA` stops at the top of the window, `ESC[J` clears from there; what has scrolled out cannot be reached. A line that fills
+  the window to its edge begins a new one at once in the console of Windows, elsewhere only with the next letter. The buffer of Windows Terminal is no longer than its
+  window, that of the old console thousands of lines, and `CursorTop` counts from the top of the buffer in both. When the width changes, most terminals break the lines anew, so
+  a count of them is wrong from then on.
+- **A screen of its own**, as `less` has it, cannot be scrolled back, so a long list could not be seen whole.
 - **Ctrl+C on Windows** goes to every program of the console at once, the PowerShell above included.
 - **Where installers put a command** (read in the installers themselves, 29 December 2026). Claude Code, Codex, Cursor and uv: `~/.local/bin`, Claude Code and uv on Windows too. uv, Bun, OpenCode and Codex edit the shell's profile, Claude Code and Cursor print the
   line to be typed. Codex takes: macOS zsh `~/.zprofile`, macOS bash `~/.bash_profile`, Linux zsh `~/.zshrc`, Linux bash `~/.bashrc`, else `~/.profile`, with its lines between two marks. Debian's `~/.profile` takes `~/.local/bin` in at login if the folder is there. Bun and Deno on Windows also

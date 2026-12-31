@@ -154,7 +154,8 @@ The scheduler starts `run <skill>` at login and at noon.
   agreement with the hash of what was there until it is done: the version may have to wait. No command shown to an agent, ready to be copied,
   may replace anything that the text beside it does not name.
 - **The dialogue** (`question`, `reply`, `busy`, `find_given`): read `docs/dialogue.md` before any change there. A question, the
-  moving line and a pasted address have one way each.
+  moving line and a pasted address have one way each. A question takes the place of the last one on the screen, so every text is of one of three
+  kinds: a result (`say`) stays, a notice (`notice`) goes with the next question, the rest belongs to the question itself. Nobody else writes there.
 - **The end** (`what_happened`, `tell_it`; `new_name`): whatever was asked for ends with all that has changed, and all that has not though
   it was asked for, with the reason; or it says that nothing was changed. One place makes these sentences for every command and for the
   dialogue, for one skill and for many (`closing` only sums them up), from what `enable_it` has noted: what was to be done with each

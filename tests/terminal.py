@@ -2,20 +2,31 @@
 
 On macOS and Linux it is a pseudo terminal. On Windows it is a real console without a window: this file is started once more inside it,
 types into it as a keyboard does and reads the screen back.
+
+The program puts each question in the place of the last one. What it has written altogether is .text on macOS and Linux; a console of Windows only has what
+is left, so there TERM=dumb goes with whatever reads whole dialogues. .screens is the screen itself, each time it waits for an answer and at the end.
 """
 import json, os, re, subprocess, sys, time
 
 ESC, CTRL_C, UP = '\x1b', '\x03', '\x1b[A'   # keys, not followed by Enter
 LIMIT = 170   # seconds
+ROWS = 50   # of the window, on macOS and Linux
+THEIRS = ['$ ls', 'somebody else has', 'written this', '', '$ skill-refresher']   # what stands on the screen before the program starts: none of it may go
 
 
 class Screen(str):
-    """The text on the screen. moved: what was written beside the moving sign; green: what is painted; restored: is the terminal as it was? code"""
+    """The text on the screen. moved: what was written beside the moving sign; green: what is painted; restored: is the terminal as it was? code.
+    screens: without THEIRS; wrong: what is on one of them and should not be"""
 
 
 def when(text, keys, count=1):
     """In place of an answer: does not wait for a question, but for this text to be seen, or for this file to be there, and presses the keys."""
     return {'when': text if isinstance(text, str) else '', 'file': '' if isinstance(text, str) else str(text), 'keys': keys, 'count': count}
+
+
+def narrow(columns, answer):
+    """In place of an answer: the window gets another width while the question waits, and then this is typed."""
+    return {'columns': columns, 'answer': answer}
 
 
 def come(a, text):
@@ -26,8 +37,70 @@ def play(cmd, answers, env, cwd, columns=300):
     """What is left unanswered gets Esc: so every way through the dialogue comes to its end."""
     r = (console if os.name == 'nt' else pseudo)([str(c) for c in cmd], list(answers), env, str(cwd), columns)
     s = Screen(r.pop('text'))
+    r['wrong'] = [] if columns <= 20 or env.get('TERM', '') in ('dumb', *([] if os.name == 'nt' else [''])) else wrong(r['screens'], [a for a in answers if a == CTRL_C or isinstance(a, dict)])
+    r['screens'] = ['\n'.join(above + there)[len('\n'.join(THEIRS)) + 1:] for above, there in r['screens']]
     s.__dict__.update(r)
     return s
+
+
+def wrong(screens, broken_off):
+    """What the dialogue promises of every screen, "above the window, in it"."""
+    found = []
+    for i, (above, there) in enumerate(screens, 1):
+        if (above + there)[:len(THEIRS)] != THEIRS:
+            found.append((i, 'what stood there before has been touched', '\n'.join(above + there)))
+        ours = there[max(0, len(THEIRS) - len(above)):]
+        if broken_off:   # a question may stay
+            continue
+        if sum(bool(re.match(r' +-1\) ', x)) for x in ours) > (i < len(screens)):
+            found.append((i, 'a question has stayed', '\n'.join(there)))
+        if any(x == y == '' for x, y in zip(ours, ours[1:-1])):   # each question begins with an empty line: one of the last has stayed
+            found.append((i, 'two empty lines', '\n'.join(there)))
+        if i == len(screens) and any(x.startswith('> ') for x in ours):
+            found.append((i, 'an answer has stayed', '\n'.join(there)))
+    return found
+
+
+class Terminal:
+    """As much of one as the program uses. In a window that gets narrower the lines stay as they are."""
+    def __init__(self, columns):
+        self.columns, self.lines, self.y, self.x, self.top = columns, [list(x) for x in THEIRS] + [[]], len(THEIRS), 0, 0   # top: the first line of the window
+
+    def down(self):
+        self.y += 1
+        if self.y == len(self.lines):
+            self.lines.append([])
+        self.top = max(self.top, self.y - ROWS + 1)
+
+    def feed(self, raw):
+        for m in re.finditer(r'\x1b\[(\d*)([A-Za-z])|(.)', raw, re.S):
+            n, k, c = m[1], m[2], m[3]
+            if k == 'A':
+                self.y = max(self.top, self.y - int(n or 1))
+            elif k == 'J':
+                self.lines[self.y][self.x:], self.lines[self.y + 1:] = [], []
+            elif k == 'K':
+                self.lines[self.y][self.x:] = []
+            elif k:
+                assert k == 'm', m[0]
+            elif c == '\n':
+                self.down()
+            elif c == '\r':
+                self.x = 0
+            elif c == '\b':
+                self.x = max(0, min(self.x, self.columns - 1) - 1)
+            else:
+                if self.x >= self.columns:   # a full line goes on only with the next letter
+                    self.down()
+                    self.x = 0
+                line = self.lines[self.y]
+                line += [' '] * (self.x + 1 - len(line))
+                line[self.x] = c
+                self.x += 1
+
+    def screen(self):
+        t = [''.join(x).rstrip() for x in self.lines]
+        return t[:self.top], t[self.top:]
 
 
 def drawn(raw):
@@ -61,8 +134,8 @@ def pseudo(cmd, answers, env, cwd, columns):
         time.sleep(0.1)   # until the width is set
         os.chdir(cwd)
         os.execvpe(cmd[0], cmd, env)
-    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 50, columns, 0, 0))
-    before, raw, end = termios.tcgetattr(fd), b'', time.time() + LIMIT
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', ROWS, columns, 0, 0))
+    before, raw, end, stops = termios.tcgetattr(fd), b'', time.time() + LIMIT, []   # stops: where it waited for an answer, and how wide the window was from then on
     after = before
     while True:
         if time.time() > end:
@@ -78,12 +151,16 @@ def pseudo(cmd, answers, env, cwd, columns):
             break
         raw += part or b''
         text = raw.decode('utf-8', 'replace')
-        if answers and isinstance(answers[0], dict):
+        if answers and isinstance(answers[0], dict) and 'keys' in answers[0]:
             if come(answers[0], text):
                 os.write(fd, answers.pop(0)['keys'].encode())
             continue
         if part and re.search(r'(^|\n|\x1b\[K)> $', text):
-            a = answers.pop(0) if answers else ESC
+            a, now = answers.pop(0) if answers else ESC, columns
+            if isinstance(a, dict):
+                a, now = a['answer'], a['columns']
+                fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', ROWS, now, 0, 0))
+            stops.append((len(raw), now))
             time.sleep(0.2 if a == CTRL_C else 0)   # a shell that is just starting `dd` would hear of it only after `dd`
             os.write(fd, a.encode() if a.startswith((ESC, CTRL_C)) else a.encode() + b'\n')
         try:
@@ -96,9 +173,14 @@ def pseudo(cmd, answers, env, cwd, columns):
     except termios.error:
         pass
     os.close(fd)
+    screen, screens, at = Terminal(columns), [], 0
+    for stop, now in stops + [(len(raw), columns)]:
+        screen.feed(raw[at:stop].decode('utf-8', 'replace'))
+        screens.append(screen.screen())
+        at, screen.columns = stop, now
     raw = raw.decode('utf-8', 'replace').replace('\r\n', '\n')
     text, green = drawn(raw)
-    return {'code': code, 'text': text, 'green': green, 'moved': re.findall(r'\r[-\\|/] ([^\x1b]*)', raw), 'restored': after == before}
+    return {'code': code, 'text': text, 'green': green, 'moved': re.findall(r'\r[-\\|/] ([^\x1b]*)', raw), 'restored': after == before, 'screens': screens}
 
 
 # ---- Windows ----
@@ -132,6 +214,7 @@ def inside():   # in the console: the program has it for its own, this process k
         getattr(k, f).argtypes = [w.HANDLE, ctypes.c_void_p, w.DWORD, w._COORD, ctypes.POINTER(w.DWORD)]
     k.WriteConsoleInputW.argtypes = [w.HANDLE, ctypes.POINTER(Record), w.DWORD, ctypes.POINTER(w.DWORD)]
     k.SetConsoleScreenBufferSize.argtypes = [w.HANDLE, w._COORD]
+    k.WriteConsoleW.argtypes = [w.HANDLE, w.LPCWSTR, w.DWORD, ctypes.POINTER(w.DWORD), w.LPVOID]
     k.GetConsoleScreenBufferInfo.argtypes = [w.HANDLE, ctypes.POINTER(Info)]
     k.GetConsoleMode.argtypes = [w.HANDLE, ctypes.POINTER(w.DWORD)]
     k.GetConsoleCursorInfo.argtypes = [w.HANDLE, ctypes.POINTER(Cursor)]
@@ -143,10 +226,13 @@ def inside():   # in the console: the program has it for its own, this process k
     keyboard, screen = (k.CreateFileW(n, 0xC0000000, 3, ctypes.byref(inherit), 3, 0, None) for n in ('CONIN$', 'CONOUT$'))
     order = json.loads(sys.stdin.buffer.read())
     answers, columns = order['answers'], order['columns']
-    k.SetConsoleScreenBufferSize(screen, w._COORD(max(columns, 120), 2000))
-    if columns < 120:   # the window first: the buffer cannot be narrower than it
-        k.SetConsoleWindowInfo(screen, True, ctypes.byref(w.SMALL_RECT(0, 0, columns - 1, 20)))
-        k.SetConsoleScreenBufferSize(screen, w._COORD(columns, 2000))
+
+    def width(columns):
+        k.SetConsoleScreenBufferSize(screen, w._COORD(max(columns, 120), 2000))
+        if columns < 120:   # the window first: the buffer cannot be narrower than it
+            top = info().window.Top
+            k.SetConsoleWindowInfo(screen, True, ctypes.byref(w.SMALL_RECT(0, top, columns - 1, top + 20)))
+            k.SetConsoleScreenBufferSize(screen, w._COORD(columns, 2000))   # one without a window may refuse to have less than 120
 
     def info():
         i = Info()
@@ -170,6 +256,9 @@ def inside():   # in the console: the program has it for its own, this process k
         k.ReadConsoleOutputCharacterW(screen, text, n * width, w._COORD(0, first), ctypes.byref(got))
         return i, [text[j * width:(j + 1) * width] for j in range(n)]
 
+    def look():
+        return [], [x.rstrip() for x in lines()[1]]
+
     def press(keys):
         for c in keys:
             code = {'\r': 13, '\x1b': 27, '\x08': 8, '\x00': 38}.get(c, 0)
@@ -187,7 +276,10 @@ def inside():   # in the console: the program has it for its own, this process k
     ours = ctypes.WINFUNCTYPE(w.BOOL, w.DWORD)(lambda event: True)
     k.SetConsoleCtrlHandler(None, False)
     k.SetConsoleCtrlHandler(ours, True)
-    before = state()
+    width(columns)
+    theirs = '\r\n'.join(THEIRS) + '\r\n'
+    k.WriteConsoleW(screen, theirs, len(theirs), ctypes.byref(w.DWORD()), None)
+    before, screens = state(), []
     p = subprocess.Popen(order['cmd'], cwd=order['cwd'], stdin=msvcrt.open_osfhandle(keyboard, 0), stdout=msvcrt.open_osfhandle(screen, 0), stderr=msvcrt.open_osfhandle(screen, 0))
     moved, answered, end = [], -1, time.time() + order['limit']
     while p.poll() is None:
@@ -200,22 +292,30 @@ def inside():   # in the console: the program has it for its own, this process k
         m = re.match(r'[-\\|/] (\S.*?) *$', last)
         if m and (not moved or moved[-1] != m[1]):
             moved.append(m[1])
-        if answers and isinstance(answers[0], dict):
+        if answers and isinstance(answers[0], dict) and 'keys' in answers[0]:
             if come(answers[0], ''.join(moved if m else []) + ''.join(lines()[1])):
                 give(answers.pop(0)['keys'])
             continue
+        if last.rstrip() != '>':
+            answered = -1   # the next question may stand in the same line
         if last.rstrip() == '>' and i.cursor.X == 2 and i.cursor.Y != answered:
             a = answers.pop(0) if answers else ESC
+            screens.append(look())
+            if isinstance(a, dict):
+                width(a['columns'])
+                a = a['answer']
+                i = info()
             answered = i.cursor.Y if a != UP else -1   # it changes nothing on the screen: the next one follows
             give(a)
             time.sleep(0.1 if a == UP else 0)
     time.sleep(0.05)
-    i, all_lines = lines()
+    screens.append(look())
+    i, all_lines = lines(len(THEIRS))
     text, width = '\n'.join(x.rstrip() if x.rstrip() != '>' else '> ' for x in all_lines), i.size.X
     colours, got = (w.WORD * (width * len(all_lines)))(), w.DWORD()
-    k.ReadConsoleOutputAttribute(screen, colours, len(colours), w._COORD(0, 0), ctypes.byref(got))
+    k.ReadConsoleOutputAttribute(screen, colours, len(colours), w._COORD(0, len(THEIRS)), ctypes.byref(got))
     green = [g for g in re.split('\0+', ''.join(c if colours[j] & 15 == 2 else '\0' for j, c in enumerate(''.join(all_lines)))) if g.strip()]
-    sys.stdout.buffer.write(json.dumps({'code': p.returncode, 'text': text, 'green': green, 'moved': moved, 'restored': state() == before or [before, state()]}).encode())
+    sys.stdout.buffer.write(json.dumps({'code': p.returncode, 'text': text, 'green': green, 'moved': moved, 'restored': state() == before or [before, state()], 'screens': screens}).encode())
 
 
 if __name__ == '__main__':
