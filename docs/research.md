@@ -246,9 +246,10 @@ Some 60 were looked through, by their code or description; none was run. Most of
 does too; nobody does it all together.
 
 - `npx skills` by Vercel (4 million downloads a week) and `gh skill` update by command, and only what they have put
-  themselves. On 2026-12-23 `npx skills` got a wait, `git.minimumAge`; it is off by default and not released yet.
+  themselves. Since 1.13.0 (29 December 2026) `npx skills` has a wait, `git.minimumAge`, off by default.
   It goes by the age of the repository's latest commit, so that any commit there starts it anew, and refuses
-  unsigned commits. No schedule is planned in the open. Its update deletes the files that are not the skill's.
+  unsigned commits. Nothing in it starts by itself, and no schedule is planned in the open. Its update deletes the files that are not the
+  skill's.
 - What people have lost with these two, by their issues (29 December 2026): edits and added files at an update (vercel-labs/skills 455, cli/cli 14647); another skill of
   the same name, or the link to one's own, replaced by `add` without a word (vercel-labs/skills 1906); a folder with many skills replaced by one of its name (1723); skills
   that it had not installed deleted by `remove --all` (604). Few votes each: 455 has five after ten months.

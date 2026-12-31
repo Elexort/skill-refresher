@@ -4,8 +4,8 @@ Items stand in the order in which they will be taken up.
 
 ## second-version
 
-One program in `~/.skill-refresher/` for all skills instead of a copy embedded in each. It is turned on by
-one command with the skill's address, or by a dialogue that explains every step. It updates what is there; a
+One program in `~/.skill-refresher/` for all skills instead of a copy embedded in each. Updates of a skill are
+enabled by one command with its name or address, or by a dialogue that explains every step. It updates what is there; a
 new skill is put into the programs of one's choice by the command `install`, which authors can give people in place of an installer of their
 own. It replaces files one by one and keeps those that are not the skill's, waits 2 days by default and asks once a day. README is rewritten by the developer's edits, tests get the script's
 own renewal and macOS 15. The design: `work/second-version/design.md`.
