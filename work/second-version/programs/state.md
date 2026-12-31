@@ -74,4 +74,15 @@ All of it is written in both scripts, with scenarios (`a_row_says_all_that_is_lo
 4. [x] `enable` put another skill of the name that came later over the copy (older): `given_up` and `has_gone` in `further`.
 5. [x] A broken off update names the file that had been moved. 6. [x] A link's row that leads into the shared folder. 7. [x] `finish_leaving` says so.
 Scenarios: `moved_since_the_last_check`, and more checks in `two_skills_of_a_name_in_one_repository`, `a_row_says_all_that_is_lost`, `what_was_broken_off_is_told`.
-Left: the third short look by the same reviewer, over the diff since `1bf33c5`; the chains; the whole suites; the report.
+
+## The third look (`../review-3.md`), over `7c9b854`
+
+1. [x] Each skill enabled from the same repository made a command with an address there dearer: one list for all of them (`moved_to_it`); scenario `many_from_one_repository`.
+2. The false sentence "put back": [x], mended only what was written down as up to date. **For the lead to decide** (older): `install <address of another source> <program>`
+   brings the latest at once to a copy in a program that is not named too, if that copy is of a version which the new source had as well (a fork, a copy of the folder, a move not
+   known as one). My advice: leave it, the rule is the one for a skill that is not enabled yet; else two versions would stand side by side under one state.
+3. [x] A stranger's repository under the old name with another folder: the number is asked first. 4. [x] `status` while another command disables: says nothing.
+5. [x] A sentence in `docs/choice.md`. 6. Not mended, small: `install <address>` without programs for a skill that is gone for good lists the programs first and refuses afterwards.
+Beyond: `given_up` took no answer for a list (`$?` was spoilt), and is asked only if there was a candidate, so the search costs what it did.
+Odd in random chains, and in `788a138` too: `other clone detached, claude unknown: …`, `skills inside, claude empty: install broken at 27, …`, `its worktree, claude far behind edited: on, install`.
+Left: a last look by the reviewer over the diff since `7c9b854`; chains; the whole suites on Windows and with bash 3.2; the report.

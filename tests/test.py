@@ -3332,7 +3332,7 @@ def moved_and_added():
     r.push({'README.md': 'y'}, ago=1)
     h.put(AGENTS, V1)
     h.do('enable', PAGE)
-    check('moved long ago, with a new file: at once', h.has(AGENTS, {'new.txt': 'n'}) and 'The latest version is installed.' in h.out, h.out)
+    check('moved long ago, with a new file: at once', h.has(AGENTS, {'new.txt': 'n'}) and 'Brought to the latest version: Universal.' in h.out, h.out)
     h, r = on()
     r.push({**gone('skills/demo'), **V1})
     h.do('enable', PAGE)
@@ -4273,6 +4273,15 @@ def two_skills_of_a_name_in_one_repository():
         h.do('enable', ADDRESS)
         check(f'one that came into the repository later is another skill too, {"enabled" if enabled else "not enabled"}: enable replaces nothing', h.code == 1 and 'none of the copies of demo is from ' in h.out
               and all(h.path(AGENTS, 'demo', f).read_bytes() == v for f, v in was.items()) and (h.state() or {'path': 'skills/demo'})['path'] == 'skills/demo', h.out)
+    # GitHub does not name all the files: the older one is in the list of before, and in that of now it is among those left out.
+    h, r = with_programs()
+    r.push({**under('plugins/demo', TOOL), **{f'a{i}.txt': 'a' for i in range(9)}}, ago=4)
+    r.shown = 8
+    h.do('enable', ADDRESS)
+    check('it lives on though the list of now does not name it: asked for by itself', h.code == 1 and 'none of the copies of demo is from ' in h.out and h.has(AGENTS, V1), h.out)
+    h.do('enable', PAGE)
+    h.do('install', ADDRESS, 'claude-code')
+    check('and enabled, it is another source', h.code == 0 and h.has(CLAUDE, TOOL) and h.has(AGENTS, LATER) and 'no more from' in h.out, h.out)
     # A second folder that began as a copy of the first has its history.
     h, r = Home(), world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}))
     r.push(under('skills/demo', V1), ago=20)
@@ -4305,6 +4314,61 @@ def moved_since_the_last_check():
         check('nor does enable take it for another one', h.code == 0 and h.has(AGENTS, V1) and 'no more from' not in h.out and h.state()['waiting'], h.out)
         h.daily(2.1)
         check('after the wait it is there', h.has(CLAUDE, LATER) and h.has(AGENTS, LATER) and h.state()['path'] == 'new/demo', h.state())
+    # The author's repository has another name now, and somebody else has taken the former one, with a skill in another folder.
+    h, r = with_programs()
+    theirs = {'SKILL.md': md('demo', 'something else altogether'), 'their.txt': 'x'}
+    h.do('enable', PAGE)
+    world.rename(r, 'maker/newname')
+    world.repo('maker/skills', under('new/demo', theirs), age=40)
+    out = h.talk(args=('install', THERE))
+    check('another folder of a stranger who has the name now is another source: the question says so', 'Until now demo is updated from' in out and rows_in(out)['Universal'].startswith('will replace another skill of this name'), out)
+    h.do('install', THERE, 'claude-code')
+    check('and what stands at the address is what comes', h.code == 0 and h.has(CLAUDE, theirs) and h.has(AGENTS, LATER) and 'no more from' in h.out, h.out)
+    # A fork with the author's history: the copy is of a version that it had too.
+    h, r = with_programs()
+    h.do('enable', PAGE)
+    f = world.repo('fork/skills', under('skills/demo', V1), age=40)
+    f.push(under('skills/demo', {'SKILL.md': md('demo', 'of the fork')}), ago=0.04)
+    h.put(AGENTS, V1)
+    h.do('install', 'https://github.com/fork/skills/tree/main/skills/demo', 'claude-code')
+    check('a copy that gets another version has been brought to it, not mended', 'Brought to the latest version: Universal.' in h.out and 'put back' not in h.out, h.out)
+
+
+@scenario
+def many_from_one_repository():
+    """Is the skill at an address one of those that are enabled from its repository already? That costs one list for all of them, also where GitHub does not name all the files."""
+    for shown in None, 4:
+        names = [f's{i}' for i in range(1, 7)]
+        h, r = Home(), world.repo('maker/skills', {k: v for n in names for k, v in under(f'skills/{n}', {'SKILL.md': md(n, 'one')}).items()}, age=90)
+        r.shown, spent = shown, []
+        for n in names:
+            h.put(AGENTS, {'SKILL.md': md(n, 'one')}, n)
+            world.asked.clear()
+            h.do('enable', f'https://github.com/maker/skills/tree/main/skills/{n}')
+            spent.append((h.code, len(counted()), len(world.asked)))
+        check(f'{"files cut short" if shown else "all files named"}: the sixth is not dearer than the second, and hardly than the first', len(set(spent[1:])) == 1 and spent[1][0] == 0 and spent[1][1] <= spent[0][1] + 1, spent)
+
+
+@scenario
+def disabled_by_another_command():
+    """A skill that another command is disabling at this moment: nothing was broken off, so nobody says so."""
+    h, r = with_programs()
+    h.do('enable', PAGE)
+    (h.root / 'demo/state').rename(h.root / 'demo/leaving')
+    lock = h.root / 'demo/lock'
+    if WINDOWS:
+        text = f"$f = [IO.File]::Open('{str(lock).replace(chr(39), chr(39) * 2)}', 'OpenOrCreate', 'ReadWrite', 'None'); 'held'; Start-Sleep -Seconds 100"
+        p = subprocess.Popen(['powershell', '-NoProfile', '-Command', text], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+        p.stdout.readline()
+    else:
+        p = subprocess.Popen(['sh', '-c', 'sleep 100; :', NAME], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, start_new_session=True)
+        lock.symlink_to(str(p.pid))
+    h.do('status')
+    check('while it is at work', (h.root / 'demo/leaving').is_file() and 'broken off' not in h.out, h.out)
+    p.kill() if WINDOWS else os.killpg(p.pid, 9)
+    p.wait()
+    h.do('status')
+    check('once it was killed', not (h.root / 'demo').exists() and 'Automatic updates of demo are disabled: that had been broken off before.' in h.out, h.out)
 
 
 @scenario

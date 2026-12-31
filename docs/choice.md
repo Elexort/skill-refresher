@@ -40,7 +40,8 @@ version of a source found already, in the order of the folders, each text once.
    by `ranked` (`ARCHITECTURE.md`). What was read of a history stays (`$T/past.*`)
    and is read on from there (`further`). Before its first change in this folder the skill may have been in another one; that is followed only to a
    folder that had the same text, or that has no skill now (`given_up`). One that lives on beside it with another text is another skill,
-   whatever its name: followed too, its copies would count as this one's, and `enable` would put this one over them.
+   whatever its name: followed too, its copies would count as this one's, and `enable` would put this one over them. The price: if the author moves
+   the skill and changes it in one commit, and leaves a SKILL.md in the old folder that only says so, the older copies are not known as this one's.
 6. **The choice** (`choose`, `by_log`) among the proved ones.
 
 ## The rule

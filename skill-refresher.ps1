@@ -160,7 +160,7 @@ $Latin = [Text.Encoding]::GetEncoding(28591)  # a letter for a byte
 $Me = $MyInvocation.MyCommand.ScriptBlock.File # empty when it came from the web
 $G = @{ Limit = $null; Code = 0; Lock = $null; Exit = 0; Asking = $false; Days = $null; Into = @(); Broken = $false
     Found = @{}; Held = 0; Moving = $null; Waiting = $false; Asked = @{}; ToAsk = @(); Nowhere = @(); NewName = ''
-    ToldThen = @(); MovedHere = @{}; NowCut = $false
+    ToldThen = @(); MovedHere = @{}; NowCut = $false; Ended = $false
     Did = @(); ToDo = @(); Former = @(); GaveWay = @(); Finished = $false; AnyMoved = $false; Something = $false
     AllMeant = $false; Replacing = $false; Everywhere = $false; Gives = @(); Copies = @(); WasThere = @(); Notes = @()
     Odd = @(); Moved = @(); Away = $null; FromThere = $false; Placing = $false; HasCome = $false; Latest = $null
@@ -720,8 +720,11 @@ function Read-Further($Past, $Hashes) {   # reads one part more. $false: there i
     $n = $Past.First   # where was it before its first change here?
     $then = Get-Whole "$($n.Commit)%5E"
     if ($null -eq $then) { return $null }
-    $cut = $G.Cut; $then = Select-GivenUp $then $n.Hash; if ($null -eq $then) { return $null }
-    $in = Find-Folder $then (@($Hashes) + $n.Hash) -Not $n.Folder
+    $cut = $G.Cut; $in = Find-Folder $then (@($Hashes) + $n.Hash) -Not $n.Folder
+    if ($null -ne $in) {   # only if there was one that it can have been, the host is asked what became of it
+        $then = Select-GivenUp $then $n.Hash; if ($null -eq $then) { return $null }
+        $in = Find-Folder $then (@($Hashes) + $n.Hash) -Not $n.Folder
+    }
     if ($null -ne $in -and $G.NowCut -and -not @($then | Where-Object { $_.File -ceq (Get-FileIn $in) -and $_.Hash -eq $n.Hash })) {
         $now = Get-List 'HEAD' $in; if ($null -eq $now -and -not $G.Cut) { return $null }   # the same for one that a list cut short did not name
         if ($now -and (Test-Skill $now)) { $in = $null }
@@ -3271,7 +3274,9 @@ function Get-WhatHappened([switch]$Many) {
         $k = if ($d.Was -eq 'add') { 'installed' } elseif ("$($d.With)".StartsWith('~')) { 'over' }
         # somebody has copied it there since the last check
         elseif ($d.Path -notin $G.Did) { if (-not $X.WasEnabled -or $d.Path -in $known) { continue }; 'found' }
-        elseif ($d.With -eq $X.version -and -not (Test-Path -LiteralPath "$($d.Path)\.git")) { 'mended' } else { 'brought' }
+        # one that is not written down as up to date may have had files of an older version, whatever its SKILL.md says
+        elseif ($d.With -eq $X.version -and "dir ok - $($d.Path)" -in $G.StateWas -and -not (Test-Path -LiteralPath "$($d.Path)\.git")) { 'mended' }
+        else { 'brought' }
         $ends[$k] += $d.Path
     }
     Set-AllTold $X.Skill; foreach ($k in @($ends.Keys)) { $ends[$k] = @(Get-ProgramsWith $ends[$k]) -join ', ' }
@@ -3456,8 +3461,13 @@ function Test-SameRepository($Noted) { [bool]$Noted -and "$($Noted.host) $($Note
 # is the skill in hand enabled from this very source? Another folder there is another source, but for the one to which the author has moved it since the
 # last check; so is a repository made anew under the old name. $null: no answer
 function Test-EnabledFromHere {
-    $n = Get-Noted; if (-not (Test-SameRepository $n) -or ($X.id -and $n.id -and $X.id -ne $n.id)) { return $false }
-    if ("$($X.path)" -in "$($n.path)", "$($n.there)") { return $true }
+    $n = Get-Noted; if (-not (Test-SameRepository $n)) { return $false }
+    $elsewhere = "$($X.path)" -notin "$($n.path)", "$($n.there)"
+    if ($elsewhere -and -not $X.id) {   # Test-MovedHere asks by the number of the author's, and somebody else's repository may have this name by now
+        $named = $X.repo; $is = Get-About -Known; $X.repo = $named; if (-not $is) { return $(if ($G.Code -eq 404) { $false } else { $null }) }
+    }
+    if ($X.id -and $n.id -and $X.id -ne $n.id) { return $false }
+    if (-not $elsewhere) { return $true }
     $of = "$($X.Skill) $($X.host) $($X.repo) $($X.path) $($n.there) $($n.head)"   # it is asked for once, as long as this is so
     if ($G.MovedHere.Of -ne $of) { $is = Test-MovedHere $n; if ($null -eq $is) { return $null }; $G.MovedHere = @{ Of = $of; Is = $is } }
     $G.MovedHere.Is
@@ -3479,9 +3489,13 @@ function Test-MovedHere($Noted) {
 function Get-MovedToIt {
     $keep = $X.Skill
     try {
-        foreach ($s in @(Get-Enabled)) {
-            $X.Skill = $s; if (-not (Test-SameRepository (Get-Noted))) { continue }
-            $is = Test-EnabledFromHere; if ($null -eq $is) { return $null } elseif ($is) { return $s }
+        $its = @(foreach ($s in @(Get-Enabled)) { $X.Skill = $s; $n = Get-Noted; if (Test-SameRepository $n) { @{ Skill = $s; There = "$($n.there)" } } })
+        if (-not $its) { return '' }
+        # One list serves for all of them. Of one cut short nobody can tell that a folder is gone.
+        $all = Get-Moment ''; if ($null -eq $all) { return $(if ($G.Cut) { '' } else { $null }) }
+        foreach ($s in $its) {
+            $md = Get-FileIn $s.There; if (@($all | Where-Object { $_.File -ceq $md })) { continue }
+            $X.Skill = $s.Skill; $is = Test-EnabledFromHere; if ($null -eq $is) { return $null } elseif ($is) { return $s.Skill }
         }
     } finally { $X.Skill = $keep }
     ''
@@ -4012,7 +4026,7 @@ function Disable-Skill($Skill) {
         if (Test-File "$folder\state") { Move-Over "$folder\state" "$folder\leaving" }   # a run that is going on stops when it sees this
         # If it is still downloading after that, it clears the folder away itself.
         $quiet = Wait-Lock $folder
-        $known = Read-State $folder 'leaving'; $X.Skill = $Skill
+        $known = Read-State $folder 'leaving'; $X.Skill = $Skill; $G.Ended = $quiet -and $known
         if ($quiet) {   # else somebody may be putting files there
             $lines = @(Resume-All); Add-ToldThen; $G.Finished = Test-WasDone $Skill; Set-AllTold $Skill
             foreach ($line in $lines) { Write-Out "$($Skill): $line" }
@@ -4054,7 +4068,9 @@ function Complete-Leaving {
         foreach ($d in [IO.Directory]::GetDirectories($Root)) {
             if (-not (Test-File "$d\leaving")) { continue }
             $s = [IO.Path]::GetFileName($d); $nowhere = Disable-Skill $s
-            Write-Out "Automatic updates of $s are disabled: that had been broken off before.$(if ($nowhere) { " $nowhere" })"; Write-Out @(Get-ToldThen)
+            # else another command is at it right now
+            if ($G.Ended) { Write-Out "Automatic updates of $s are disabled: that had been broken off before.$(if ($nowhere) { " $nowhere" })" }
+            Write-Out @(Get-ToldThen)
         }
     }
 }

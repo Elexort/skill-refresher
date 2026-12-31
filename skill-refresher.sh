@@ -407,17 +407,17 @@ refs() {   # sets commit, the latest one, branch, the main one, and host_now; no
 # 1: there is no such repository, 2: no answer
 about() {
     number=$id
-    k=$T/repo.$(printf %s "$host/$repo" | tr / _ | tr A-Z a-z)
-    if [ -z "$1" ] || [ ! -s "$k" ]; then
+    told_before=$T/repo.$(printf %s "$host/$repo" | tr / _ | tr A-Z a-z)
+    if [ -z "$1" ] || [ ! -s "$told_before" ]; then
         web "$T/about" "$(api)" || { [ "$code" = 404 ] && return 1; return 2; }
         case $host in
             github.com) keys='id full_name created_at fork' ;;
             gitlab.com) keys='id path_with_namespace created_at' ;;
             *) keys='id full_name created_at' ;;
         esac
-        json "$keys" < "$T/about" | tail -n 1 > "$k"
+        json "$keys" < "$T/about" | tail -n 1 > "$told_before"
     fi
-    read -r id repo created forked < "$k"
+    read -r id repo created forked < "$told_before"
     # Codeberg cannot be asked by number: another repository may stand under the name by now.
     [ -z "$number" ] || [ "$id" = "$number" ] || { id=$number code=404; return 1; }
 }
@@ -621,9 +621,10 @@ further() {   # further HASHES: reads one part more. 1: there is no more, 2: no 
     elif [ -s "$past.first" ]; then   # where was it before its first change here?
         read -r oldest from _ folder < "$past.first"
         list "$from%5E" '' "$T/then"; case $? in 1) : > "$past.first"; return 1 ;; 2) [ -n "$cut_short" ] || return 2 ;; esac
-        then_cut=$cut_short; given_up "$oldest" || return 2
-        # cut: perhaps it was there, and was not named
-        likeliest "$T/then" "$1|$oldest" '' "/$folder" && has_gone "$likely" "$oldest" || {
+        then_cut=$cut_short its_texts="$1|$oldest"
+        # Only if there was one that it can have been, the host is asked what became of it. cut: perhaps it was there, and was not named
+        likeliest "$T/then" "$its_texts" '' "/$folder" && given_up "$oldest" &&
+            likeliest "$T/then" "$its_texts" '' "/$folder" && has_gone "$likely" "$oldest" || {
             [ $? != 2 ] || return 2; [ -z "$then_cut" ] || : > "$past.cut"; : > "$past.first"; return 1; }
         : > "$past.first"; echo "- $from%5E $likely"
     else return 1; fi > "$T/next"
@@ -632,7 +633,7 @@ further() {   # further HASHES: reads one part more. 1: there is no more, 2: no 
 # given_up HASH: leaves in the list $T/then only the skills that can have been this one, which began here with that text: those with the same text, and
 # those whose folder has none now. One that lives on beside it with another text is another skill, whatever its name. 2: no answer
 given_up() {
-    list HEAD '' "$T/since"; now_cut=; case $? in 0|1) ;; *) now_cut=$cut_short; [ -n "$now_cut" ] || return 2 ;; esac
+    now_cut=; list HEAD '' "$T/since"; case $? in 0|1) ;; *) now_cut=$cut_short; [ -n "$now_cut" ] || return 2 ;; esac
     awk -v h="$1" 'FILENAME == ARGV[1] { here[substr($0, 49)]; next }
         { p = substr($0, 49) } p !~ /(^|\/)SKILL\.md$/ || $2 == h || !(p in here)' "$T/since" "$T/then" > "$T/part"; mv "$T/part" "$T/then"
 }
@@ -2999,7 +3000,8 @@ what_happened() {
             */"~"*) k=over ;;
             *) grep -qxF "$d" "$T/did" || {   # one that somebody has copied there since the last check
                     [ -z "$was_enabled" ] || sed -n 's/^dir [^ ]* [^ ]* //p' "$T/state.was" | grep -qxF "$d" || printf 'found\t%s\n' "$d"; continue; }
-                if [ "$with" = "$version" ] && [ ! -e "$d/.git" ]; then k=mended; else k=brought; fi ;;
+                # one that is not written down as up to date may have had files of an older version, whatever its SKILL.md says
+                if [ "$with" = "$version" ] && grep -qxF "dir ok - $d" "$T/state.was" 2>/dev/null && [ ! -e "$d/.git" ]; then k=mended; else k=brought; fi ;;
         esac
         printf '%s\t%s\n' "$k" "$d"
     done 4< "$T/to_do" > "$T/ends"
@@ -3194,10 +3196,14 @@ enabled_from() {   # the skill that is enabled from this very folder, into skill
 # no skill is at the address now: is one enabled from there, or for enable installed from there? Into skill
 enabled_there() { enabled_from || die "$(why_not). Nothing was changed."; [ -n "$skill" ] || goes_by_folder; }
 moved_to_it() {   # the skill that was enabled from another folder and has been moved to this one since the last check, into skill. 2: no answer
-    for skill in $(enabled_ones); do
-        same_repository || continue
+    for skill in $(enabled_ones); do ! same_repository || echo "$skill $(noted "$skill" there)"; done > "$T/its_ones"; skill=
+    [ -s "$T/its_ones" ] || return 0
+    # One list serves for all of them. Of one cut short nobody can tell that a folder is gone.
+    moment '' "$T/all"; case $? in 0) ;; 2) [ -n "$cut_short" ] || return 2; return 0 ;; *) return 0 ;; esac
+    while read -r skill its_folder <&6; do
+        list HEAD "$its_folder" "$T/then"; ! is_skill "$T/then" || continue
         enabled_from_here; case $? in 0) return 0 ;; 2) return 2 ;; esac
-    done; skill=
+    done 6< "$T/its_ones"; skill=
 }
 noted() { sed -n "s/^$2 //p" "$ROOT/$1/state"; }   # noted SKILL KEY: from its state, without loading it over the skill in hand
 # the folders of the programs of $T/meant into $T/into, "name<TAB>folder" into $T/named_for, what is to be told of them into $T/notes,
@@ -3390,8 +3396,11 @@ same_repository() { is_enabled "$skill" && alike_names "$(noted "$skill" host) $
 # a repository made anew under the old name. 1: no, 2: no answer
 enabled_from_here() {
     same_repository || return 1
+    another_one=; { noted "$skill" path; noted "$skill" there; } | grep -qixF -e "$path" || another_one=1
+    # moved_here asks by the number of the author's, and somebody else's repository may have this name by now
+    [ -z "$another_one" ] || [ -n "$id" ] || { named=$repo; about known; is_there=$?; repo=$named; [ $is_there = 0 ] || return $is_there; }
     its_id=$(noted "$skill" id); [ -z "$id" ] || [ -z "$its_id" ] || [ "$id" = "$its_id" ] || return 1
-    ! { noted "$skill" path; noted "$skill" there; } | grep -qixF -e "$path" || return 0
+    [ -n "$another_one" ] || return 0
     asked_of="$skill $host $repo $path $(noted "$skill" there) $(noted "$skill" head)"   # it is asked for once, as long as this is so
     [ "$(sed 1d "$T/moved_here" 2>/dev/null)" = "$asked_of" ] || {
         moved_here; is_moved=$?
@@ -3401,8 +3410,8 @@ enabled_from_here() {
     return "$(head -n 1 "$T/moved_here")"
 }
 moved_here() (   # is the folder in hand, another one than the state has, that of the same skill? 1: no, 2: no answer, $T/refusal has whose
-    trap 'k=$?; [ $k != 2 ] || echo "$host:$limit" > "$told_to"' EXIT
-    asked_in=$path told_to=$T/refusal; mkdir -p "$T/aside"; cp "$T"/tree.* "$T/aside" 2>/dev/null; T=$T/aside S=$ROOT/$skill
+    asked_in=$path main_t=$T; mkdir -p "$T/aside"; cp "$T"/tree.* "$T/aside" 2>/dev/null; T=$T/aside S=$ROOT/$skill
+    trap 'k=$?; cp "$T"/tree.* "$main_t" 2>/dev/null; [ $k != 2 ] || echo "$host:$limit" > "$main_t/refusal"' EXIT   # no list is asked for twice
     load "$S" || exit 1
     moment '' "$T/all"; [ $? != 2 ] || [ -n "$cut_short" ] || exit 2
     list HEAD "$asked_in" "$T/then"   # no skill is there now: it is the address of before it was moved
@@ -3773,7 +3782,10 @@ bring_on() (   # bring_on SKILL: before an address is given what was broken off 
 # what a disable_it that was killed has left
 finish_leaving() {
     for f in "$ROOT"/*/leaving; do [ ! -f "$f" ] || (
-        f=${f%/leaving}; disable_it "${f##*/}"; say "Automatic updates of $skill are disabled: that had been broken off before.${nowhere:+ $nowhere}"; tell_moved | show
+        f=${f%/leaving}; disable_it "${f##*/}"
+        [ -z "$quiet" ] || [ $was_known != 0 ] ||   # else another command is at it right now
+            say "Automatic updates of $skill are disabled: that had been broken off before.${nowhere:+ $nowhere}"
+        tell_moved | show
     ); done
 }
 how_it_stays() { echo "${finished:+What had been broken off was finished first. }${nowhere:-The skill itself stays where it is.}"; }
