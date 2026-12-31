@@ -392,3 +392,9 @@ real repository, 5 an honest list of systems, 6 additions to README; then three 
 > 1 ответил выше
 > 2 да
 > 3 Не окончательное, я думаю над skill-autoupdater но это как будто похоже на всех остальных, но refresher как будто намекает на что-то что надо жать руками. Что посоветуешь?
+
+## Thirty-ninth answer: the name stays for now (31 December, about 17:10)
+
+It answers «Берём `keep-skills-updated`?»
+
+> Нет, все еще не определился, пока работаем с текущим, оно короче и использует слово которое первое приходит на ум когда вызываешь из терминала, далее он предложит варианты.

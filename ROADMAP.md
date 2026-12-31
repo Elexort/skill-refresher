@@ -54,3 +54,6 @@ to `main` that changes a script is an update for everybody who has the program: 
 from `main` until it is accepted. Look at `npx skills` once more (`work/release/competitors/competitors.md`): its wait is out since 1.13.0 (29 December 2026),
 switched off by default, and nothing in it starts by itself; if it learns that too, discuss with the developer whether releasing still makes sense.
 Topics for the repository. README says that the commands and flags in it go on working in all of 1.x.
+**The name has to be settled before it**, for authors will copy the command with the address into their pages. The developer's conditions: short; it begins with the word that comes to mind first in a terminal, `skill`, and Tab offers the rest; not like all the others; no hint that something has to be pressed.
+Known (31 December 2026): "skill refresher" is first of all a course that brushes up one's own skills; `skill-autoupdater` is one letter away from `skill-autoupdate`, somebody's package on npm for nearly the same; `keep-skills-updated` was offered and not taken.
+A change after 0.7.0 is in `main` needs a way over: an installed copy looks for itself by the file's name, so the old file has to stay in the repository for a while, as a version that puts the new one in its place.
