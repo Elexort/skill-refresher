@@ -97,7 +97,7 @@ class Repo:
     def resolve(self, ref):
         m = re.fullmatch(r'HEAD@\{(\d+)\.(days|minutes)\.ago\}(.*)', ref)
         if m:
-            if self.host == 'gitlab.com':
+            if self.host == 'gitlab.com' or not self.log:   # what a test has broken off may still ask while the next one makes its repositories
                 return None
             then = [c for t, c in self.log if t <= self.world.now() - int(m[1]) * (DAY if m[2] == 'days' else 60)] or [self.log[0][1]]
             ref = then[-1] + m[3]
