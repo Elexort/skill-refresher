@@ -402,3 +402,12 @@ It answers «Берём `keep-skills-updated`?»
 ## Fortieth answer: no way over is needed for a new name (31 December, about 17:15)
 
 > До 1.0 и релиза у нас скорее всего будет 0 реальных юзеров так что не страшно, либо так и оставим имя если юзеры будут
+
+## Forty-first answer: the interactive mode of 0.7.0 is fine; three questions (31 December, after 23:10)
+
+After they had tried 0.7.0 themselves. It does not say yet that 0.7.0 goes into `main`.
+
+> А мы можем заменять текст который выдает наша программа в терминале, чтобы он не шел как лог, но при этом не трогать чужой? Или это не для всех терминалов доступно и лучше не плодить ветки кода?
+> А что на вопрос where else делает ответ 3 nowhere else по сравнению с -1 назад (Esc) ?
+> В остальном пока что интерактивный режим ок
+> Дает ли что-то разделение функции, целесообразно ли ее разделять?

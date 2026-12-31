@@ -5,18 +5,25 @@
 **Version 0.7.0** is finished on the branch `dialogue`, where this checkout stands; 0.6.0 was never in `main`. It has one question about programs for the dialogue and for `install`, the commands `enable` and `disable`, the source question for different skills under one name, and an end that says outright what has changed. How it was agreed and built:
 `work/second-version/programs/brief.md` and `report.md` (all the new screens word for word are there), the developer's words: `work/second-version/menu/developer.md`, answers 26 to 36.
 
-**Where it stands** (31 December, 22:25): built and reviewed four times, accepted by me: the report, the key places of the sh script (change of source, what gives way, enabling), some 110 cases with made-up skills of two authors with both scripts, whose answers I have compared. I have mended myself what came out: a source was called new if another copy of the skill was looked for last (only sh); `enable --all` names what it has not
-enabled, and ends as failed if nothing is enabled at all; `disable`, `status` and `uninstall` say plainly that the program is not installed; the test with the real hosts still expected `enable <address>` to replace. That is `46020e0`. Whole suites on it: Windows 1853 checks, WSL 1862, with macOS's bash 3.2 1862, no failure. GitHub's run on it: 53017350207 (Ubuntu and `defender` are through, macOS and Windows still ran at 23:10); the one before, 53014375118, failed for the last of these reasons.
+**Where it stands** (31 December, 23:30): built, reviewed and accepted. On `46020e0` the whole suites passed here (Windows 1853 checks, WSL 1862, with macOS's bash 3.2 1862), but GitHub's macOS 15 failed: two lines of the sh script had a comparison in `print` without brackets, which the awk of macOS refuses, so no question showed its rows there and
+`enable <name>` found nothing. I had not run the suite with that awk, as `docs/testing.md` says. Corrected in `003309d`, with a check in `tests/names.py` that finds such lines at once; `local/original-awk` is there for the next time. Under way on `003309d`: the whole suite in WSL with macOS's shell and awk (`suite/mac-like.log` in the scratchpad), GitHub's run 53024408391. Their result is owed to the developer.
 
 ## With the developer
 
-**They look at the dialogue again, and then say whether 0.7.0 may go into `main`.** The question, word for word: «Когда посмотрите: отправляем 0.7.0 в основную ветку или сначала что-то поправить?» I promised: «Пока вы его не посмотрите, пользователям 0.6 не отправлю». They look only at the interactive mode; all else is tried by me and the agents.
+**They have tried 0.7.0: «В остальном пока что интерактивный режим ок»** (the forty-first answer). They have not said yet that it goes into `main`; I promised: «Пока вы его не посмотрите, пользователям 0.6 не отправлю».
+
+**Waiting for their answer** (asked 31 December, about 23:30). Three proposals and one question:
+1. The next question takes the place of the last one, results stay, foreign text is not touched. Tried on a copy: `work/ready-for-strangers/in-place/notes.md`.
+2. "Nowhere else": not shown where the updates are enabled already, there it does the same as "back"; elsewhere it is called "Nowhere else, just enable updates".
+3. `find_sources` is not split for its own sake, only when that place has to be changed anyway. That takes my earlier proposal back.
+
+The question, word for word: «Отправляю 0.7.0 в основную ветку, как только прогоны пройдут, а замену текста и `Nowhere else` делаю первыми в 0.8.0?»
 
 **What they were told with the new screens:**
 - What has changed in README since they read it: the commands `enable` and `disable`; the interactive mode shows in which programs each skill is and puts it into more; a copy put somewhere by hand is found at the next daily check; it goes by folders alone; a skill that is put into another program gets its current version at once everywhere; `enable` with an address replaces nothing, and is needed if there are different skills
   under one name; the section "What happens to what is there already"; the source changes only in the programs named; the wording on macOS; a program that reads the shared folder has the skill of the name replaced there too.
 - Decided by me: a copy that nobody named does not wait either when `install` changes the source and the new one once had it (README says so already).
-- Debt: the function that finds the sources of all copies (`find_sources`, `Find-Source`) is too long, some 70 lines; `ARCHITECTURE.md` has 196 lines and should have 150. Best done with the next change of the search, and before 1.0.
+- Debt: `ARCHITECTURE.md` has 196 lines and should have 150; not told to them yet. The long function that finds the sources of all copies: see the third proposal above.
 - Not to choose `browser-use` before its program is updated (0.13.10 is installed, the skill of December is for 1.0; `browser-use --update`); "Choose all" takes it, and `read-page` too, their own clone, which git updates two days after a new version; `unity-cli` is not found, as it should be; `pdf` of `anthropics/skills` as a skill to install; `uninstall` takes it all back.
   If they disable and enable `browser-use` while GitLab refuses, the program may ask where to update it from. That is by the rule: its newest version is of 9 December, and a repository on GitLab that is older gave no answer.
 - The command: `powershell -ExecutionPolicy Bypass -File` with the full path of `skill-refresher.ps1` in this checkout, in a `powershell` block of its own. They have been shown the new screens and told all of the above (31 December, 22:36), and started 0.7.0 themselves at 23:06: it has taken the place of the 0.6.0 that they had installed from here (`exa-search`, a wait of 1 day). That installation is theirs: do not change it.
