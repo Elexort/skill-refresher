@@ -29,6 +29,7 @@ older than the time since when the found one has had the skill. For a source tha
 ## ready-for-strangers
 
 Version 0.8.0, after `second-version`, while `first-real-use` goes on. The developer's choice from the report of a critic of completeness (`work/release/completeness/report.md`); more may be added as the work goes on.
+- **One screen:** in the dialogue the next question takes the place of the last one, results stay (`in-place/`); "Nowhere else" is not shown where updates are enabled already.
 - **The program itself is guarded:** `SECURITY.md`; `status` says when a new version of the program is waiting, with a link to the change. Deleting and rewriting `main` is forbidden and private reports are on, since 31 December 2026.
 - **A proxy that only the shell knows** (macOS, Linux): the scheduler's start does not have the variable, so a skill can be enabled and is never updated.
 - **Its own renewal from the real repository:** tried on GitHub's machines, and seen once on the developer's computer: 0.8.0 has to come there by itself. What to do about a bad release goes into `docs/program.md`.

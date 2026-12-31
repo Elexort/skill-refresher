@@ -411,3 +411,16 @@ After they had tried 0.7.0 themselves. It does not say yet that 0.7.0 goes into 
 > А что на вопрос where else делает ответ 3 nowhere else по сравнению с -1 назад (Esc) ?
 > В остальном пока что интерактивный режим ок
 > Дает ли что-то разделение функции, целесообразно ли ее разделять?
+
+## Forty-second answer: 0.7.0 may go into `main`; the text is replaced in place (31 December, about 23:40)
+
+It answers the three proposals: the next question takes the place of the last one; "Nowhere else" is not shown where updates are enabled already, and is called
+"Nowhere else, just enable updates" elsewhere; the long function is not split for its own sake.
+
+> 1 Ок
+> 2 Ок, но текст предлагаю оставить Nowhere else без хвоста
+> 3 Только если это реальный техдолг, и сочтешь нужным. На твое усмотрение
+
+And a little later:
+
+> 0.7.0 как пройдут тесты можно отправлять, да
