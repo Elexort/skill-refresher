@@ -1760,7 +1760,22 @@ function Find-Moved {
     $X.there = $found[0]
     , (Get-List 'HEAD' $X.there)
 }
-$Removed = 'its author has removed it, or has moved it and it is not certain where'
+function Find-Now {   # the files of the skill of the state at hand, where it is now. Sets there, and gone, the reason if it is nowhere. $null: no answer
+    # The commit was asked for by name, and the name may be a stranger's by now.
+    if (-not (Get-About -Known)) {
+        if ($G.Code -ne 404) { return $null }
+        $X.gone = 'the repository is no longer there'; $X.Commit = ''; return , @()
+    }
+    $list = Get-Moment $X.there; $why = ''
+    if ($null -eq $list) { return $null }
+    if (-not (Test-Skill $list)) {
+        $found = Find-Moved
+        if ($null -eq $found) { return $null }
+        if ($false -ne $found) { $list = $found }
+        elseif (-not $list.Count) { $why = 'its author has removed it, or has moved it and it is not certain where' }
+    }
+    $X.gone = $why; , $list
+}
 function Update-Knowledge {   # asks what is new. $false: no answer
     $X.error = ''
     if (-not (Get-Refs)) { if ($G.Code -in 401, 404) { $X.Commit = '' } else { return $false } }
@@ -1769,19 +1784,8 @@ function Update-Knowledge {   # asks what is new. $false: no answer
         $X.head = $X.Commit; if ($X.waiting) { $X.waiting_at = $X.Commit } else { $X.version_at = $X.Commit }
     }
     elseif (-not $X.Commit -or $X.Commit -ne $X.head -or (Test-Due)) {
-        # The commit was asked for by name, and the name may be a stranger's by now.
-        $gone = ''
-        if (Get-About -Known) {
-            $list = Get-Moment $X.there
-            if ($null -eq $list) { return $false }
-            if (-not (Test-Skill $list)) {
-                $touch = ''; $found = Find-Moved
-                if ($null -eq $found) { return $false }
-                if ($false -ne $found) { $list = $found }
-                elseif (-not $list.Count) { $gone = $Removed }
-            }
-        } elseif ($G.Code -eq 404) { $gone = 'the repository is no longer there'; $X.Commit = '' } else { return $false }
-        $X.gone = $gone; $X.touched = if ($gone -or $X.Commit -ne $first) { '' } else { $touch }
+        $was = $X.there; $list = Find-Now; if ($null -eq $list) { return $false }
+        $X.touched = if ($X.gone -or $X.Commit -ne $first -or $X.there -cne $was -or -not (Test-Skill $list)) { '' } else { $touch }
         $X.head = $X.Commit
         if ($X.gone) { $X.waiting = ''; $X.refused = '' }
         else {
@@ -3391,6 +3395,7 @@ function Install-Skill {   # install: the address is $target, the names of progr
     Write-NewName
 }
 $NoOther = 'There is no other program into which it could go.'
+$OnlyHome = 'Only the folders in your home folder are looked at, not those of single projects.'
 function Get-OnThisComputer {   # by $G.Offered, if the skill is known already
     $rows = @(if ($G.Offered) { $G.Offered } else { Get-Installable })
     $wide = @($rows | ForEach-Object { $_.Name.Length } | Sort-Object)[-1] + 2
@@ -3499,18 +3504,13 @@ function Test-MovedHere($Noted) {
         $now = Find-Moved; if ($null -eq $now) { return $null }; [bool]$now -and "$($X.there)" -eq $in
     } finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }
 }
-# The skill in hand is enabled from the address, and none is there now: why, or '' if its author has only moved it. Found out as Update-Knowledge does.
-# $null: no answer
+# The skill in hand is enabled from the address, and none is there now: why, or '' if its author has only moved it. $null: no answer
 function Get-Deleted {
-    $keep = $X.Clone(); $n = Get-Noted
+    $keep = $X.Clone(); $n = Get-Noted; if (-not $n) { return '' }
     try {
         $X.Clear(); foreach ($k in @($n.Keys)) { $X[$k] = $n[$k] }
-        if ($null -eq (Get-Moment '') -and -not $G.Cut) { return $null }
-        $now = Get-List 'HEAD' $X.there; if ($null -eq $now) { return $(if ($G.Cut) { '' } else { $null }) }
-        if (Test-Skill $now) { return '' }
-        $found = Find-Moved; if ($null -eq $found) { return $null } elseif ($found) { return '' }
-        $X.gone = if ($now.Count) { '' } else { $Removed }
-        Get-NoneThere
+        $G.Cut = $null; $now = Find-Now; if ($null -eq $now) { return $(if ($G.Cut) { '' } else { $null }) }   # of a list cut short nobody can tell
+        if (-not $X.gone -and (Test-Skill $now)) { '' } else { Get-NoneThere }
     } finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }
 }
 # the skill that was enabled from another folder and has been moved to this one since the last check; '' if there is none, $null: no answer
@@ -3992,7 +3992,7 @@ function Test-AsItWas($Skill) {
 }
 function Enable-All {
     $later = [ordered]@{}; $stopped = ''; $G.Patient = $true; $skills = @(Get-Skills)
-    if (-not $skills) { Stop-Unchanged 'no skills were found in the folders of known programs' }
+    if (-not $skills) { throw "no skills were found in the folders of known programs. $OnlyHome Nothing was changed." }
     foreach ($s in $skills) {
         if (-not (Test-Name $s)) { Write-Out "$($s): left out, its name has characters that are not allowed."; continue }
         if ((Test-Enabled $s) -and (Test-AsItWas $s)) { Write-Answer -Many; continue }
@@ -4049,20 +4049,20 @@ function Show-Status {
             if (Test-LinkAt $d.Path) { continue }; foreach ($m in @(Get-StillAway $d.Path)) { Write-Out "    $(Get-MovedText $d.Path $m.Names $m.To)" }
         }
     }
-    Write-Out '', "$Name $Version$(if ($on) { Get-OwnNews })"   # with no skill enabled there is no next check
+    $awake = @($on | Where-Object { -not (Test-Asleep $_) })   # where the scheduler starts none of them there is no next check
+    Write-Out '', "$Name $Version$(if ($awake) { Get-OwnNews })"
 }
 function Get-LongAgo {   # the remark on a last check more than a week ago. Of a task that is off the row has said it, and what helps
-    $seen = if ($X.checked) { $X.checked } else { $X.day }
-    if (-not $seen -or [string]::CompareOrdinal($seen, (Get-Text ((Get-Now) - 7 * $Day) 'yyyy-MM-dd')) -ge 0 -or (Test-Asleep $X.Skill)) { return }
-    # An error says the reason itself. Enable-Skill refuses a skill that is in no folder. One that its author has removed it asks for, but makes no
-    # task unless it is back.
-    $why = if (-not $X.error) { ' Perhaps this computer has been off since, or the scheduler does not start its task.' }
-    $helps = if (-not $X.missing) { " To check now$(if (-not $X.gone) { ' and make its task anew' }): $(Get-How enable $X.Skill)" }
+    $seen = if ($X.checked) { $X.checked } else { $X.day }; $sleeps = Test-Asleep $X.Skill
+    if (-not $seen -or [string]::CompareOrdinal($seen, (Get-Text ((Get-Now) - 7 * $Day) 'yyyy-MM-dd')) -ge 0 -or ($sleeps -and -not $X.gone)) { return }
+    # else the reason stands there already: no answer, or the task
+    $why = if (-not $sleeps -and (-not $X.error -or $X.error -like '!*')) { ' Perhaps this computer has been off since, or the scheduler does not start its task.' }
+    # Enable-Skill checks at once and makes the task anew, but refuses where there is no copy that could be the skill.
+    $helps = if (@($G.Lie[$X.Skill] | Where-Object { $_ -and $_.Word -ne 'other' })) { " To check now: $(Get-How enable $X.Skill)" }
     "The last check was more than a week ago.$why$helps"
 }
 function Get-OwnNews {   # to stand behind the version: what the daily starts have noted of a new one of the program itself. No host is asked
-    # the one that is noted may have come from the web since
-    if (-not (Read-State $Itself) -or -not $X.waiting -or $X.waiting -eq (Get-FileBlob $Self)) { return }
+    if (-not (Read-State $Itself) -or -not $X.waiting) { return }
     $X.days = $Wait; if ($X.refused) { $X.refused = 'it is broken, or older than this one' }
     ": $(Get-WhatWaits). What has changed: https://github.com/$Owner/$Name/commits/main/$Name.ps1"
 }
@@ -4622,7 +4622,7 @@ function Start-Talk {
         Find-WhereTheyLie; $on = @(Get-Enabled); $G.Picked = @(); $G.GoesTo = @()
         $mine = [string[]]@($G.Lie.Keys | Where-Object { @($G.Lie[$_] | Where-Object { $_.Word -ne 'comes' }) })
         [Array]::Sort($mine, [StringComparer]::OrdinalIgnoreCase); $G.Mine = $mine
-        if (-not $mine) { Write-Out 'No skills were found in the folders of known programs. Only the folders in your home folder are looked at, not those of single projects. Install a skill first, then start this again.'; return }
+        if (-not $mine) { Write-Out "No skills were found in the folders of known programs. $OnlyHome Install a skill first, then start this again."; return }
         if ($mine.Count -gt 20 -and -not $all) {
             New-Question "Installed skills: $($mine.Count), with automatic updates enabled: $(@($G.State.Values | Where-Object { $_ -eq 'enabled' }).Count)."
             Add-Row 'Show all skills, to choose among them'; Add-Row 'Enable automatic updates for all skills'
@@ -4685,6 +4685,8 @@ function Install-Itself {   # the program goes into its folder, if there is none
     if (-not (Test-File $Self)) { [void][IO.Directory]::CreateDirectory("$Itself\fresh") }
     Set-Mark
     Install-Program $b
+    # What waited for the former one may be this very one, or older: the next check begins anew.
+    try { [IO.File]::Delete("$Itself\state") } catch { }
 }
 $usage = "$Name $Version keeps the skills of AI agents up to date, in the background.", '',
     "  $Name                                asks what to do: for people, in a terminal",

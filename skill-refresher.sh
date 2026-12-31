@@ -1568,7 +1568,15 @@ moved() {   # to where has its author moved the skill? Sets there and $T/now. 1:
     IFS= read -r there < "$T/both"
     list HEAD "$there" "$T/now"
 }
-REMOVED="its author has removed it, or has moved it and it is not certain where"
+find_now() {   # where is the skill of the state at hand now? Sets there, $T/now and gone, the reason if it is nowhere. 2: no answer
+    # The commit was asked for by name, and the name may be a stranger's by now.
+    current "$there" "$T/now"; case $? in
+        0) is_skill "$T/now" || { moved; [ $? != 2 ] || return 2; }; gone= ;;
+        2) return 2 ;;
+        1) moved; case $? in 0) gone= ;; 2) return 2 ;; *) gone="its author has removed it, or has moved it and it is not certain where" ;; esac ;;
+        3) gone="the repository is no longer there" commit= ;;
+    esac
+}
 learn() {   # asks what is new. 2: no answer
     error=
     refs; case $? in 1) commit= ;; 2) return 2 ;; esac
@@ -1576,13 +1584,7 @@ learn() {   # asks what is new. 2: no answer
     if [ -n "$entry" ] && [ "$entry" = "$touched" ] && ! due; then   # whatever was pushed, it was not this skill
         head=$commit; if [ -n "$waiting" ]; then waiting_at=$commit; else version_at=$commit; fi
     elif [ -z "$commit" ] || [ "$commit" != "$head" ] || due; then
-        # The commit was asked for by name, and the name may be a stranger's by now.
-        current "$there" "$T/now"; case $? in
-            0) is_skill "$T/now" || { moved; [ $? != 2 ] || return 2; }; gone= ;;
-            2) return 2 ;;
-            1) moved; case $? in 0) gone= ;; 2) return 2 ;; *) gone=$REMOVED ;; esac ;;
-            3) gone="the repository is no longer there" commit= ;;
-        esac
+        find_now || return 2
         head=$commit touched=
         [ -n "$gone" ] || [ "$commit" != "$at_first" ] || touched=$entry
         if [ -n "$gone" ]; then waiting= refused=
@@ -3127,6 +3129,7 @@ To install it into all of them write --all in place of the names. Nothing was ch
     new_name
 }
 NOWHERE="There is no other program into which it could go."
+ONLY_HOME="Only the folders in your home folder are looked at, not those of single projects."
 on_this_computer() {   # by $T/offered, if the skill is known already
     [ ! -s "$T/lines" ] || cat "$T/lines"
     note "These programs have a folder on this computer:"
@@ -3436,10 +3439,12 @@ enabled_from_here() {
 # aside: for a process of its own, which looks for the skill in hand by its state, and leaves what is in hand as it is. If it ends with 2, no answer,
 # $T/refusal has whose. 1: there is no state
 aside() {
-    main_t=$T; mkdir -p "$T/aside"; cp "$T"/tree.* "$T/aside" 2>/dev/null; T=$T/aside S=$ROOT/$skill
-    trap 'k=$?; cp "$T"/tree.* "$main_t" 2>/dev/null; [ $k != 2 ] || echo "$host:$limit" > "$main_t/refusal"' EXIT   # no list is asked for twice
+    main_t=$T; mkdir -p "$T/aside"; T=$T/aside S=$ROOT/$skill
+    pass_on "$main_t" "$T"   # nothing is asked for twice
+    trap 'k=$?; pass_on "$T" "$main_t"; [ $k != 2 ] || echo "$host:$limit" > "$main_t/refusal"' EXIT
     load "$S"
 }
+pass_on() { for f in "$1"/tree.* "$1"/repo.*; do [ ! -f "$f" ] || cp "$f" "$2"; done; }   # pass_on FROM TO: lists of files, and what repositories are
 moved_here() (   # is the folder in hand, another one than the state has, that of the same skill? 1: no, 2: no answer
     asked_in=$path; aside || exit 1
     moment '' "$T/all"; [ $? != 2 ] || [ -n "$cut_short" ] || exit 2
@@ -3449,16 +3454,11 @@ moved_here() (   # is the folder in hand, another one than the state has, that o
     moved || exit $?
     alike_names "$there" "$asked_in"
 )
-# The skill in hand is enabled from the address, and none is there now: says why, unless its author has only moved it. Found out as learn does. 2: no answer
+# The skill in hand is enabled from the address, and none is there now: says why, unless its author has only moved it. 2: no answer
 deleted() (
     aside || exit 0
-    moment '' "$T/all"; [ $? != 2 ] || [ -n "$cut_short" ] || exit 2
-    list HEAD "$there" "$T/now"; listed=$?
-    [ $listed != 2 ] || { [ -z "$cut_short" ] || exit 0; exit 2; }
-    ! is_skill "$T/now" || exit 0
-    moved; case $? in 0) exit 0 ;; 2) exit 2 ;; esac
-    gone=; [ $listed = 0 ] || gone=$REMOVED
-    none_there
+    cut_short=; find_now || { [ -z "$cut_short" ] || exit 0; exit 2; }   # of a list cut short nobody can tell
+    { [ -z "$gone" ] && is_skill "$T/now"; } || none_there
 )
 # the source in hand, so that it is not taken for the one until now
 source_apart() { if same_repository && ! enabled_from_here; then source_in_full; else label; fi; }
@@ -3750,7 +3750,7 @@ as_it_was() {   # as_it_was SKILL: one that is enabled, in hand as if it had bee
 }
 enable_all() {
     patient=1 stopped= nth= failed=; : > "$T/later"; skills > "$T/every"
-    [ -s "$T/every" ] || die "no skills were found in the folders of known programs. Nothing was changed."
+    [ -s "$T/every" ] || die "no skills were found in the folders of known programs. $ONLY_HOME Nothing was changed."
     while read -r skill <&4; do
         named "$skill" || { say "$skill: left out, its name has characters that are not allowed."; continue; }
         if is_enabled "$skill" && as_it_was "$skill"; then tell_it "    "; continue; fi
@@ -3796,16 +3796,19 @@ status() {
 }
 # long_ago INDENT: the remark on a last check more than a week ago. Of a task that is off the row has said it, and what helps
 long_ago() {
-    seen_on=${checked:-$day}; [ -n "$seen_on" ] && ! grep -qxF "$skill" "$T/asleep" || return 0
+    seen_on=${checked:-$day} sleeps=; ! grep -qxF "$skill" "$T/asleep" || sleeps=1
+    [ -n "$seen_on" ] && { [ -z "$sleeps" ] || [ -n "$gone" ]; } || return 0
     [ "$(echo "$seen_on" | tr -d -)" -lt "$(date_of $(($(date +%s) - 7 * 86400)) +%Y%m%d)" ] || return 0
-    k=; [ -n "$error" ] || k=" Perhaps this computer has been off since, or the scheduler does not start its task."   # else the reason stands there
-    # enable refuses a skill that is in no folder. One that its author has removed it asks for, but makes no task unless it is back
-    [ -n "$missing" ] || k="$k To check now$([ -n "$gone" ] || echo " and make its task anew"): $(how enable "$skill")"
+    k=" Perhaps this computer has been off since, or the scheduler does not start its task."
+    case $error in ''|!*) [ -z "$sleeps" ] || k= ;; *) k= ;; esac   # the reason stands there already: no answer, or the task
+    # enable checks at once and makes the task anew, but refuses where there is no copy that could be the skill
+    ! N=$skill awk -F'\t' '$1 == ENVIRON["N"] && $2 != "." && $3 != "other" { found = 1 } END { exit !found }' "$T/lie" ||
+        k="$k To check now: $(how enable "$skill")"
     say "$1The last check was more than a week ago.$k"
 }
 own_news() {   # to stand behind the version: what the daily starts have noted of a new one of the program itself. No host is asked
-    # With no skill enabled there is no next check; and the one that is noted may have come from the web since.
-    [ -s "$T/names_of_all" ] && load "$ITSELF" && [ -n "$waiting" ] && [ "$waiting" != "$(blob "$SELF")" ] || return 0
+    # Where the scheduler starts none of the skills there is no next check.
+    [ "$(wc -l < "$T/names_of_all")" -gt "$(wc -l < "$T/asleep")" ] && load "$ITSELF" && [ -n "$waiting" ] || return 0
     days=$WAIT; [ -z "$refused" ] || refused="it is broken, or older than this one"
     echo ": $(what_waits). What has changed: https://github.com/$OWNER/$NAME/commits/main/$NAME.sh"
 }
@@ -4328,7 +4331,7 @@ talk() {
         blank_first=1; busy "Looking for installed skills"; skill= left_out= want_days= patient= all_meant=
         rm -rf "${T:?}"/found.* "${T:?}"/asked.*; for k in picked left wanted; do : > "$T/$k"; done
         where_they_lie; awk -F'\t' '$2 != "." && $3 != "comes" { print $1 }' "$T/lie" | sort -fu > "$T/mine"; count=$(wc -l < "$T/mine" | tr -d ' ')
-        [ "$count" -gt 0 ] || { say "No skills were found in the folders of known programs. Only the folders in your home folder are looked at, not those of single projects. Install a skill first, then start this again."; return 0; }
+        [ "$count" -gt 0 ] || { say "No skills were found in the folders of known programs. $ONLY_HOME Install a skill first, then start this again."; return 0; }
         if [ "$count" -gt 20 ] && [ -z "$all_shown" ]; then
             enabled_ones > "$T/on"
             question "Installed skills: $count, with automatic updates enabled: $(grep -c "$TAB[.]${TAB}enabled$TAB" "$T/lie")."
@@ -4414,6 +4417,7 @@ bring_itself() {   # the program goes into its folder, if there is none there or
     [ -e "$SELF" ] || mkdir -p "$ITSELF/fresh"
     mark
     settle_in "$from" || die "cannot write to $ROOT. Nothing was installed."
+    rm -f "${ITSELF:?}/state"   # what waited for the former one may be this very one, or older: the next check begins anew
 }
 
 [ "$*" != help ] || { usage; exit 0; }

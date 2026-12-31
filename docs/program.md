@@ -5,7 +5,8 @@ For whoever changes how the program is installed, called by its name, started, s
 PATH: `research.md`.
 
 - **The start**: started from anywhere, the script puts itself into the program's folder if there is none there or an older one
-  (`VERSION`), and hands the command over to that copy. With the same number the old copy goes on, until it has renewed itself.
+  (`VERSION`), and hands the command over to that copy. What was noted of a version that waits is forgotten then (`.program/state`):
+  it may be this very one, or older. With the same number the old copy goes on, until it has renewed itself.
 - **Called by its name** (`in_place`, `make_known`, `take_out`): set up once, when the first skill is enabled, so that whoever
   takes it out does not get it back. If PATH has `~/.local/bin`, the link there is all; else a marked block goes to the end of the
   file that the person's shell reads, on Windows a folder into the user's PATH. At the end, so that no tool of theirs is hidden by

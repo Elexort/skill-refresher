@@ -109,7 +109,7 @@ def the_hosts(check):
 
 def refusal(*addresses):
     """Why GitHub would not answer the program just now; nothing if it does. The program itself never says so of its own renewal. The first question is not
-    counted."""
+    counted. That to git, which GitHub may refuse alone, the clone of the_renewal has asked."""
     try:
         with urllib.request.urlopen('https://api.github.com/rate_limit', timeout=30) as a:
             if not json.load(a)['resources']['core']['remaining']:
@@ -132,15 +132,19 @@ def the_renewal(check):
     check('an old copy is there, and a skill is enabled', h.code == 0 and h.state(name) and h.installed().read_bytes() == old.read_bytes(), h.out)
     if not h.state(name):
         return
-    h.edit(name, day='2000-01-01')
-    h.do('run', name, script=old)
     main = t.WORK / 'main'
-    git = lambda *a: subprocess.run(['git', *a], capture_output=True)
+    # git asks nobody for a password if GitHub refuses, in a window neither
+    git = lambda *a: subprocess.run(['git', '-c', 'credential.helper=', *a], capture_output=True, stdin=subprocess.DEVNULL, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0', 'GCM_INTERACTIVE': 'never'})
+    for _ in range(2):   # once more if an answer was missing: of its own renewal it does not say so
+        h.edit(name, day='2000-01-01')
+        h.do('run', name, script=old)
+        if h.installed().read_bytes() != old.read_bytes():
+            break
     git('clone', '-q', '--depth', '1', '--no-checkout', f'https://github.com/Elexort/{t.NAME}', str(main))
     there = git('-C', str(main), 'show', f'HEAD:{t.SCRIPT.name}')   # as it lies there, whatever ends its lines here
     if there.returncode or not there.stdout:
         print(f'skip  the renewal: main cannot be fetched: {there.stderr.decode("utf-8", "replace").strip()}')
-    elif h.installed().read_bytes() != there.stdout and (why := refusal(f'https://raw.githubusercontent.com/Elexort/{t.NAME}/main/{t.SCRIPT.name}')):
+    elif h.installed().read_bytes() != there.stdout and (why := refusal(f'https://api.github.com/repositories/{t.OWN_ID}', f'https://raw.githubusercontent.com/Elexort/{t.NAME}/main/{t.SCRIPT.name}')):
         print(f'skip  the renewal: {why}')
     else:
         now = h.state('.program')
