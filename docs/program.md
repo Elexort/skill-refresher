@@ -27,3 +27,14 @@ Easy to break:
   with `(goto)`, which ends the file before the program starts; else `uninstall` makes cmd complain that the batch file cannot be
   found.
 - On macOS a run started by launchd must not load its own task anew: that ends the run. It only rewrites the file.
+
+## When a bad version is in `main`
+
+- Put a corrected one there with a higher `VERSION`, even if it is only the former text again: a copy takes no version with a lower number, so a plain
+  `git revert` reaches nobody who has the bad one already.
+- In the first two days nobody has got it by renewal, only those who have started it from the web since. A new text begins the wait anew, so all the others are
+  spared.
+- Whoever has it gets the corrected one by itself two days after the push, as long as the daily start still comes as far as `renew`. The wait cannot be shortened
+  from afar, on purpose: whoever has broken into the repository could do the same. README's command from the web helps at once.
+- A version that cannot renew itself any more is out of reach, and those who have it are not told, for the program never speaks up. So no script goes into `main`
+  before `the_program_itself` in `tests/test.py` has passed on all three systems: this very script takes a next version there, and refuses a broken and an older one.
