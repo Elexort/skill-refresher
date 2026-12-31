@@ -2630,6 +2630,10 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
         fi
         rm -rf "${S:?}"; unschedule "$skill"; die "the scheduler refused the task. Automatic updates of $skill were not enabled."
     }
+    if [ -n "$until_now" ]; then   # an edited copy is known by this text; by that of the former source its copies would pass for edited ones of this one
+        d=$(sed -n -e '/^[a-z]* ~/d' -e 's/^ok [^ ]* //p' -e 's/^new [^ ]* //p' -e 's/^all [^ ]* //p' "$T/dir" | head -n 1)
+        [ -z "$d" ] || cp "$d/SKILL.md" "$S/SKILL.md" 2>/dev/null
+    fi
     in_place
     finished=; ! grep -q "/$skill\$" "$T/did" 2>/dev/null || finished=1   # that was broken off before
     cp "$T/dir" "$T/to_do"; : > "$T/did"

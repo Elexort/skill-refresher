@@ -1385,7 +1385,7 @@ class Folders(Case):
         if target == 'stranger' and self.gone == 'anew':
             target = 'ours'   # another repository, but the same text
         give_way = 'in', 'out'   # it has been written down that this one goes as a whole
-        if self.is_kept(place, was_on['demo'], tb[1], give_way) or self.is_kept(place, was_on['demo'], but=give_way) and self.came_from.get(place) == tb[1]:   # or the new version of the other source has to wait
+        if self.is_kept(place, was_on['demo'], tb[1], give_way) or self.is_kept(place, was_on['demo'], but=give_way) and tb[1] and self.came_from.get(place) == tb[1]:   # or the new version of the other source has to wait
             return False
         return tb[1] != target or self.hardly_ours(place, b)
 
@@ -1642,7 +1642,7 @@ class Folders(Case):
             other = self.told(place, b)[1]
             if name == 'install' and b[0] in ('folder', 'git') and a != b and other != ta[1] and ta[1] and 'SKILL.md' in b[-1] and not (self.after_break and (self.note_in(self.slots[place]) or self.is_kept(place, self.on_before['demo'], other))) and not re.search('(Replaced in|Taken out of|Moved out of the skill\'s folder in) [^|:]*' + called[place], said):
                 self.note(f'{name}: what was in {place} has given way, and the answer does not say so')
-            if b[0] == 'link' and re.search(f'(Replaced in|Taken out of) ([^|:]*, )?{called[place]}(, [^|:]*)?: (?!a link)', said):
+            if b[0] == 'link' != a[0] and re.search(f'(Replaced in|Taken out of) ([^|:]*, )?{called[place]}(, [^|:]*)?: (?!a link)', said):
                 self.note(f'{name}: what was only a link in {place} is called another skill')
             why = re.search(r'(?:^|Left alone: |\| )' + re.escape(short(place)) + r'[.:] ([^|]*)', text)
             if why and '://' not in ''.join(args[1:2]) and re.search('push them or take|the version comes', why[1]) and (other not in (None, 'theirs' if on['repo'] == THEIRS else 'ours') or self.lies.get(place) == 'own repository'):
@@ -1721,7 +1721,7 @@ class Folders(Case):
             self.note(f'the day after that says something else: {seen} >> {self.seen[-1]["status"]}')
         for place, was in self.now_seen.items():
             n = self.told(place, was)[2]
-            if was[0] == 'folder' and self.told(place, was)[1] == 'ours' and self.is_kept(place, self.h.state(), 'ours') and not self.gone and 'stranger' not in self.versions and n < len(self.versions['ours']) and self.versions['ours'][n - 1][0] != self.versions['ours'][-1][0] and '~/' + '/'.join(NAMES[place]) not in self.seen[-1]['status'] and not re.search('copies stay|switched off or gone', self.seen[-1]['status']) and 'unfit version' not in self.text and 'theirs' not in str(self.told(place, was)):
+            if was[0] == 'folder' and self.told(place, was)[1] == 'ours' and self.is_kept(place, self.h.state(), 'ours') and not self.gone and 'stranger' not in self.versions and n < len(self.versions['ours']) and self.versions['ours'][n - 1][0] != self.versions['ours'][-1][0] and '~/' + '/'.join(NAMES[place]) not in self.seen[-1]['status'] and not re.search('copies stay|disabled in the system', self.seen[-1]['status']) and 'unfit version' not in self.text and 'theirs' not in str(self.told(place, was)):
                 self.note(f'in the end there is still version {n} in {place}, and nobody says why')
         nobody = re.fullmatch('its clone( with own)?(, claude nothing)?', self.kind) and all(re.sub(' broken at .*', '', s) in ('git stops halfway', 'on', 'on by address', 'install', 'comes', 'day', 'wait', 'days pass', 'new version', 'turns file into folder', '(day)', '(wait)') for s in self.steps)   # has changed anything
         its_reason = not nobody and (re.search('clone|repository|worktree|fork', self.kind) or 'clones there' in self.text)   # git's own, or a person's change there: it is said, and waits for them. But what is tried again by itself has to succeed one day

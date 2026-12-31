@@ -2963,6 +2963,10 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
                 throw "the scheduler refused the task. $($X.Skill) stays as it was, from $until."
             }
             [IO.File]::Delete("$folder\state"); Unregister-Task $X.Skill; throw "the scheduler refused the task. Automatic updates of $($X.Skill) were not enabled." }
+        if ($until) {   # an edited copy is known by this text; by that of the former source its copies would pass for edited ones of this one
+            $copy = @($X.dir | Where-Object { $_.Was -in 'ok', 'new', 'all' -and -not "$($_.With)".StartsWith('~') })[0]
+            if ($copy) { try { [IO.File]::Copy("$($copy.Path)\SKILL.md", "$folder\SKILL.md", $true) } catch { } }
+        }
         Set-InPlace
         $G.Finished = [bool]@($G.Did | Where-Object { [IO.Path]::GetFileName($_) -eq $X.Skill }); $G.Did = @()   # that was broken off before
         $G.ToDo = @($X.dir | ForEach-Object { New-Dir $_.Was $_.With $_.Path })

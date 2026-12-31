@@ -6020,6 +6020,13 @@ def install_from_another_source():
     check('the days change when they are given', h.state()['days'] == '7', h.out)
 
     h, r, new = home()
+    h.put('.trae/skills', NEW)
+    h.do('enable', OTHER)
+    out = h.do('install', OTHER, 'universal')
+    check('a copy that was left of the former source is another skill now, and gives way as a whole', h.code == 0 and h.has(AGENTS, {**NEW, 'same.txt': None, 'tool.sh': None}) and set(h.moved(AGENTS)) == {k for k, v in LATER.items() if v is not None}
+          and '\nReplaced in Universal: another skill of this name' in out and 'Brought to' not in out, out)
+
+    h, r, new = home()
     text = LATER['SKILL.md'] if 'SKILL.md' in LATER else V1['SKILL.md']
     h.path(CLAUDE, 'demo/SKILL.md').write_bytes((text + 'a line of my own\n').encode())
     h.path(AGENTS, 'demo/SKILL.md').write_bytes((text + 'a line of my own\n').encode())

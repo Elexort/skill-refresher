@@ -1090,7 +1090,7 @@ class Case:
             if self.copies[c] == 'plain' and is_at and name not in ('disable', 'uninstall') and now:
                 has = {k: data(v) for k, v in self.all[is_at].items()}
                 replaced = [k for k in has if k in b and a.get(k) == has[k] != b[k] and k in old[c] and b[k] != old[c][k] and k not in self.half and not (self.mending and self.is_theirs(k, b[k]))]
-                if c in self.repairs and [k for k in replaced if k not in said] and not re.search('was there before|all that was there', said):
+                if c in self.repairs and [k for k in replaced if k not in said] and not re.search('Replaced in ', said):
                     self.note(f'{name}: replaced and not named: {[k for k in replaced if k not in said]}')
                 differs = [k for k in has if k in a and a[k] != has[k] and k not in self.half]
                 if fine and [k for k in differs if k not in status]:
