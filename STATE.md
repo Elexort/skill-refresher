@@ -17,13 +17,17 @@ What had failed on macOS until then: first two lines of the sh script that the a
 
 ## Who is working
 
-- **The dialogue keeps to one place** (the first piece of 0.8.0): the agent `a5be8ca758be1c562` (Opus), in this checkout; `work/ready-for-strangers/in-place/brief.md`. It is in charge of the whole piece, its review too, and reports once. The scripts and `tests/` are its own meanwhile. Built and committed (`8a01bbe`, `6b85e45`); under way: the second look of its reviewer and the whole suites.
+Both on the branch `ready-for-strangers`, in this checkout; each reports once.
+- **The small things of 0.8.0** (`status` on a new version of the program and on a last check long ago, `install` of a deleted skill, "No skills were found", the program's own renewal from the real repository): an agent on Opus, `work/ready-for-strangers/small/brief.md`. The scripts and `tests/` are its own meanwhile.
+- **A moving picture of the interactive mode for README**: an agent on Sonnet, `work/ready-for-strangers/picture/brief.md`. It adds `tests/picture.py` and `.github/interactive-mode.svg`, nothing else.
 
 ## 0.8.0: what is done and what is left
 
-- Done on the branch: `SECURITY.md`, the form for reports, `windows-2022` in the tests (its trial has passed), the notice in `LICENSE`.
-- When the agent has reported: accept the piece (the list of files, the key places, `screens.md`, a trial by hand); merge `main` into the branch, for the correction of the test (`be27552`); push, look at GitHub's run; show the developer some screens and how to try it from this checkout.
-- Then the rest of the item in `ROADMAP.md`: the proxy (waits for the answer), `status` on a new version of the program and on a last check long ago, "No skills were found", `install` of a skill that its author has deleted, its own renewal from the real repository, README with a picture (waits for the answer).
+- Done on the branch: `SECURITY.md`, the form for reports, `windows-2022` in the tests, the notice in `LICENSE`, what to do about a bad version (`docs/program.md`), and **the dialogue in one place** (`8a01bbe` to `ce8acaf`; the agent's screens: `work/ready-for-strangers/in-place/screens.md`).
+- The dialogue in one place is accepted: read, tried by me in the engine of Windows Terminal too (a pseudo console, low and narrow windows, long texts above: nothing of anybody else's goes). Changed by me after it: whoever leaves the question of `install` is told that nothing was changed (`7ce8580`).
+- **GitHub's run on `186dfc3`: 53043798143**, begun at 01:49 on 1 January. If it finds something in the scripts, the agent on the small things mends it.
+- To show the developer: some screens, how to try it, and one thing they did not decide: in the question of `install` for a skill that is enabled already "Nowhere else" stays, for there it is not the same as "back": missing files are put back, and copies that have come since are taken up.
+- Left after the two agents: the proxy and README (both wait for the answers above), `ARCHITECTURE.md` shorter, then 0.8.0 to the developer.
 
 ## Owed
 
