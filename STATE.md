@@ -25,6 +25,7 @@ chosen. One switch for a skill, none for a program. `ENABLED` stands once for a 
 The rule stands in `CLAUDE.md`, by their word.
 **The critic of completeness is through** (`work/release/completeness/report.md`) and the developer has chosen (31 December, about 16:55, the thirty-eighth answer): 0.8.0 and 0.9.0 are items of `ROADMAP.md` now, `ready-for-strangers` and `way-back-and-collections`. The wording on macOS is in README, in both languages.
 **Settings of the repository, by their word** (17:00): a ruleset "main stays" forbids deleting and rewriting the main branch, for everybody; private vulnerability reports are on.
+**Where the round stands** (18:40): built and committed by the agent (`017a299`, `d8a432f`), whole suites in WSL (1773 checks) and on Windows without a failure of the program, reviewed once; it mends what the review found (its `state.md` lists it), then the same reviewer looks again (the agent `a56ed58d5074488b0`), then whole suites and the report. One finding touches README, "In programs that you have not chosen …".
 **The name stays as it is for now** (the thirty-ninth answer): they have not decided and want to go on with `skill-refresher`. Nothing waits for it, and it is not asked again; what is known of names is in `ROADMAP.md`, `release`.
 **Owed:** `docs/research.md`, "Other tools": the wait of `npx skills` is out (the file is in the builder's hands until it commits).
 **The changelog** holds only the points that make one want a version (their word, 16:40): rewritten, `788a138`, the builder knows.
