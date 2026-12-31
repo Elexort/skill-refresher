@@ -4,11 +4,11 @@ person's is lost, that the folder holds what it should, that nothing is left beh
     python tests/paths.py [WORD ...]     only the chains with one of the words in them, for instance "rewrites"; a whole
                                          chain, "clone: on, edit", is run even if it is not in the list
         --together 4                     so many at once
-        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, moved, broken-day, broken-own, broken-person, broken-twice, broken-again, broken-off, broken-moved, silent, refused, cut-off, late, broken-late, far, broken-far, log, log-refused, log-cut-off, of these also NAME-git (in paths_folders.py)
+        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, moved, broken-day, broken-own, broken-person, broken-twice, broken-again, broken-off, broken-moved, silent, refused, cut-off, late, broken-late, far, broken-far, turns, broken-turns, log, log-refused, log-cut-off, of these also NAME-git (in paths_folders.py)
         --these FILE                     the chains of this list, in JSON
         --list                           only name them
         --out FILE                       write down everything seen, as JSON
-        --random N [--seed S]            N chains put together at random; an odd one is run again by its text
+        --random N [--seed S] [--turns]  N chains put together at random; an odd one is run again by its text; with --turns files become folders and back, and git stops with half a file there
        --compare ONE OTHER              of two such files: where do the systems, or two versions of the script, differ?
 
 For measuring anew which chains there are (sh only, needs bash):
@@ -288,7 +288,7 @@ class Case:
         self._new(lambda c: {'settings.json': c[CONFIG]})
 
     def folder_there(self):
-        self._new(lambda c: {f'{CONFIG}/inside.txt': 'now a folder\n'})
+        self._new(lambda c: {f'{CONFIG}/inside.txt': 'now a folder\n'})   # `theirs` makes a file of it again
 
     def config_alone(self):
         c = self.config(lambda c: {CONFIG: re.sub('"port": .*', f'"port": {self.n + 1},', c[CONFIG])})
@@ -426,6 +426,22 @@ class Case:
         now = md('demo', 'all my own', 'words').encode()
         p.write_bytes(now)
         self.hand.append(now)
+
+    def edit_inside(self):
+        """the author's file in the folder of `folder there`"""
+        p = self.main / CONFIG / 'inside.txt'
+        if not p.is_file():
+            return self.note('(there is no such folder)')
+        now = p.read_bytes() + b'a line of mine in it\n'
+        p.write_bytes(now)
+        self.hand.append(now)
+
+    def own_inside(self):
+        """a file of their own there"""
+        if not (self.main / CONFIG).is_dir():
+            return self.note('(there is no such folder)')
+        self.hand.append(b'my own, in a folder of the author\'s\n')
+        (self.main / CONFIG / 'mine.txt').write_bytes(self.hand[-1])
 
     def delete(self):
         (self.main / CONFIG).unlink()
@@ -643,31 +659,35 @@ class Case:
         self.program(daily=2.1, name='wait')
         self.blocked, world.instead = False, None
 
-    def wait_broken_off(self):
+    def wait_broken_off_halfway(self):
+        """The same while git writes the config, or the file in the folder that it has become: half of it is there"""
+        self.wait_broken_off(next(k for k in self.versions[-1][1] if k.startswith(CONFIG)))
+
+    def wait_broken_off(self, at=None):
         """The power goes when some of the files are in place."""
         new, old, trees = self.versions[-1][1], self.tree(self.main), {c: self.tree(c) for c in self.copies}
         if self.copies[self.main] == 'clone':
-            self.killed_in_git()
+            self.killed_in_git(at)
         else:   # before SKILL.md, the last of the files
             import paths_folders
             world.later(2.1)
             self.h.edit(day='2000-01-01')
-            if not paths_folders.kill(self.h, ['run', 'demo'], file=self.main / 'SKILL.md')[1]:
+            if not paths_folders.kill(self.h, ['run', 'demo'], file=self.main / (at or 'SKILL.md'))[1]:
                 self.note('(the program was not killed: it had ended)')
         self.mending = True
         self.moved('wait broken off', {c: self.at_home(c, trees[c], self.tree(c)) for c in self.copies}, '', None, False, broken=True)
         if all(word == 'ok' for word, _ in self.dirs(self.h.state())):
             self.note('(the update was not under way)')
-        self.half = {k: v for k, v in self.tree(self.main).items() if v != old.get(k) and k in new and v == data(new[k])}
+        self.half = {k: v for k, v in self.tree(self.main).items() if v != old.get(k) and k in new and v in (data(new[k]), at == k and data(new[k])[:len(data(new[k])) // 2])}
         if not self.half:
             self.note('(nothing of the update was there yet)')
 
-    def killed_in_git(self):
-        """git comes to the tool, the last of the files, and stops at a filter; then the program is killed with all that it has started"""
+    def killed_in_git(self, at=None):
+        """git comes to the tool, the last of the files, and stops at a filter; then the program is killed with all that it has started. at: to this file, and half of it is written"""
         here, attributes = WORK / f'here{Home.count}', self.main / '.git/info/attributes'
         self.git('config', 'filter.stop.smudge', f"sh -c 'touch {here.as_posix()}; sleep 20'")
         attributes.parent.mkdir(exist_ok=True)
-        attributes.write_text('tool.sh filter=stop\n')
+        attributes.write_text(f'{at or "tool.sh"} filter=stop\n')
         world.later(2.1)
         self.h.edit(day='2000-01-01')
         p = subprocess.Popen(self.h.cmd('run', 'demo'), env=self.h.env(), cwd=WORK, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **({} if WINDOWS else {'start_new_session': True}))
@@ -682,6 +702,10 @@ class Case:
         p.wait()
         time.sleep(.5)
         self.git('config', '--remove-section', 'filter.stop')
+        if at and here.exists():   # git asks the filter first and opens the file then
+            text = data(self.versions[-1][1][at])
+            (self.main / at).parent.mkdir(exist_ok=True)
+            (self.main / at).write_bytes(text[:len(text) // 2])
         attributes.unlink()
         (self.main / '.git/index.lock').unlink(missing_ok=True)
         wipe(self.h.temp)
@@ -817,9 +841,12 @@ class Case:
         own, alone = away
         if alone or set(own) - self.agreed:
             return None, 'there is a commit that ' + ('is not pushed' if alone else 'the source does not have, and no address was given')
-        if any(k not in old and before.get(k) not in (None, new[k]) and before[k] != self.half.get(k) for k in new):
+        if any(k not in old and before.get(k) not in (None, new[k]) and before[k] != self.half.get(k) for k in new) and not (self.mending and any(k.startswith(CONFIG + '/') for k in new)):
             return None, 'a new file of the person\'s is in the way'
-        stay = {k: v for k, v in before.items() if k not in old and k not in new and k not in self.half}
+        under = lambda k, files: any(k.startswith(f'{n}/') for n in files)
+        if not self.mending and any(k not in old and under(k, new) for k in before):
+            return None, 'a file of the person\'s own lies in a folder that is to become a file'
+        stay = {k: v for k, v in before.items() if k not in old and k not in new and k not in self.half and not (self.mending and under(k, {**old, **new}))}   # after a break the clone goes back to the version before first: where that has a file, a folder gives way
         return {**{k: v for k, v in new.items() if k not in edits}, **{k: v for k, v in edits.items() if v is not None}, **stay}, None
 
     def has_commit(self, c, k):
@@ -938,6 +965,8 @@ class Case:
                 if where.exists() and self.one_by_one(names) is not None:   # a whole folder may be moved without looking into it
                     needless = [p.relative_to(where).as_posix() for p in new if p.is_relative_to(where)]
                     needless = [k for k in needless if (d in self.knew and self.is_theirs(k, there[where / k])) or (d / k).is_file() and (d / k).read_bytes() == there[where / k]]
+                    with_it = {k.rpartition('/')[0] for k in self.one_by_one(names) if k not in needless}   # a folder in the place of a file goes as one, with what a person has in it
+                    needless = [k for k in needless if not (k.rpartition('/')[0] in with_it and '.' in k.rpartition('/')[0].rpartition('/')[2])]
                     if needless:
                         self.note(f'{name}: was moved away without need: {needless}')
                 if asked_for and any(p.is_relative_to(where) for p in new) and str(where) not in raw.replace('\\\\?\\', ''):
@@ -1169,8 +1198,9 @@ class Case:
             elif c.exists():
                 b = self.base(c)
                 for k, v in self.had(c, b).items():
-                    if k in (CONFIG, 'SKILL.md'):
+                    if k in (CONFIG, 'SKILL.md') or k.startswith(CONFIG + '/') and (c / CONFIG).is_dir():
                         (c / k).write_bytes(v)
+            (c / CONFIG / 'mine.txt').unlink(missing_ok=True) if (c / CONFIG).is_dir() else None
         if (self.main / 'lib').is_dir():
             self.own_file_gone()
         self.h.daily(1)
@@ -1296,6 +1326,15 @@ DATES = """
     edit skill, old date, on by name                             | edit skill, old date, on by address                      | edit skill, old date, install                      | edit skill, old date, on by all
     on, old date, install       | on, edit, old date, install    | on, old date, day, wait     | on, old date, day, install | on, edit skill, old date, install                  | on, old date, again
     old date, new version, on   | old date, one day, on by address, day                        | new version, days pass, old date, on by address    | new version, days pass, old date, install, comes"""
+# A file of the author's becomes a folder, and a file again. "halfway" is for clones alone: only git writes a file right where it is to be.
+TURNS = """
+    on, folder there, day, wait broken off, day      | on, folder there, day, wait broken off halfway, day, day | on, folder there, day, wait broken off halfway, off  | on, folder there, day, wait broken off halfway, uninstall
+    on, folder there, day, wait broken off halfway, on by address | on, folder there, day, wait broken off halfway, install shared                  | on, folder there, day, wait broken off halfway, theirs, comes
+    on, folder there, day, wait broken off, edit inside, day, day | on, folder there, day, wait broken off, edit inside, off                       | on, folder there, day, wait broken off, edit inside, on by address
+    on, folder there, day, wait broken off, own inside, day       | on, folder there, day, wait broken off halfway, own inside, day                | on, folder there, day, wait broken off, edit inside, theirs, comes
+    on, folder there, comes, theirs, comes           | on, folder there, comes, theirs, day, wait broken off, day   | on, folder there, comes, theirs, day, wait broken off halfway, day, day
+    on, folder there, comes, edit inside, theirs, comes           | on, folder there, comes, own inside, theirs, comes
+    on, folder there, comes, edit inside, new version, comes      | on, folder there, comes, edit inside, new version, day, wait broken off, day"""
 BRANCHES = """
     on, another branch, day, day, wait          | on, days pass, another branch, day, day, wait   | on, day, another branch, half a day, day, wait      | another branch, on, wait
     on, another branch, days pass, day, wait    | on, new version, day, another branch, day, wait | on, edit, another branch, day, wait                 | another branch, days pass, on
@@ -1354,7 +1393,7 @@ def every():
 
 
 def by_file():
-    return [f'plain: {c}' for c in split(HELD)] + [f'{k}: {c}' for k in ('two versions', 'middle plain') for c in split(FIRSTS) if k == 'middle plain' or 'copy there' not in c] + [f'{k}: {c}' for k in ('plain', 'clone') for c in split(WAITS)] + [f'plain: {c}' for c in split(MOVES)] + [f'{k}: {c}' for k in ('plain', 'clone') for c in split(BRANCHES)] + [f'{k}: {c}' for k in ('plain', 'two plain', 'two versions', 'clone') for c in split(DATES) if k in ('plain', 'clone') or 'edit skill' not in c]
+    return [f'plain: {c}' for c in split(HELD)] + [f'{k}: {c}' for k in ('two versions', 'middle plain') for c in split(FIRSTS) if k == 'middle plain' or 'copy there' not in c] + [f'{k}: {c}' for k in ('plain', 'clone') for c in split(WAITS)] + [f'plain: {c}' for c in split(MOVES)] + [f'{k}: {c}' for k in ('plain', 'clone') for c in split(BRANCHES) + split(TURNS) if k == 'clone' or 'halfway' not in c] + [f'{k}: {c}' for k in ('plain', 'two plain', 'two versions', 'clone') for c in split(DATES) if k in ('plain', 'clone') or 'edit skill' not in c]
 
 
 def listed():
@@ -1537,7 +1576,7 @@ def main():
     if part or these:
         chains = json.load(open(part or these, encoding='utf-8'))
     elif by_chance:
-        chains = paths_folders.at_random(by_chance, seed)
+        chains = (paths_folders.at_random_with_turns if '--turns' in args else paths_folders.at_random)(by_chance, seed)
     else:
         chains = whole + [c for c in named(group, all_, paths_folders) if c not in whole and (not words or any(w in c for w in words if w not in whole))]
     if '--list' in args:

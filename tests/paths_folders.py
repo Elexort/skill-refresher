@@ -35,6 +35,19 @@ if [ -z "$mine" ]; then
     echo "NAME $*" >> "$SR_KILL/done"; n=$(wc -l < "$SR_KILL/done")
     [ $((n)) != "$SR_AT" ] || kill -9 0
     for to; do :; done; [ "$to" != "$SR_AT" ] || kill -9 0
+    # git writes a clone's files one after the other: it can be broken off with half of one there.
+    case "$SR_HALF NAME $*" in "1 git "*" checkout "*)
+        echo "NAME, broken off in the middle: $*" >> "$SR_KILL/done"; n=$(wc -l < "$SR_KILL/done")
+        if [ $((n)) = "$SR_AT" ]; then
+            d= was=; for a; do [ "$was" != -C ] || d=$a; was=$a; done
+            g=$(REAL -C "$d" rev-parse --absolute-git-dir); top=$(REAL -C "$d" rev-parse --show-toplevel); at=$SR_KILL/at
+            mkdir -p "$g/info"; printf '**/%s filter=stop\n' data/same.txt/in.txt data/same.txt tool.sh > "$g/info/attributes"
+            REAL -C "$d" config filter.stop.smudge "head -c 9 > $SR_KILL/half; echo %f > $at; sleep 20"
+            REAL "$@" & p=$!
+            until [ -s "$at" ] || ! kill -0 $p 2>/dev/null; do sleep .1; done
+            if [ -s "$at" ]; then kill -9 $p; f=$top/$(cat "$at"); /bin/mkdir -p "$(dirname "$f")"; cat "$SR_KILL/half" > "$f"; fi
+            REAL -C "$d" config --remove-section filter.stop; /bin/rm -f "$g/info/attributes" "$g/index.lock"; kill -9 0
+        fi ;; esac
     # What goes to another disk is copied and then deleted: it can be broken off in the middle of either.
     if [ -n "$SR_FAR" ] && case "NAME $1" in "cp -RPp") : ;; "rm -rf") [ -d "$2" ] ;; *) false ;; esac; then
         echo "NAME, broken off in the middle: $*" >> "$SR_KILL/done"; n=$(wc -l < "$SR_KILL/done")
@@ -108,13 +121,13 @@ def killing():
     return where
 
 
-def kill(h, args, at=None, file=None):
+def kill(h, args, at=None, file=None, half=False):
     """The program with these arguments is ended before its change number `at`, or the first that makes `file`: (the changes that it came to, was it ended)"""
     d, log = killing(), WORK / f'kill{test.Home.count}'
     wipe(log)
     log.mkdir()
     (log / 'done').write_text('')
-    env = {**h.env(), 'SR_KILL': str(log), 'SR_AT': str(file or at)}
+    env = {**h.env(), 'SR_KILL': str(log), 'SR_AT': str(file or at), 'SR_HALF': '1' if half else ''}
     cmd = h.cmd(*args)
     if WINDOWS:
         script = d / test.SCRIPT.name
@@ -160,6 +173,7 @@ class Silence:
 class Folders(Case):
     git_kind, half, hand, mine, hidden = False, {}, [], None, False
     kill_at = steps_done = None
+    halves = False   # may git be broken off with half of a file there?
     muted, silence = False, None   # one question of the next start gets no answer
     after_break, gone = False, None   # gone: what has become of the author's
 
@@ -262,6 +276,17 @@ class Folders(Case):
         """a new version with a folder that the skill has not had"""
         n = self.n['ours'] + 1
         self.publish('ours', files={**ours(n), 'extra/deep.txt': f'in a folder that came with {n}\n'})
+
+    def turns_file_into_folder(self):
+        """a new version; `new version` after it makes a file of the folder again"""
+        n = self.n['ours'] + 1
+        files = ours(n)
+        del files['data/same.txt']
+        self.publish('ours', files={**files, 'data/same.txt/in.txt': f'version {n} has this where a file was\n', 'data/same.txt/more.txt': f'and version {n} has this\n'})
+
+    def git_stops_halfway(self):
+        """from now on the places where a start can be broken off have those in which git has half of a file there"""
+        self.halves = True
 
     def new_second(self):
         self.publish('second')
@@ -715,10 +740,30 @@ class Folders(Case):
         """a file that the next version leaves alone, and one that it changes"""
         self.place_name, self.at = self.first()
         self.edited_times = getattr(self, 'edited_times', 0) + 1   # another text each time, or one that is lost would be found where the former lies
-        self.own('data/same.txt', text=f'only here: {self.place_name} data/same.txt {self.edited_times}\n')
+        if (self.at / 'data/same.txt').is_dir():
+            self.edits_in_folder()
+        else:
+            self.own('data/same.txt', text=f'only here: {self.place_name} data/same.txt {self.edited_times}\n')
         if (self.at / 'lib').is_dir():
             (self.at / 'lib/table.txt').write_text(f'mine too {self.edited_times}\n')
         self.touched |= {'data/same.txt', 'lib/table.txt'}
+
+    def edits_in_folder(self):
+        """a file of the author's in the folder of `turns file into folder`"""
+        self.place_name, self.at = self.first()
+        name = 'data/same.txt/in.txt'
+        if (self.at / name).is_file():
+            self.edited_times = getattr(self, 'edited_times', 0) + 1
+            self.own(name, text=f'only here: {self.place_name} {name} {self.edited_times}\n')
+            self.touched.add(name)
+            self.in_the_way.add(name)
+
+    def adds_in_folder(self):
+        """one of their own there"""
+        self.place_name, self.at = self.first()
+        if (self.at / 'data/same.txt').is_dir():
+            self.own('data/same.txt/own.txt')
+            self.in_the_way.add('data/same.txt/own.txt')
 
     def adds_next(self):
         """a file of their own, named like one that the next version brings"""
@@ -943,7 +988,7 @@ class Folders(Case):
 
     def killed(self, *args, daily=False):
         """What it had to do is ended before the change number kill_at. If it comes to its end before that, it was the last."""
-        self.steps_done, ended = kill(self.h, args, at=self.kill_at)
+        self.steps_done, ended = kill(self.h, args, at=self.kill_at, half=self.halves)
         self.whole = not ended
         self.step_name = self.steps_name(self.steps_done[-1]) if self.steps_done else ''
         self.broken = not self.whole
@@ -1658,7 +1703,8 @@ class Folders(Case):
             n = self.told(place, was)[2]
             if was[0] == 'folder' and self.told(place, was)[1] == 'ours' and self.is_kept(place, self.h.state(), 'ours') and not self.gone and 'stranger' not in self.versions and n < len(self.versions['ours']) and self.versions['ours'][n - 1][0] != self.versions['ours'][-1][0] and '~/' + '/'.join(NAMES[place]) not in self.seen[-1]['status'] and not re.search('copies stay|switched off or gone', self.seen[-1]['status']) and 'unfit version' not in self.text and 'theirs' not in str(self.told(place, was)):
                 self.note(f'in the end there is still version {n} in {place}, and nobody says why')
-        if 'ot finished' in self.seen[-1]['status'] and not re.search('clone|repository|worktree|fork', self.kind) and 'clones there' not in self.text:
+        its_reason = re.search('clone|repository|worktree|fork', self.kind) or 'clones there' in self.text   # git's own, or a person's change there: it is said, and waits for them. But what is tried again by itself has to succeed one day
+        if ('will be tried again by itself' if its_reason else 'ot finished') in self.seen[-1]['status']:
             self.note(f'it does not come to an end: {self.seen[-1]["status"]}')
 
     def step(self, s):
@@ -1690,7 +1736,9 @@ class Folders(Case):
         there = self.snapshot()   # after two breaks in a row it is held against what was there before the first, but for what the person has done since
         theirs = lambda p: {k: x for k, x in there[p][-1].items() if isinstance(x, bytes) and x in self.precious}
         self.whole_before = there if not self.after_break else {p: v if p in self.at_kill else there[p] if self.told(p, there[p])[1] else (*v[:-1], {**v[-1], **theirs(p)}) if v[0] == 'folder' else v for p, v in self.whole_before.items()}
-        if m[1] in ('comes', 'wait', 'day'):
+        if m[1] in ('comes', 'wait', 'day') and not self.h.state():   # in a chain put together at random it may be off by now
+            self.kill_at = None
+        elif m[1] in ('comes', 'wait', 'day'):
             if m[1] == 'comes':
                 self.day_alone()
             world.later(1 if m[1] == 'day' else 2.1)
@@ -1726,14 +1774,15 @@ class Folders(Case):
                     **({'changes': len(self.steps_done), 'last': self.step_name} if self.steps_done is not None else {}), **({'asked': self.steps_done, 'unanswered': self.unanswered} if re.search(' (silent|refused|cut off) at', self.text) else {}))
 
 
-WITH_A_SKILL = ['adds file', 'edits', 'adds next', 'adds folder next', 'adds extra', 'puts other there']
+AT_RANDOM = ['adds file', 'edits', 'adds next', 'adds folder next', 'adds extra', 'puts other there']   # not to be changed, or the chains of a seed are others
+WITH_A_SKILL = [*AT_RANDOM, 'edits in folder', 'adds in folder']
 
 
 def at_random(n, seed):
     """Chains that nobody has thought of: two folders, two to four steps with two sources, half of the commands broken off at a place taken at random (beyond the last one: not at all), some with a host that is silent at one question or from one on, in one chain of five the folder for temporary files on another disk; a last command; settle lets two days pass.
     Chain i of a seed is always the same, however many are asked for."""
     commands = ['on', 'on by address', 'other by address', 'install', 'install shared', 'install claude', 'install other', 'install other claude', 'off']
-    doings = ['new version', 'new other version', 'days pass', 'day', 'puts mine there', 'clones there', 'deletes folder', *WITH_A_SKILL]
+    doings = ['new version', 'new other version', 'days pass', 'day', 'puts mine there', 'clones there', 'deletes folder', *AT_RANDOM]
     chains = []
     for i in range(n):
         r = random.Random(f'{seed} {i}')
@@ -1751,6 +1800,25 @@ def at_random(n, seed):
         if r.random() < 0.2:
             steps.insert(0, 'temp on another disk')
         chains.append(f'{lies[0]}, claude {lies[1]}: ' + ', '.join([*steps, r.choice(commands)]))
+    return chains
+
+
+def at_random_with_turns(n, seed):
+    """The same about versions that turn a file into a folder and back, for clones above all; git may be broken off with half of a file there"""
+    chains = []
+    for i in range(n):
+        r = random.Random(f'turns {seed} {i}')
+        lies = [r.choice(['its clone', 'its clone', 'its clone with own', 'its clone with own', 'old', 'old with own', 'old edited with own']), r.choice(['nothing', 'nothing', 'nothing', 'old', 'its clone', 'other'])]
+        steps, turned = [r.choice(['on', 'on', 'on by address', 'install'])], False
+        for _ in range(r.randint(1, 3)):
+            steps.append('new version' if turned and r.random() < 0.7 else 'turns file into folder')
+            turned = steps[-1] != 'new version'
+            steps.append('comes' + (f' broken at {r.randint(5, 14)}' if r.random() < 0.7 else ''))   # git, in the middle too, comes among the first
+            if r.random() < 0.5:
+                steps.append(r.choice(['edits in folder', 'edits in folder', 'adds in folder', 'edits', 'adds file']))
+            if r.random() < 0.3:
+                steps.append(r.choice(['day', 'on by address', 'install', 'off', 'other by address', 'on']) + (f' broken at {r.randint(1, 45)}' if r.random() < 0.3 else ''))
+        chains.append(f'{lies[0]}, claude {lies[1]}: ' + ', '.join(['git stops halfway', *steps, r.choice(['day', 'day', 'on by address', 'install', 'off', 'other by address'])]))
     return chains
 
 
@@ -2038,6 +2106,12 @@ BROKEN['broken-late-git'] = begun({
     'its clone with own': [f'on, new version, comes broken anywhere, {x}' for x in ('on by address', 'install', 'other by address', 'off', 'day', 'withdrawn, day', 'moves, day', 'edits, day', 'adds file, on by address')],
     'its clone far behind edited with own': ['on broken anywhere, on by address'],
     'fork': ['on by address broken anywhere, off'], 'other clone new file': ['install broken anywhere, off', 'install broken anywhere, install other']})
+BROKEN['turns'] = begun({   # a file of the skill becomes a folder, and a folder a file
+    x: ['on, turns file into folder, comes, new version, comes', 'on, turns file into folder, comes, edits in folder, adds in folder, new version, comes', 'on, edits, turns file into folder, comes', 'on, turns file into folder, comes, edits in folder, turns file into folder, comes']
+    for x in ('old', 'its clone', 'its clone with own')})
+BROKEN['broken-turns'] = begun({'old': ['on, turns file into folder, comes broken anywhere, day', 'on, turns file into folder, comes, adds in folder, new version, comes broken anywhere, day', 'on, turns file into folder, comes broken anywhere, edits in folder, day']})
+BROKEN['broken-turns-git'] = begun({'its clone with own': [f'git stops halfway, on, turns file into folder, comes broken anywhere, {x}' for x in ('day', 'edits in folder, day', 'adds in folder, day', 'off', 'on by address', 'edits in folder, other by address', 'edits in folder, off', 'new version, comes')]
+    + ['git stops halfway, on, turns file into folder, comes, adds in folder, new version, comes broken anywhere, day']})
 for name, chains in (('silent', SILENT), ('refused', [c.replace(' silent ', ' refused ') for c in SILENT]), ('cut-off', [c.replace(' silent ', ' cut off ') for c in SILENT])):
     BROKEN[name], BROKEN[name + '-git'] = [c for c in chains if 'clone' not in c and 'fork' not in c], [c for c in chains if 'clone' in c or 'fork' in c]
 
