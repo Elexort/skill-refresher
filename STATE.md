@@ -8,11 +8,13 @@
 
 **README, their remarks of 31 December, about 13:05** (`work/second-version/menu/developer.md`, the twenty-fifth answer): they have read it down to "Technical details". All of it is done: `README.md` and `work/second-version/readme-draft-ru.md` are written anew and were read twice by an agent that had
 not seen them; `add --all` and `remove --all` take the place of `add-all` and `remove-all`, `--version` is gone, `status` always tells the version. They have the Russian text since about 13:35.
+It is `bf5c569`. Whole suite before the last touches: Linux, macOS's shell and Windows without a failure of the program (two checks of the texts themselves were set right, and tried again); the chains `several`: 46 of 46. GitHub, run 52941458706, was still going at 14:05, `defender` was through without a failure: look at it.
 
 **Waiting for them:** they look at the dialogue on their own computer as soon as README is mended («Жду правок и затем буду тестировать интерактивный режим»), started from this checkout, and say what has to be changed or whether 0.6.0 may go into `main`. The question, word for word: «Когда посмотрите: отправляем 0.6.0 в основную ветку или сначала
 что-то поправить?» Their remarks go into the last section of the rework's brief. I promised: «Пока вы его не посмотрите, пользователям 0.6 не отправлю».
 
-**To put to them with it:** the dialogue cannot install a new skill, only `install <address>` can (it asks into which programs). Shall it have an item for that, so that README may say that it covers everything? I recommend yes.
+**Asked on 31 December, about 14:05:** «Добавить в интерактивный режим установку нового скилла по адресу?» The dialogue cannot install a new skill, only `install <address>` can (it asks into which programs). I recommend yes, before they look, so that they look once; README may then say that it covers everything. If yes: an item in the first list, the address by the same way as a pasted
+one (`docs/dialogue.md`), then `ask_where`; the builder `ad59e1c0c63ee9fc2` has the context.
 
 **Decided on 30 December, 15:38** (`work/second-version/menu/developer.md`, the twenty-third answer): the rework and all that is planned for this version is done now. What is not a dialogue is tried by me and the agents; the developer looks only at the interactive mode, once, when the version is finished. That is for this version, not a standing rule.
 
