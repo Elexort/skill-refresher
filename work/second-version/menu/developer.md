@@ -362,3 +362,7 @@ Sent right after it:
 > install заменяет только там, куда назвали - не понимаю. Если передан флаг конкретных харнессов то заменяет только там, если --all то всех. Ты имеешь ввиду поведение по умолчанию без добавочного флага, но что тогда такое "только названный" ? Давай проясним этот момент
 
 (Their rule is the one that was meant. The program broke it in one case: a skill that is updated from another source was replaced in every program that had it, though only one was named.)
+
+## Thirty-fourth answer: the end says outright what happened, always (31 December, about 16:15)
+
+> Согласен. Но в конце текст должен проговаривать что произошло явно, это в принципе правило для любого случая

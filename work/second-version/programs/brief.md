@@ -177,13 +177,42 @@ It asks nothing, puts the skill nowhere new, and answers so (the wording is your
 
 ```
 exa-search (Universal, Claude Code) ENABLED
-It is updated from GitHub: exa-labs/agent-skills. The latest version is installed.
+Enabled just now, from GitHub: exa-labs/agent-skills. Both copies were brought to the latest version.
 These have a folder here, but not this skill: Antigravity, LM Studio. If it is wanted there too: skill-refresher install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search Antigravity LM Studio
 A copy that somebody puts into another program's folder is found at the next daily check and updated from then on.
 ```
 
 It must read as a choice, not as something still to be done: agents do what an answer seems to ask for. `enable --all` says the last two
 things once at the end, without the ready command. The skill for agents says both too.
+
+### The end says outright what happened
+
+The developer, 31 December, about 16:15, of every case: «в конце текст должен проговаривать что произошло явно, это в принципе правило для
+любого случая». The lead went through the ends with made-up skills (a snapshot of 16:13). Where it does not hold:
+
+| | what is said today | what is missing |
+|---|---|---|
+| `enable pdf` three times: the first brings an old version to the latest, the second changes nothing, the third has `--safe-days 5` | the same answer, word for word | enabled now or before; what this command has updated; that nothing changed; the new wait (the dialogue says it) |
+| `install <address> --all`, twice | "Done. pdf is installed: Universal, Claude Code, LM Studio." both times | into which it was put (LM Studio), where it was updated; that nothing changed the second time |
+| the dialogue, LM Studio chosen | "Done. Automatic updates are enabled: pdf (Universal, Claude Code, LM Studio). The latest version is installed." | that it was put into LM Studio |
+| another skill gave way | "Moved out of ~/.claude/skills/pdf: all that was there, another skill of this name …" | that it was replaced in Claude Code |
+| the source changed | the way back | where the former one stays and is not updated any more |
+
+So each end is made of what has happened, a short sentence for each, and only of what has:
+
+- the updates were enabled now, or had been before;
+- installed into: the programs that did not have it;
+- updated to the latest version: the programs whose files have changed; or it was the latest already;
+- replaced in: the program, what was there, and where that lies now;
+- not updated any more: where the former source's copies stay;
+- the wait, if it has changed: now, and until now; a new version that waits, until when;
+- what was asked for and has not happened, with the reason;
+- or that nothing was changed.
+
+Programs are named, not folders; a folder only where something was moved to. One function makes it for the commands and for the dialogue, for one skill
+and for many (`closing` with what it calls), or the words drift apart. What the person has just seen and has not chosen is not said
+(section 3). The silent runs of the scheduler stay silent; what they did is in `status`. A scenario goes through the ends: two commands that did
+different things may not give the same answer.
 
 ## 6. Nothing new asks an agent
 
