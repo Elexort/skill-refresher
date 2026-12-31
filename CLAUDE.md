@@ -9,7 +9,7 @@ there two days later. A tag publishes nothing.
 
 ## Rules
 
-- The two scripts are twins: a change in one goes into the other. The tests compare little more than the folder lists.
+- The two scripts are twins: a change in one goes into the other. A test compares their lists and their texts, not what they do.
 - No dependencies, no log, no notifications: it is a background helper and must never bother anyone.
 - Whatever a person or an agent has the program do, by a command or in the interactive mode, ends with a plain answer: all that has changed,
   and all that was asked for but has not, with the reason.

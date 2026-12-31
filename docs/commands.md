@@ -72,7 +72,8 @@ the same parts.
   is written by `note`.
 - A command or a path goes through `how`, `short`, `shown` or `whole` (`Get-How`, `Get-Short`, `Get-Shown`, `Get-Unbroken`), which set these
   marks.
-- Programs are named, not folders (`programs_with`); a folder only where something was moved to.
+- Where a skill is updated is told by programs, not by folders (`programs_with`). A folder is named where somebody has to look or to do something there: files that are
+  missing or differ, a copy that was left alone, the place to which something was moved.
 - What the system itself says never stands alone: in the ps1 `Get-Refusal` says what ended a command, `Get-Said` a reason inside a sentence.
 - **Why an address is no good** (`wrong` with `kind`): a sentence for people, and beside it a code by which the program knows what helps:
   `later` (no answer), `look` (at the address), `folder` (the address of the skill's own folder is needed), `other`. Whoever needs to know a
