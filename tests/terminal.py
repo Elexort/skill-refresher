@@ -37,7 +37,7 @@ def play(cmd, answers, env, cwd, columns=300):
     """What is left unanswered gets Esc: so every way through the dialogue comes to its end."""
     r = (console if os.name == 'nt' else pseudo)([str(c) for c in cmd], list(answers), env, str(cwd), columns)
     s = Screen(r.pop('text'))
-    r['wrong'] = [] if columns <= 20 or env.get('TERM', '') in ('dumb', *([] if os.name == 'nt' else [''])) else wrong(r['screens'], [a for a in answers if a == CTRL_C or isinstance(a, dict)])
+    r['wrong'] = [] if columns <= 20 or env.get('TERM', '') in ('dumb', *([] if os.name == 'nt' else [''])) else wrong(r['screens'], any(a == CTRL_C or isinstance(a, dict) and ('columns' in a or CTRL_C in a['keys']) for a in answers))
     r['screens'] = ['\n'.join(above + there)[len('\n'.join(THEIRS)) + 1:] for above, there in r['screens']]
     s.__dict__.update(r)
     return s

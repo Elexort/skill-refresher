@@ -61,7 +61,8 @@ command than the dialogue. The window is 300 columns wide, so that a paragraph i
 What is returned is all that was written, although the program puts each question in the place of the last one: on macOS and Linux the raw stream has it, on Windows, where
 only the end can be read, `talk` sets `TERM=dumb`. The screen itself, at each question and at the end, is in `.screens`. `place(h, …)` is `talk` with the replacing on both systems;
 `narrow(columns, answer)` changes the width of the window before the answer. In every dialogue with the replacing, so in all of them on macOS and Linux, `terminal.py` looks (`wrong`)
-whether the lines that stood there before are whole, there is one question at most and none at the end, and no line of a former one is left.
+whether the lines that stood there before are whole, there is one question at most and none at the end, and no line of a former one is left; what concerns questions is left out
+where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said for good is still there at the end: the copy of the script notes it in `SR_SAID`.
 
 ## Traps
 

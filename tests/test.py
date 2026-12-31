@@ -6,7 +6,7 @@
                                          under the name test-skill
     AWK=mawk python3 tests/test.py       with another awk
 """
-import collections, concurrent.futures, contextlib, datetime, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, textwrap, threading, time, traceback, urllib.parse
+import collections, concurrent.futures, contextlib, datetime, hashlib, json, os, pathlib, re, shlex, shutil, signal, subprocess, sys, tempfile, textwrap, threading, time, traceback, urllib.parse
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hosts, names, terminal
@@ -108,6 +108,12 @@ def patched(version=None, web=None, stubs=True):
     for k, v in was.items():
         assert t.count(k) == 1, k
         t = t.replace(k, v)
+    if stubs:   # a copy of all that is said for good
+        was = {'    if ($OfQuestion) { Add-Drawn': '    if ($env:SR_SAID -and -not $OfQuestion) { [IO.File]::AppendAllText($env:SR_SAID, $text) }\n    if ($OfQuestion) { Add-Drawn'} if WINDOWS else {
+            '\n    note "$@" | show\n}': '\n    [ -z "$SR_SAID" ] || note "$@" >> "$SR_SAID"\n    note "$@" | show\n}'}
+        for k, v in was.items():
+            assert t.count(k) == 1, k
+            t = t.replace(k, v)
     if version:
         t = re.sub(r"(?m)^(\$Version = '|VERSION=)[\d.]+", lambda m: m[1] + version, t, count=1)
     return t
@@ -190,14 +196,22 @@ class Home:
         quiet(self.out)
         return self.out
 
-    def talk(self, *answers, args=(), script=None, env=None, columns=300, cmd=None):
+    def talk(self, *answers, args=(), script=None, env=None, columns=300, cmd=None, some_stay=False):
         """At a terminal; returns all that was written there, the answers included. Whatever is not answered gets Esc. TERM=dumb: on Windows only the end can
-        be read, so nothing is replaced there but in the scenarios about that."""
-        self.out = terminal.play(cmd or self.cmd(*args, script=script), answers, {**self.env(), 'TERM': 'dumb' if WINDOWS else 'xterm', **({'SR_WIDTH': str(columns)} if columns > 120 else {}), **(env or {})}, WORK, columns)
+        be read, so nothing is replaced there but in the scenarios about that. some_stay: lines of a question may stay, of others none may go."""
+        said = WORK / 'said'   # all that the program has said for good
+        said.write_bytes(b'')
+        self.out = terminal.play(cmd or self.cmd(*args, script=script), answers, {**self.env(), 'TERM': 'dumb' if WINDOWS else 'xterm', 'SR_SAID': str(said), **({'SR_WIDTH': str(columns)} if columns > 120 else {}), **(env or {})}, WORK, columns)
         self.code = self.out.code
         quiet(self.out)
         for at, what, screen in self.out.wrong:
-            check(f'the screen keeps to its rules, at question {at}: {what}', False, screen)
+            if not some_stay or 'has been touched' in what:
+                check(f'the screen keeps to its rules, at question {at}: {what}', False, screen)
+        plain = lambda s: re.sub(r'\x1b\[\d*m|[\s\x01\x02\x1f]', '', s)
+        last = plain(self.out.screens[-1])
+        for line in said.read_text(encoding='utf-8').splitlines():
+            if plain(line) not in last:
+                check('what was said for good is still on the screen at the end', False, (line, self.out.screens[-1]))
         return self.out
 
     def state(self, name='demo'):
@@ -4024,10 +4038,10 @@ def where_to_install():
     check('installed and enabled', h.code == 0 and h.has(CLAUDE, LATER) and h.moved(CLAUDE) == FOREIGN and h.has('.gemini/config/skills', LATER) and not h.path(AGENTS).exists() and f'\ndemo (Claude Code, Antigravity) ENABLED\n{NOW} Installed into: Antigravity. The latest version is installed.\nReplaced in Claude Code: ' in out, out)
     out = h.talk('1', args=('install', PAGE))
     check('it is enabled already', '\nUpdates of demo are enabled where it is installed: Claude Code, Antigravity.\nWhere else to install it and enable updates?\n' in out and h.has(AGENTS, LATER), out)
-    check('so "Nowhere else" would do nothing, and is not there', 'Nowhere else' not in out, out)
     wipe(h.path(AGENTS, 'demo'))
+    h.path(CLAUDE, 'demo/same.txt').unlink()
     out = h.talk('3', args=('install', PAGE, '--safe-days', '7'))
-    check('but it is with another number of days', '\n   2) Choose all\n   3) Nowhere else\n' in out and h.state()['days'] == '7' and not h.path(AGENTS, 'demo').exists(), out)
+    check('"Nowhere else" is there, for it leads on: the days that were asked for, and what was missing', '\n   2) Choose all\n   3) Nowhere else\n' in out and h.state()['days'] == '7' and h.has(CLAUDE, LATER) and not h.path(AGENTS, 'demo').exists(), out)
     h.talk('1', args=('install', PAGE))
     h.edit(days='5')
     out = h.talk(args=('install', PAGE))
@@ -6150,6 +6164,9 @@ def in_one_place():
     first, where, back, end = steps(out, 4)
     check('the window got narrower: that question stays, the next ones are replaced', all(x.count('Installed skills found') == n for x, n in zip(out.screens, (1, 1, 2, 1))) and all(x.count('Where else to install') == n for x, n in zip(out.screens, (0, 1, 0, 0))), out.screens)
     check('and nothing of what stood there before is lost', not [w for w in terminal.wrong([([], terminal.THEIRS + x.split('\n')) for x in out.screens], True)], out.screens)
+    if not WINDOWS:   # a shell in which the program is stopped, two commands, and the program goes on
+        out = h.talk(when('the number of each.\r\n> ', '\x1a'), when('of_theirs', '1\n'), ESC, cmd=['bash', '--norc', '-ic', shlex.join(h.cmd()) + '; seq 1001 1009; echo line_""of_theirs; fg'], some_stay=True)
+        check('Ctrl+Z, other commands, and back: what they have written stays', all(f'\n{n}\n' in x for x in out.screens for n in range(1002, 1010)) and 'line_of_theirs' in out.screens[-1] and 'Where else' in out.screens[0] and 'Where else' not in out.screens[-1], '\n~~~~\n'.join(out.screens))
     out = place(h, '1', ESC, columns=20)
     check('a window in which lines are not broken: one under the other', out.screens[-1].count('Installed') == 2, out.screens[-1])
 
@@ -6160,28 +6177,29 @@ def in_one_place_and_the_rest():
     h, r = Home(), two_versions(5)
     h.put(AGENTS, {'SKILL.md': md('own', 'x')}, 'own')
     r.push({'tools/own/SKILL.md': md('own', 'x')}, ago=50)
-    far = 'https://github.com/maker/skills/tree/main/' + 'a-folder-with-a-long-name/' * 9 + 'own'
+    far = 'https://github.com/no/such/tree/main/' + 'a-folder-with-a-long-name/' * 9 + 'own'
     for width in 300, 80:
         out = place(h, '1', far, 'https://example.com/a', 'https://github.com/maker/skills', ESC, ESC, columns=width)
         first, source, wrong, other, days, back, after, end = steps(out, 8)
         flat = lambda s: re.sub(r'\s+', ' ', s)
-        check(f'{width} columns. a wrong address: its reason stands above the question, which comes once more', 'has no skill own' in flat(wrong) and wrong.index('has no') < wrong.index('Where to update own') and rows_of_menus(wrong) == 1 and wrong.endswith(source[len(HEAD):]) and 'a-folder' not in other, (source, wrong, other))
+        check(f'{width} columns. a wrong address: its reason stands above the question, which comes once more', 'was not found, or it is closed' in flat(wrong) and wrong.index('The repository') < wrong.index('Where to update own') and rows_of_menus(wrong) == 1 and wrong.endswith(source[len(HEAD):]) and 'a-folder' not in other, (source, wrong, other))
         check(f'{width} columns. the right one: it stands above the next question, and goes with it', 'It fits: GitHub: maker/skills, folder tools/own' in days and 'How many days' in flat(days) and back == source and after == first and end == HEAD + '\n', (days, back, after, end))
-    letters = 'д' * 90 + ' ' + 'x' * 60   # these take a place each, but there are some that take none
-    out = place(h, letters, letters + 'x' * 87, '1' + ' ' * 77, ESC, ESC, columns=80)
-    check('an answer of several lines, one that fills the line to its edge', out.screens[-2].count('Installed skills') == 1 and not out.wrong, (out.wrong, out.screens))
+    out = place(h, 'x' * 77, 'x' * 79, 'x' * 300, 'дом', '1', ESC, columns=80)
+    check('answers of several lines go as well', 'xxx' in out.screens[4] and 'xxx' not in out.screens[5], out.screens)
+    place(h, 'x' * 78, '1', ESC, columns=80, some_stay=True)   # to the edge of the window: the consoles do not agree where the next line begins
+    place(h, 'д' * 200, '1', ESC, columns=80, some_stay=True)   # these take a place each, but there are letters that take none
 
     h, r = Home(), two_versions(5)
     world.catalogue = [('demo', 'maker/skills', 300)]
     h.put(AGENTS, V1)
     for n in 'lost', 'own':
         h.put(AGENTS, {'SKILL.md': md(n, 'x')}, n)
-    r.push({'tools/own/SKILL.md': md('own', 'x')}, ago=50)
-    out = SHOWN['in one place: several'] = place(h, '1 2 3', '2', '1', 'https://github.com/maker/skills', '2')
+    world.repo('maker/tools', {'own/SKILL.md': md('own', 'x')})
+    out = SHOWN['in one place: several'] = place(h, '1 2 3', '2', '1', 'https://github.com/maker/tools', '2')
     days, lost, own, offer = out.screens[1:5]
     done = f'{HEAD}\n\ndemo (Universal) ENABLED\n    Automatic updates are enabled now, from GitHub: maker/skills. Brought to the latest version: Universal.\n'
     check('several: a question comes between the results and goes again', lost.startswith(done + '\nWhere to update lost from?') and own.startswith(done + '\nWhere to update own from?') and 'lost' not in own, (lost, own))
-    check('and the results stand one under the other', offer.startswith(done + 'own (Universal) ENABLED\n    Automatic updates are enabled now, from GitHub: maker/skills.') and '\nDone. Automatic updates are enabled: demo (Universal), own (Universal).\nNot enabled, because no source was chosen: lost.\n' in offer and 'It fits' not in offer, offer)
+    check('and the results stand one under the other', offer.startswith(done + 'own (Universal) ENABLED\n    Automatic updates are enabled now, from GitHub: maker/tools.') and '\nDone. Automatic updates are enabled: demo (Universal), own (Universal).\nNot enabled, because no source was chosen: lost.\n' in offer and 'It fits' not in offer, offer)
 
     h, r = with_programs(copies=[])
     out = SHOWN['in one place: install'] = place(h, '1', args=('install', PAGE))
@@ -6284,6 +6302,9 @@ def dialogue_with_very_many_skills():
     check('disabling is not offered while none is enabled', 'Disable' not in out and 'There is no 3' in out, out)
     h.talk('2', '2', '2')
     check('enabling all', len(h.tasks()) == 21, h.out)
+    h.path('.claude').mkdir()
+    out = h.talk('2', '3', '7')
+    check('once more, and nowhere else: that leads on to the days', '\nUpdates are enabled wherever these skills are installed.\n' in out and '\n   3) Nowhere else\n' in out and h.state()['days'] == h.state('s20')['days'] == '7', out)
     out = h.talk('3', ESC, '3', '1')
     check('disabling all: it asks once more', out.count('Disable automatic updates for all skills? Enabled now: demo, s01') == 2 and not h.tasks(), out)
 
@@ -7165,7 +7186,7 @@ def both_scripts():
     long = 'word ' * 40
     check('and that check finds a comment and a command', len(list(names.wide(f'x=1   # {long}\n# {long}\n{"cat x | " * 30}\nsay "{long}"'))) == 3)
     check('nobody writes to the screen past the ways that count the lines', not [*names.past(sh), *names.past(ps)], [*names.past(sh), *names.past(ps)])
-    for script, line, where in (sh, 'say_it() {\n    tell_moved | show\n}', 'say_it'), (sh, 'draw() { echo x > /dev/tty; }', 'draw'), (ps, "function Set-It($A) {\n    $Host.UI.WriteLine('x')\n}", 'Set-It'):
+    for script, line, where in (sh, 'complain() { echo x >&2; }', 'complain'), (ps, "function Set-That { 'x' | Out-Host }", 'Set-That'), (sh, 'say_it() {\n    tell_moved | show\n}', 'say_it'), (sh, 'draw() { echo x > /dev/tty; }', 'draw'), (ps, "function Set-It($A) {\n    $Host.UI.WriteLine('x')\n}", 'Set-It'):
         check(f'and that check finds {where}', [w.split(',')[0] for w in names.past(f'{line}\n{script}')] == [where], [*names.past(f'{line}\n{script}')])
     here, there = names.said(sh), names.said(ps)
     check('they say the same to people, but for what is true of one system only', here - there == ONLY_SH and there - here == ONLY_PS and len(here & there) > 250,

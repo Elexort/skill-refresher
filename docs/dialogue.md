@@ -14,7 +14,7 @@ to try it: `testing.md`, "A person at the terminal".
     inside the help takes the place of the one around it, which then comes back: there is never more than one on the screen.
 - **Nothing of anybody else's is erased.** The count is kept too low rather than too high: a line of ours that stays does no harm. Nothing is erased, and
   all goes on one under the other, where the width is not known, is 20 or less, or has changed since the question was shown; where `TERM` is `dumb`, on macOS and Linux
-  also where it is empty. What has scrolled out of the window stays above it. Not known, and so not spared: what a program in the background writes while a question waits.
+  also where it is empty. What has scrolled out of the window stays above it. After a Ctrl+Z the question stays too, for others have written below it. Not known, and so not spared: what a program in the background writes while a question waits.
 - **A question** (`question`, `row`, `under`, `reply`; `New-Question`, `Add-Row`, `$G.Ask`, `Read-Reply`): the only way to ask. It
   numbers the rows, reads one number, several, days or an address, repeats itself after a wrong answer and gives back "back" for
   -1, Esc and the end of the input; `help` names the function that explains the question to whoever types `?`. What is wrong with an address is a notice, and
@@ -26,7 +26,7 @@ to try it: `testing.md`, "A person at the terminal".
   is updated or will be. The rest are rows, and what one will replace there stands beside it; what nobody can choose, such as unfinished work
   in a git folder, stands above with the reason, and on the skill's own screen. Nothing of it is said once more at the end: whoever has not
   chosen a row has seen it. If no copy is from the source, every place is a row, and there is no "Nowhere else": nothing would be left to enable. Nor is it there where it would do the same as "back": from the menu of what is enabled already
-  (`where_else`), and for `install` of such a skill, unless other days are asked for.
+  (`where_else`). For `install` of such a skill it is: files that are missing are put back then, and copies that have come since are taken up.
 - **What was chosen** is in `$T/gives` and `bring` (`into_wanted`), so that the present version comes at once, into the folders that had the
   skill too; else the new folder would be empty until the wait is over. "Nowhere else" and "back" leave nothing of it (`no_address`).
 - **Several at once** (`enable_many`): their sources are not known when the programs are asked about, so nothing is replaced then, and one line

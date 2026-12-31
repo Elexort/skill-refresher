@@ -13,7 +13,8 @@ Its awk takes no comparison in a print but between brackets, for there a > is wh
 
 wide finds the lines that are too long to be read.
 
-past finds what writes to the screen by a way of its own: whatever the dialogue has not counted spoils the erasing of the question before."""
+past finds what writes to the screen by a way of its own: whatever the dialogue has not counted spoils the erasing of the question before. A plain
+echo in sh it cannot tell from one whose words are caught: that one spoils the screens that terminal.py looks at."""
 import re
 
 WIDTH = 160
@@ -155,8 +156,9 @@ def wide(text):
 
 
 # who may write to the screen itself; everybody else says, notes or asks
-WRITERS = {'say', 'ask', 'remark', 'screen_off', 'busy', 'calm', 'wipe', 'read_line',
-           'Write-Out', 'Write-Screen', 'Write-Remark', 'Show-Question', 'Show-Busy', 'Hide-Busy', 'Stop-Screen', 'Clear-Question', 'Read-Keys'}
+WRITERS = {'say', 'show', 'ask', 'remark', 'screen_off', 'busy', 'calm', 'wipe', 'read_line',
+           'Write-Out', 'Write-Screen', 'Write-Remark', 'Show-Question', 'Show-Busy', 'Hide-Busy', 'Stop-Screen', 'Clear-Question', 'Read-Keys',
+           'copy_away', 'Get-Starter'}   # the words of the one are caught, the other writes a script of its own
 
 
 def past(text):
@@ -165,7 +167,8 @@ def past(text):
     for n, line in enumerate(text.split('\n'), 1):
         if m := re.match(r'(?:function )?([\w-]+)(?:\(\))? *(?:\(.*\) *)?[{(]', line):
             f = m[1]
-        if f not in WRITERS and re.search(r'(?<![\w-])show(?= counted| <|;| *$)|> ?/dev/(?:tty|stdout|stderr)|\[Console\]::Write|\$Host\.UI\.Write|\bWrite-(?:Host|Screen)\b|\s-OfQ', line) \
+        if f not in WRITERS and re.search(r'(?:^|[|;&{(]|\b(?:then|do|else)\b) *show\b|> ?/dev/(?:tty|stdout|stderr)|(?:^|[|;&{(]) *(?:echo|cat|printf|note)\b[^|]*>&2'
+                                             r'|\[Console\]::(?:Out\.|Error\.)?Write|\$Host\.UI\.Write|\bWrite-(?:Host|Screen|Warning|Output|Error)\b|\bOut-(?:Host|Default)\b|\s-OfQ', line) \
                 and not line.startswith('$Frame ='):   # what Show-Busy draws
             yield f'{f}, line {n}: {line.strip()[:120]}'
         if re.match(r'[})]', line) or re.search(r'[})] *$', line) and not line.startswith(' '):

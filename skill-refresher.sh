@@ -156,7 +156,7 @@ note() { printf '%s\n' "$@"; }
 # What is said stays on the screen for good, in the dialogue too, where the answered question goes first. What belongs to a question: notice and remark.
 say() {
     if [ -n "$inner" ]; then note "$@"; return; fi
-    [ -z "$asking" ] || { wipe; : > "$T/notices"; [ -z "$apart" ] || set -- "" "$@"; apart=; }
+    [ -z "$asking" ] || { wipe; : > "$T/notices"; [ -z "$blank_first" ] || set -- "" "$@"; blank_first=; }
     note "$@" | show
 }
 say_all() { told=$(cat); [ -z "$told" ] || say "$told"; }   # what comes in, if there is anything
@@ -3455,8 +3455,8 @@ yields() {   # yields in|out FOLDER_OF_SKILLS: may the other skill there be put 
 to_choose_from() {
     where_they_lie "$skill"; places > "$T/offers"
     if [ -z "$skill" ]; then   # their sources are not known yet, so nothing can be said of what lies there under their names
-        has_it=1; cmp -s "$T/on" "$T/picked" && ! grep -qxF -f "$T/asleep" "$T/picked" && are_or_will=are || are_or_will="will be"
-        echo "Updates $are_or_will enabled wherever these skills are installed." > "$T/lines"
+        has_it=1; cmp -s "$T/on" "$T/picked" && ! grep -qxF -f "$T/asleep" "$T/picked" && k=are || k="will be"
+        echo "Updates $k enabled wherever these skills are installed." > "$T/lines"
         awk -F'\t' '
             FILENAME == ARGV[1] { wanted[$0]; all++; next } FILENAME == ARGV[2] { name[++n] = $1; next }
             $1 in wanted && $2 != "." && !was[$1, $2]++ { has[$2]++ }
@@ -3503,12 +3503,12 @@ to_choose_from() {
                 else if (!(p in was) && p in can) print "row\t" p "\t"
             } }' > "$T/part"
         sed -n "s/^row$TAB//p" "$T/part" > "$T/offered"; sed -n "s/^has$TAB//p" "$T/part" > "$T/names"; has_it=; [ ! -s "$T/names" ] || has_it=1
-        enabled_from_here && [ ! -s "$T/asleep" ] && are_or_will=are || are_or_will="will be"
+        enabled_from_here && [ ! -s "$T/asleep" ] && k=are || k="will be"
         (
             ! is_enabled "$skill" || enabled_from_here ||
                 echo "Until now $skill has been updated from $(apart=; ! same_repository || apart=1; host=$(noted "$skill" host) repo=$(noted "$skill" repo) path=$(noted "$skill" path)
                     if [ -n "$apart" ]; then source_in_full; else label; fi). It can have one source only: where you do not replace it, it is not updated any more."
-            [ -z "$has_it" ] || echo "Updates of $skill $are_or_will enabled where it is installed: $(listed_in "$T/names")."
+            [ -z "$has_it" ] || echo "Updates of $skill $k enabled where it is installed: $(listed_in "$T/names")."
             inner=1; to_come ""; cat "$T/taken"
         ) > "$T/lines"
     fi
@@ -3528,12 +3528,11 @@ ask_where() {
             2) [ "$command" != install ] || die "$(why_not). Nothing was changed."; notice "$(why_not)."; return 1 ;;
         esac
         them=it; [ -n "$skill" ] || them=them
-        # "Nowhere else" is there only where something is still to be done then: updates are to be enabled, or other days were asked for
-        leads_on=$has_it; [ -z "$from_menu" ] && { [ "$are_or_will" != are ] || [ -n "$want_days" ]; } || leads_on=
         [ -z "$has_it" ] && k="Where to install $skill" || k="Where else to install $them"
         if [ -s "$T/lines" ]; then question "$@" "$(cat "$T/lines")" "$k and enable updates?"; else question "$@" "$k and enable updates?"; fi
         with_universal < "$T/offered" > "$T/rows"
-        row "Choose all"; [ -z "$leads_on" ] || row "Nowhere else"
+        # From the menu of what is enabled it would do the same as "back". Elsewhere it leads on: to the days, or as install does, to what is to be put right
+        row "Choose all"; [ -z "$has_it" ] || [ -n "$from_menu" ] || row "Nowhere else"
         wants=many help=help_where; under "Type the number of each program to install $them into."
         [ "$command" != install ] || { back=Exit; echo "The same without questions: $(for_example)" >> "$T/under"; }
         reply || return 1
@@ -3837,8 +3836,11 @@ uninstall() {
 # ---- The screen. Only the dialogue and install without programs draw on it: whatever is started by an agent neither asks nor moves ----
 ESC=$(printf '\033') TAB=$(printf '\t')
 green= plain=; [ -n "$NO_COLOR" ] || [ ! -t 1 ] || { green="$ESC[32m" plain="$ESC[0m"; }
+# After a Ctrl+Z others have written below the question, so it stays. A process in ( ) that writes to the screen has to set this anew.
+AWAY_AND_BACK='took 0 0'
 screen_on() {   # from here on it asks
-    asking=yes apart= from_menu=; kept=$(stty -g < /dev/tty) DRAWN=$T/drawn; : > "$DRAWN"
+    asking=yes blank_first= from_menu=; kept=$(stty -g < /dev/tty) DRAWN=$T/drawn; : > "$DRAWN"
+    trap "$AWAY_AND_BACK" CONT
 }
 screen_off() {   # the terminal as it was
     [ -n "$asking" ] && [ -z "$inner" ] || return 0
@@ -3993,7 +3995,7 @@ enable_and_tell() {
     said=$( { inner=1; enable_it; : > "$T/went"; "$1"; } 2>&1 ); result=$?
     [ $result = 0 ] || [ -z "$broken" ] || heed_break
     [ -f "$T/went" ] || said="$skill: $(printf '%s\n' "$said" | sed "s/^$NAME: //")"
-    [ "$1" != report_one ] || apart=1   # one of many stands under another
+    [ "$1" != report_one ] || blank_first=1   # one of many stands under another
     [ -z "$said" ] || say "$said"; heed_break; return $result
 }
 report_one() { tell_it ""; went_there; }   # what is said of one skill. 1: as went_there
@@ -4007,7 +4009,7 @@ closing() {   # of many, those in $T/enabled. newly: with some of them more has 
 }
 give_skill() (   # the program's own skill for agents. In a process and a folder of its own: it may be asked for in the middle of another question
     T=$T/apart; mkdir -p "$T"; : > "$T/did"; spin= want_days=
-    busy "Installing the skill for agents"; trap 'calm; exit 1' HUP INT TERM
+    busy "Installing the skill for agents"; trap 'calm; exit 1' HUP INT TERM; trap "$AWAY_AND_BACK" CONT
     take_up "$NAME"; understand "https://github.com/$OWNER/$NAME"; path=skills/$NAME bring=1
     places | cut -f1 > "$T/meant"; targets; survey
     enable_and_tell report_one
@@ -4281,7 +4283,7 @@ offer_skill() {   # once, when the first skill has been enabled
 talk() {
     first_time=1 all_shown=; [ -z "$(enabled_ones)" ] || first_time=
     while :; do
-        apart=1; busy "Looking for installed skills"; skill= left_out= want_days= patient= all_meant=
+        blank_first=1; busy "Looking for installed skills"; skill= left_out= want_days= patient= all_meant=
         rm -rf "${T:?}"/found.* "${T:?}"/asked.*; for k in picked left wanted; do : > "$T/$k"; done
         where_they_lie; awk -F'\t' '$2 != "." && $3 != "comes" { print $1 }' "$T/lie" | sort -fu > "$T/mine"; count=$(wc -l < "$T/mine" | tr -d ' ')
         [ "$count" -gt 0 ] || { say "No skills were found in the folders of known programs. Install a skill first, then start this again."; return 0; }
