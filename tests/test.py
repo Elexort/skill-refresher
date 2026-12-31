@@ -4766,7 +4766,7 @@ def dialogue():
     world.instead = None
     world.later(-0.125)
     if not WINDOWS:
-        world.instead = lambda a: (403, b'', {'x-ratelimit-reset': str(int(world.now()) + 40), 'Date': ''}) if 'search/repositories?q=repo:' in a else None
+        world.instead = lambda a: (403, b'', {'x-ratelimit-reset': str(int(time.time()) + 40), 'Date': ''}) if 'search/repositories?q=repo:' in a else None
         check('a refusal without a date: its time is taken as it is', 'Where to' in h.talk('1'), h.out)
         world.instead = None
     h.talk()
