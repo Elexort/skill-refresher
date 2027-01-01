@@ -1,7 +1,5 @@
 # State: the proxy
 
-- Script: written (note_proxy, once_more, take_proxy, by_proxy, ask_shell, end_shell, nor_by_proxy; the calls in fetch, web, many, from_remote, run, talk, leave, start). Next: trial by hand in WSL with zsh, fish, tcsh.
-- Left: the scenario in `tests/test.py`, each fault put in once; documents; review by Opus; suites in WSL with both shells and awks; push; GitHub's run; report.
-- Decided here: direct twice as before, then the proxy; the noted one in `.program/proxy`; the answer lies in the start's own temporary folder until the end of the start; limit 20 s.
-- WSL: scratchpad copy of test-in-wsl.sh (path changed); zsh, fish, tcsh, ksh unpacked in WSL's /tmp/skr-shells (MORE=/tmp/skr-shells/usr/bin puts them in PATH). Delete at the end.
-- Tests: three scenarios (through_a_proxy, a_shell_that_is_asked, nobody_asks_the_shell_in_vain) pass in WSL; scratchpad mutate.py puts the faults in (mut.log).
+- Done: script, tests (each fault put in once and found), documents, the first review (Opus, agent aa1fcb21bbb41e093), its findings worked in.
+- Left: the same reviewer once more on the second commit (answer in the scratchpad, `review2.md`); the suites in WSL (`suite-dash.log`, `suite-bash32.log` in the scratchpad) with `--real`; `tests/paths.py` late, log…, silent, refused, cut-off; push; GitHub's run; report; clean up WSL (`/tmp/skr-shells`, `/tmp/skrmut-*`).
+- For the report: the password lies in the start's temporary folder while it runs, pauses of `run` included; an agent's sandbox that sets HTTPS_PROXY=localhost makes or overwrites the note; direct twice before the proxy, so 42 s where packets are dropped; old fault: a clone without a commit makes `pull` complain of an "Illegal number".

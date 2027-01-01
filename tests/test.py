@@ -5423,10 +5423,33 @@ def through_a_proxy():
     world.instead = None
     h.do('enable', 'other')
     check('one host that the proxy does not reach either: the others still go by it', 'skills.sh did not answer' in silent and h.code == 0 and h.state('other') and asked(h) == 3, (silent, h.out, asked(h)))
+    h.path('asked').unlink()
+    world.repo('hub/skill', {'SKILL.md': md('fourth', 'x')}); h.put(AGENTS, {'SKILL.md': md('fourth', 'x')}, 'fourth')
+    world.catalogue = [('fourth', 'hub/skill', 3)]
+    world.instead = lambda what: 'silent' if what.startswith('gitlab.com') else None
+    h.do('enable', 'fourth')
+    check('nor is one that is silent there too while others answer', h.code == 0 and h.state('fourth') and asked(h) == 1, (h.out, asked(h)))
+    world.instead = None
+    h.path('asked').unlink()
+    there, moved = PAGE.replace('/demo', '/new'), {f'skills/new/{k.split("/", 2)[2]}': v for k, v in r.files.items() if k.startswith('skills/demo/')}
+    r.push({**gone('skills/demo', LATER), **moved})
+    h.do('install', there, 'universal')
+    check('a skill that has moved is looked for aside: there too the shell is asked once', h.code == 0 and asked(h) == 1, (h.out, asked(h)))
     h.do('uninstall')
     check('uninstall takes the note away', not h.root.exists(), h.out)
     h.do('status', script=WORK / 'behind' / SCRIPT.name, env={'https_proxy': 'http://x:1'})
     check('without the program nothing is noted', not h.root.exists(), h.out)
+
+    h, r, proxy = behind_a_proxy()
+    h.path('.profile').write_text(TRACE)
+    for name, host in ('berg', 'codeberg.org'), ('hub', 'github.com'):   # git names the source, so nothing else is asked before
+        world.repo(f'{name}/skill', {'SKILL.md': md(name, 'x')}, host=host)
+        subprocess.run(['git', 'clone', '-q', f'{world.web}{host}/{name}/skill.git', str(h.path(AGENTS, name))], check=True)
+        subprocess.run(['git', '-C', str(h.path(AGENTS, name)), 'remote', 'set-url', 'origin', f'https://{host}/{name}/skill.git'], check=True)
+    world.instead = lambda what: 'silent' if what.startswith('codeberg.org') else None
+    h.do('enable', '--all')
+    check('one skill is at a host that nothing leads to: the next one still goes by the proxy', h.code == 1 and 'Codeberg did not answer, or there is no network; through the proxy' in h.out and not h.state('berg') and h.state('hub') and asked(h) == 1, (h.out, asked(h)))
+    world.instead = None
 
     # git
     h, r, proxy = behind_a_proxy()
@@ -5471,19 +5494,21 @@ def a_shell_that_is_asked():
     """The files that it begins with are anybody's: whatever they do, a start goes on, and nothing is left of it."""
     if WINDOWS:
         return
+    # /bin/sleep: the one of the suite is over at once
     mine = f'31{os.getpid()}'   # so many seconds: to know them by
-    hangs = f'trap "" HUP\nsleep 1{mine} &\n(set -m; sleep 2{mine} & sleep 3{mine})\n'
-    for what, text in ('hangs', hangs), ('waits for an answer', 'read answer < /dev/tty || read answer || sleep 5\n'), ('ends before it is asked', 'exit 3\n'), ('becomes another program', f'exec sleep 4{mine}\n'), \
-            ('leaves something running that keeps our output', f'sleep 5{mine} &\n'), ('leaves a daemon', f'setsid sleep 6{mine} &\n' if shutil.which('setsid') else f'perl -MPOSIX -e "POSIX::setsid(); exec qw(sleep 6{mine})" &\n'):
+    hangs = f'trap "" HUP\n/bin/sleep 1{mine} &\n[ -n "$ZSH_VERSION" ] || set -m\n(/bin/sleep 2{mine} & /bin/sleep 3{mine})\n'
+    for what, text in ('hangs', hangs), ('waits for an answer', 'read answer < /dev/tty || read answer || /bin/sleep 5\n'), ('ends before it is asked', 'exit 3\n'), ('becomes another program', f'exec /bin/sleep 4{mine}\n'), \
+            ('leaves something running that keeps our output', f'/bin/sleep 5{mine} &\n'), ('leaves a daemon', f'setsid /bin/sleep 6{mine} &\n' if shutil.which('setsid') else f'perl -MPOSIX -e "POSIX::setsid(); exec qw(/bin/sleep 6{mine})" &\n'):
         for shell in filter(None, map(shutil.which, ('bash', 'zsh'))):
             h, r, proxy = behind_a_proxy()
             h.put('', {'.bash_profile': TRACE + text, '.zshrc': TRACE + text}, '')
             h.also = {'SHELL': shell}
-            t = time.time(); came = news(h, r); took = time.time() - t
+            end = threading.Timer(60, lambda: subprocess.run(['pkill', '-f', f'^/bin/sleep .{mine}']))   # else a start that does hang would never come back
+            t = time.time(); end.start(); came = news(h, r); took = time.time() - t; end.cancel()
             check(f'{os.path.basename(shell)} {what}: the noted proxy serves', came and asked(h) == 1 and took < 60, (h.state(), took))
             left = [l for l in running(mine) if f'6{mine}' not in l]
             check('and nothing is left of it', not left, left)
-            subprocess.run(['pkill', '-f', f'sleep 6{mine}'])
+            subprocess.run(['pkill', '-f', f'^/bin/sleep .{mine}'])
     h, r, proxy = behind_a_proxy()
     h.put('', {'odd': '#!/bin/sh\necho >> "$HOME/asked"; echo "unknown option $1" >&2; exit 2\n'}, ''); h.path('odd').chmod(0o755)
     h.also = {'SHELL': str(h.path('odd'))}
@@ -5499,7 +5524,7 @@ def a_shell_that_is_asked():
         out = h.talk('1', '1', '2')
         check(f'in the dialogue {os.path.basename(shell)} is asked, and the terminal stays ours', h.state() and asked(h) == 1 and out.restored is True, out)
         h.do('disable', 'demo'); h.path('asked').unlink()
-        h.put('', {f: TRACE + f'sleep 7{mine}\n' for f in ('.bash_profile', '.zshrc')}, '')
+        h.put('', {f: TRACE + f'/bin/sleep 7{mine}\n' for f in ('.bash_profile', '.zshrc')}, '')
         out = h.talk('1', when(h.path('asked'), CTRL_C))
         check('Ctrl+C while it is asked: it goes too', asked(h) == 1 and out.code and not running(mine) and out.restored is True, (out, running(mine)))
 
@@ -5526,12 +5551,16 @@ def nobody_asks_the_shell_in_vain():
     check('one host of several is silent: what it has comes by the proxy', h.has(AGENTS, LATER) and asked(h) == 1, (h.state(), asked(h)))
     proxy.shutdown(); proxy.server_close(); proxy.through.clear()
     h.path('on-sleep').write_text(': > "$HOME/slept"\n')
-    world.instead = lambda what: None if h.path('slept').exists() else 'silent'
+    slept = lambda what: None if h.path('slept').exists() else 'silent'
+    world.instead = slept
     h.daily()
     check('the next attempt begins with the direct way', h.path('slept').exists() and h.state()['error'] == '' and h.state()['day'] != '2000-01-01' and asked(h) == 2, (h.state(), asked(h)))
-    world.instead = None
     h, r, proxy = behind_a_proxy()
-    h.path('.profile').write_text(TRACE)
+    h.path('on-sleep').write_text(': > "$HOME/slept"\n'); h.path('.profile').write_text(TRACE)
+    world.instead = slept
+    h.daily()
+    check('and tries the proxy again, without asking once more', h.path('slept').exists() and h.state()['error'] == '' and h.state()['day'] != '2000-01-01' and asked(h) == 1, (h.state(), asked(h)))
+    world.instead = None; h.path('asked').unlink()
     h.also = {'all_proxy': 'http://127.0.0.1:1'}; h.do('enable', PAGE)
     check('one that the environment names itself is the only one', h.code == 1 and not asked(h) and h.out.endswith('did not answer, or there is no network. Nothing was changed.\n'), h.out)
     for what, env in ('where the direct way leads there', {'https_proxy': 'http://127.0.0.1:1'}), ('where no proxy was ever seen', {}):
@@ -7722,6 +7751,8 @@ def names_of_programs():
 ONLY_SH = {'s, d) in comes', 'Or paste the address of the skill\'s page', 'Paste the address of the skill\'s page', 'Run this instead', 'The lines between', 'They do no harm', 'Windows has a script of its own', 'cannot write to', 'nothing can be written to',
            'delete them by hand if you like', 'is not supported', 'it works for one user', 'launchctl is missing', 'run it without sudo', 'takes them out', 'there is no place for temporary files',
            'there is no room for temporary files', 'they have been changed, or the file cannot be written to', 'whole), until the system clears it',
+           # the proxy that the shell of the person names
+           'through the proxy', 'it did not answer either', 'your terminal had a proxy with a password, which is not noted, and your shell, asked for it, did not name it',
            # what is done for the program's name
            'A link to', 'was put into', 'and a few lines at the end of', 'is called by its name', 'but your terminal does not look there, and that could not be changed', 'It can be called by its name',
            'once this folder is in your PATH', 'It cannot be called by its name, for no link to it could be put into', 'It cannot be called by its name, for something else is there under it'}

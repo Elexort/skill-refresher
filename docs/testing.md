@@ -106,6 +106,7 @@ where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said
   where a count is to begin at the first look.
 - `world.proxy()` is a proxy through which alone `hosts.BEHIND` can be reached, `behind_a_proxy()` a home that has only this way; `h.also` has more variables for every start of a home, `SHELL` for example. Where a shell is missing,
   `skip` is printed: on macOS fish. The sh that `SHELL` is otherwise reads `~/.profile`.
+- The suite's own `sleep` is the first in PATH, and one of more than 30 seconds is over at once. Whatever is to hang, a file of a shell for example, calls `/bin/sleep`.
 - `r.push(files, new=True)` rewrites the history: give it all files, `{**r.files, …}`. `r.push(files, to='side')` pushes to another branch,
   `r.switch('side')` makes that the main one, `r.rename(name)` gives the main one another name; the logs then answer as those of the real hosts.
 - `real.py` starts README's commands for the web as they are, and what is on `main` answers. The one with `--all` really installs, into a

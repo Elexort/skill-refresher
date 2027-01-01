@@ -366,7 +366,7 @@ clear_up() {
 # ---- The hosts ----
 # The daily start does not have the variables of the person's shell, and by one of them curl may get through where there is no other way. That a shell
 # has named a proxy is noted. Where it is, and nothing came directly, the shell is asked for the address of today (docs/hosts.md).
-# In $T: proxy, the address, there once it has been asked for; way.now, whether all goes by it now, or neither way has led anywhere.
+# In $TOP: proxy, the address, there once it has been asked for; way.now, whether all goes by it now, or neither way has led anywhere.
 PROXY_NAMED='${https_proxy:-${HTTPS_PROXY:-${all_proxy:-$ALL_PROXY}}}'   # as curl looks for it, for an address with https
 note_proxy() {   # a name or a password is never written down, only that there is a proxy: -
     eval "proxy_now=\"$PROXY_NAMED\""
@@ -380,46 +380,48 @@ once_more() {
         0) ;;
         1) sleep $SECOND_TRY ;;
         2) were_silent=$2; [ "$2" -gt 0 ] && take_proxy ;;
-        *) [ "$2" -lt "$were_silent" ] || echo neither > "$T/way.now"; return 1 ;;
+        *) [ "$2" -lt "$were_silent" ] || echo neither > "$TOP/way.now"; return 1 ;;
     esac
 }
 take_proxy() {   # from here on all goes by the proxy. 1: there is none, or that has been tried
     eval "proxy_now=\"$PROXY_NAMED\""   # by that one curl has gone already
-    [ -z "$proxy_now" ] && [ ! -f "$T/way.now" ] && [ -s "$ITSELF/proxy" ] || return 1
-    [ -f "$T/proxy" ] || ask_shell
-    echo neither > "$T/way.now"; [ -s "$T/proxy" ] && echo proxy > "$T/way.now"
+    [ -z "$proxy_now" ] && [ ! -f "$TOP/way.now" ] && [ -s "$ITSELF/proxy" ] || return 1
+    [ -f "$TOP/proxy" ] || ask_shell
+    echo neither > "$TOP/way.now"; [ -s "$TOP/proxy" ] && echo proxy > "$TOP/way.now"
 }
-by_proxy() { [ "$(cat "$T/way.now" 2>/dev/null)" != proxy ] || export all_proxy="$(cat "$T/proxy")"; }   # for curl and git, in a process of its own
+by_proxy() { [ "$(cat "$TOP/way.now" 2>/dev/null)" != proxy ] || export all_proxy="$(cat "$TOP/proxy")"; }   # for curl and git, in a process of its own
 # The files that a shell begins with are anybody's: they print, ask, hang, or leave something running. So it gets no terminal, for it would take it
 # from us, no output of ours, which a daemon could keep open, and a limit of time; and a sh of ours, started by it, writes the answer into a file.
 ask_shell() {
-    : > "$T/proxy"; rm -f "$T/asked"
+    : > "$TOP/proxy"; rm -f "$TOP/has_told"
     case ${SHELL##*/} in csh|tcsh) how_asked=-ic ;; *) how_asked=-ilc ;; esac
     if command -v setsid >/dev/null; then set -- setsid; else set -- perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'; fi   # macOS has no setsid
     (
         trap - HUP INT TERM; unset LC_ALL; cd "$HOME"
         # The first is for such a file, to see what is going on; the others keep oh-my-zsh from asking and from starting tmux.
-        export SKILL_REFRESHER_ASKS="$T/proxy" DISABLE_AUTO_UPDATE=true ZSH_TMUX_AUTOSTARTED=true ZSH_TMUX_AUTOSTART=false
+        export SKILL_REFRESHER_ASKS="$TOP/proxy" DISABLE_AUTO_UPDATE=true ZSH_TMUX_AUTOSTARTED=true ZSH_TMUX_AUTOSTART=false
         exec "$@" /bin/sh -c '"$SHELL" "$1" "$2"; : > "$3"' "$NAME" $how_asked \
-            "/bin/sh -c 'printf \"%s\\n\" \"$PROXY_NAMED\" > \"\$SKILL_REFRESHER_ASKS\"'" "$T/asked"
+            "/bin/sh -c 'printf \"%s\\n\" \"$PROXY_NAMED\" > \"\$SKILL_REFRESHER_ASKS\"'" "$TOP/has_told"
     ) </dev/null >/dev/null 2>&1 &
-    echo $! > "$T/asks"
-    waited=0; until [ -f "$T/asked" ] || [ $waited -ge $SHELL_TIME ]; do sleep 1; waited=$((waited + 1)); done
+    echo $! > "$TOP/asks"
+    waited=0; until [ -f "$TOP/has_told" ] || [ $waited -ge $SHELL_TIME ]; do sleep 1; waited=$((waited + 1)); done
     end_shell
     # what it names, or else what was noted
-    grep -q . "$T/proxy" || grep -vx -e - "$ITSELF/proxy" > "$T/proxy"
+    grep -q . "$TOP/proxy" || grep -vx -e - "$ITSELF/proxy" > "$TOP/proxy"
 }
 # The shell that is being asked ends, with all that it has started; only what has made itself independent of it stays
 end_shell() {
-    [ -s "$T/asks" ] || return 0
-    began=$(cat "$T/asks"); rm -f "${T:?}/asks"
-    all_of_it=$(ps -A -o pid= -o ppid= -o pgid= | awk -v top="$began" '
-        { above[$1] = $2; of[$1] = $3 }
+    [ -s "$TOP/asks" ] || return 0
+    began=$(cat "$TOP/asks"); rm -f "${TOP:?}/asks"
+    all_of_it=$(ps -A -o pid= -o ppid= | awk -v top="$began" '
+        { above[$1] = $2 }
         END {
-            do { more = 0; for (p in above) if (!(p in its) && (p == top || of[p] == top || above[p] in its)) { its[p]; more = 1 } } while (more)
+            its[top]
+            do { more = 0; for (p in above) if (!(p in its) && above[p] in its) { its[p]; more = 1 } } while (more)
             for (p in its) print p
         }')
-    { kill -HUP $all_of_it; sleep 1; kill -KILL $all_of_it; wait "$began"; } 2>/dev/null
+    # Its group too: what has lost its parent is still in that
+    { kill -HUP $began -$began $all_of_it; sleep 1; kill -KILL $began -$began $all_of_it; wait "$began"; } 2>/dev/null
 }
 fetch() (   # fetch OPTION…: what is silent for half a minute is given up
     by_proxy
@@ -464,8 +466,8 @@ unanswered() { awk '$1 != 200 && $1 != 404' "$T/codes"; }
 site() { case $host in github.com) echo GitHub ;; gitlab.com) echo GitLab ;; codeberg.org) echo Codeberg ;; *) echo "$host" ;; esac; }
 label() { echo "$(site): $repo"; }   # GitHub: exa-labs/agent-skills
 nor_by_proxy() {   # what is to be said if the proxy did not help either; a name and a password in its address are left out
-    [ "$(cat "$T/way.now" 2>/dev/null)" = neither ] || return 0
-    proxy_now=$(cat "$T/proxy") begins=
+    [ "$(cat "$TOP/way.now" 2>/dev/null)" = neither ] || return 0
+    proxy_now=$(cat "$TOP/proxy") begins=
     case $proxy_now in *://*@*) begins=${proxy_now%%://*}:// ;; esac
     if [ -n "$proxy_now" ]; then echo "; through the proxy $begins${proxy_now##*@} it did not answer either"
     else echo "; your terminal had a proxy with a password, which is not noted, and your shell, asked for it, did not name it"; fi
@@ -3507,7 +3509,10 @@ tell_stays() {   # tell_stays INDENT: what is to give way and is still there, be
 }
 # the skill in hand is taken without one: nothing gives way
 no_address() { replacing= repair= from_there= placing= bring=; for k in gives before notes odd named_for former gave_way to_do; do : > "$T/$k"; done; rm -f "$T"/skill.md*; }
-take_up() { new_skill "$1"; no_address; }   # take_up SKILL
+take_up() {   # take_up SKILL
+    new_skill "$1"; no_address
+    ! grep -qs neither "$TOP/way.now" || rm -f "${TOP:?}/way.now"   # it may be at another host, which the proxy does reach
+}
 # edited FOLDER: is it this very skill, with changes of somebody's in SKILL.md? It is held against the version that is to come, the copies
 # from there and the one that was installed last. Any other gives way as a whole. A clone is not looked at so: git tells what it is
 edited() {
@@ -4534,6 +4539,7 @@ parse "$@"
 [ -n "$HOME" ] && [ -d "$HOME" ] || die "there is no home folder."
 [ "$command" != run ] || ! grep -qx "day $(date +%Y-%m-%d)" "$ROOT/$target/state" 2>/dev/null || exit 0
 T=$(mktemp -d) || die "there is no place for temporary files."
+TOP=$T   # for what holds for the whole start, where a part of it has a $T of its own
 trap leave EXIT; trap 'exit 1' HUP INT TERM
 : > "$T/into"; : > "$T/did"
 starts=; case $command in enable|install|'') starts=1 ;; *) [ -f "$SELF" ] || die "the program is not installed, so automatic updates are not enabled for any skill. Nothing was changed." ;; esac

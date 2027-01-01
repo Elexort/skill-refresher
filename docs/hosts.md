@@ -27,13 +27,15 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
   environment names one: the address, or `-` if it holds a name or a password, which is never written down there.
   - Only with such a note, and only if a question has twice got no answer at all, the person's shell is asked for the address of today, once in a start. If it
     names none, the noted one is taken. The question is then asked a third time, by the proxy, and if anything comes, all goes by it from there on, git too.
-    If nothing comes, all goes directly again. Each attempt of `run` and each round of the dialogue begins anew with the direct way.
-  - `fetch` and `from_remote` look at `$T/way.now` by themselves (`by_proxy`), so a new question to a host needs nothing for this. They give the address to curl
-    and git as `all_proxy`, in the environment and not as an argument, for everybody can read those. It lies in `$T/proxy` until the start ends.
+    If nothing comes, all goes directly again, until the next skill (`take_up`). Each attempt of `run` and each round of the dialogue begins anew with the direct way.
+  - `fetch` and `from_remote` look at `$TOP/way.now` by themselves (`by_proxy`), so a new question to a host needs nothing for this. They give the address to curl
+    and git as `all_proxy`, in the environment and not as an argument, for everybody can read those. Until the start ends it lies in `$TOP/proxy`, with its password if it has one: in a folder that only the person can read,
+    and the files of their shell have it too. `$TOP` is `$T` even where a part of the start has a `$T` of its own, as `aside`.
   - Where the environment itself names a proxy, curl goes by that one from the beginning, and nobody is asked. A proxy in `~/.curlrc` or in git's settings goes before ours.
   - The files that a shell begins with are anybody's code. So it runs in a session of its own, without a terminal and without our output, for at most `SHELL_TIME`
     seconds; then it ends, with all that it has started but for daemons that have made themselves independent. `SKILL_REFRESHER_ASKS` is set meanwhile: by it such
     a file can tell what is going on. Keep `-ilc` in one piece: a guard of computers looks for ` -i ` (`research.md`).
+  - Each skill has a start of its own, so where nothing comes, as many shells as skills may begin at once at login.
 - **Is there no such repository?** (`no_repository`). After too many questions GitHub answers 401 to every POST of git, for repositories
   that are there too. So a 401 or 404 to a POST counts only if a GET says the same; else it is a refusal, like 429.
 - **One moment** (`moment`). The latest commit and the list of files come from different requests, and the author may push between them.
