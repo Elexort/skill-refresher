@@ -4,8 +4,9 @@
 GitHub's run 53103209068 on all systems, README's commands with Windows Defender on too; the same suites on `main` (53110463232) passed on all systems as well. Before it everything was 0.7.0 (`9999de4`).
 
 **In progress** (0.8.1; the branch `next`, in this checkout):
-- `antiviruses`: measured, the report is accepted (`work/antiviruses/report.md`; its main claims held against the raw logs). What is changed after it: an agent (Opus) in charge since 1 January, 12:50, in the worktree `~/source/repos/skr-after-av`, branch `after-antiviruses`. Brief: `work/antiviruses/changes/brief.md`; its point 2 and the weekly
-  run in point 3 wait for the developer's answers 1 and 3 below: send them to the agent as soon as they come. Raw data to measure again: WSL's `/tmp/av` (1.4 GB).
+- `antiviruses`: measured, the report is accepted (`work/antiviruses/report.md`; its main claims held against the raw logs). What is changed after it: an agent (Opus) in charge since 1 January, 12:50, in the worktree `~/source/repos/skr-after-av`, branch `after-antiviruses`. Brief: `work/antiviruses/changes/brief.md`; that its point 2 and the weekly
+  run in point 3 are allowed was sent to it at 13:12. Raw data to measure again: WSL's `/tmp/av` (1.4 GB).
+  **Free consumer antiviruses on GitHub's machines**: another agent (Opus) in charge since 1 January, 13:20. Brief: `work/antiviruses/consumer/brief.md`; it ends with `report.md` beside it, commits on `next` and does not push. What a licence forbids to publish it says in its last message only.
 - `proxy`: an agent (Opus) in charge since 1 January, 11:20, in the worktree `C:/…/source/repos/skr-proxy`, branch `proxy`. Brief: `work/proxy/brief.md`, and what was found out about asking a shell beside it. The sh script only. It pushes its own branch; merging is the lead's.
   Given to it besides at 12:47, from the report on antiviruses: the question to the git host stands in curl's command and not in a file, and no "Broken pipe" where SIGPIPE is ignored.
 
@@ -19,13 +20,13 @@ Their message of 1 January, about 11:00, word for word:
 
 Answered: yes, on macOS and Linux, and it is better than keeping the address; that it is a usual way and no open rule of a guard minds it, they have been told. Owed: the outcome of the piece on the proxy.
 
-**Asked on 1 January, 12:53, after the report on antiviruses; waiting:**
-1. May the program start PowerShell with the milder key `RemoteSigned` in place of `Bypass`? It gives one suspicion less at every start; it costs that every task is made anew once, and that the old key stays where the home folder is on a network drive. Recommended: yes.
-2. May I put free antiviruses (Avast, Malwarebytes, ESET, Huorong, the scanner of Kaspersky and the like) on GitHub's throw-away machines? To install them is to accept their licences, in the developer's name; it seems that no account is needed, and one that wants it is left out. It may come to nothing: some want a restart, which such a machine does not survive. Recommended: yes.
-   On a yes: a piece of its own, how is in `work/antiviruses/other-antiviruses.md` (`windows-11-arm`; the scanners first, they need no restart).
-3. May GitHub repeat the check with Windows's own antivirus once a week by itself? Free; it writes the developer a mail when something is found. Recommended: yes.
+**Decided on 1 January, about 13:10 («Берем все три»)**, after the report on antiviruses: PowerShell is started with `RemoteSigned` in place of `Bypass`; free antiviruses may be put on GitHub's throw-away machines and their licences accepted there in the developer's name, none that wants an account; GitHub repeats the check with Windows's own antivirus once a week (a mail comes to the developer when something is found).
 Besides, a minute by hand, if they like: both scripts to VirusTotal (some 70 antiviruses at once), and tell me the result. **Which engine said what must not go into the repository**: VirusTotal's terms.
 Told them, no answer needed: Windows's new watch over copied commands is not judged yet (the trial proved nothing, and on their computer the guard is off); a signature and a request to the makers of the rules are left until the release, there is nothing to tell Microsoft, for our command is not refused.
+
+**read-page.** Their question of 1 January, about 13:10: is the program ready for `read-page` to take it as its means of installation and of updating, and has a copy then to be renewed there each time, or does it work by a command, with nothing built in? Answered: ready, by one command in its README, nothing is copied; tried with the real repository in made-up homes (Windows and WSL: from nothing,
+over a clone, over a plain copy two versions behind; every file as the author has it). Advised to begin after 0.8.1. What `read-page` itself has to do: say in its answer that its engines are older than its files and `--setup` is due, for we only put files there and start nothing (today it says so to nobody); keep `git clone` in its README for Linux without systemd; ask the person before it enables anything.
+What follows for us: the first users who are not the developer, so the name stays (their word of 31 December) and a push to `main` goes to people. Asked, waiting: «Передать сессии `read-page` готовые команды и это замечание, когда выйдет 0.8.1?»
 
 Decided on 1 January: 0.9 is not begun before they say so; what is mended goes out as 0.8.1, 0.8.2 and so on. Whether 0.8.1 goes into `main` is asked when it is ready.
 
