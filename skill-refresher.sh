@@ -156,7 +156,7 @@ case $(curl --version) in 'curl 8.6.'*|'curl 8.7.'*) TOGETHER="--http1.1 $TOGETH
 note() { printf '%s\n' "$@"; }
 # What stands behind a | reads to the end. grep -q and head leave before it, and where SIGPIPE is ignored, as GitHub's runner does for all that it starts,
 # whoever is still writing complains of a "Broken pipe" between our lines. So here are both, patient; tests/names.py looks for the others.
-any_line() { [ "$(grep -c "$@")" -gt 0 ]; }   # as grep -q
+any_line() { grep -q "$@"; any_found=$?; cat > /dev/null; return $any_found; }   # as grep -q
 first_line() { sed -n "1,${1:-1}p"; }   # as head -n: first_line [HOW_MANY]
 # What is said stays on the screen for good, in the dialogue too, where the answered question goes first. What belongs to a question: notice and remark.
 say() {
@@ -1426,10 +1426,10 @@ copies_of() {
     folders | {
         linked_one= any_own=
         while IFS= read -r d; do
-            [ -f "$d/$1/SKILL.md" ] || continue
+            [ "$3$any_own" != first1 ] && [ -f "$d/$1/SKILL.md" ] || continue
             r=$(real_path "$d/$1")
             if by_link "$r" "$(straight "$d")/$1"; then linked_one=${linked_one:-$r}
-            else echo "$r"; [ "$3" != first ] || return 0; any_own=1; fi
+            else echo "$r"; any_own=1; fi
         done
         [ -n "$any_own" ] || [ -z "$linked_one" ] || [ "$2" = own ] || echo "$linked_one"
     } | awk '!was[$0]++'
@@ -2040,7 +2040,7 @@ authors() {
     elif [ -d "$1/$2" ]; then find "$1/$2" ! -type d > "$T/inside" 2>/dev/null || return 1   # what cannot be read is not the author's
         while IFS= read -r q; do authors "$1" "${q#"$1/"}" || return 1; done < "$T/inside"
     elif [ ! -f "$1/$2" ]; then return 1
-    else spoilt "$1/$2" - || hashes "$1/$2" | { while read -r h; do ! grep -qxF "$h $2" "$T/known" || exit 0; done; exit 1; }; fi
+    else spoilt "$1/$2" - || [ -n "$(hashes "$1/$2" | while read -r h; do ! grep -qxF "$h $2" "$T/known" || echo 1; done)" ]; fi
 }
 # place FOLDER PLAN: all that is new goes into the working folder first, and then the list of what is to be done; from there on finish does
 # it, now or at the next start
@@ -2653,7 +2653,7 @@ able() {   # whatever a silent run needs is checked before anything is installed
 run() {   # what the scheduler calls
     skill=$1 S=$ROOT/$1 today=$(date +%Y-%m-%d)
     grep -qx "day $today" "$S/state" 2>/dev/null && exit 0
-    a_run=1; trap 'let_go; leave; [ "$OS" != Darwin ] || [ -f "$AGENTS/$NAME.$skill.plist" ] || off_launchd' EXIT
+    a_run=1; trap 'let_go; leave; [ "$OS" != Darwin ] || [ -f "$AGENTS/$NAME.$skill.plist" ] || { trap - HUP INT TERM; off_launchd; }' EXIT
     [ -f "$S/state" ] || { [ ! -f "$S/leaving" ] || disable_it "$1" begun; exit 0; }
     PATH=$PATH:/opt/homebrew/bin:/usr/local/bin   # launchd gives a short one, and git may be there
     (renew)

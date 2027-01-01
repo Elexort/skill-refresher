@@ -5391,6 +5391,13 @@ def nobody_complains_of_a_broken_pipe():
     """Where SIGPIPE is ignored, as by GitHub's runner and by Python, whoever writes to one that has left is told so, and says it."""
     if WINDOWS:
         return
+    # The two that stand behind a |, with somebody who writes slowly
+    sh = (HERE / f'{NAME}.sh').read_text(encoding='utf-8')
+    ours = '\n'.join(re.findall(r'(?m)^(?:any|first)_line\(\) .*$', sh)) + '\nslowly() { for i in 1 2 3; do echo $i; /bin/sleep 0.05; done; }\n: > none\n'
+    for what, code, out in ('slowly | any_line 1', 0, ''), ('slowly | any_line 4', 1, ''), ('slowly | any_line -xF -f none', 1, ''), (': | any_line 1', 1, ''), ('slowly | any_line -v 1', 0, ''), ('slowly | first_line', 0, '1\n'), \
+            ('slowly | first_line 2', 0, '1\n2\n'), ('slowly | grep -q 1', 0, None):
+        p = subprocess.run(['sh', '-c', ours + what], env=Home().env(), cwd=WORK, capture_output=True, text=True, restore_signals=False)
+        check(f'{what}: ' + ('the right answer, and no complaint' if out is not None else 'here there is one'), (p.returncode, p.stdout, p.stderr) == (code, out, '') if out is not None else p.stderr != '', p)
     h, r = Home(), two_versions(None)
     for folder in AGENTS, CLAUDE, '.trae/skills', '.qoderwork/skills', '.openclaw/skills':
         h.put(folder, V1)
@@ -7838,9 +7845,10 @@ def both_scripts():
     check('they say the same to people, but for what is true of one system only', here - there == ONLY_SH and there - here == ONLY_PS and len(here & there) > 250,
           f'only in the sh script, or no more: {sorted((here - there) ^ ONLY_SH)}; only in the .ps1, or no more: {sorted((there - here) ^ ONLY_PS)}')
     check('what stands behind a | in the sh script reads to the end', not list(names.leaving(sh)), list(names.leaving(sh)))
-    for line in 'x | grep -qx 1', 'x | head -n 1', 'x | cmp -s - y', "x | awk '{ print; exit }'", 'x | while read -r d; do [ -e "$d" ] || break; done':
+    for line in 'x | grep -qx 1', 'x | LC_ALL=C grep -x -q 1', 'x | grep -m1 x', 'x |\n    head -n 1', 'x | { head -n 1; }', 'x | read -r d', 'x | cmp -s - y', "x | sed '1q'", "x | awk -F'\\t' -v a=1 '{ print }\n    { exit }'", \
+            'x | while read -r d; do [ -e "$d" ] || break; done', 'x | { while read -r d; do [ -e "$d" ] || exit 0; done; exit 1; }', 'x | (while read -r d; do for e in 1; do exit; done; done)':
         check(f'and that check finds {line}', len(list(names.leaving(line + "\n"))) == 1, list(names.leaving(line + "\n")))
-    check('and nothing else', not list(names.leaving("x || grep -q 1 y\nx | grep -c 1\nhead -n 1 y\nx | awk '{ n++ } END { exit !n }'\nx | while read -r d; do echo 1; done; exit\n")))
+    check('and nothing else', not list(names.leaving("x || grep -q 1 y\nx | grep -c 1\nhead -n 1 y\nx | awk '{ n++ } END { exit !n }'\nx | while read -r d; do echo 1; done; exit\nx | { while read -r d; do echo 1; done; echo 2; }; return\nx | sed 's/q/r/'\n")))
     check('no file is given to curl to be sent: guards of a computer take that for theft', '--data-binary "$asks_git"' in sh and not re.search(r'--(data[\w-]*|form|upload-file) +"?@', re.sub(r'(?m)^ *#.*', '', sh)))
     twice = [f for s, one in ((sh, r'(?m)^(\w+)\(\)'), (ps, r'(?m)^function ([\w-]+)')) for f, n in collections.Counter(re.findall(one, s)).items() if n > 1]
     check('no function is there twice', not twice, twice)
