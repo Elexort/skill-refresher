@@ -215,8 +215,13 @@ class World:
         self.ids = {k: v for k, v in self.ids.items() if v is not repo}
 
     def clone(self, *args, ago=0):
-        """git clone, so many days ago by the clock of the hosts: git writes down when it was made, and the program holds that against what they say."""
+        """git clone, so many days ago by the clock of the hosts, and from their own address: git writes that down, and the program holds it against what they say."""
         subprocess.run(['git', 'clone', '-q', *args], check=True, env={**os.environ, 'GIT_COMMITTER_DATE': f'{int(self.now() - ago * DAY)} +0000'})
+        journal = os.path.join(args[-1], '.git', 'logs', 'HEAD')
+        with open(journal, 'rb') as f:
+            text = f.read()
+        with open(journal, 'wb') as f:
+            f.write(text.replace(self.web.encode(), b'https://'))
 
     def downloads(self):
         """What was taken of the files themselves since the last call of asked.clear()"""

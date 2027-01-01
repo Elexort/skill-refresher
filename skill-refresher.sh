@@ -765,7 +765,8 @@ begin() {   # 2: no answer
 }
 # Is one of these hashes a version that SKILL.md ever had in the source? Follows the folder where it moved. Sets
 # hit, "commit folder". 1: no, 2: no answer. What was read stays in $T/past.* for the next copy.
-proved() {   # proved HASHES, with | between
+proved() {   # proved HASHES, with | between, or none
+    [ "$1" != none ] || return 1
     past=$(past_of); [ -f "$past" ] || begin || return 2
     while ! in_past "$1"; do
         further "$1"; case $? in 1) break ;; 2) return 2 ;; esac
@@ -869,6 +870,8 @@ record() { sed -n "2,/^---/s/^ *$2: *//p" "$1/SKILL.md" 2>/dev/null | tr -d "\r\
 # of the first is proved; born, the birthday in seconds, 0 if not known; link, 1 if SKILL.md itself links to it. ----
 # where skills mostly are
 USUAL="skills/N N . .claude/skills/N .agents/skills/N .agent/skills/N .openclaw/skills/N skills/engineering/N skills/.curated/N plugins/N/skills/N"
+# the same for the skill in hand, a folder on a line, the root empty
+usual_folders() { for d in $USUAL; do [ "$d" = . ] && echo || echo "$d"; done | sed "s/N/$skill/g"; }
 
 # Asks everyone at once who may have the skill, keeps those that ever had this very file, and proves them by their
 # history. Leaves rows in $T/proved, $T/similar (had it, not proved), $T/lost (had it, but have no such skill now) and $T/unseen
@@ -876,7 +879,7 @@ USUAL="skills/N N . .claude/skills/N .agents/skills/N .agent/skills/N .openclaw/
 # silent: a search gave no answer. $T/muted: a candidate gave none. 2: no answer, GitHub's limit of requests stopped it.
 search() {   # search FILE
     silent=; for f in proved similar lost unseen muted; do : > "$T/$f"; done
-    [ -r "$1" ] || return 0   # nobody can be proved for a text that cannot be read
+    [ -r "$1" ] && ! textless "$1" || return 0   # nobody can be proved for a text that cannot be read, or that is none
     wanted=$(hashes "$1" | paste -sd'|' -); cp "$1" "$T/want.a"; tr -d '\r' < "$1" > "$T/want.b"
     candidates "$1"
     for later in 0 1; do
@@ -1032,11 +1035,11 @@ read_ahead() {
         : > "$T/maybe"; return 0
     }
     awk -v t=$((now - n * 86400 - 3600)) '$7 == "github.com" && $4 && $4 < t { print 1000 + NR, $8 }' "$T/maybe" > "$T/ahead"
-    k=100000; rm -f "${T:?}"/v1* "${T:?}"/a1*; : > "$T/map"
-    while read -r i repo; do for d in $USUAL; do
-        k=$((k + 1)); case $d in .) d= ;; *N*) d=$(echo "$d" | sed "s/N/$skill/g") ;; esac
+    k=100000; rm -f "${T:?}"/v1* "${T:?}"/a1*; : > "$T/map"; usual_folders > "$T/usual"
+    while read -r i repo; do while IFS= read -r d; do
+        k=$((k + 1))
         echo "v$k raw.githubusercontent.com/$repo/$at/${d:+$d/}SKILL.md"; echo "v$k $i $repo $d" >> "$T/map"
-    done; done < "$T/ahead" > "$T/get"
+    done < "$T/usual"; done < "$T/ahead" > "$T/get"
     many 20; blobs > "$T/blobs"
     # The very file, wherever it is; else every folder of the skill's name: there may be several, each with its own text.
     awk -v w="|$wanted|" 'FILENAME == ARGV[1] { h[$1] = $2; next } !($1 in h) { next } { exact = index(w, "|" h[$1] "|") > 0; if (!exact && $4 == "") next }
@@ -1116,7 +1119,7 @@ clock() {   # clock FILE of rows: sets now, by the clock of a host: this machine
     return 1
 }
 take() {   # take ROW: makes it the source
-    read -r _ _ _ born fork link host repo path <<END
+    read -r _ installs stars born fork link host repo path <<END
 $1
 END
     id= created= branch= commit= host_now=
@@ -1126,8 +1129,9 @@ END
 # owner has the oldest folder of the skill too and has had it for 30 days, all by the host's own log. Installs, stars and the
 # dates of commits decide nothing: they are bought or written at will. What SKILL.md links to does not decide either: the author
 # may have another name now, and the old one be a stranger's. But if that is somebody else, nobody is chosen.
-# Works on the lines of $T/pool, by their numbers. ----
-choose() {   # sets the source and reason. 1: nobody, a person has to choose, 2: no answer
+# Works on the lines of $T/pool, by their numbers. Whatever keeps it from choosing says so in doubt, a sentence for whoever has to
+# choose then. ----
+choose() {   # sets the source and reason. 1: nobody, a person has to choose, doubt says why, 2: no answer
     reason= forks=0
     while :; do
         untold= fork_won=; by_log; case $? in 0) return 0 ;; 2) [ -n "$untold" ] || return 2 ;; esac
@@ -1138,6 +1142,7 @@ choose() {   # sets the source and reason. 1: nobody, a person has to choose, 2:
     done
 }
 by_log() {
+    doubt=
     [ -z "$silent" ] || { host=$silent_host limit=$silent_limit; return 2; }
     ! in_the_way || return 2
     awk -v t=$((${now:-0} - MONTH)) '$6 || $4 < t' "$T/unseen" > "$T/hidden"   # those that may be the source
@@ -1148,38 +1153,110 @@ by_log() {
     awk -v t=$((now - MONTH)) '$4 < t' "$T/pool" > "$T/part"; mv "$T/part" "$T/pool"
     : > "$T/followed"; : > "$T/branches"; : > "$T/remade"
     tries=0; while [ $tries -lt 6 ]; do tries=$((tries + 1))
+        doubt="Nobody has had the skill for 30 days yet."
         [ -s "$T/pool" ] || return 1
         # Had they the folder 30 days ago, and is it in the first state that the log knows?
-        awk '{ print NR, 43200, "month"; print NR, 14398560, "start" }' "$T/pool" > "$T/questions"; had_then || { pass_over && continue; return 2; }
+        awk '{ print NR, 43200, "month"; print NR, 14398560, "start" }' "$T/pool" > "$T/questions"
+        had_then || { pass_over && continue; untold_by_log; return 2; }
         awk '$2 == "month" && $3 { print $1 }' "$T/told" > "$T/month"; grep ' start ' "$T/told" > "$T/start"
         a= b= since_a=0
         if [ "$(wc -l < "$T/month")" -eq 1 ] && [ "$(wc -l < "$T/pool")" -eq 1 ] && [ ! -s "$T/remade" ] && [ ! -s "$T/muted" ]; then a=1 b=1
         elif [ -s "$T/month" ]; then
+            untold_by_log
             first_of version; case $? in 0) a=$held since_a=$since ;; 2) pass_over && continue; return 2 ;; esac
             first_of folder; case $? in 0) b=$held since_b=$since ;; 2) pass_over && continue; return 2 ;; esac
             [ -n "$a" ] && [ -n "$b" ] || return 1
         fi
         follow; case $? in 0) continue ;; 2) return 2 ;; esac
         [ -n "$a" ] || return 1
+        untold_by_log
         fork_won=$(sed -n "${a}p;${b}p" "$T/pool" | awk '$5 == 1' | first_line)
         [ -z "$fork_won" ] || return 1
-        ! sed -n "${a}p;${b}p" "$T/pool" | awk '$5 == 3' | any_line . || return 1   # there is no parent any more to compare it with
         young_branch "$a" 2 || { [ $? = 1 ] && continue; return 2; }
         young_branch "$b" 1 || { [ $? = 1 ] && continue; return 2; }
-        [ "$(owner_of "$a")" = "$(owner_of "$b")" ] || return 1
+        [ "$(owner_of "$a")" = "$(owner_of "$b")" ] ||
+            { doubt="$(named_in "$a") was the first to publish this version, but $(named_in "$b") has had the skill the longest."; return 1; }
         # Of all, the young ones too: they are not in the pool.
-        awk '$6' "$T/proved" | owners > "$T/linked"; [ ! -s "$T/linked" ] || owner_of "$a" | any_line -xFf "$T/linked" || return 1
+        awk '$6' "$T/proved" > "$T/part"; owners < "$T/part" > "$T/linked"; [ ! -s "$T/linked" ] || owner_of "$a" | any_line -xFf "$T/linked" ||
+            { doubt="Your copy links to $(take "$(head -n 1 "$T/part")"; label), but $(named_in "$a") was the first to publish this version."; return 1; }
         # Whose main branch was made anew may be the author: of the time before it the log does not tell.
-        O=$(owner_of "$a") awk -v s="$since_a" '$1 > s && $2 != ENVIRON["O"] { yes = 1 } END { exit yes }' "$T/remade" || return 1
+        O=$(owner_of "$a") awk -v s="$since_a" '$1 > s && $2 != ENVIRON["O"] { yes = 1 } END { exit yes }' "$T/remade" ||
+            { doubt="One of them has begun its history anew, so nobody can tell who was the first to publish this version."; return 1; }
         if [ -s "$T/muted" ]; then
             ! in_the_way || return 2
             [ "$since_a" -lt "$since_b" ] || since_a=$since_b   # the later of the two
             # the computer may have slept meanwhile
             { ! in_the_way "$since_a" || was_before "$a" "$b"; } && now_holds || { in_the_way "$since_a" || in_the_way all; return 2; }
         fi
-        take "$(sed -n "${a}p" "$T/pool")"; reason="the first to publish this version, and has had the skill the longest"; return 0
+        winner=$(sed -n "${a}p" "$T/pool")
+        gone_before "$winner" "$since_a"; case $? in 1) return 1 ;; 2) return 2 ;; esac
+        take "$winner"; reason="the first to publish this version, and has had the skill the longest"; return 0
     done
     return 1
+}
+untold_by_log() { doubt="The site's own log does not tell who was the first to publish this version."; }
+named_in() { (take "$(sed -n "${1}p" "$T/pool")"; label); }   # named_in NUMBER, of $T/pool
+# Had somebody else this very version before the one that would be chosen, and has it no more? Its author may have removed the skill or moved it to another
+# repository, and whoever has it now may be anybody: then a person chooses. Asked are those that had the file by the quick question but are not proved, in the
+# folders where skills mostly are and in those of the proved ones, which is not counted.
+gone_before() {   # gone_before ROW MINUTES, for so long it has had the version, 0 if that was not asked. 1: yes, or nobody can tell, 2: no answer
+    echo "$1" | owners > "$T/its_owner"
+    cut -d' ' -f1-8 "$T/lost" "$T/similar" | O=$(cat "$T/its_owner") awk -v s="$2" -v now="$now" '
+        { o = $8; sub(/\/.*/, "", o) } tolower($7 "/" o) != ENVIRON["O"] && (!s || !$4 || (now - $4) / 60 > s)' | first_five > "$T/gone"
+    [ -s "$T/gone" ] || return 0
+    { usual_folders; cut -d' ' -f9- "$T/proved"; } | awk '!was[$0]++' > "$T/usual"
+    n=100000; rm -f "${T:?}"/v1*; : > "$T/map"
+    while read -r row <&3; do
+        take "$row"
+        while IFS= read -r path; do n=$((n + 1)); echo "v$n $(changes_page "${path:+$path/}SKILL.md")"; echo "v$n $row $path" >> "$T/map"; done < "$T/usual"
+    done 3< "$T/gone" > "$T/get"
+    many 10; bad=$(unanswered | first_line)
+    if [ -n "$bad" ]; then
+        limit=; case $bad in 4*) limit=0 ;; esac
+        host=${bad##* }; host=${host%%/*}; return 2
+    fi
+    while read -r v row; do ! has_changes "$T/$v" || echo "$row"; done < "$T/map" > "$T/gone_from"
+    unusual_places "$1" || return 2
+    echo "$1" > "$T/joint"
+    while read -r row <&3; do
+        take "$row"; ! grep -qF " $host $repo " "$T/joint" || continue
+        had_there "$wanted"; case $? in 0) echo "$row" >> "$T/joint" ;; 2) return 2 ;; esac
+    done 3< "$T/gone_from"
+    settled "$T/joint" || return 2
+    several "$T/joint" || return 0
+    cp "$T/joint" "$T/pool"; seq_of "$T/pool" > "$T/month"
+    b=; follow; [ $? != 2 ] || return 2   # where the folder was before counts for all of them, as above
+    first_of version; case $? in 2) return 2 ;; 0) [ "$held" != 1 ] || return 0
+        doubt="$(named_in "$held") was the first to publish this version, but does not have it any more." ;;
+    *) doubt="$(named_in 2) has published this version too, but does not have it any more, and the site's own log does not tell who was the first." ;; esac
+    return 1
+}
+changes_page() {   # changes_page FILE: the address that tells whether there has ever been such a file in the source. At GitHub it is not counted
+    f=$(encode "$1"); case $host in
+        github.com) echo "github.com/$repo/commits/HEAD/$f.atom" ;;
+        gitlab.com) echo "$(api)/repository/commits?ref_name=HEAD&path=$f&per_page=1&page=1" ;;
+        *) echo "$(api)/commits?sha=HEAD&path=$f&limit=1&page=1&stat=false&files=false&verification=false" ;;
+    esac
+}
+has_changes() { grep -qE 'Commit/|"(sha|id)"' "$1" 2>/dev/null; }   # has_changes ANSWER to that
+# unusual_places ROW: of those that have no such skill now and had none in the usual folders either, where was it when the one of ROW got it? Into
+# $T/gone_from. A counted question for each, so only three are asked, and no forks: of those the quick question says what others have. 2: no
+# answer
+unusual_places() {
+    echo "$1" > "$T/pool"; minutes_then=$(echo 1 | claims version | cut -d' ' -f2)
+    cut -d' ' -f1-8 "$T/lost" | grep -xF -f "$T/gone" | awk '$7 == "github.com" && !$5' |
+        awk 'FILENAME == ARGV[1] { had[$8]; next } !($8 in had)' "$T/gone_from" - | first_line 3 > "$T/elsewhere"
+    while read -r row <&3; do
+        take "$row"; web "$T/feed" "github.com/$repo/commits/HEAD%40%7B${minutes_then:-0}.minutes.ago%7D.atom" || { [ "$code" = 404 ] && continue; return 2; }
+        commit_then=$(first_commit "$T/feed"); [ -n "$commit_then" ] || continue
+        list "$commit_then" '' "$T/then"; case $? in 1) continue ;; 2) [ -n "$cut_short" ] || return 2 ;; esac
+        ! likeliest "$T/then" "$wanted" || echo "$row $likely" >> "$T/gone_from"
+    done 3< "$T/elsewhere"
+}
+had_there() {   # had_there HASHES: as proved, but only in this very folder, which may be gone
+    past=$(past_of); [ -f "$past" ] || begin || return 2
+    while ! in_past "$1" && [ -s "$past.next" ]; do further "$1"; [ $? != 2 ] || return 2; done
+    [ -n "$hit" ]
 }
 pass_over() {   # one of $T/pool on another host than GitHub gave no answer, shy: it goes over to those that gave none. 1: it was not so
     [ -n "$shy" ] && [ -z "$untold" ] || return 1
@@ -1280,7 +1357,7 @@ had_then() {
             if [ "$p" = month ]; then pushed "$now" || { shy=$i; return 2; }; [ -n "$logged" ] || { untold=1; return 2; }; fi
             pushed $((now - m * 60)) || { shy=$i; return 2; }; at=$logged; [ -z "$gave_up" ] || { untold=1; return 2; }; [ -n "$at" ] || continue; fi
         path=$(sed -n "${i}p" "$T/pool" | cut -d' ' -f9-)
-        cut -d' ' -f4- "$(past_of)" | sort -u > "$T/folders"
+        { echo "$path"; cut -d' ' -f4- "$(past_of)" 2>/dev/null; } | sort -u > "$T/folders"
         while IFS= read -r d; do n=$((n + 1)); echo "v$n $(raw "$at" "${d:+$d/}SKILL.md")"; echo "v$n $i $p" >> "$T/map"; done < "$T/folders"
     done 5< "$T/asked" > "$T/wish"
     rm -f "${T:?}"/v1*; cp "$T/wish" "$T/get"; many 20 -m 30
@@ -1341,10 +1418,10 @@ first_fork() {
     [ -s "$T/first" ] || return 1
     give_way "$(sed -n "$(cat "$T/first")p" "$T/pool")" || return 2
 }
-# Takes the fork out of $T/proved if its parent is proved, which comes there, or once had this very version and has removed the skill;
-# else it stays, marked 2: it counts like any other.
+# Takes the fork out of $T/proved if its parent is proved, which comes there; else it stays, marked 2: it counts like any other. A parent that had this very
+# version and has removed the skill is for gone_before.
 give_way() {   # give_way ROW: a fork leaves the field to its parent, if that is proved. One that SKILL.md links to stays beside it. 2: no answer
-    take "$1"; fork_name=$repo fork_path=$path parent=
+    take "$1"; fork_name=$repo parent=
     web "$T/page" "$(api)" || [ "$code" = 404 ] || return 2
     [ "$code" = 404 ] || json '@ stargazers_count created_at fork full_name' < "$T/page" | sed -n 's/^parent	//p' | born > "$T/part"
     [ "$code" = 404 ] || ! read -r stars born fork parent < "$T/part" || grep -qi " github.com $parent\( \|$\)" "$T/proved" "$T/similar" "$T/lost" || {
@@ -1354,10 +1431,8 @@ give_way() {   # give_way ROW: a fork leaves the field to its parent, if that is
         cp "$T/muted.kept" "$T/muted"
     }
     [ -n "$parent" ] && grep -qi " github.com $parent " "$T/proved" && stays= || stays=1
-    had_once=; [ -z "$parent" ] || had_once=$(grep -i " github.com $parent$" "$T/lost" | first_line)
-    [ -z "$had_once" ] || { take "$had_once $fork_path"; proved "$wanted"; case $? in 0) stays= ;; 1) had_once= ;; 2) return 2 ;; esac; }
-    R=$fork_name awk -v stays="$stays" -v mark="${had_once:+3}" '
-        $7 == "github.com" && tolower($8) == tolower(ENVIRON["R"]) { if (!stays && !$6) next; $5 = mark ? 3 : 2 } { print }
+    R=$fork_name awk -v stays="$stays" '
+        $7 == "github.com" && tolower($8) == tolower(ENVIRON["R"]) { if (!stays && !$6) next; $5 = 2 } { print }
     ' "$T/proved" > "$T/part"
     mv "$T/part" "$T/proved"
 }
@@ -1452,8 +1527,11 @@ copies_of() {
     } | awk '!was[$0]++'
 }
 copy_of() { copies_of "$1" "${2:-any}" first; }   # copy_of SKILL [own]: the first of them
-# texts_at SKILL: the hashes of all of them, as proved takes them
-texts_at() { copies_of "$1" any | while IFS= read -r d; do hashes "$d/SKILL.md"; done | awk '!was[$0]++' | paste -sd'|' -; }
+# texts_at SKILL: the hashes of all of them that prove anything, as proved takes them
+texts_at() {
+    all_texts=$(copies_of "$1" any | while IFS= read -r d; do textless "$d/SKILL.md" || hashes "$d/SKILL.md"; done | awk '!was[$0]++' | paste -sd'|' -)
+    echo "${all_texts:-none}"
+}
 shown() { printf %s "$1" | tr -cs ' -~' '?' | whole; }   # a name from a repository, safe for the screen
 named() { case $1 in ''|[.-]*|*[!A-Za-z0-9._-]*) return 1 ;; esac; }
 # every_copy [SKILL]: goes over the folders once. For each copy of a skill "skill<TAB>program<TAB>folder in the program's<TAB>folder that this really is", for
@@ -1589,6 +1667,7 @@ ours() {   # ours FOLDER: is the skill in it the one from the source? was and wi
     [ -f "$1/SKILL.md" ] || return 0
     [ -r "$1/SKILL.md" ] || { its_hash=-; [ -n "$was" ]; return $?; }
     its_hash=$(hashes "$1/SKILL.md" | paste -sd'|' -) all=$its_hash its_hash=${its_hash%%|*}
+    [ -n "$was" ] || [ -e "$1/.git" ] || ! textless "$1/SKILL.md" || return 1
     if [ -e "$1/.git" ]; then
         [ -z "$path" ] || return 1
         [ -z "$was" ] || return 0
@@ -1614,6 +1693,12 @@ alike() {   # alike OUR_LAST_SKILL.MD FILE: is more than half of it there? What 
         FILENAME == ARGV[1] { if (!a[$0]++) n++; next }
         ($0 in a) && !b[$0]++ { c++ }
         END { exit !(n && c * 2 > n) }' "$1" "$2" 2>/dev/null
+}
+# textless FILE: has it nothing but what every skill of the name has? Many a repository has had such a SKILL.md, so it proves nothing. Zeros and the mark
+# at the beginning do not count, nor does what gh writes. 1: it has a text, or it cannot be read
+textless() {
+    [ -r "$1" ] && tr -d '\000\r\f\v\357\273\277' < "$1" | awk '
+        NF && !/^---[ \t]*$/ && !/^name:/ && !/^metadata:[ \t]*$/ && !/^ *github-[a-z-]*:/ { yes = 1 } END { exit yes }'
 }
 room() {   # room FOLDER_OF_SKILLS: can the skill be put into it? If not, says why
     p=$1; while [ ! -e "$p" ] && [ ! -L "$p" ]; do p=$(dirname "$p"); done
@@ -1899,7 +1984,7 @@ first_look() {   # which version do the folders have that are not known yet? 2: 
 # the person's. 2: no answer, 3: it has the text of the version that waits, so it stays until then
 what_it_has() {
     it=$1 its_base=-; busy "$skill: finding out which version you have"
-    : > "$T/its"; : > "$T/looked"; : > "$T/asked_of"; : > "$T/spans"; : > "$T/fits"; best=-1 lists=0 all_read=
+    compare_anew
     if by_gh "$it" && [ -n "$gh_tree" ]; then list "$gh_tree" '' "$T/try"; case $? in 0) it_is "$T/try"; return 0 ;; 2) return 2 ;; esac; fi
     [ -r "$it/SKILL.md" ] && ! spoilt "$it/SKILL.md" - || return 0
     texts=$(hashes "$it/SKILL.md" | paste -sd'|' -)
@@ -1936,6 +2021,9 @@ what_it_has() {
 }
 it_is() { its_base=$(version_of "$1"); remember "$its_base" "$1"; }   # it_is LIST
 # is there a file that no list read so far names?
+compare_anew() {   # a folder with what the author has had: nothing is known yet
+    : > "$T/its"; : > "$T/looked"; : > "$T/asked_of"; : > "$T/spans"; : > "$T/fits"; best=-1 lists=0 all_read=
+}
 unnamed() { (cd "$it" && find . -name .git -prune -o -name ".$NAME" -prune -o -type f -print 2>/dev/null) | sed 's,^\./,,' | any_line -vxF -f "$T/looked"; }
 # by_gh FOLDER: gh writes lines of its own into the file, so its hash is in no history, but these lines tell where it is from. Sets gh_tree,
 # the hash of its folder
@@ -3128,8 +3216,11 @@ enable_one() {   # enable_one ADDRESS|NAME
                 not_installed "$1" "<address of its page>"
             fi
             if [ -f "$ROOT/$skill/state" ]; then load "$ROOT/$skill"
-            else find_sources; case $? in 1) [ -z "$elsewhere" ] || die "$(foreign), so it cannot be updated. Nothing was changed."; die "$(unknown)
-Nothing was changed." ;; 2) die "$(why_not). Nothing was changed." ;; esac; fi ;;
+            else find_sources; case $? in
+                1) left=$(why_left 1); [ -z "$left" ] || die "$left Nothing was changed."; die "$(unknown)
+Nothing was changed." ;;
+                2) die "$(why_not). Nothing was changed." ;;
+            esac; fi ;;
     esac
     (enable_it; report; [ -z "$error" ] || [ -n "$(ok_ones)" ]) || { done_before; new_name; exit 1; }   # as with install
     done_before; say "To see how it goes: $(how status)"; new_name
@@ -3723,15 +3814,43 @@ placed() {   # the programs of $T/named_for that have the skill now, into $T/nam
     [ -s "$T/names" ]
 }
 foreign() { echo "it was installed from $elsewhere, which is not on GitHub, GitLab or Codeberg"; }
-unknown() {   # what to do when no source was chosen
+unknown() {   # why no source was chosen, and what to do: all that a person in the dialogue is told (offers)
+    before_it="${gone_from:+ $(had_it_once)}${other_one:+ $(not_then)}${doubt:+ $doubt}"
     if [ -n "$conflict" ]; then
         note "different skills lie under this name, and only one of them can be updated. Look which one is meant:"
-        while read -r row <&3; do take "$row"; note "    in $(lies_in): $(how_again enable "$(address)")"; done 3< "$T/proved"
+        rows_to_enable
+    elif several "$T/proved"; then
+        note "not certain where it is from.$before_it These have published this very version; look which one is the author's:"
+        rows_to_enable
     elif [ -s "$T/proved" ]; then
-        note "not certain where it is from. These have published this very version; look which one is the author's:"
-        while read -r row <&3; do take "$row"; note "    $(how_again enable "$(address)")"; done 3< "$T/proved"
-    else note "not found where it is from. If you know it: $(how_again enable "<address of its page>")"; fi
+        note "not certain where it is from.$before_it This one has published this very version; look whether it is the author's:"
+        rows_to_enable
+    elif [ -n "$no_text" ]; then
+        note "$(without_text). To install it anew: $(how_again install "<address of its page>")"
+    elif [ -n "$as_written" ]; then
+        take "$as_written"
+        note "it was installed from $(label), but your copy is no version that was ever published there: it was changed by hand, or has got another name. $([ "$again_by" = enable ] && echo "To update it from there all the same" || echo "To put what is published there in its place"): $(how_again "$again_by" "$(address)")"
+    elif [ -s "$T/similar" ]; then
+        note "not found where it is from.$before_it $ONLY_SIMILAR"
+        while read -r row <&3; do take "$row"; k=$(speaks_for); note "    ${k:+$k: }$(address)"; done 3< "$T/similar"
+        note "To put one of them, or another one that you know, in the place of your copy: $(how_again install "<address of its page>")"
+    else note "not found where it is from.$before_it If you know it: $(how_again enable "<address of its page>")"; fi
     not_seen
+}
+rows_to_enable() {   # each of $T/proved with what speaks for it and its command
+    while read -r row <&3; do take "$row"; k=$(speaks_for); note "    ${k:+$k: }$(how_again enable "$(address)")"; done 3< "$T/proved"
+}
+had_it_once() { echo "$gone_from had it, but has no such skill now."; }
+without_text() { echo "its SKILL.md has no text of its own, so nobody can tell where it is from"; }
+ONLY_SIMILAR="These are only similar: it is not proved that they have ever published your copy. Take one only if you know that it is the right one."
+not_then() { echo "It was installed from $other_one, but the repository of this name did not have it then: it is another one, or was made anew."; }
+speaks_for() {   # what speaks for the source in hand, one of those that were found, or against it
+    its_now=${now:-$last_now} l=; [ -z "$conflict" ] || l=", in $(lies_in)"   # if another copy was searched last, perhaps nobody was asked for the time
+    l=$l$(big "${installs:-0}" install)$(big "${stars:-0}" star)
+    if [ "${born:-0}" != 0 ]; then l=$l$(date_of "$born" '+, since %Y-%b'); [ -z "$its_now" ] || [ "$born" -lt $((its_now - MONTH)) ] || l="$l, new"; fi
+    [ "${fork:-0}" = 0 ] || l="$l, a fork"
+    [ "${link:-0}" = 0 ] || l="$l, your copy links to it"
+    echo "${l#, }"
 }
 not_seen() { while read -r row <&3; do take "$row"; note "It may also be from $(address), which has too many files to look through."; done 3< "$T/unseen"; }
 address() {   # of the skill's page
@@ -3744,13 +3863,15 @@ as_given() { case $target in *[!A-Za-z0-9._/:-]*) address ;; *) echo "$target" ;
 # looked for by itself. What has no source cannot be updated anyway; if there are two sources or more, only a person can say which is meant.
 # 0: one source, in hand; written: it was written down when the skill was installed. 1: none, or a person has to choose, from the rows of $T/proved;
 # conflict: they are of different skills (lies_in). 2: no answer, about one of the copies at least. 5, only with "asked", that is if a person is asked next:
-# none but one that was written down and never had this very text
+# none but one that was written down and never had this very text. What is to be told of it: doubt, why none of $T/proved was chosen; gone_from; other_one;
+# as_written, the source of that last kind; no_text: no copy has a text to go by
 find_sources() {   # find_sources [asked]
-    written= conflict= as_written= silent_at= first_gone= first_elsewhere= sure_one= at_hand_now=
+    written= conflict= as_written= silent_at= first_gone= first_elsewhere= first_other= first_doubt= sure_one= at_hand_now= no_text=1
     for k in similar lost unseen; do : > "$T/$k.all"; done; : > "$T/sources"; : > "$T/source_rows"; : > "$T/settled"
     # the text of a clone counts for nothing: its remote says where it is from
     copies_of "$skill" > "$T/own_copies"
     while IFS= read -r copy; do
+        textless "$copy/SKILL.md" || no_text=
         k=$copy; [ -e "$copy/.git" ] || k=$(hashes "$copy/SKILL.md" | first_line); printf '%s\t%s\n' "${k:--}" "$copy"
     done < "$T/own_copies" > "$T/texts"
     [ "$(cut -f1 "$T/texts" | sort -u | wc -l)" -gt 1 ] && differ=1 || differ=
@@ -3758,12 +3879,14 @@ find_sources() {   # find_sources [asked]
         ! grep -qxF "$copy" "$T/settled" || continue
         N=$its_text awk -F'\t' '$1 == ENVIRON["N"] { print $2 }' "$T/texts" > "$T/same_text"; cat "$T/same_text" >> "$T/settled"
         for k in proved similar lost unseen; do : > "$T/$k"; done
-        gone_from= elsewhere= limit= noted= at_hand_now=
+        gone_from= elsewhere= other_one= doubt= limit= noted= at_hand_now=
         from_record; result=$?
         case $result in
             0) noted=1 ;;
             2) [ -n "$1" ] && ! hourly && { silent_at=${silent_at:-$host:$limit}; from_search; result=$?; } ;;
-            5) as_written="0 0 0 0 0 0 $host $repo $path"; [ -z "$1" ] || [ -n "$differ" ] || return 5; from_search; result=$? ;;
+            5) as_written="0 0 0 0 0 0 $host $repo $path" again_by=install; [ ! -e "$copy/.git" ] || again_by=enable
+                [ -z "$1" ] || [ -n "$differ" ] || return 5
+                from_search; result=$? ;;
             *) from_search; result=$? ;;
         esac
         [ $result != 2 ] || silent_at=${silent_at:-$host:$limit}
@@ -3771,7 +3894,7 @@ find_sources() {   # find_sources [asked]
             its_row="0 0 0 0 0 0 $host $repo $path"
             [ -n "$noted" ] || { k=$(R="$host $repo" awk '$7 " " $8 == ENVIRON["R"]' "$T/proved" | first_line); its_row=${k:-$its_row}; }
             [ -n "$sure_one" ] || {
-                sure_one=$its_row at_hand_now=1 written=$noted sure_reason=$reason sure_gone=$gone_from; cp "$T/proved" "$T/proved.sure"
+                sure_one=$its_row at_hand_now=1 written=$noted sure_reason=$reason sure_gone=$gone_from sure_other=$other_one; cp "$T/proved" "$T/proved.sure"
             }
             echo "$its_row" >> "$T/source_rows"
             if [ -n "$differ" ]; then
@@ -3781,6 +3904,7 @@ find_sources() {   # find_sources [asked]
             K=$(source_key) awk '{ print "sure\t" $0 "\t" ENVIRON["K"] }' "$T/same_text" >> "$T/sources"
         else
             first_gone=${first_gone:-$gone_from} first_elsewhere=${first_elsewhere:-$elsewhere}
+            first_other=${first_other:-$other_one} first_doubt=${first_doubt:-$doubt}
             for k in similar lost unseen; do cat "$T/$k" >> "$T/$k.all"; done; cat "$T/proved" >> "$T/source_rows"
             while read -r _ _ _ _ _ _ k <&3; do K=$k awk '{ print "doubt\t" $0 "\t" ENVIRON["K"] }' "$T/same_text"; done 3< "$T/proved" >> "$T/sources"
         fi
@@ -3805,40 +3929,161 @@ find_sources() {   # find_sources [asked]
     awk 'FILENAME == ARGV[1] { sub(/\t.*/, ""); shown[$0]; next } { k = $0; for (i = 1; i <= 6; i++) sub(/^[^ ]* /, "", k); sub(/ +$/, "", k) }
         k in shown && !was[k]++' "$T/lie_in" "$T/source_rows" > "$T/proved"
     for k in similar lost unseen; do awk '!was[$0]++' "$T/$k.all" > "$T/$k"; done
-    gone_from=$first_gone elsewhere=$first_elsewhere
+    gone_from=$first_gone elsewhere=$first_elsewhere other_one=$first_other doubt=$first_doubt
     case $verdict in
-        none) ;;
-        conflict) conflict=1 gone_from= elsewhere= ;;
-        *) elsewhere= ;;
+        none) doubt= ;;
+        doubt) elsewhere= ;;
+        conflict) conflict=1 gone_from= elsewhere= other_one= doubt= ;;
+        *) elsewhere= other_one= doubt= ;;
     esac
     [ "$verdict" = none ] || as_written=
     if [ "$verdict" = none ] && [ -n "$as_written" ] && [ -n "$1" ]; then take "$as_written"; return 5; fi
     [ -z "$silent_at" ] || { host=${silent_at%:*} limit=${silent_at##*:}; return 2; }
     [ "$verdict" = one ] || return 1
     [ -n "$at_hand_now" ] || take "$sure_one"
-    reason=$sure_reason gone_from=$sure_gone; [ -n "$written" ] || cp "$T/proved.sure" "$T/proved"
+    reason=$sure_reason gone_from=$sure_gone other_one=$sure_other; [ -n "$written" ] || cp "$T/proved.sure" "$T/proved"
 }
 source_key() { k="$host $repo $path"; echo "${k% }"; }
 lies_in() {   # the programs in which the copies lie that are from the source in hand
     K=$(source_key) awk -F'\t' '$1 == ENVIRON["K"] { print $2 }' "$T/lie_in" | programs_with > "$T/names"; ten_of "$T/names"
 }
-from_record() {   # what is written down, if the copy is from there. 1: nothing, 2: no answer, 5: the skill is there, but it never had this very text
-    all=$(hashes "$copy/SKILL.md" | paste -sd'|' -)
-    recorded "$copy" || return 1
-    [ ! -e "$copy/.git" ] || return 0
-    hint=$path; locate "$all" "$hint"; case $? in
-        0) [ -z "$from_gh" ] || return 0; proved "$all"; proof_is=$?; [ $proof_is != 1 ] || { other_folders "$all"; proof_is=$?; }
-            case $proof_is in 0|2) return $proof_is ;; esac; return 5 ;;
-        1) gone_from=$(label) ;;
-        2) case $code in 404) ;; *) return 2 ;; esac ;;
+# What is written down, if the copy is from there. It is believed only if the repository that has the name now had the skill when that was
+# written down (held_then), for a name can go over to somebody else; else other_one names it, and the way is that of a skill of which nothing is
+# written down. 1: nothing, 2: no answer, 5: the skill is there, but it never had this very text
+from_record() {
+    recorded "$copy" && ! textless "$copy/SKILL.md" || return 1
+    texts_noted || return 2
+    hint=$path; if [ -e "$copy/.git" ]; then refs; else locate "$all" "$hint"; fi
+    case $? in
+        0) ;;
+        1)  # of a clone's that nobody can get at enabling says so: nothing comes from there
+            [ ! -e "$copy/.git" ] || return 0
+            gone_from=$(label); return 1 ;;
+        2) [ "$code" = 404 ] && return 1; return 2 ;;
+        *) return 1 ;;
     esac
-    return 1
+    proved "$all"; proof_is=$?
+    [ $proof_is != 1 ] || [ "$all" = none ] || [ -e "$copy/.git" ] || { other_folders "$all"; proof_is=$?; }
+    [ $proof_is != 2 ] || return 2
+    held_then; case $? in 1) other_one=$(label); return 1 ;; 2) return 2 ;; esac
+    [ $proof_is = 0 ] || [ -n "$had_this" ] || return 5
+}
+# Sets all, the texts by which the copy shows that it is from the source in hand, as proved takes them. gh has written into the file, so its text is
+# asked for in the folder that its lines name; of a clone it is what git knows from there, and its latest commit. 2: no answer
+texts_noted() {
+    all=none
+    if [ -n "$from_gh" ]; then
+        gh_tree=$(record "$copy" github-tree-sha); case $gh_tree in ''|*[!0-9a-f]*) return 0 ;; esac
+        list "$gh_tree" '' "$T/then"; case $? in 1) return 0 ;; 2) return 2 ;; esac
+        all=$(awk 'substr($0, 49) == "SKILL.md" { print $2 }' "$T/then")
+    elif [ -e "$copy/.git" ]; then
+        all=$({ echo HEAD; clone_git "$copy" for-each-ref --count=20 '--format=%(refname)' refs/remotes/origin; } |
+            while read -r r; do clone_git "$copy" rev-parse -q --verify "$r:SKILL.md"; done | awk '!was[$0]++' | paste -sd'|' -)
+    else all=$(hashes "$copy/SKILL.md" | paste -sd'|' -); fi
+    all=${all:-none}
+}
+# when was it written down where the copy is from (first_noted), and when was the skill last fetched there (last_noted)? In seconds; empty: nobody can tell
+noted_when() {
+    first_noted= last_noted=
+    if [ -n "$from_gh" ]; then   # gh writes no date, but it has written the file
+        first_noted=$(stat -c %Y "$copy/SKILL.md" 2>/dev/null || stat -f %m "$copy/SKILL.md" 2>/dev/null) last_noted=$first_noted
+    elif [ -e "$copy/.git" ]; then   # its journal begins with the cloning. If the remote is another one by now, nobody can tell since when
+        k=$(sed -n '1s/^[0-9a-f]* \([0-9a-f]*\) .*> \([0-9]\{1,\}\) [-+][0-9]*.clone: from /\2 \1 /p' "$(git_file "$copy" logs/HEAD)" 2>/dev/null)
+        first_noted=${k%% *}; k=${k#* }; at_first=${k%% *}
+        (from="$host $repo"; understand "$(echo "${k#* }" | as_page)" >/dev/null && alike_names "$from" "$host $repo") || first_noted=
+        [ -n "$first_noted" ] && clone_git "$copy" rev-parse -q --verify "$at_first:SKILL.md" >/dev/null &&
+            clone_git "$copy" merge-base --is-ancestor "$at_first" refs/remotes/origin/HEAD && last_noted=$first_noted
+    else
+        last_noted=$(installer_says updatedAt | awk "$SECS"'{ print secs($0) }')
+        first_noted=$(installer_says installedAt | awk "$SECS"'{ print secs($0) }'); first_noted=${first_noted:-$last_noted}
+    fi
+    [ "${first_noted:-0}" -gt 0 ] || first_noted=
+    [ "${last_noted:-0}" -gt 0 ] || last_noted=
+}
+# Is the repository in hand the one that was written down? Not if it is younger than that, nor if by its host's log it did not have the skill then. An hour is
+# left, for the clock of this computer may be wrong. What nobody can tell is no reason against it. had_this: it had then the very text that was cloned, which
+# its history may have lost since. 1: no, 2: no answer
+held_then() {
+    had_this=; noted_when; [ -n "$first_noted" ] || return 0
+    row_noted="0 0 0 0 0 0 $host $repo $path" untold=; echo "$row_noted" > "$T/pool"
+    if settled "$T/pool" && [ -s "$T/pool" ] && clock "$T/pool"; then held_by_log; held_is=$?; else held_is=2; fi
+    take "$row_noted"; return $held_is
+}
+held_by_log() {   # for held_then, with its one row in $T/pool. It stood then where it is now or was before, as far as that was read, or where it was noted
+    row_now=$(cat "$T/pool"); take "$row_now"; [ "$born" -le $((first_noted + 3600)) ] || return 1
+    [ -n "$last_noted" ] || return 0
+    m=$(((now - last_noted) / 60 - 60)); [ $m -gt 0 ] || m=0
+    [ "$hint" = "$path" ] || [ -z "$hint$(installer_says skillPath)" ] || echo "0 0 0 $born 0 0 $host $repo $hint" >> "$T/pool"
+    awk -v m=$m '{ print NR, m, "then" }' "$T/pool" > "$T/questions"
+    [ "$host" != gitlab.com ] || { pushed $((now - m * 60)) || return 2; [ -n "$logged" ] || return 0; }
+    [ ! -e "$copy/.git" ] || { clone_git "$copy" cat-file blob "$at_first:SKILL.md" > "$T/want.a"; cp "$T/want.a" "$T/want.b"; }
+    had_then || { [ -n "$untold" ] && return 0; return 2; }
+    grep -q ' [12]$' "$T/told" || return 1
+    [ ! -e "$copy/.git" ] || ! grep -q ' 2$' "$T/told" || had_this=1
+    take "$row_now"   # had_then has gone over others
+    # A branch made anew answers with its first state, whenever one asks.
+    days_since=$(((now - last_noted) / 86400)); [ "$host" = github.com ] && [ $days_since -gt 0 ] || return 0
+    logged $days_since || return 2; then_had=$logged; logged 9999 || return 2
+    [ -n "$then_had" ] && [ "$then_had" = "$logged" ] || return 0
+    branch_born || return 2
+    [ -z "$branch_since" ] || [ "$branch_since" -le $((last_noted + 3600)) ]
 }
 from_search() {   # the chosen one of those who are proved. 1: none, 2: no answer
     [ -z "$elsewhere" ] || return 1
     limit=; search "$copy/SKILL.md" || return 2
-    choose; case $? in 0) return 0 ;; 2) return 2 ;; esac
-    [ -s "$T/proved" ] || [ ! -s "$T/lost" ] || { take "$(head -n 1 "$T/lost")"; gone_from=$(label); }
+    choose; case $? in 0) other_files; return ;; 2) return 2 ;; esac
+    [ -s "$T/proved" ] || [ ! -s "$T/lost" ] || { take "$(head -n 1 "$T/lost")"; gone_from=${gone_from:-$(label)}; }
+    return 1
+}
+# One was chosen by SKILL.md alone. Has a copy another file just as another one of the proved has it, and the chosen one never had it so? Then the
+# copy is from there, and nobody is chosen. What neither of them had is the person's own. 1: so it is, doubt says it, 2: no answer
+other_files() {
+    several "$T/proved" || return 0
+    winner="0 $installs $stars $born $fork $link $host $repo $path"
+    K="$host $repo" awk '$7 " " $8 != ENVIRON["K"]' "$T/proved" | sort -k2,2nr | first_line 5 > "$T/rivals"   # a counted question for each
+    while IFS= read -r it <&4; do
+        [ ! -e "$it/.git" ] || continue
+        files_of_rivals; result=$?; take "$winner"
+        for k in $LISTS now; do : > "$T/$k"; done   # a person may choose another one, and then nothing of this is true
+        [ $result = 0 ] || return $result
+    done 4< "$T/same_text"
+}
+files_of_rivals() {   # the same for the copy it. What of it the chosen one has or had is found out as in what_it_has
+    compare_anew; for k in $LISTS now try; do : > "$T/$k"; done; careful=1 texts=$wanted not_had=
+    take "$winner"; proved "$texts"; [ $? != 2 ] && spans || return 2
+    moment "$path" "$T/try"; [ $? != 2 ] || [ -n "$cut_short" ] || return 2
+    fits_better "$T/try"
+    while file=$(odd_one); [ -n "$file" ]; do
+        echo "$file" >> "$T/asked_of"; author_ever "$file"; case $? in 1) not_had=1 ;; 2) return 2 ;; esac
+    done
+    [ -n "$not_had" ] || unnamed || return 0
+    while read -r rival <&3; do
+        take "$rival"; : > "$T/rival"; list HEAD "$path" "$T/rival"; [ $? != 2 ] || [ -n "$cut_short" ] || return 2
+        just_so; result=$?
+        if [ $result = 1 ]; then   # perhaps it had them when it had this text
+            take "$rival"; proved "$texts"; case $? in 1) continue ;; 2) return 2 ;; esac
+            : > "$T/rival"; list "${hit%% *}" "${hit#* }" "$T/rival"; [ $? != 2 ] || [ -n "$cut_short" ] || return 2
+            just_so; result=$?
+        fi
+        case $result in 1) continue ;; 2) return 2 ;; esac
+        doubt="$(take "$winner"; label) was the first to publish this SKILL.md, but $(shown "$file") of your copy is that of $(take "$rival"; label)."
+        return 1
+    done 3< "$T/rivals"
+}
+# just_so: is there a file in the list $T/rival that the copy has just so, and the chosen one never had? Sets file. 1: no, 2: no answer
+just_so() {
+    names_of "$T/rival"; take "$winner"; { cut -c 8- "$T/fits"; cut -d' ' -f2- "$T/had"; } > "$T/known"
+    awk 'FILENAME == ARGV[1] { known[$0]; next } FILENAME == ARGV[2] { its[$0]; next }
+        { k = substr($0, 8); f = substr($0, 49) } f != "SKILL.md" && (k in its) && !(k in known) { print f }' "$T/known" "$T/its" "$T/rival" > "$T/just_so"
+    while IFS= read -r file <&7; do
+        ! spoilt "$it/$file" - || continue
+        ! grep -qxF "$file" "$T/asked_of" || return 0
+        echo "$file" >> "$T/asked_of"
+        # not by author_ever at once: of a file that never was GitHub's feed knows nothing, and the next question would be a counted one
+        web "$T/page" "$(changes_page "${path:+$path/}$file")" || { [ "$code" = 404 ] && return 0; return 2; }
+        has_changes "$T/page" || return 0
+        author_ever "$file"; case $? in 1) return 0 ;; 2) return 2 ;; esac
+    done 7< "$T/just_so"
     return 1
 }
 # for one that was not found: it may lie in a repository that has been read for another skill since. What the searches by name have said is
@@ -3853,7 +4098,7 @@ look_again() {
 }
 why_left() {   # why_left RESULT_OF_find_sources: why one without a proved source cannot be updated; nothing if it was only not found
     if [ -n "$elsewhere" ]; then note "$(foreign), so it cannot be updated."
-    elif [ -n "$gone_from" ]; then note "$gone_from had it, but has no such skill now. Your copy stays as it is."
+    elif [ -n "$gone_from" ] && [ ! -s "$T/proved" ]; then note "$(had_it_once) Your copy stays as it is."
     elif [ "$1" = 2 ] || [ -n "$limit" ]; then note "$(why_not).$([ -n "$limit" ] || echo " Try again later.")"; fi
 }
 enable_for_all() {
@@ -4207,30 +4452,27 @@ offers() {
     found=$T/found.$skill first=; mkdir -p "$found"; : > "$T/offer"; : > "$T/lead"
     case $1 in 0) first="$host $repo" ;; *) [ -z "$limit" ] && [ "$1" != 2 ] || note "$(why_not)." >> "$T/lead" ;; esac
     if [ -n "$elsewhere" ]; then capital "$(foreign)." >> "$T/lead"; : > "$T/proved"; : > "$T/similar"; : > "$T/unseen"; fi
-    [ -z "$gone_from" ] || note "$gone_from had it, but has no such skill now." >> "$T/lead"
+    [ -z "$gone_from" ] || note "$(had_it_once)" >> "$T/lead"
+    [ -z "$other_one" ] || note "$(not_then)" >> "$T/lead"
+    [ -z "$no_text" ] || note "$(capital "$(without_text)")." >> "$T/lead"
     if [ -s "$T/proved" ]; then cp "$T/proved" "$T/offer"
         [ -z "$conflict" ] || note "These are different skills under one name, and only one of them can be updated." >> "$T/lead"
         [ -n "$first$conflict" ] || ! several "$T/offer" ||
-            note "All of these have published this very version, but it is not certain which of them is the author." >> "$T/lead"
-        [ -n "$first$conflict" ] || several "$T/offer" || note "This one has published this very version, but it is not certain that it is the author." >> "$T/lead"
+            note "All of these have published this very version, but it is not certain which of them is the author.${doubt:+ $doubt}" >> "$T/lead"
+        [ -n "$first$conflict" ] || several "$T/offer" ||
+            note "This one has published this very version, but it is not certain that it is the author.${doubt:+ $doubt}" >> "$T/lead"
     elif [ -s "$T/similar" ]; then cp "$T/similar" "$T/offer"
-        note "These are only similar: it is not proved that they have ever published your copy. Take one only if you know that it is the right one." >> "$T/lead"
+        note "$ONLY_SIMILAR" >> "$T/lead"
     fi
     [ -n "$first" ] || not_seen >> "$T/lead"
     [ -n "$conflict" ] || {   # else they stand in the order of the programs
         R=$first awk '{ print ((tolower($7 " " $8) == tolower(ENVIRON["R"])) ? 0 : 1), $0 }' "$T/offer" | sort -k1,1n -k3,3nr | cut -d' ' -f2- > "$T/part"
         mv "$T/part" "$T/offer"
     }
-    its_now=${now:-$last_now}   # if another copy was searched last and nobody was left of its candidates, nobody was asked for the time
-    while read -r _ installs stars born fork link host repo path; do
-        l=; [ -z "$conflict" ] || l=", in $(lies_in)"
-        l=$l$(big "$installs" install)$(big "$stars" star)
-        if [ "$born" != 0 ]; then l=$l$(date_of "$born" '+, since %Y-%b'); [ -z "$its_now" ] || [ "$born" -lt $((its_now - MONTH)) ] || l="$l, new"; fi
-        [ "$fork" = 0 ] || l="$l, a fork"
-        [ "$link" = 0 ] || l="$l, your copy links to it"
-        l=${l#, }; [ "$first" != "$host $repo" ] || l="$l: $reason"
+    while read -r row <&3; do
+        take "$row"; l=$(speaks_for); [ "$first" != "$host $repo" ] || l="$l: $reason"
         printf '%s\t%s\n' "$(label)" "$l"
-    done < "$T/offer" > "$found/rows"
+    done 3< "$T/offer" > "$found/rows"
     cp "$T/offer" "$T/lead" "$T/proved" "$found"; why_left "$1" > "$found/why"; echo "$as_written" > "$found/written"
 }
 # big 102078 install: ", 102,078 installs"
