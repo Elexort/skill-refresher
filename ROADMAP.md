@@ -33,7 +33,7 @@ to an agent as one line at the end of what `enable` and `install` answer, with t
 
 ## way-back-and-collections
 
-0.8.x, when what the critics have found is mended (until 1 January 2027 it was meant for 0.9). A skill can be put back to the version before the last update, by a command and by a row in its menu: the version left is not installed again, the next one is (so does snap). `install` with the address of a
+0.8.x, when what the critics have found is mended (moved here from 0.9 by the developer on 1 January 2027, so that 0.9 adds nothing new). A skill can be put back to the version before the last update, by a command and by a row in its menu: the version left is not installed again, the next one is (so does snap). `install` with the address of a
 collection lets one choose from it, or takes all.
 
 ## real-use

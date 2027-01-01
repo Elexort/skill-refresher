@@ -27,7 +27,7 @@ Besides, a minute by hand, if they like: both scripts to VirusTotal (some 70 ant
 Told them, no answer needed: Windows's new watch over copied commands is not judged yet (the trial proved nothing, and on their computer the guard is off); a signature and a request to the makers of the rules are left until the release, there is nothing to tell Microsoft, for our command is not refused.
 
 **Their message of 1 January, about 13:35**, in short: nothing is to be handed to the session of `read-page`, they see to it themselves; the skill for agents is offered once a month and not once for all time; a whole wave of critics over 0.8.1, before another project begins to use the program; in 0.8.x mend, add what is missing, polish as far as it goes without real users; 0.9 gathers cases of real use; before 1.0 README is written anew in a session of its own, with a skill for READMEs.
-What I made of it, and told them: `ROADMAP.md`. To be confirmed by them: that the way back to the version before and `install` from a collection move from 0.9 to 0.8.x.
+What I made of it, and told them: `ROADMAP.md`. They have confirmed that the way back to the version before and `install` from a collection move from 0.9 to 0.8.x («Переносим»).
 
 Decided before, on 1 January: 0.9 is not begun before they say so; what is mended goes out as 0.8.1, 0.8.2 and so on. Whether 0.8.1 goes into `main` is asked when it is ready.
 
