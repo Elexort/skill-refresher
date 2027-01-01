@@ -35,8 +35,9 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
 - **Compression.** What is asked for comes compressed where the host and curl can (`fetch`, `Send-Once`), but not a file that is to be
   installed, for the size of one that is too large is known before it comes only so, nor headers alone (`-I`): the size and the hash that
   they tell are of the file as it lies there.
-- **A curl that cannot tell which of many broke off** (before 7.75) gets them one after another (`asked_for`). Before 7.83 it does not tell
-  the headers of many either: then how long a host that refuses among many wants to be left alone is not known.
+- **A curl that cannot tell which of many broke off** (before 7.75) gets them one after another (`asked_for`), and a host that has let three in a
+  row go unmet is not waited for with the rest of them. Before 7.83 it does not tell the headers of many either: then how long a host that
+  refuses among many wants to be left alone is not known.
 - **Where nothing comes directly** (`once_more`, `take_proxy`, `ask_shell`; the sh script only, for .NET goes by the settings of Windows). The daily start does
   not have the variables of the person's shell, so a proxy that only these name is unknown to it. Every command, but not `run`, notes in `.program/proxy` that the
   environment names one: the address, or `-` if it holds a name or a password, which is never written down there.
