@@ -70,7 +70,8 @@ jobs:
           if (-not ($s.RealTimeProtectionEnabled -and $s.OnAccessProtectionEnabled -and $s.BehaviorMonitorEnabled) -or $p.ExclusionPath -or $n -ne 19 -or $p.CloudBlockLevel -ne 4 -or $p.MAPSReporting -ne 2 -or $p.EnableNetworkProtection -ne 1 -or -not $p.AllowNetworkProtectionOnWinServer) { throw 'it is not on as it should be' }
           '@ | Set-Content "$env:RUNNER_TEMP\on.ps1"
           & "$env:RUNNER_TEMP\on.ps1"; "SINCE=$([DateTime]::Now.ToString('s'))" | Add-Content $env:GITHUB_ENV
-      - run: python -X utf8 tests/test.py --only-real
+      - run: python -u -X utf8 tests/test.py --only-real
+        timeout-minutes: 20   # if it hangs, the next step still tells what Defender has said
       - name: it has nothing against the program, and is still on
         if: always()
         run: |

@@ -6087,26 +6087,39 @@ def starters_of_before():
     h.do('uninstall')
     check('uninstall leaves only the one that a person has changed', h.code == 0 and not h.root.exists() and not h.tasks() and [f.name for f in files[2].parent.iterdir()] == [NAME], h.out)
     h, files = of_before()
-    h.do('enable', 'demo')
-    check('whoever enables a skill before the next run gets them then', h.state()['task'] == '2' and all(now in f.read_text() for f in files) and NEW_NAME not in h.out, h.out)
+    with open(files[1]):   # in use: nobody can replace it
+        h.do('enable', 'demo')
+    check('whoever enables a skill before the next run gets them then, but for one that is in use', h.state()['task'] == '2' and [now in f.read_text() for f in files] == [True, False, True, True] and NEW_NAME not in h.out, h.out)
+    check('of that one nothing is left behind, and it works', not list((h.root / '.program').glob('starter*')) and subprocess.run([str(files[1]), 'status'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True).returncode == 0)
     h, files = of_before()
     h.do('disable', 'demo')
     h.do('uninstall')
     check('whoever uninstalls before the next run keeps nothing of ours', h.code == 0 and not h.root.exists() and not h.tasks() and not files[2].parent.exists(), h.out)
     set_path()
-    h = Home(); two_versions(5); h.put(AGENTS, V1)
-    long, there = h.env(), pathlib.Path(f'//127.0.0.1/{h.dir.drive[0]}$', *h.dir.parts[1:])
-    if not there.exists():
+    share, letter = f'//127.0.0.1/{WORK.drive[0]}$', next(x for x in 'ZYXWVU' if not os.path.exists(f'{x}:/')) + ':'
+    if not os.path.exists(share):
         return print('skip  this computer does not show its own disk as a share: only an administrator has that')
-    h.env = lambda: {**long, 'USERPROFILE': str(there)}
-    h.do('enable', PAGE)
-    starter = h.root / f'.bin/{NAME}.cmd'
-    check('the home folder on a share: there they ask for Bypass', h.code == 0 and all(was in f.read_text() for f in [h.root / '.bin' / NAME, starter, h.path('.tasks', h.tasks()[0])]), h.out)
-    p = subprocess.run([str(there / f'.{NAME}/.bin/{NAME}.cmd'), 'status'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
-    check('and work', p.returncode == 0 and b' ENABLED' in p.stdout, p)
-    starter.write_bytes(starter.read_bytes().replace(was.encode(), now.encode()))
-    p = subprocess.run([str(there / f'.{NAME}/.bin/{NAME}.cmd'), 'status'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
-    check('with RemoteSigned they would not', p.returncode != 0 and b' ENABLED' not in p.stdout, p)
+    for what in 'by its address', 'under a drive letter':
+        if what == 'under a drive letter':
+            if not os.environ.get('CI'):
+                return print('skip  a drive letter for it: that would be one for the whole session of whoever runs the tests')
+            subprocess.run(['net', 'use', letter, share.replace('/', '\\'), '/persistent:no'], check=True, capture_output=True)
+            share = letter
+        try:
+            h = Home(); two_versions(5); h.put(AGENTS, V1)
+            long, there = h.env(), pathlib.Path(f'{share}/', *h.dir.parts[1:])
+            h.env = lambda: {**long, 'USERPROFILE': str(there)}
+            h.do('enable', PAGE)
+            starter = h.root / f'.bin/{NAME}.cmd'
+            check(f'the home folder on a share, {what}: there they ask for Bypass', h.code == 0 and all(was in f.read_text() for f in [h.root / '.bin' / NAME, starter, h.path('.tasks', h.tasks()[0])]), h.out)
+            p = subprocess.run([str(there / f'.{NAME}/.bin/{NAME}.cmd'), 'status'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+            check('and work', p.returncode == 0 and b' ENABLED' in p.stdout, p)
+            starter.write_bytes(starter.read_bytes().replace(was.encode(), now.encode()))
+            p = subprocess.run([str(there / f'.{NAME}/.bin/{NAME}.cmd'), 'status'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+            check('with RemoteSigned they would not', p.returncode != 0 and b' ENABLED' not in p.stdout, p)
+        finally:
+            if share == letter:
+                subprocess.run(['net', 'use', letter, '/delete', '/y'], capture_output=True)
 
 
 @scenario
