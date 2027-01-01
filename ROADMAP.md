@@ -10,12 +10,6 @@ tool and is renewed with it.
 If the program often says that nobody could be chosen because of a collection with too many files: such a one matters only if its repository is
 older than the time since when the found one has had the skill. For a source that gave no answer this is done already.
 
-## proxy
-
-Version 0.8.1, macOS and Linux. Where the internet is reached only through a proxy, the scheduler starts the program without the shell's variables: a skill can be enabled and is never updated, and nobody is told. The developer's idea of 1 January 2027: the
-daily start goes directly first; if that fails, and a terminal has once had such a variable, it asks the user's own shell for the address of today, and only if that names none it goes by the last one seen. So a new address does no harm, and one with a password need not be
-kept. Windows needs nothing: .NET goes by the system's settings. `work/proxy/`.
-
 ## critics
 
 0.8.x. A wave of critics over the whole program, each with a view of its own (`work/critics/brief.md`), then the mending of what they find, cut into pieces by the part of the program, each looked at once more by the critic who found it. What changes what the program does or promises is decided by the developer.
@@ -51,8 +45,7 @@ From 1.0 on a tag for each version, and a test that begins with the script and t
 to `main` that changes a script is an update for everybody who has the program: agree with the developer how work is kept away
 from `main` until it is accepted. Look at `npx skills` once more (`work/release/competitors/competitors.md`): its wait is out since 1.13.0 (29 December 2026),
 switched off by default, and nothing in it starts by itself; if it learns that too, discuss with the developer whether releasing still makes sense.
-Guards of a computer (`work/release/guards/`): measure them again with the version that is to go out (`docs/testing.md`, "Guards"). Then, each only with the developer's word, for it goes out in their name: ask Elastic and Sigma for an exception for the form of our task; tell Huorong that its scan of scripts crashes PowerShell (`tests/guards/consumer/repeat.py`
-shows it with a harmless script); whether a signature for the script is worth it.
+Guards of a computer (`work/release/guards/`): measure them again with the version that is to go out (`docs/testing.md`, "Guards"). Nobody outside is written to about them, neither the makers of antiviruses nor those of rules: the developer's word of 1 January 2027.
 Topics for the repository. README says that the commands and flags in it go on working in all of 1.x.
 README in Russian, for the developer to read whenever it changes: `work/release/readme/readme-ru.md`.
 **The name has to be settled before it**, for authors will copy the command with the address into their pages. The developer's conditions: short; it begins with the word that comes to mind first in a terminal, `skill`, and Tab offers the rest; not like all the others; no hint that something has to be pressed.

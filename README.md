@@ -230,6 +230,10 @@ of its own, except a note if something of the user's had to be moved out of ther
   out before that, the count starts anew.
 - If the site has no such log or does not answer, the days are counted from the check that first saw the version, by the clock of
   the site. This is more common on GitLab and Codeberg.
+- Works through a proxy too. On Windows the system's settings are used. On macOS and Linux it is enough to use any command of the
+  program once in a terminal that knows the proxy (`https_proxy` and the like): from then on, when nothing comes directly, the
+  program asks your terminal for the address. A password in it is not kept.
+- If your company restricts PowerShell (App Control, AppLocker), the program cannot work there.
 
 **What it updates**
 
