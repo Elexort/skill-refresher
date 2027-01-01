@@ -216,8 +216,13 @@ So a single file that fits does not tell which version a copy is.
   there is no file to copy.
 - `/usr/bin/git` on a Mac without the developer tools is a stub that opens a window; `xcode-select -p` tells.
 - Codeberg is often slow (12 s for the latest commit) or answers 504: no answer from it is an everyday thing.
-- **Windows Defender** (30 December 2026, 0.6.0, Windows Server 2025, signatures of that day, all protection on, no exceptions, a test virus found at once). It has nothing
-  against the script itself, its start by the scheduler and by its name, its removal, its folder; six rules that companies switch on besides, set to report only, reported nothing.
+
+## Guards
+
+What antiviruses, and the rules that companies have besides, make of the program (1 January 2027, 0.7.0 and 0.8.0). How to measure again: `testing.md`, "Guards".
+
+- **Windows Defender** has nothing against the command from the web in six ways, the installation, the starters, the task, the renewal, the removal: signatures 1.469.66, Windows 11 ARM, Server 2022 and 2025, 7 machines, at each level of the cloud up
+  to "Zero tolerance", with all 19 rules for attack surface reduction set to block, network protection and controlled folders on; a test virus was found on each.
 - **Defender and a command from the web.** It guesses by the words of a command line, by the program that starts it and by how well it knows the address, calls the command
   `Trojan:Win32/Commando.B!ml` and refuses to start it: "Access is denied". The verdict comes from Microsoft's cloud: with the same signatures it differs from machine to machine and from day to day, so a spelling is good only if many clean machines
   have let it pass. With our address on `raw.githubusercontent.com`:
@@ -228,8 +233,19 @@ So a single file that fits does not tell which version a copy is.
     `iex (irm …)` on 3 of 5, with `-ExecutionPolicy Bypass` on 1 of 5 and the way Node does it on 3 of 5. With the address `https://github.com/…/raw/main/…` both forms fare worse.
   - These pass too: a file that is downloaded first and started from there (15 machines), and `irm … | iex` typed into an open PowerShell.
   - Others fare alike: Bun's `powershell -c "irm bun.sh/install.ps1 | iex"` is refused by `cmd /c`; those of uv and Scoop pass, their addresses are known better.
-  - Other antiviruses: not tried.
-- On GitHub's machines Defender is off, with the whole disks as exceptions; `Set-MpPreference` and `Remove-MpPreference` switch it on (`.github/workflows/test.yml`).
+- On GitHub's machines Defender is off, with the whole disks as exceptions; `Set-MpPreference` and `Remove-MpPreference` switch it on (`.github/workflows/test.yml`). `Update-MpSignature` takes its service away for a
+  moment, and rules set meanwhile are lost without an error.
+- **Others.** ClamAV 1.4.6, Apple's XProtect (v5377), YARA-Forge core and extended, signature-base and Elastic's YARA rules have nothing against our files. The antiviruses that people buy were not tried: each wants a licence accepted.
+- **Rules of companies** (Sigma by Hayabusa 4.7.0, Elastic; December 2026). None for README's command, while those of uv, Deno, pnpm and Scoop get a "high". The task, `conhost --headless` with PowerShell, gets a "high" of each and five "medium". Without conhost these
+  go, a window flashes, and Elastic has another for PowerShell started by the scheduler with a file under `C:\Users`. `-WindowStyle Hidden` and a `.vbs` have rules of their own; a task "whether the user is logged on or not" is refused to an ordinary user. Elastic's guard on the computer exempts `--headless` with `-File`.
+- **`-ExecutionPolicy RemoteSigned` is enough** for a file that the program has written itself, also on a fresh Windows 11: .NET sets no mark of the web. Not for a home folder on a share whose name has a dot, nor under a drive letter for such a share: there only `Bypass` works. With `Bypass` Sigma has one "medium" more.
+- **Smart App Control** (Windows 11 25H2, on) lets all of ours pass, in PowerShell's full language. It blocks Git's own `bash.exe`.
+- **App Control and AppLocker for scripts** put PowerShell into the Constrained Language: `[scriptblock]::Create` and every call of .NET fail. A session put into it by `$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'` refuses the same in the same words, and so does a file that it starts,
+  in 5.1 and in 7. AppLocker also refuses the `.cmd` starters, with a sentence of its own.
+- **The policy `AllSigned`**, set after the program was installed: PowerShell says "not digitally signed" to every command, `uninstall` included, and the task fails in silence. `RemoteSigned` by policy changes nothing.
+- **PowerShell marks our text as suspicious** by a list of words inside it (they are named in `program.md`) and then writes the whole text into its log at every start, 1.3 MB of the 15 that the log holds, also with logging off. Nobody is told; without `Bypass` alone the mark stays.
+- **`conhost --headless` hands no exit code on**: the scheduler shows 0 even if PowerShell has refused the script.
+- On macOS eslogger passes over its own group of processes: `set -m` before it in a script.
 
 ## Terminals
 

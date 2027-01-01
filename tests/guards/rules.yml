@@ -2,7 +2,7 @@
 # blocks, the Task Scheduler), to hold the logs against public detection rules (Sigma, by Hayabusa and Zircolite) afterwards. The installers of well-known
 # programs are played the same way, to know what is ordinary; `variants` are other forms of the scheduler's task.
 # To repeat: a temporary branch try-av-rules with this file as its only workflow, pushed; the artifacts hold a folder of .evtx for each scene. Then
-# report.md, "How to repeat". Afterwards delete the branch and its runs.
+# again.sh windows FOLDER. Afterwards delete the branch and its runs.
 name: try-av-rules
 on:
   push:

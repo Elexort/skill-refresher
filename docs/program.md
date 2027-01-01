@@ -23,6 +23,13 @@ Easy to break:
 - The command from the web is `powershell -NoProfile -Command "& ([scriptblock]::Create((irm …)))"` on Windows, with or without words after the brackets, in README, in the skill and wherever the program shows it. Do not shorten
   it, neither to `-c` nor to `irm … | iex`: Windows Defender takes those for a trojan, above all where another program starts them by `cmd /c` (`research.md`). The job `defender` at GitHub starts README's commands with Defender on; if it
   fails, look for another spelling at once.
+- The task on Windows is `conhost.exe --headless "…\powershell.exe" … -File "…"`, and stays so in just this form. Companies have rules against it, but every other way without a window is worse or refused, and Elastic's guard lets exactly
+  `--headless` with `-File` pass (`research.md`, "Guards").
+- Six words in the `.ps1` make Windows mark its text as suspicious in its own log: `Bypass`, `Add-Type`, `MemoryStream`, `ExpandString`, `Cryptography`, `TransformFinalBlock`. They stay: the script needs them, nobody is told, and to write
+  around them would be hiding.
+- The question about PowerShell's language stands at the top of the `.ps1`, before the first call of .NET: where App Control or AppLocker restrict PowerShell, every such call ends the script with an error that tells a person nothing. Before it only what
+  the Constrained Language allows: constants, commands, `exit`. README's command cannot say the sentence there: PowerShell refuses `[scriptblock]::Create` before it has read a word of ours. `uninstall` cannot work there either, so the sentence names all that is to be
+  deleted by hand: whoever puts something of ours in another place changes it too.
 - On Windows only the starters may lie in the PATH folder. Not the script: PowerShell takes a `.ps1` of the same name first, and
   the usual policy forbids it. Not the skills' folders: one of them has the program's name, and so has the starter for Git Bash,
   which finds no `.cmd` by its bare name. WSL sees that one too, through Windows's PATH, and it refuses there. The `.cmd` begins

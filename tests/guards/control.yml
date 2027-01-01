@@ -33,6 +33,7 @@ jobs:
           HOME, HERE, what = pathlib.Path.home(), pathlib.Path.cwd(), os.environ['WHAT']
           bash, ps = r'C:\Program Files\Git\bin\bash.exe', r'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
           raw = 'https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1'
+          text = f'irm https://raw.githubusercontent.com/Elexort/skill-refresher/{os.environ["GITHUB_REF_NAME"]}/skill-refresher.ps1 | iex'   # the script of this branch, as text
           page = 'https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search'
           root = HOME / '.skill-refresher'
           web = lambda words='': f'powershell -NoProfile -Command "& ([scriptblock]::Create((irm {raw}))){words}"'
@@ -86,6 +87,7 @@ jobs:
               p = next((p for p in (root / '.bin/skill-refresher.cmd', HOME / '.local/bin/skill-refresher.cmd') if p.exists()), None)
               if not p: print('no starter'); return
               run(f'cmd /c ""{p}" {words}"')
+          def by_file(words): run([ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(root / '.program/skill-refresher.ps1'), *words.split()])   # where a .cmd may not start
           def install(): run([ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(HERE / 'skill-refresher.ps1'), 'install', page, '--all'])
           def task(skill='exa-search'):
               state = root / skill / 'state'
@@ -102,13 +104,13 @@ jobs:
           try:
               on()
               print('\n==== the restriction is there first', flush=True)
-              run('cmd /c ' + web(f' install {page} --all')); run('cmd /c ' + web()); run([bash, '-c', web(' enable exa-search')])
+              run('cmd /c ' + web(f' install {page} --all')); run('cmd /c ' + web()); run([bash, '-c', web(' enable exa-search')]); psh(text)
               if not root.exists(): install()
               print('the folder is there:', root.exists())
               if root.exists(): starter('status'); task(); starter('uninstall'); print('the folder is there:', root.exists())
               off()
               print('\n==== the program is there first', flush=True)
-              install(); starter('status'); on(); starter('status'); task(); starter('disable exa-search'); starter('uninstall'); print('the folder is there:', root.exists())
+              install(); starter('status'); on(); starter('status'); by_file('status'); psh(text + "; 'the session goes on'"); run([bash, '-c', f'"{(root / ".bin/skill-refresher").as_posix()}" status']); task(); starter('disable exa-search'); starter('uninstall'); by_file('uninstall'); print('the folder is there:', root.exists())
           finally:
               off()
           starter('uninstall')
