@@ -26,7 +26,7 @@ the start, `$X` the skill in hand.
 - `~/.skill-refresher/`: the program, `skill-refresher.sh`, and the link `~/.local/bin/skill-refresher` to it. On Windows it is
   `.program\skill-refresher.ps1`, and `.bin\` has the starters, `skill-refresher.cmd` and, for Git Bash, `skill-refresher`; both are in
   `~\.local\bin` too if the terminal knows that folder, else `.bin\` is in the user's PATH.
-- `~/.skill-refresher/.program/`: the program's own state; `folders`, those moved by a variable; `profile`, where our lines for the shell
+- `~/.skill-refresher/.program/`: the program's own state; `folders`, those moved by a variable; `proxy`, one that a shell has named; `profile`, where our lines for the shell
   are. The folder `fresh` is there until the first skill is enabled, with a mark for each start that is going on; if none is enabled, the
   last of them leaves nothing.
 - `~/.skill-refresher/<skill>/`: `state`, called `leaving` while the skill's updates are being disabled; `SKILL.md`, the last one installed;
@@ -85,7 +85,7 @@ The scheduler starts `run <skill>` at login and at noon.
 
 - **Questions to a host** (`web`, `many`; `moment`, `current`): one goes by `web`, several at once by `many`, and after `many` somebody has
   to look at `unanswered`. Whatever needs the latest commit and the list of files asks `moment` or `current`, never `refs` and `list` by
-  themselves. Read `docs/hosts.md` before you change or add a question.
+  themselves. Where nothing comes directly, they go by the proxy that the person's shell names (sh only). Read `docs/hosts.md` before you change or add a question.
 - **No answer is not a no**, here and in everything below: where a host or git is silent or refuses, nothing is done that only a "no" would
   allow.
 - **Where a skill is now** (`find_now`; `ranked`, `moved`): which folder of a repository is the skill's is said by one ranking everywhere
@@ -132,6 +132,8 @@ The scheduler starts `run <skill>` at login and at noon.
   answer, mostly `$null`: `-not` takes it for a no too, so ask `$null -eq`.
 - The sh of macOS is bash 3.2: in `$( )` a pattern of `case` needs its opening bracket, or its end passes for that of `$( )`
   (`tests/names.py`). `docs/testing.md` says how to try the script with that shell.
+- Behind a `|` in the sh script stands nothing that may leave before it has read all: `any_line` in place of `grep -q`, `first_line` in place of `head`. Else, where
+  SIGPIPE is ignored, the shell complains on the screen (`tests/names.py`).
 - Work on another skill begins with `take_up`: it also forgets what a person has agreed to for the one before.
 - A test compares the texts of both scripts; `ONLY_SH` and `ONLY_PS` in `tests/test.py` name those that only one has.
 - The whole script is one block, so that half a download does nothing. In `irm | iex` it runs inside the user's own session: no `exit`, no

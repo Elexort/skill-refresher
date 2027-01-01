@@ -3,9 +3,10 @@
 Answers from real git repositories, in the form in which the hosts were seen to answer (docs/research.md). The
 scripts reach it because the tests replace their one constant "https://" by the address of this server.
 """
-import datetime, http.server, json, os, re, shutil, socket, socketserver, stat, subprocess, threading, time, urllib.parse
+import base64, datetime, http.server, json, os, re, shutil, socket, socketserver, stat, subprocess, threading, time, urllib.parse
 
 DAY = 86400
+BEHIND = 'http://hosts.invalid/'   # an address that nobody finds but World.proxy
 
 
 def git(where, *args, data=None, env=None):
@@ -164,6 +165,27 @@ class World:
         self.server.handle_error = lambda *a: None   # a client that was killed
         self.web = f'http://127.0.0.1:{self.server.server_address[1]}/'
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def proxy(self, login=None):
+        """A proxy, and the only one who knows where BEHIND is: there it finds these hosts. login: "user:password", without which it refuses. Has address, without
+        the login, through, what was asked by way of it, and shutdown()"""
+        world = self
+
+        class Through(self.server.RequestHandlerClass):
+            def do_GET(self):
+                if login and self.headers.get('Proxy-Authorization') != 'Basic ' + base64.b64encode(login.encode()).decode():
+                    self.close_connection = True
+                    self.send_error(407)
+                    return
+                p.through.append(self.path)
+                self.path = self.path.replace(BEHIND, '/', 1).replace(world.web, '/', 1)
+                world.answer(self)
+            do_POST = do_HEAD = do_GET
+        p = Server(('127.0.0.1', 0), Through)
+        p.handle_error = lambda *a: None
+        p.address, p.through = f'127.0.0.1:{p.server_address[1]}', []
+        threading.Thread(target=p.serve_forever, daemon=True).start()
+        return p
 
     def fresh(self):
         """Forgets all repositories; the clock goes on."""

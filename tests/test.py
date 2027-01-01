@@ -161,6 +161,7 @@ class Home:
         self.away.mkdir()
         self.root = self.dir / f'.{NAME}'
         self.out, self.code = '', 0
+        self.also = {}   # more variables for every start
 
     def path(self, *parts):
         return self.dir.joinpath(*parts)
@@ -179,14 +180,14 @@ class Home:
         return d
 
     def env(self):
-        e = {k: v for k, v in os.environ.items() if not k.startswith('XDG_') and k not in MOVED | {'SUDO_USER'}} | {'SR_AWAY': str(self.away)}
+        e = {k: v for k, v in os.environ.items() if not k.startswith('XDG_') and not k.lower().endswith('_proxy') and k not in MOVED | {'SUDO_USER'}} | {'SR_AWAY': str(self.away)}
         if WINDOWS:
             seven = pathlib.Path(shutil.which('pwsh') or r'C:\Program Files\PowerShell\7\pwsh.exe').resolve().parent / 'Modules'
             e.update(USERPROFILE=str(self.dir), PSModulePath=str(seven), PATH=PATH)
         else:
             e.update(HOME=str(self.dir), PATH=f'{WORK / "bin"}:{PATH}', SHELL='/bin/sh')   # one whose files are not edited
             e.pop('ZDOTDIR', None)
-        return e
+        return e | self.also
 
     def installed(self):
         return self.root / '.program' / SCRIPT.name if WINDOWS else self.root / SCRIPT.name
@@ -4033,6 +4034,12 @@ def where_else_for_several():
     h = home()
     out = h.talk('3', '2', '-1', '5', '2')
     check('what was chosen before going back counts no more', h.state() and not h.path('.gemini/config/skills').exists(), out)
+    if not WINDOWS and os.getuid():
+        h = home()
+        h.path('.trae').chmod(0o500)
+        out = h.talk('3', '3', '2')
+        h.path('.trae').chmod(0o700)
+        check('the only one chosen cannot be written to: that is the reason given, and no host is blamed', '~/.trae/skills cannot be written to, so demo is not there.' in out and 'did not answer' not in out and '[:' not in out, out)
     # One whose source a person is asked for, and no copy is from there: it can only go where they let it.
     h = home()
     world.catalogue = [('second', 'maker/second', 7)]
@@ -5346,6 +5353,255 @@ def a_question_without_an_answer():
         world.instead = lambda what: asked.update([what]) or answer if what.startswith('github.com/maker/skills.git/git-upload-pack') else None
         h.do('enable', PAGE)
         check(f'a refusal is not answered by the same question again: {answer}', h.code == 1 and asked and max(asked.values()) == 1, asked)
+    world.instead = None
+
+
+def behind_a_proxy():
+    """A home where nothing comes directly: the skill was enabled in a terminal that named a proxy. Returns it, the repository and that proxy."""
+    script = WORK / 'behind' / SCRIPT.name
+    if not script.exists():
+        script.parent.mkdir()
+        script.write_text(patched(web=hosts.BEHIND).replace('\nSHELL_TIME=20 ', '\nSHELL_TIME=8 '), encoding='utf-8')
+    h, r, proxy = Home(), two_versions(None), world.proxy()
+    h.put(AGENTS, V1)
+    h.do('enable', PAGE, script=script, env={'all_proxy': f'http://{proxy.address}'})
+    check('(it is on, by the proxy that the terminal names)', h.code == 0 and h.state() and proxy.through, h.out)
+    return h, r, proxy
+
+
+def noted_proxy(h):
+    f = h.root / '.program/proxy'
+    return f.read_text() if f.exists() else ''
+
+
+def running(word):
+    return [line for line in subprocess.run(['ps', '-A', '-o', 'args='], capture_output=True, text=True, errors='replace').stdout.splitlines() if word in line]
+
+
+TRACE = 'echo >> "$HOME/asked"\n'   # in a file that a shell begins with: it was started
+
+
+def asked(h):
+    return h.path('asked').read_text().count('\n') if h.path('asked').exists() else 0
+
+
+def news(h, r):
+    """A version that has waited long enough: does the daily start bring it?"""
+    r.push(under('skills/demo', V2), ago=5)
+    h.daily()
+    return h.has(AGENTS, LATER) and 'up to date' in h.do('status')
+
+
+@scenario
+def nobody_complains_of_a_broken_pipe():
+    """Where SIGPIPE is ignored, as by GitHub's runner and by Python, whoever writes to one that has left is told so, and says it."""
+    if WINDOWS:
+        return
+    # The two that stand behind a |, with somebody who writes slowly
+    sh = (HERE / f'{NAME}.sh').read_text(encoding='utf-8')
+    ours = '\n'.join(re.findall(r'(?m)^(?:any|first)_line\(\) .*$', sh)) + '\nslowly() { for i in 1 2 3; do echo $i; /bin/sleep 0.05; done; }\n: > none\n'
+    for what, code, out in ('slowly | any_line 1', 0, ''), ('slowly | any_line 4', 1, ''), ('slowly | any_line -xF -f none', 1, ''), (': | any_line 1', 1, ''), ('slowly | any_line -v 1', 0, ''), ('slowly | first_line', 0, '1\n'), \
+            ('slowly | first_line 2', 0, '1\n2\n'), ('slowly | grep -q 1', 0, None):
+        p = subprocess.run(['sh', '-c', ours + what], env=Home().env(), cwd=WORK, capture_output=True, text=True, restore_signals=False)
+        check(f'{what}: ' + ('the right answer, and no complaint' if out is not None else 'here there is one'), (p.returncode, p.stdout, p.stderr) == (code, out, '') if out is not None else p.stderr != '', p)
+    h, r = Home(), two_versions(None)
+    for folder in AGENTS, CLAUDE, '.trae/skills', '.qoderwork/skills', '.openclaw/skills':
+        h.put(folder, V1)
+    for args in ('enable', PAGE), ('status',), ('install', PAGE, 'universal', 'Claude', 'Code'), ('run', 'demo'), ('status',), ('enable', '--all'), ('disable', 'demo'), ('uninstall',):
+        if args[0] == 'run':
+            r.push(under('skills/demo', V2), ago=5); world.later(1); h.edit(day='2000-01-01')
+        p = subprocess.run(h.cmd(*args), env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True, text=True, start_new_session=True, restore_signals=False)
+        check(f'{args[0]} says nothing but its answer', p.returncode == 0 and p.stderr == '', p)
+
+
+@scenario
+def through_a_proxy():
+    """The daily start does not have the variables of the terminal. Windows needs none: .NET goes by the system's settings."""
+    if WINDOWS:
+        return
+    # Every shell, and the address is another one by now.
+    for name, file, line in ('sh', '.profile', 'export https_proxy={}'), ('bash', '.bash_profile', 'export HTTPS_PROXY={}'), ('zsh', '.zshrc', 'setopt noclobber; export all_proxy={}'), \
+            ('fish', '.config/fish/config.fish', 'set -gx https_proxy {}'), ('tcsh', '.tcshrc', 'setenv https_proxy {}'):
+        shell = shutil.which(name)
+        if not shell:
+            print(f'skip  there is no {name} here', flush=True)
+            continue
+        h, r, old = behind_a_proxy()
+        old.shutdown(); old.server_close(); old.through.clear()
+        new = world.proxy()
+        h.put('', {file: line.format(f'http://{new.address}') + '\necho "$TERM" something; echo else >&2\n'}, '')
+        h.also = {'SHELL': shell}
+        check(f'{name} says which proxy it is today: the version comes', news(h, r) and new.through and h.state()['error'] == '', (h.out, h.state()))
+        check('and the one of the terminal stays noted', noted_proxy(h) == f'http://{old.address}\n', noted_proxy(h))
+
+    h, r, proxy = behind_a_proxy()
+    check('a variable that was only typed: the noted one serves', news(h, r), (h.out, h.state()))
+    h.path('.profile').write_text(TRACE)
+    h.do('status', env={'HTTPS_PROXY': 'proxy.example:3128'})
+    check('each start from a shell notes what that one names, status too', noted_proxy(h) == 'proxy.example:3128\n', noted_proxy(h))
+    h.do('status', env={'no_proxy': 'x', 'http_proxy': 'http://only.for.http'})
+    check('one that names none leaves the note', noted_proxy(h) == 'proxy.example:3128\n' and not asked(h), noted_proxy(h))
+    proxy.through.clear(); h.also = {'SHELL': '/bin/sh'}; h.path('.profile').write_text(TRACE + f'export https_proxy=http://{proxy.address}\n')
+    h.put(CLAUDE, V1)
+    h.do('enable', 'demo')
+    check('a command from a shell without the variable goes by it too, and asks once', h.code == 0 and h.has(CLAUDE, LATER) and proxy.through and asked(h) == 1, (h.out, asked(h)))
+    world.catalogue = [('other', 'maker/other', 3)]; world.repo('maker/other', {'SKILL.md': md('other', 'x')}); h.put(AGENTS, {'SKILL.md': md('other', 'x')}, 'other')
+    world.instead = lambda what: 'silent' if what.startswith('skills.sh') else None
+    h.do('enable', 'other'); silent = h.out
+    world.instead = None
+    h.do('enable', 'other')
+    check('one host that the proxy does not reach either: the others still go by it', 'skills.sh did not answer' in silent and h.code == 0 and h.state('other') and asked(h) == 3, (silent, h.out, asked(h)))
+    h.path('asked').unlink()
+    world.repo('hub/skill', {'SKILL.md': md('fourth', 'x')}); h.put(AGENTS, {'SKILL.md': md('fourth', 'x')}, 'fourth')
+    world.catalogue = [('fourth', 'hub/skill', 3)]
+    world.instead = lambda what: 'silent' if what.startswith('gitlab.com') else None
+    h.do('enable', 'fourth')
+    check('nor is one that is silent there too while others answer', h.code == 0 and h.state('fourth') and asked(h) == 1, (h.out, asked(h)))
+    world.instead = None
+    h.path('asked').unlink()
+    there, moved = PAGE.replace('/demo', '/new'), {f'skills/new/{k.split("/", 2)[2]}': v for k, v in r.files.items() if k.startswith('skills/demo/')}
+    r.push({**gone('skills/demo', LATER), **moved})
+    h.do('install', there, 'universal')
+    check('a skill that has moved is looked for aside: there too the shell is asked once', h.code == 0 and asked(h) == 1, (h.out, asked(h)))
+    h.do('uninstall')
+    check('uninstall takes the note away', not h.root.exists(), h.out)
+    h.do('status', script=WORK / 'behind' / SCRIPT.name, env={'https_proxy': 'http://x:1'})
+    check('without the program nothing is noted', not h.root.exists(), h.out)
+
+    h, r, proxy = behind_a_proxy()
+    h.path('.profile').write_text(TRACE)
+    for name, host in ('berg', 'codeberg.org'), ('hub', 'github.com'):   # git names the source, so nothing else is asked before
+        world.repo(f'{name}/skill', {'SKILL.md': md(name, 'x')}, host=host)
+        subprocess.run(['git', 'clone', '-q', f'{world.web}{host}/{name}/skill.git', str(h.path(AGENTS, name))], check=True)
+        subprocess.run(['git', '-C', str(h.path(AGENTS, name)), 'remote', 'set-url', 'origin', f'https://{host}/{name}/skill.git'], check=True)
+    world.instead = lambda what: 'silent' if what.startswith('codeberg.org') else None
+    h.do('enable', '--all')
+    check('one skill is at a host that nothing leads to: the next one still goes by the proxy', h.code == 1 and 'Codeberg did not answer, or there is no network; through the proxy' in h.out and not h.state('berg') and h.state('hub') and asked(h) == 1, (h.out, asked(h)))
+    world.instead = None
+
+    # git
+    h, r, proxy = behind_a_proxy()
+    demo = world.repo('maker/demo', V1); clone = h.path(AGENTS, 'demo'); wipe(clone)
+    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/maker/demo.git'], check=True)
+    h.do('disable', 'demo'); h.do('enable', 'demo')
+    demo.push(V2, ago=5); proxy.through.clear()
+    h.daily()
+    check('git goes by the proxy too', (clone / 'tool.sh').exists() and h.state()['repo'] == 'maker/demo' and 'up to date' in h.do('status'), (h.out, h.state()))
+
+    # A password
+    h, r, _ = behind_a_proxy()
+    proxy = world.proxy('me:s3cret@x')
+    h.path('tmp').mkdir(); h.also = {'SHELL': '/bin/sh', 'TMPDIR': str(h.path('tmp'))}
+    with_it = f'http://me:s3cret%40x@{proxy.address}'
+    h.do('status', env={'https_proxy': with_it})
+    check('of an address with a password it is noted only that there is one', noted_proxy(h) == '-\n', noted_proxy(h))
+    said, seen = [h.out], []
+    world.hook = lambda what: seen.extend(running('s3cret'))
+    h.path('.profile').write_text(f'export https_proxy={with_it}\n')
+    fine = news(h, r); world.hook = None; said.append(h.out)
+    check('it is asked for, and works', fine and proxy.through, (h.out, h.state()))
+    h.path('.profile').unlink()
+    there = [f for f in h.dir.rglob('*') if f.is_file() and b's3cret' in f.read_bytes()]
+    check('the password is in no file afterwards, was in no list of processes, and was not said', not there and not seen and 's3cret' not in ''.join(said) and not list(h.path('tmp').iterdir()), (there, seen, said))
+    h.daily()
+    check('a shell that does not name it: it is said why nothing comes', 'GitHub did not answer, or there is no network; your terminal had a proxy with a password, which is not noted, and your shell, asked for it, did not name it' in h.do('status') and h.has(AGENTS, LATER), h.out)
+    proxy.shutdown(); proxy.server_close()
+    h.path('.profile').write_text(TRACE + f'export https_proxy={with_it}\n')
+    before = h.state(), all_in(h.path(AGENTS))
+    h.daily()
+    check('neither way leads anywhere: it is said, without the password', f'by itself: GitHub did not answer, or there is no network; through the proxy http://{proxy.address} it did not answer either' in h.do('status') and 's3cret' not in h.out + h.root.joinpath('demo/state').read_text(), h.out)
+    change = {k for k, v in h.state().items() if v != before[0][k]}
+    check('nothing else is changed, and the shell was asked once for all attempts', change <= {'day', 'error'} and all_in(h.path(AGENTS)) == before[1] and asked(h) == 1, (change, asked(h)))
+    h.do('enable', 'demo')
+    check('a command says it too', h.code == 1 and f'through the proxy http://{proxy.address} it did not answer either. Nothing was changed.' in h.out and 's3cret' not in h.out, h.out)
+
+
+@scenario
+def a_shell_that_is_asked():
+    """The files that it begins with are anybody's: whatever they do, a start goes on, and nothing is left of it."""
+    if WINDOWS:
+        return
+    # /bin/sleep: the one of the suite is over at once
+    mine = f'31{os.getpid()}'   # so many seconds: to know them by
+    hangs = f'trap "" HUP\n/bin/sleep 1{mine} &\n[ -n "$ZSH_VERSION" ] || set -m\n(/bin/sleep 2{mine} & /bin/sleep 3{mine})\n'
+    for what, text in ('hangs', hangs), ('waits for an answer', 'read answer < /dev/tty || read answer || /bin/sleep 5\n'), ('ends before it is asked', 'exit 3\n'), ('becomes another program', f'exec /bin/sleep 4{mine}\n'), \
+            ('leaves something running that keeps our output', f'/bin/sleep 5{mine} &\n'), ('leaves something whose parent has gone', f'(bash -c "set -m; /bin/sleep 8{mine} & wait" &)\n'), ('leaves a daemon', f'setsid /bin/sleep 6{mine} &\n' if shutil.which('setsid') else f'perl -MPOSIX -e "POSIX::setsid(); exec qw(/bin/sleep 6{mine})" &\n'):
+        for shell in filter(None, map(shutil.which, ('bash', 'zsh'))):
+            h, r, proxy = behind_a_proxy()
+            h.put('', {'.bash_profile': TRACE + text, '.zshrc': TRACE + text}, '')
+            h.also = {'SHELL': shell}
+            end = threading.Timer(60, lambda: subprocess.run(['pkill', '-f', f'^/bin/sleep .{mine}']))   # else a start that does hang would never come back
+            t = time.time(); end.start(); came = news(h, r); took = time.time() - t; end.cancel()
+            check(f'{os.path.basename(shell)} {what}: the noted proxy serves', came and asked(h) == 1 and took < 60, (h.state(), took))
+            left = [l for l in running(mine) if f'6{mine}' not in l]
+            check('and nothing is left of it', not left, left)
+            subprocess.run(['pkill', '-f', f'^/bin/sleep .{mine}'])
+    h, r, proxy = behind_a_proxy()
+    h.put('', {'odd': '#!/bin/sh\necho >> "$HOME/asked"; echo "unknown option $1" >&2; exit 2\n'}, ''); h.path('odd').chmod(0o755)
+    h.also = {'SHELL': str(h.path('odd'))}
+    check('a shell that understands nothing of this: the noted one serves', news(h, r) and asked(h) == 1, (h.out, h.state()))
+
+    # A person at the terminal: the shell must not take it, nor outlive the program.
+    h, r, proxy = behind_a_proxy()
+    world.catalogue = [('demo', 'maker/skills', 300)]
+    for shell in filter(None, map(shutil.which, ('bash', 'zsh'))):
+        h.put('', {f: TRACE + f'export https_proxy=http://{proxy.address}\n' for f in ('.bash_profile', '.zshrc')}, '')
+        h.also = {'SHELL': shell}; h.path('asked').unlink(missing_ok=True)
+        h.do('disable', 'demo')
+        out = h.talk('1', '1', '2')
+        check(f'in the dialogue {os.path.basename(shell)} is asked, and the terminal stays ours', h.state() and asked(h) == 1 and out.restored is True, out)
+        h.do('disable', 'demo'); h.path('asked').unlink()
+        h.put('', {f: TRACE + f'/bin/sleep 7{mine}\n' for f in ('.bash_profile', '.zshrc')}, '')
+        out = h.talk('1', when(h.path('asked'), CTRL_C))
+        check('Ctrl+C while it is asked: it goes too', asked(h) == 1 and out.code and not running(mine) and out.restored is True, (out, running(mine)))
+        h.path('asked').unlink(); h.path('tmp').mkdir(exist_ok=True)
+        h.put('', {f: f'trap "" HUP\n{TRACE}/bin/sleep 9{mine}\n/bin/sleep 9{mine}\n' for f in ('.bash_profile', '.zshrc')}, '')
+        out = h.talk('1', when(h.path('asked'), CTRL_C), when(h.path('asked'), CTRL_C), env={'TMPDIR': str(h.path('tmp'))})
+        check('and with two of them', out.code and not running(mine) and not list(h.path('tmp').iterdir()) and out.restored is True, (out, running(mine), list(h.path('tmp').iterdir())))
+
+
+@scenario
+def nobody_asks_the_shell_in_vain():
+    if WINDOWS:
+        return
+    # Here all of it can be reached directly, and yet a proxy was seen.
+    h = Home(); r = two_versions(None); h.put(AGENTS, V1); proxy = world.proxy()
+    h.do('enable', PAGE, env={'https_proxy': f'http://{proxy.address}'})
+    h.path('.profile').write_text(TRACE)
+    for what, code in ('a refusal', 429), ('that something is not there', 404), ('a fault of the host', 503):
+        world.instead = lambda what: (code, b'')
+        h.daily()
+        check(f'{what} is an answer', not asked(h), h.state())
+    once = set()
+    world.instead = lambda what: what not in once and not once.add(what) and 'silent'
+    h.daily()
+    check('so is one that comes only the second time', once and not asked(h) and h.state()['error'] == '', h.state())
+    r.push(under('skills/demo', V2), ago=5)
+    world.instead = lambda what: 'silent' if what.startswith('raw.') and not proxy.through else None
+    h.daily()
+    check('one host of several is silent: what it has comes by the proxy', h.has(AGENTS, LATER) and asked(h) == 1, (h.state(), asked(h)))
+    proxy.shutdown(); proxy.server_close(); proxy.through.clear()
+    h.path('on-sleep').write_text(': > "$HOME/slept"\n')
+    slept = lambda what: None if h.path('slept').exists() else 'silent'
+    world.instead = slept
+    h.daily()
+    check('the next attempt begins with the direct way', h.path('slept').exists() and h.state()['error'] == '' and h.state()['day'] != '2000-01-01' and asked(h) == 2, (h.state(), asked(h)))
+    h, r, proxy = behind_a_proxy()
+    h.path('on-sleep').write_text(': > "$HOME/slept"\n'); h.path('.profile').write_text(TRACE)
+    world.instead = slept
+    h.daily()
+    check('and tries the proxy again, without asking once more', h.path('slept').exists() and h.state()['error'] == '' and h.state()['day'] != '2000-01-01' and asked(h) == 1, (h.state(), asked(h)))
+    world.instead = None; h.path('asked').unlink()
+    h.also = {'all_proxy': 'http://127.0.0.1:1'}; h.do('enable', PAGE)
+    check('one that the environment names itself is the only one', h.code == 1 and not asked(h) and h.out.endswith('did not answer, or there is no network. Nothing was changed.\n'), h.out)
+    for what, env in ('where the direct way leads there', {'https_proxy': 'http://127.0.0.1:1'}), ('where no proxy was ever seen', {}):
+        h = Home(); r = two_versions(None); h.put(AGENTS, V1); h.path('.profile').write_text(TRACE)
+        h.do('enable', PAGE, env=env)
+        check(f'{what}: a version comes, and no shell was started', news(h, r) and not asked(h) and noted_proxy(h) == ''.join(v + '\n' for v in env.values()), (h.out, asked(h), noted_proxy(h)))
+    r.push(under('skills/demo', {'more.txt': 'x'})); world.instead = lambda what: 'silent'
+    h.daily(3)
+    check('nor where nothing comes and no proxy was ever seen', not asked(h) and h.state()['error'] == 'GitHub did not answer, or there is no network', h.state())
     world.instead = None
 
 
@@ -7527,6 +7783,8 @@ def names_of_programs():
 ONLY_SH = {'s, d) in comes', 'Or paste the address of the skill\'s page', 'Paste the address of the skill\'s page', 'Run this instead', 'The lines between', 'They do no harm', 'Windows has a script of its own', 'cannot write to', 'nothing can be written to',
            'delete them by hand if you like', 'is not supported', 'it works for one user', 'launchctl is missing', 'run it without sudo', 'takes them out', 'there is no place for temporary files',
            'there is no room for temporary files', 'they have been changed, or the file cannot be written to', 'whole), until the system clears it',
+           # the proxy that the shell of the person names
+           'through the proxy', 'it did not answer either', 'your terminal had a proxy with a password, which is not noted, and your shell, asked for it, did not name it',
            # what is done for the program's name
            'A link to', 'was put into', 'and a few lines at the end of', 'is called by its name', 'but your terminal does not look there, and that could not be changed', 'It can be called by its name',
            'once this folder is in your PATH', 'It cannot be called by its name, for no link to it could be put into', 'It cannot be called by its name, for something else is there under it'}
@@ -7592,6 +7850,12 @@ def both_scripts():
     here, there = names.said(sh), names.said(ps)
     check('they say the same to people, but for what is true of one system only', here - there == ONLY_SH and there - here == ONLY_PS and len(here & there) > 250,
           f'only in the sh script, or no more: {sorted((here - there) ^ ONLY_SH)}; only in the .ps1, or no more: {sorted((there - here) ^ ONLY_PS)}')
+    check('what stands behind a | in the sh script reads to the end', not list(names.leaving(sh)), list(names.leaving(sh)))
+    for line in 'x | grep -qx 1', 'x | LC_ALL=C grep -x -q 1', 'x | grep -m1 x', 'x |\n    head -n 1', 'x | { head -n 1; }', 'x | read -r d', 'x | cmp -s - y', "x | sed '1q'", "x | awk -F'\\t' -v a=1 '{ print }\n    { exit }'", \
+            'x | while read -r d; do [ -e "$d" ] || break; done', 'x | { while read -r d; do [ -e "$d" ] || exit 0; done; exit 1; }', 'x | { [ -n "$a" ] || exit 0; cat; }', 'x | { ! :; exit 0; }', 'x | (while read -r d; do for e in 1; do exit; done; done)':
+        check(f'and that check finds {line}', len(list(names.leaving(line + "\n"))) == 1, list(names.leaving(line + "\n")))
+    check('and nothing else', not list(names.leaving("x || grep -q 1 y\nx | grep -c 1\nhead -n 1 y\nx | awk '{ n++ } END { exit !n }'\nx | while read -r d; do echo 1; done; exit\nx | { while read -r d; do echo 1; done; echo 2; }; return\nx | sed 's/q/r/'\n")))
+    check('no file is given to curl to be sent: guards of a computer take that for theft', '--data-binary "$asks_git"' in sh and not re.search(r'--(data[\w-]*|form|upload-file) +"?@', re.sub(r'(?m)^ *#.*', '', sh)))
     twice = [f for s, one in ((sh, r'(?m)^(\w+)\(\)'), (ps, r'(?m)^function ([\w-]+)')) for f, n in collections.Counter(re.findall(one, s)).items() if n > 1]
     check('no function is there twice', not twice, twice)
     check('so is the version', f"\n$Version = '{VERSION}'\n" in ps)

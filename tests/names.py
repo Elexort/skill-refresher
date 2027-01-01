@@ -13,6 +13,10 @@ Its awk takes no comparison in a print but between brackets, for there a > is wh
 
 wide finds the lines that are too long to be read.
 
+leaving finds what stands behind a | in sh and may leave before it has read all: grep -q, head, cmp, read, an awk with an exit, a loop or a block with a break,
+a return or an exit. It does not look into the functions that stand there.
+Whoever still writes to it complains, where SIGPIPE is ignored.
+
 past finds what writes to the screen by a way of its own: whatever the dialogue has not counted spoils the erasing of the question before. A plain
 echo in sh it cannot tell from one whose words are caught: that one spoils the screens that terminal.py looks at."""
 import re
@@ -124,6 +128,38 @@ def kept(text):
 def unopened(text):
     for at in read(text)[2]:
         yield f'line {text.count(chr(10), 0, at) + 1}: {text[text.rfind(chr(10), 0, at) + 1:at + 1].strip()}'
+
+
+def leaving(text):
+    whole, _, _, quoted = read(text)
+    goes = r'\b(break|return|exit)\b'
+    for m in re.finditer(r'(?<!\|)\|(?!\|)\s*((?:[({]\s*|\w+=\S*\s+)*)(\w*)', whole):
+        at, word, rest = m.start(), m[2], whole[m.end():]
+        command = re.match(r'(?:\\\n|[^|;&)\n])*', rest)[0]   # with what it is told, up to the next one
+        if '{' in m[1] or '(' in m[1]:   # a block: up to its end
+            depth, end = 1, 0
+            for b in re.finditer(r'[(){}]', rest):
+                depth += 1 if b[0] in '({' else -1
+                if not depth:
+                    end = b.start()
+                    break
+            left = word in ('head', 'cmp', 'read') or bool(re.search(goes, rest[:end]))
+        elif word == 'while':
+            depth, left = 1, False
+            for w in re.finditer(r'\b(while|until|for (?=\w+(?: in\b|; *do))|done)', rest):
+                depth += -1 if w[1] == 'done' else 1
+                if not depth:
+                    left = bool(re.search(goes, rest[:w.start()]))
+                    break
+        elif word == 'grep':
+            left = bool(re.search(r' (-[a-zA-Z]*[qlm]|--(quiet|silent|max))', command))
+        elif word in ('awk', 'sed'):   # what it is told in quotes. An exit at the END of awk does no harm: by then it has read all
+            said = next((text[x:y] for x, y in quoted if x > m.end() and not re.search(r'(-F|-v \w+=) *$', whole[m.end():x - 1])), '')
+            left = bool(re.search(r'\bexit\b', re.split(r'\bEND\b', said)[0]) if word == 'awk' else re.search(r'(^|[0-9$/;{]) *q *($|[;}])', said))
+        else:
+            left = word in ('head', 'cmp', 'read')
+        if left:
+            yield f'line {text.count(chr(10), 0, at) + 1}: {text[at:text.index(chr(10), at)][:80]}'
 
 
 def compared(text):

@@ -2,6 +2,10 @@
 
 Nothing has been released yet: the versions before 1.0 are for trying out.
 
+## 0.8.1
+
+- **Updates come through a proxy too.** On macOS and Linux it is enough that your terminal knows it.
+
 ## 0.8.0
 
 - **The interactive mode keeps to one place.** Each question takes the place of the last one, and only what was done stays on the

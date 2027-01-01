@@ -19,9 +19,23 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
   begin without it: if the commit is the same as last time, or the folder's last one, there is nothing that a stranger could have changed.
 - **One question or many** (`web`, `many`; `Send-One`, `Send-Many`). Half an answer counts as none: `many` deletes what broke off, and
   `unanswered` names whatever got neither 200 nor 404. Whoever calls `many` looks there. What got no answer, or 500 and more, is asked once
-  more after two seconds. No caller repeats a question by itself; only `run` begins the whole check anew. A refusal (403, 429) is not
+  more after two seconds, and then perhaps by a proxy (below). No caller repeats a question by itself; only `run` begins the whole check anew. A refusal (403, 429) is not
   repeated. After `web` `limit` says until when the host refuses, and `why_not` tells it to a person; `many` leaves `limit` as it was, so
   its caller sets or clears it.
+- **Where nothing comes directly** (`once_more`, `take_proxy`, `ask_shell`; the sh script only, for .NET goes by the settings of Windows). The daily start does
+  not have the variables of the person's shell, so a proxy that only these name is unknown to it. Every command, but not `run`, notes in `.program/proxy` that the
+  environment names one: the address, or `-` if it holds a name or a password, which is never written down there.
+  - Only with such a note, and only if a question has twice got no answer at all, the person's shell is asked for the address of today, once in a start. If it
+    names none, the noted one is taken. The question is then asked a third time, by the proxy, and if anything comes, all goes by it from there on, git too.
+    If nothing comes, all goes directly again, until the next skill (`take_up`). Each attempt of `run` and each round of the dialogue begins anew with the direct way.
+  - `fetch` and `from_remote` look at `$TOP/way.now` by themselves (`by_proxy`), so a new question to a host needs nothing for this. They give the address to curl
+    and git as `all_proxy`, in the environment and not as an argument, for everybody can read those. Until the start ends it lies in `$TOP/proxy`, with its password if it has one, through the pauses of `run` too: in a folder that only the person can read,
+    and the files of their shell have it too. `$TOP` is `$T` even where a part of the start has a `$T` of its own, as `aside`.
+  - Where the environment itself names a proxy, curl goes by that one from the beginning, and nobody is asked. A proxy in `~/.curlrc` or in git's settings goes before ours.
+  - The files that a shell begins with are anybody's code. So it runs in a session of its own, without a terminal and without our output, for at most `SHELL_TIME`
+    seconds; then it ends, with all that it has started but for daemons that have made themselves independent. `SKILL_REFRESHER_ASKS` is set meanwhile: by it such
+    a file can tell what is going on. Keep `-ilc` in one piece: a guard of computers looks for ` -i ` (`research.md`).
+  - Each skill has a start of its own, so where nothing comes, as many shells as skills may begin at once at login.
 - **Is there no such repository?** (`no_repository`). After too many questions GitHub answers 401 to every POST of git, for repositories
   that are there too. So a 401 or 404 to a POST counts only if a GET says the same; else it is a refusal, like 429.
 - **One moment** (`moment`). The latest commit and the list of files come from different requests, and the author may push between them.
