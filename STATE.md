@@ -41,6 +41,7 @@ Decided before, on 1 January: 0.9 is not begun before they say so; what is mende
 
 ## Owed
 
+- **A pause for runs on this computer** since 15:31 on 1 January: another session of the developer needs about an hour of a quiet machine. The agents have been told: no suites, chains or containers while the file `local/quiet` exists. To do: write to that session when the runs that were going on have ended; delete the file when it says that it is done, at the latest an hour and a half after the quiet began. From then on all critics together run at most 8 processes at a time.
 - When no test is running any more: take the leftovers of broken-off tests out of the registry, the keys `HKCU\Software\sr-test-*`, each by its exact name.
 - Delete the branch `ready-for-strangers` at GitHub and here: all of it is in `main`. Not at once, a link in the conversation leads to it.
 - Rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md` and `local/test-in-wsl.sh`.
