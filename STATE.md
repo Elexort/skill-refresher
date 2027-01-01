@@ -1,6 +1,6 @@
 # State
 
-**0.8.0 is in `main`** since 1 January 2027, about noon, by the developer's word («0.8.0 можно отправлять после тестов»). No release, no tag, no announcement. Before that it had passed the whole suites on Windows, in WSL with the shell and awk of macOS (1993), and
+**0.8.0 is in `main`** since 1 January 2027, 12:02 (`42db2c2`), by the developer's word («0.8.0 можно отправлять после тестов»). No release, no tag, no announcement. Before that it had passed the whole suites on Windows, in WSL with the shell and awk of macOS (1993), and
 GitHub's run 53103209068 on all systems, README's commands with Windows Defender on too. Before it everything was 0.7.0 (`9999de4`).
 
 **In progress** (0.8.1; the branch `next`, in this checkout):
@@ -22,9 +22,11 @@ Decided on 1 January: 0.9 is not begun before they say so; what is mended goes o
 
 ## To look at
 
-- GitHub's run on `main`, README's commands against the 0.8.0 that is there now.
-- From 3 January, noon: whether 0.8.0 has come to the developer's computer by itself (they have 0.7.0, unless they have started 0.8.0 from this checkout; `docs/testing.md` says how). Read only.
+- GitHub's run on `main` (53110463232), README's commands against the 0.8.0 that is there now.
+- From 3 January, 12:02, or a day later if the start at noon came a minute too early: whether 0.8.0 has come to the developer's computer by itself (they have 0.7.0, unless they have started 0.8.0 from this checkout; `docs/testing.md` says how). Read only.
 
 ## Owed
 
+- Tell the developer how GitHub's run on `main` ended.
+- Delete the branch `ready-for-strangers` at GitHub and here: all of it is in `main`. Not at once, a link in the conversation leads to it.
 - Rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md` and `local/test-in-wsl.sh`.
