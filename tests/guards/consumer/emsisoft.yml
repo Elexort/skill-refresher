@@ -1,0 +1,31 @@
+# Emsisoft's scanner over the files of ours.ps1, Windows 11 on ARM only (on a server its command line wants another licence). Starting it accepts Emsisoft's licence.
+# How to repeat: a branch of the name below, with this file and its helpers from this folder in .github/workflows, without test.yml.
+name: try-av-emsisoft
+on:
+  push:
+    branches: [try-av-emsisoft]
+permissions:
+  contents: read
+jobs:
+  emsisoft:
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: .\.github\workflows\ours.ps1
+      - name: scan
+        shell: powershell
+        timeout-minutes: 22
+        run: |
+          New-Item -ItemType Directory C:\d, C:\t -Force | Out-Null
+          curl.exe -sSL -w '%{http_code} %{size_download}' -o C:\d\eek.exe https://dl.emsisoft.com/EmsisoftEmergencyKit.exe
+          $s = Get-AuthenticodeSignature C:\d\eek.exe; " $($s.Status) $($s.SignerCertificate.Subject) $((Get-Item C:\d\eek.exe).VersionInfo.FileVersion)"; if ($s.Status -ne 'Valid') { exit 1 }
+          7z x -y -oC:\EEK C:\d\eek.exe | Select-Object -Last 8
+          $a = (Get-ChildItem C:\EEK -Recurse -Filter a2cmd.exe | Sort-Object { $_.FullName -notmatch '64' })[0]; "$($a.FullName) $($a.VersionInfo.FileVersion)"; Get-ChildItem C:\EEK -Recurse -Include *eula*, *licen* | ForEach-Object { "$($_.Length) $($_.FullName)"; Copy-Item $_.FullName C:\t }
+          & $a.FullName /u 2>&1 | Select-Object -Last 15
+          foreach ($f in 'C:\control', 'C:\ours') { "==== $f"; & $a.FullName "/f=$f" /pup /a /n "/l=C:\t\$(Split-Path $f -Leaf).txt" 2>&1 | Select-Object -Last 40; "exit $LASTEXITCODE" }
+          "still there: $(Get-ChildItem C:\ours, C:\control -Recurse -File -Force | Measure-Object | ForEach-Object Count)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: emsisoft, path: 'C:\t' }

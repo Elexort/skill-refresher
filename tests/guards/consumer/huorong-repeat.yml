@@ -1,0 +1,63 @@
+# How often Huorong's scan of scripts makes PowerShell break down: many starts with it off, then on, then Windows's own record of the crashes. `repeat.py on 80` in place of `repeat.py on` compares ours with harmless scripts of several sizes. One job at a time (huorong.yml).
+# How to repeat: a branch of the name below, with this file and its helpers from this folder in .github/workflows, without test.yml.
+name: try-av-huorong
+on:
+  push:
+    branches: [try-av-huorong]
+permissions:
+  contents: read
+jobs:
+  huorong:
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: install
+        shell: powershell
+        timeout-minutes: 12
+        run: |
+          . .\.github\workflows\ui.ps1; New-Item -ItemType Directory C:\d -Force | Out-Null
+          curl.exe -sSL --retry 3 --retry-all-errors --connect-timeout 20 --speed-limit 50000 --speed-time 30 -w '%{http_code} %{size_download} %{url_effective}' -o C:\d\hr.exe 'https://www.huorong.cn/product/downloadHr60.php?pro=hr60&plat=arm64UrlAll'
+          $s = Get-AuthenticodeSignature C:\d\hr.exe; " $($s.Status) $($s.SignerCertificate.Subject) $((Get-Item C:\d\hr.exe).VersionInfo.FileVersion)"
+          if ($s.Status -ne 'Valid') { exit 1 }
+          Clear-Screen11; Start-Sleep 6; Send-Text '{ESC}'; Start-Process C:\d\hr.exe; Start-Sleep 12; Send-Text '{ESC}'; Start-Sleep 1; Shot start1
+          function In($Exe, $Size, $X, $Y) { python -X utf8 .github\workflows\antivirus.py click $Exe $Size $X $Y; Start-Sleep 4 }; python -X utf8 .github\workflows\antivirus.py
+          In hr.exe 676 330 256; foreach ($i in 1..12) { Start-Sleep 10; if ((Get-Service HipsDaemon -ErrorAction SilentlyContinue).Status -eq 'Running') { break } }; Start-Sleep 25; Shot installed
+          if ((Get-Service HipsDaemon -ErrorAction SilentlyContinue).Status -ne 'Running') { exit 1 }
+          Start-Process 'C:\Program Files\Huorong\Sysdiag\bin\HipsMain.exe'; Start-Sleep 12; python -X utf8 .github\workflows\antivirus.py; Shot main1
+      - name: repeat, script scan off
+        shell: cmd
+        timeout-minutes: 20
+        env: { PYTHONUTF8: 1 }
+        run: python .github\workflows\repeat.py off
+      - name: script scan on
+        shell: powershell
+        timeout-minutes: 5
+        run: |
+          . .\.github\workflows\ui.ps1
+          function In($Exe, $Size, $X, $Y) { python -X utf8 .github\workflows\antivirus.py click $Exe $Size $X $Y; Start-Sleep 4 }
+          Start-Process 'C:\Program Files\Huorong\Sysdiag\bin\HipsMain.exe'; Start-Sleep 8
+          In HipsMain.exe 916 48 196; In HipsMain.exe 476 386 221; Shot shield; In HipsMain.exe 916 848 195; In HRConfig.exe 976 288 262; In HRConfig.exe 976 288 610; Get-Process wsl, WindowsTerminal -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1; Shot strict; python -X utf8 .github\workflows\antivirus.py; Start-Sleep 15; Get-Process wsl, WindowsTerminal -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1; Shot strict2
+          Get-CimInstance -Namespace root/SecurityCenter2 AntiVirusProduct | ForEach-Object { "registered: $($_.displayName) $('{0:x}' -f $_.productState)" }
+          reg query HKLM\SOFTWARE\Microsoft\AMSI /s; Get-ChildItem C:\ProgramData\Huorong, 'C:\Program Files\Huorong' -Recurse -File -ErrorAction SilentlyContinue | Where-Object Name -match amsi | ForEach-Object FullName; reg query HKLM\SOFTWARE\WOW6432Node\Microsoft\AMSI\Providers
+          fltmc; Get-Process Hips*, MsMp*, wsctrl* -ErrorAction SilentlyContinue | ForEach-Object { "process $($_.Name)" }; $global:LASTEXITCODE = 0
+      - name: AMSI asked directly
+        shell: powershell
+        timeout-minutes: 3
+        run: .\.github\workflows\amsi.ps1
+      - name: repeat, script scan on
+        shell: cmd
+        timeout-minutes: 20
+        env: { PYTHONUTF8: 1 }
+        run: python .github\workflows\repeat.py on
+      - name: what Windows wrote about the crashes
+        if: always()
+        shell: powershell
+        timeout-minutes: 3
+        run: |
+          $e = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1001, 1026 } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'powershell' }
+          "events: $(@($e).Count)"; $e | Group-Object { ($_.Message -split "`n" | Where-Object { $_ -match 'module name|Exception code|Exception Info|offset' }) -join ' ' -replace '\s+', ' ' } | ForEach-Object { "EVENT`t$($_.Count)`t$($_.Name)" }
+          $e | Where-Object Id -in 1000, 1026 | Select-Object -First 4 | ForEach-Object { "-----"; $_.Message }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: huorong, path: 'C:\t' }

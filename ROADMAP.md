@@ -10,11 +10,6 @@ tool and is renewed with it.
 If the program often says that nobody could be chosen because of a collection with too many files: such a one matters only if its repository is
 older than the time since when the found one has had the skill. For a source that gave no answer this is done already.
 
-## antiviruses
-
-The developer's word of 1 January 2027: «Антивирусы надо проверить повнимательнее, мы не хотим попасть под ложные срабатывания». Measured and mended what the guards of Windows and of companies minded (`work/antiviruses/report.md`; what holds for long: `docs/research.md`, "Guards"). Left: what the free antiviruses for people at home say
-(`work/antiviruses/consumer/`), and what the developer may bring from virustotal.com.
-
 ## proxy
 
 Version 0.8.1, macOS and Linux. Where the internet is reached only through a proxy, the scheduler starts the program without the shell's variables: a skill can be enabled and is never updated, and nobody is told. The developer's idea of 1 January 2027: the
@@ -56,6 +51,8 @@ From 1.0 on a tag for each version, and a test that begins with the script and t
 to `main` that changes a script is an update for everybody who has the program: agree with the developer how work is kept away
 from `main` until it is accepted. Look at `npx skills` once more (`work/release/competitors/competitors.md`): its wait is out since 1.13.0 (29 December 2026),
 switched off by default, and nothing in it starts by itself; if it learns that too, discuss with the developer whether releasing still makes sense.
+Guards of a computer (`work/release/guards/`): measure them again with the version that is to go out (`docs/testing.md`, "Guards"). Then, each only with the developer's word, for it goes out in their name: ask Elastic and Sigma for an exception for the form of our task; tell Huorong that its scan of scripts crashes PowerShell (`tests/guards/consumer/repeat.py`
+shows it with a harmless script); whether a signature for the script is worth it.
 Topics for the repository. README says that the commands and flags in it go on working in all of 1.x.
 README in Russian, for the developer to read whenever it changes: `work/release/readme/readme-ru.md`.
 **The name has to be settled before it**, for authors will copy the command with the address into their pages. The developer's conditions: short; it begins with the word that comes to mind first in a terminal, `skill`, and Tab offers the rest; not like all the others; no hint that something has to be pressed.

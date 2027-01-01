@@ -1,5 +1,7 @@
 # What the guards of a computer make of skill-refresher
 
+*Of its proposals 1 to 6 are done (0.8.1); 7 and 8 wait for the release (`ROADMAP.md`). What measures lies in `tests/guards/`, what holds for long in `docs/research.md`, "Guards".*
+
 Since then `defender.yml`, `control.yml`, `rules.yml`, `unix.yml` and all of `rules/` lie in `tests/guards/`; `workflows/` has the two that are not needed again.
 
 Measured on 1 January 2027 with 0.7.0 and 0.8.0 (0.8.0 came into `main` meanwhile; the places that matter are the same in both). Nothing of the program was changed. What others have met: `others.md`. What can be tried with each other

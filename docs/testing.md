@@ -64,6 +64,8 @@ Whether an antivirus, or what companies have besides, minds the program. What is
   - `control.yml`: Smart App Control, App Control, AppLocker, the execution policies; when what the program says under a restriction is changed.
   - `rules.yml`, `unix.yml`: the program's life on a machine that logs everything. `again.sh` then holds the logs, and our files, against the public rules (Sigma, Elastic, YARA) and ClamAV, in WSL. Before a release, or when a word of the command from the web, the
     task or a starter changes: with the old and the new form beside each other. The rules change slowly: only what is new matters.
+  - `consumer/`: Huorong, ESET Online Scanner and Emsisoft's scanner, each a workflow with its helpers. Running one accepts its licence: only with the developer's word, and only on GitHub's machines. "Nothing found" counts only if the same scan has found the test virus: ESET says "No threats
+    found" also when nothing was chosen. Huorong does not look at scripts until its option is switched on, and then knows the test virus only as the whole text of a script.
 
 ## A person at the terminal
 

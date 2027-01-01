@@ -1,0 +1,39 @@
+# ESET Online Scanner over the files of ours.ps1, by pressing its buttons, "Accept" among them: that accepts ESET's licence. A result only if it reports 2 detections: "No threats found" means that nothing was chosen.
+# How to repeat: a branch of the name below, with this file and its helpers from this folder in .github/workflows, without test.yml.
+name: try-av-eset
+on:
+  push:
+    branches: [try-av-eset]
+permissions:
+  contents: read
+jobs:
+  eset:
+    runs-on: ${{ matrix.os }}
+    strategy: { fail-fast: false, matrix: { os: [windows-2025] } }
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: .\.github\workflows\ours.ps1
+      - shell: powershell
+        run: |
+          . .\.github\workflows\ui.ps1; New-Item -ItemType Directory C:\d | Out-Null
+          curl.exe -sSL -o C:\d\eos.exe https://download.eset.com/com/eset/tools/online_scanner/latest/esetonlinescanner_nt64.exe
+          $s = Get-AuthenticodeSignature C:\d\eos.exe; "$($s.Status) $($s.SignerCertificate.Subject) $((Get-Item C:\d\eos.exe).VersionInfo.FileVersion)"
+          Start-Process C:\d\eos.exe; Start-Sleep 25; $w = 'ESET|eos'; News $w
+          Press '^Get started' $w; Start-Sleep 6; News $w; Shot terms; Texts $w | Select-Object -First 1 | Set-Content C:\t\terms.txt -Encoding utf8
+          Press '^(I )?Accept' $w; Start-Sleep 8; News $w; Shot a1
+          Press '^No thanks' $w; Start-Sleep 2; Press '^Disable feedback' $w; Start-Sleep 2; Press '^Continue' $w; Start-Sleep 5; News $w
+          New-Item -ItemType Directory 'C:\!both' | Out-Null; Move-Item C:\control, C:\ours 'C:\!both'
+          Press '^Custom scan' $w; Start-Sleep 6
+          foreach ($y in 271, 292, 313, 334) { Click 144 $y; Start-Sleep 1 }; Click 128 313; Start-Sleep 3; Shot b2; Click 161 334; Start-Sleep 2; Shot b3
+          Click 842 602; Start-Sleep 6; News $w; Shot b4
+          Press '^Enable ESET to detect' $w; Start-Sleep 1; News $w
+          Press '^Start scan' $w; $n = 0
+          foreach ($i in 1..40) { Start-Sleep 12; News $w | Where-Object { $_ -notmatch 'Text \| [A-Z]:\\' }; if ($i % 5 -eq 1) { Shot "scan$i" }; if ($i -gt 4 -and -not (Tree $w | Where-Object { $_ -match '^Text \| (Custom scan in progress|Getting ready|System is)' })) { break } }
+          Shot end1; Press '^View detailed' $w; Start-Sleep 4; News $w; Shot end2
+          "left: "; Get-ChildItem 'C:\!both' -Recurse -File -Force | ForEach-Object { "$($_.Length) $($_.FullName)" }
+          Get-ChildItem "$env:LOCALAPPDATA\ESET", "$env:TEMP", 'C:\ProgramData\ESET' -Recurse -File -ErrorAction SilentlyContinue | Where-Object Name -match 'log|\.txt|quar|\.xml' | Where-Object FullName -match 'eset' | ForEach-Object { "$($_.Length) $($_.FullName)"; Copy-Item $_.FullName C:\t -ErrorAction SilentlyContinue }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'eset-${{ matrix.os }}', path: 'C:\t' }

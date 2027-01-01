@@ -4,9 +4,8 @@
 GitHub's run 53103209068 on all systems, README's commands with Windows Defender on too; the same suites on `main` (53110463232) passed on all systems as well. Before it everything was 0.7.0 (`9999de4`).
 
 **In progress** (0.8.1; the branch `next`, in this checkout):
-- `antiviruses`: measured (`work/antiviruses/report.md`), and what follows from it done, accepted and merged into `next` on 1 January, 15:59: `RemoteSigned` in place of `Bypass`, a plain sentence where PowerShell is restricted, the job `defender` stricter, on a real Windows 11 (ARM) too and every Monday by itself (only once it is on `main`). GitHub's run 53127603522 of the branch had passed.
-  Raw data to measure again: WSL's `/tmp/av` (1.4 GB).
-  **Free consumer antiviruses on GitHub's machines**: an agent (Opus) in charge since 1 January, 13:20. Brief: `work/antiviruses/consumer/brief.md`; it ends with `report.md` beside it, commits on `next` and does not push. What a licence forbids to publish it says in its last message only.
+- **The guards of a computer**: closed on 1 January. What was mended is merged (GitHub's run 53127603522 of the branch had passed); three antiviruses for people at home have nothing against the program; what is left for the release stands in `ROADMAP.md`, `release`. Raw data to measure again: WSL's `/tmp/av` (1.4 GB). The whole report on the antiviruses for people at home, with the licences
+  accepted: `local/guards/consumer-report.md`. If the developer brings a result from VirusTotal: take it into account; **which engine said what must not go into the repository**.
 - `proxy`: done, accepted and merged into `next` on 1 January, 15:50; suites in WSL with both shells, ten groups of chains and GitHub's run 53126304013 have passed. Left: the lines for README (below, they wait for the developer's word), then close the item in `ROADMAP.md` and delete `work/proxy/`. **The whole suites have to run once more on `next`**, which has both now: GitHub's run since 1 January, 15:59; here on Windows and in WSL (both shells) when the pause is over.
   Decided by the lead: a proxy's password may lie in the start's own temporary folder until the start ends (only the person can read it; their shell's files have it too).
 
