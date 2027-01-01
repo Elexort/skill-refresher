@@ -814,12 +814,19 @@ locate() {   # locate HASHES [FOLDER]: sets path to where the skill is now. 1: i
 by_name() {   # by_name [free]: those folders of $T/all into $T/both whose SKILL.md had the skill's name inside before the days of the wait. 2: no answer
     : > "$T/both"; before "$1" || return 2; [ -n "$old" ] || return 0
     grep -E '[ /]SKILL\.md$' "$T/all" | cut -c49- > "$T/names"
-    n=100000; rm -f "${T:?}"/v1*; while read -r p; do n=$((n + 1)); echo "v$n $(raw "$old" "$p")"; done < "$T/names" > "$T/get"
+    n=100000; rm -f "${T:?}"/v1*; while IFS= read -r p; do n=$((n + 1)); echo "v$n $(raw "$old" "$p")"; done < "$T/names" > "$T/get"
     many 20; [ -z "$(unanswered)" ] || { limit=; return 2; }
-    n=100000
-    while read -r p; do n=$((n + 1)); [ "$(inner_name "$T/v$n")" != "$skill" ] || { p=${p%SKILL.md}; printf '%s\n' "${p%/}"; }; done < "$T/names" > "$T/both"
+    n=100000 in_small=$(printf %s "$skill" | tr A-Z a-z)
+    while IFS= read -r p; do
+        n=$((n + 1)); [ "$(inner_name "$T/v$n" | tr A-Z a-z)" = "$in_small" ] || continue
+        p=${p%SKILL.md}; printf '%s\n' "${p%/}"
+    done < "$T/names" > "$T/both"
 }
-inner_name() { sed -n '1,30s/^name: *["'\'']*\([^"'\'' ]*\).*/\1/p' "$1" 2>/dev/null | tr -d '\r' | first_line; }
+# inner_name FILE: the name in the head of a SKILL.md, the whole of it: whether it can be the name of a folder is for whoever asks (named)
+inner_name() {
+    tr -d '\r' 2>/dev/null < "$1" | sed -n '1,30s/^name:[[:blank:]]*//p' | first_line |
+        sed -e "s/^\([\"']\)\([^\"']*\)\1.*/\2/" -e t -e 's/[[:blank:]]#.*//' -e 's/[[:blank:]]*$//'
+}
 
 understand() {   # understand ADDRESS: sets host, repo and ref, "branch/folder"; says what is wrong with it
     a=${1%%[?#]*}; a=${a#*://}; host=${a%%/*}; a=${host##*@}${a#"$host"}; a=${a#www.}; while [ "$a" != "${a%/}" ]; do a=${a%/}; done
@@ -847,12 +854,14 @@ recorded() {   # recorded FOLDER
     elif [ -e "$1/.git" ]; then
         ! git_works || e=$(clone_git "$1" config remote.origin.url)
     else
-        e=$(json '@ sourceUrl skillPath' 2>/dev/null < "$HOME/.agents/.skill-lock.json" | awk -F'\t' -v n="$skill" '$1 == n && !found++ { print $2 "\t" $3 }')
-        path=${e#*	}; path=${path%SKILL.md}; path=${path%/} e=${e%%	*}
+        e=$(installer_says sourceUrl) path=$(installer_says skillPath); path=${path%SKILL.md}; path=${path%/}
     fi
     [ -n "$e" ] || return 1
     e=$(printf %s "$e" | sed 's,^\([a-z]*://\)[^/@]*@,\1,')   # there may be a password in it, and it is shown
     understand "$(printf %s "$e" | as_page)" >/dev/null || { elsewhere=$e; return 2; }
+}
+installer_says() {   # installer_says KEY: what npx skills has written down of the skill in hand; nothing if it has not
+    json "@ $1" 2>/dev/null < "$HOME/.agents/.skill-lock.json" | awk -F'\t' -v n="$skill" '$1 == n && !found++ { print $2 }'
 }
 record() { sed -n "2,/^---/s/^ *$2: *//p" "$1/SKILL.md" 2>/dev/null | tr -d "\r\"'" | first_line; }
 
@@ -1080,20 +1089,23 @@ sift() {   # proves those of $T/maybe. 2: no answer, GitHub's limit of requests 
             fi
             echo "$row $path" >> "$T/$f"; continue
         fi
-        proved "$wanted"; found=$?; [ $found != 1 ] || { other_folders; found=$?; }
-        case $found in
+        proved "$wanted"; proof_is=$?; [ $proof_is != 1 ] || { other_folders "$wanted"; proof_is=$?; }
+        case $proof_is in
             0) echo "$row $path" >> "$T/proved" ;;
             1) echo "$row $path" >> "$T/similar" ;;
             2) [ -z "$limit" ] || [ "$host" != github.com ] || return 2; hush "$row" ;;
         esac
     done 3< "$T/maybe"
 }
-other_folders() {   # does the repository keep the skill in other folders too, one of them with this text? 1: no, 2: no answer
+# other_folders HASHES: does the repository of $T/all keep the skill in other folders of its name too, or is it at the root, whose name is the
+# repository's, and had one of them this text? Sets path and hit. 1: no, 2: no answer
+other_folders() {
     main_folder=$path
-    ranked "$T/all" "$wanted" '' "/$path" | grep '^[13] ' | cut -d' ' -f3- | cut -c2- | first_line 5 > "$T/others"
+    ranked "$T/all" "$1" '' "/$path" > "$T/ranked"
+    { grep '^[13] ' "$T/ranked" | first_line 5; grep '^4 1 /$' "$T/ranked"; } | cut -d' ' -f3- | cut -c2- > "$T/others"
     while IFS= read -r path <&7; do
-        past=$(past_of); [ -f "$past" ] || { begin && further "$wanted"; [ $? != 2 ] || return 2; }
-        ! in_past "$wanted" || return 0
+        past=$(past_of); [ -f "$past" ] || { begin && further "$1"; [ $? != 2 ] || return 2; }
+        ! in_past "$1" || return 0
     done 7< "$T/others"
     path=$main_folder; return 1
 }
@@ -1107,7 +1119,7 @@ take() {   # take ROW: makes it the source
     read -r _ _ _ born fork link host repo path <<END
 $1
 END
-    id= created= branch= host_now=
+    id= created= branch= commit= host_now=
 }
 
 # ---- The choice among the proved sources. Whoever was the first to show this very version of SKILL.md, if the same
@@ -1288,7 +1300,7 @@ had_then() {
 # looks where the folder was before, if that can matter: only a repository older than the first one's folder can have been earlier. 0: found
 # something, 1: nothing, 2: no answer
 follow() {
-    found=1; seq_of "$T/pool" | claims version > "$T/v"
+    news=1; seq_of "$T/pool" | claims version > "$T/v"
     while read -r i since until last <&3; do
         take "$(sed -n "${i}p" "$T/pool")"; ! grep -qxF "$host/$repo" "$T/followed" || continue
         age=$(((now - born) / 60))
@@ -1298,9 +1310,9 @@ follow() {
         fi
         echo "$host/$repo" >> "$T/followed"; past=$(past_of) count=$(wc -l < "$past")
         while :; do further "$wanted"; case $? in 1) break ;; 2) return 2 ;; esac; done
-        [ "$(wc -l < "$past")" -eq "$count" ] || found=0
+        [ "$(wc -l < "$past")" -eq "$count" ] || news=0
     done 3< "$T/v"
-    return $found
+    return $news
 }
 seq_of() { awk '{ print NR }' "$1"; }
 # young_branch NUMBER STATE: a branch made anew answers with its first state too: is it younger than it seems? 1: yes,
@@ -3078,13 +3090,15 @@ find_given() {
         there=$within; moved; case $? in 0) path=$there there=; return 0 ;; 2) not_told; return ;; esac; return 1; }
     read -r best _ path < "$T/ranked"; path=${path#/}; [ "$best" -gt 2 ] || return 0
     equals "$best"
+    # Beside a folder of its name there may be the skill at the root, for the repository may have another name.
+    at_root=; [ "$best" = 4 ] || ! grep -q '^4 1 /$' "$T/ranked" || at_root=1
     if [ "$best" = 3 ]; then
         ! grep -qxF "$within" "$T/both" || path=$within
-        [ "$path" != "$within" ] && several "$T/both" || return 0
+        [ "$path" != "$within" ] && { [ -n "$at_root" ] || several "$T/both"; } || return 0
     fi
     # Which of them has ever had this text?
     if [ "$best" = 3 ] || [ "$(wc -l < "$T/both")" -le 5 ]; then
-        head -n 5 "$T/both" > "$T/look"
+        { head -n 5 "$T/both"; [ -z "$at_root" ] || echo; } > "$T/look"
         while IFS= read -r path <&4; do proved "$wanted"; case $? in 0) return 0 ;; 2) not_told; return ;; esac; done 4< "$T/look"
     fi
     [ "$best" = 3 ] || by_name || { not_told; return; }   # the folder may have another name than the skill
@@ -3460,6 +3474,7 @@ texts_of_it() {
         case $was in ok|new|all) ! cp "$d/SKILL.md" "$T/skill.md.$text_no" 2>/dev/null || text_no=$((text_no + 1)) ;; esac
     done < "$T/dir"
     # with a copy from there the latest one may have to wait
+    [ $text_no -gt 0 ] || [ -s "$T/skill.md" ] || [ -n "$commit" ] || refs || return 2
     [ $text_no -gt 0 ] || [ -s "$T/skill.md" ] || web "$T/skill.md" "$(raw "$commit" "${path:+$path/}SKILL.md")" || return 2
 }
 # for the answer: whose are the copies that give way, as far as it is written down here? Into $T/before "whose<TAB>folder<TAB>words", and of
@@ -3812,7 +3827,8 @@ from_record() {   # what is written down, if the copy is from there. 1: nothing,
     recorded "$copy" || return 1
     [ ! -e "$copy/.git" ] || return 0
     hint=$path; locate "$all" "$hint"; case $? in
-        0) [ -z "$from_gh" ] || return 0; proved "$all"; case $? in 0) return 0 ;; 2) return 2 ;; esac; return 5 ;;
+        0) [ -z "$from_gh" ] || return 0; proved "$all"; proof_is=$?; [ $proof_is != 1 ] || { other_folders "$all"; proof_is=$?; }
+            case $proof_is in 0|2) return $proof_is ;; esac; return 5 ;;
         1) gone_from=$(label) ;;
         2) case $code in 404) ;; *) return 2 ;; esac ;;
     esac

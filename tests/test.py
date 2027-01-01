@@ -3278,6 +3278,117 @@ def where_from():
     check('install replaces it, without a question, and says so', h.code == 0 and '> ' not in h.out and 'one changed by hand. Now in ' in h.out and h.has(AGENTS, LATER), h.out)
 
 
+@scenario
+def where_from_when_it_is_not_plain():
+    """The name in a SKILL.md, the root of a repository, and what an installer has written down only in part."""
+    def called(line, other=None):
+        h, r = Home(), world.repo('maker/skills', under('skills/code-review', {**V1, 'SKILL.md': V1['SKILL.md'].replace('name: demo', line)}))
+        h.path(AGENTS).mkdir(parents=True)
+        if other:
+            h.put(AGENTS, {'SKILL.md': md(other, 'quite', 'another')}, other)
+        h.do('install', PAGE.replace('demo', 'code-review'), 'universal')
+        return h
+    h = called('name: Code Review', 'Code')
+    check('a name of two words is no folder\'s: the name of the folder is taken, and another skill by the first word stays', h.code == 0 and bool(h.state('code-review'))
+          and h.path(AGENTS, 'code-review/SKILL.md').exists() and not h.moved() and not h.state('Code'), h.out)
+    for line, name in ('name: "other"', 'other'), ("name: 'other'  # the name", 'other'), ('name:   other   ', 'other'), ('name: other # short', 'other'), ('name: "Code Review"', 'code-review'), ('name: other: more', 'code-review'), \
+            ('name: "other # more"', 'code-review'), ('name:', 'code-review'), ('title: x', 'code-review'):
+        h = called(line)
+        check(f'{line}: {name}', h.code == 0 and bool(h.state(name)) and h.path(AGENTS, name, 'SKILL.md').exists(), h.out)
+
+    # The author moves it to a folder of another name, and the name inside is spelled with a capital.
+    h, r = Home(), two_versions(None)
+    h.put(AGENTS, V1)
+    h.do('enable', PAGE)
+    r.push({**under('skills/demo', {k: None for k in V1}), **under('other/thing', {'SKILL.md': md('Demo', 'quite', 'another', 'text')})}, dated=5)
+    h.daily()
+    h.daily(2.1)
+    check('the name inside is compared without regard to the case of its letters', h.state()['path'] == 'other/thing' and h.has(AGENTS, {'SKILL.md': md('Demo', 'quite', 'another', 'text')}), (h.do('status'), h.state()))
+
+    # The skill is the whole repository, which has another name, and keeps another text under the skill's name too.
+    def whole(beside=True):
+        h = Home()
+        r = world.repo('maker/demo-tool', V1)
+        r.push({**V2, **(under('.claude/skills/demo', {'SKILL.md': md('demo', 'how', 'to', 'work', 'on', 'this')}) if beside else {})}, ago=40)
+        world.catalogue = [('demo', 'maker/demo-tool', 300)]
+        h.put(AGENTS, V1)
+        return h
+    for beside in False, True:
+        h = whole(beside)
+        h.do('enable', 'demo')
+        check(f'a skill at the root of a repository of another name{", beside a folder of the skill\'s name" * beside}', h.code == 0 and h.state()['path'] == '' and h.has(AGENTS, LATER), h.out)
+    h = whole()
+    out = h.talk('1', '1', '2')
+    check('the dialogue finds it too', h.state() and h.state()['path'] == '' and h.has(AGENTS, LATER), out)
+    h = whole()
+    world.catalogue = []
+    out = h.talk('1', 'https://github.com/maker/demo-tool', '1', '2')
+    check('and by the address of the repository', h.state() and h.state()['path'] == '' and 'It fits: GitHub: maker/demo-tool\n' in out, out)
+    out = h.talk('1', '2')
+    h = whole()
+    world.catalogue = []
+    out = h.talk('1', 'https://github.com/maker/demo-tool/tree/main/.claude/skills/demo', ESC)
+    check('but the folder in the address is the one that is meant', 'It fits: GitHub: maker/demo-tool, folder .claude/skills/demo\n' in out, out)
+
+    # Two folders with the same text, whose paths are as long.
+    h = Home()
+    world.repo('maker/skills', {**under('x/B/demo', V1), **under('x/a/demo', V1)})
+    world.catalogue = [('demo', 'maker/skills', 300)]
+    h.put(AGENTS, V1)
+    h.do('enable', 'demo')
+    check('of two that fit equally well the first by its bytes, on every system', h.code == 0 and h.state()['path'] == 'x/B/demo', (h.out, h.state()))
+
+    # The record of an installer.
+    def noted(**entry):
+        h, r = Home(), two_versions(5)
+        h.put(AGENTS, V1)
+        h.path('.agents/.skill-lock.json').write_text(json.dumps({'version': 3, 'skills': {'other': {'sourceUrl': 'https://github.com/a/b.git', 'skillPath': 'SKILL.md'}, 'demo': entry}}))
+        return h
+    h = noted(sourceUrl='https://github.com/maker/skills.git')
+    h.do('enable', 'demo')
+    check('an installer\'s record without a path: the folder is found in the repository that it names', h.code == 0 and h.state()['path'] == 'skills/demo' and h.has(AGENTS, LATER) and not any('skills.sh' in a for a in world.asked), h.out)
+    h = noted(skillPath='skills/demo/SKILL.md')
+    h.do('enable', 'demo')
+    check('one without an address is none', h.code == 1 and any('skills.sh' in a for a in world.asked), h.out)
+    h = noted(sourceUrl='https://github.com/maker/tool.git')
+    world.repo('maker/tool', V1).push({**V2, **under('.claude/skills/demo', {'SKILL.md': md('demo', 'how', 'to', 'work', 'on', 'this')})}, ago=40)
+    h.do('enable', 'demo')
+    check('and the root of that repository counts as well', h.code == 0 and h.state()['repo'] == 'maker/tool' and h.state()['path'] == '' and h.has(AGENTS, LATER), h.out)
+
+
+@scenario
+def the_dialogue_without_a_certain_source():
+    """What one skill has left behind when it is looked for does not get in the way of the next question."""
+    mine, other = {'SKILL.md': md('demo', 'mine', 'a')}, {'SKILL.md': md('demo', 'mine', 'b', 'c')}
+
+    def once_had(name, *texts):   # it had them in another folder than the one of the skill that it has now
+        r = world.repo(name, under('skills/demo', {'SKILL.md': md('demo', 'of', name)}), age=90)
+        for text in texts:
+            r.push(under('demo', text), ago=50)
+            r.push({'demo/SKILL.md': None}, ago=50)
+        world.catalogue.append(('demo', name, 70))
+    for row, name in ('1', 'copy/cat'), ('2', 'maker/skills'):
+        h = Home()
+        once_had('maker/skills', mine)
+        once_had('copy/cat', mine)
+        h.put(AGENTS, mine)
+        out = h.talk('1', row, '1', '0')
+        check(f'of two that are only similar number {row} is chosen: it is asked for its own text, and the next question comes',
+              f'{row}) GitHub: {name}' in out and 'did not answer' not in out and 'Where to install demo' in out and h.state() and h.state()['repo'] == name, out)
+
+    # Written down is one that never had this text, and there are two different copies.
+    h = Home()
+    world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'x')}))
+    once_had('copy/cat', mine, other)
+    h.put(AGENTS, mine)
+    h.put(CLAUDE, other)
+    h.path('.agents/.skill-lock.json').write_text(json.dumps({'skills': {'demo': {'sourceUrl': 'https://github.com/maker/skills.git', 'skillPath': 'skills/demo/SKILL.md'}}}))
+    before = set(WORK.iterdir())
+    out = h.talk('1')
+    check('one that is written down and never had this text: the question about the programs comes', 'demo will be updated from GitHub: maker/skills' in out and 'Where to install demo' in out, out)
+    check('and nothing is written into the current folder', set(WORK.iterdir()) - before <= {WORK / 'said'}, set(WORK.iterdir()) - before)
+
+
 # ---- A skill that its author moves ----
 def on(files=V1, folder='skills/demo', more={'README.md': 'x'}, **add):
     """The skill is on and up to date."""

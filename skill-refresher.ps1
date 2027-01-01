@@ -862,16 +862,18 @@ function Find-Proof($Hashes) {
 # 0, Known; 1, the same file in a folder of the skill's name, for the root that of the repository; 2, the same file; 3, a folder of its name; 4, any other.
 # What is taken of several that fit equally well, or whether any is, is for whoever asks.
 function Get-Ranked($List, $Hashes, $Known, $Not) {
-    $rows = foreach ($e in $List) {
+    $rows = @(foreach ($e in $List) {
         if ($e.File -cnotmatch '^(?:(.*)/)?SKILL\.md$') { continue }
         $d = "$($Matches[1])"; if ($null -ne $Not -and $d -ceq $Not) { continue }
         $named = $(if ($d) { ($d -split '/')[-1] } else { ($X.repo -split '/')[-1] }) -eq $X.Skill
         [pscustomobject]@{
             Rank = $(if ($null -ne $Known -and $d -ceq $Known) { 0 } elseif ($e.Hash -in $Hashes) { 2 - $named } else { 4 - $named })
-            Length = $d.Length; Folder = $d
+            Folder = $d
         }
-    }
-    $rows | Sort-Object Rank, Length, Folder
+    })
+    # the shorter path first, and of two that are as long the one whose bytes come first, as sort has it
+    $order = [string[]]@($rows | ForEach-Object { $b = $Latin.GetString($Utf8.GetBytes($_.Folder)); '{0}{1:D6}{2}' -f $_.Rank, $b.Length, $b })
+    [Array]::Sort($order, $rows, [StringComparer]::Ordinal); $rows
 }
 function Get-Equals($Rows) { $Rows | Where-Object { $_.Rank -eq $Rows[0].Rank } | ForEach-Object { $_.Folder } }   # the folders of the best rank
 function Find-Folder($List, $Hashes, $Known, $Not) {   # of those that fit equally well the one with the shortest path. $null: none fits
@@ -910,9 +912,12 @@ function Find-ByName($List, [switch]$Free) {   # the folders whose SKILL.md had 
         if ($answers[$i].Code -eq 200 -and (Get-InnerName $answers[$i].Bytes) -eq $X.Skill) { $files[$i] -replace '/?SKILL\.md$' }
     })
 }
+# the name in the head of a SKILL.md, the whole of it: whether it can be the name of a folder is for whoever asks (Test-Name)
 function Get-InnerName([byte[]]$Bytes) {
-    $head = @($Utf8.GetString($Bytes) -split '\r?\n' | Select-Object -First 30) -join "`n"
-    if ($head -match '(?m)^name: *["'']*([^"'' \n]*)') { $Matches[1] }
+    $line = @($Utf8.GetString($Bytes) -split '\r?\n' | Select-Object -First 30 | Where-Object { $_ -cmatch '^name:' })[0]
+    if (-not $line) { return }
+    $name = $line -creplace '^name:[ \t]*'
+    if ($name -match '^(["''])([^"'']*)\1') { $Matches[2] } else { $name -replace '[ \t]#.*$' -replace '[ \t]+$' }
 }
 
 function Read-Address($Address) {   # sets host, repo and Ref, "branch/folder"; says what is wrong with it
@@ -1190,21 +1195,24 @@ function Add-Proved($Found, [switch]$Few) {
             continue
         }
         $proof = Find-Proof $G.Wanted
-        if ($proof -eq $false) { $proof = Find-InOtherFolders $c; $X.path = $c.path }
+        if ($proof -eq $false) { $proof = Find-InOtherFolders $G.Wanted; if ($proof) { $c.path = $X.path } }
         if ($null -eq $proof) { if ($null -ne $G.Limit -and $c.host -eq 'github.com') { return $false }; Add-Muted $c $G.Limit }
         elseif ($proof) { $G.Proved += $c } else { $G.Similar += $c }
     }
     $true
 }
-function Find-InOtherFolders($C) {   # does the repository keep the skill in other folders too, one of them with this text? $null: no answer
+# does the repository keep the skill in other folders of its name too, or is it at the root, whose name is the repository's, and had one of them this
+# text? Sets path. $false: no, $null: no answer
+function Find-InOtherFolders($Hashes) {
     $all = Get-Whole 'HEAD'   # not into the pipe at once: it would go there as one thing
-    $others = @(Get-Ranked $all $G.Wanted -Not "$($C.path)" | Where-Object { $_.Rank -in 1, 3 } | Select-Object -First 5 | ForEach-Object { $_.Folder })
-    foreach ($d in $others) {
+    $main = $X.path; $rows = @(Get-Ranked $all $Hashes -Not "$main")
+    $others = @($rows | Where-Object { $_.Rank -in 1, 3 } | Select-Object -First 5) + @($rows | Where-Object { $_.Rank -eq 4 -and -not $_.Folder })
+    foreach ($d in @($others | ForEach-Object { $_.Folder })) {
         $X.path = $d; $key = Get-PastKey
-        if (-not $G.Past.ContainsKey($key)) { if (-not (Add-Past)) { return $null }; if ($null -eq (Read-Further $G.Past[$key] $G.Wanted)) { return $null } }
-        $hit = @($G.Past[$key].All | Where-Object { $_.Hash -in $G.Wanted }); if ($hit) { $C.path = $d; return $hit[0] }
+        if (-not $G.Past.ContainsKey($key)) { if (-not (Add-Past)) { return $null }; if ($null -eq (Read-Further $G.Past[$key] $Hashes)) { return $null } }
+        $hit = @($G.Past[$key].All | Where-Object { $_.Hash -in $Hashes }); if ($hit) { return $hit[0] }
     }
-    $false
+    $X.path = $main; $false
 }
 function Set-Clock($Rows) {   # sets $G.Now by the clock of a host: this machine's may be wrong. $false: none of the first three answers
     if ($G.Now) { return $true }
@@ -1214,7 +1222,9 @@ function Set-Clock($Rows) {   # sets $G.Now by the clock of a host: this machine
     }
     $false
 }
-function Use-Source($C) { $X.host = $C.host; $X.repo = $C.repo; $X.path = "$($C.path)"; $X.id = ''; $X.Created = ''; $X.Branch = ''; $X.HostNow = 0L }
+function Use-Source($C) {
+    $X.host = $C.host; $X.repo = $C.repo; $X.path = "$($C.path)"; $X.id = ''; $X.Created = ''; $X.Branch = ''; $X.Commit = ''; $X.HostNow = 0L
+}
 
 # ---- The choice among the proved sources. Whoever was the first to show this very version of SKILL.md, if the same
 # owner has the oldest folder of the skill too and has had it for 30 days, all by the host's own log. Installs, stars and the
@@ -3301,11 +3311,13 @@ function Find-Given {
     }
     $best = $rows[0].Rank; $X.path = $rows[0].Folder
     if ($best -lt 3) { return $true }
-    $both = @(Get-Equals $rows)
-    if ($best -eq 3) { if ($in -cin $both) { $X.path = $in }; if ($X.path -ceq $in -or $both.Count -eq 1) { return $true } }
+    $both = @(Get-Equals $rows); $root = @()
+    # Beside a folder of its name there may be the skill at the root, for the repository may have another name.
+    if ($best -eq 3 -and @($rows | Where-Object { $_.Rank -eq 4 -and -not $_.Folder })) { $root = @('') }
+    if ($best -eq 3) { if ($in -cin $both) { $X.path = $in }; if ($X.path -ceq $in -or ($both.Count -eq 1 -and -not $root.Count)) { return $true } }
     # Which of them has ever had this text?
     if ($best -eq 3 -or $both.Count -le 5) {
-        foreach ($d in @($both | Select-Object -First 5)) {
+        foreach ($d in @($both | Select-Object -First 5) + $root) {
             $X.path = $d; $proof = Find-Proof $wanted
             if ($null -eq $proof) { return Set-Wrongness later (Get-WhyNot) } elseif ($proof) { return $true }
         }
@@ -3697,6 +3709,7 @@ function Test-Targets {
     })
     # with a copy from there it may have to wait
     if ($G.Replacing -and -not $texts -and -not $G.Latest) {
+        if (-not $X.Commit -and -not (Get-Refs)) { return $false }
         $r = Send-One (Get-Raw $X.Commit (Get-FileIn $X.path)); if (-not $r) { return $false }
         $G.Latest = Get-TextOf $r
     }
@@ -4034,7 +4047,7 @@ function Find-Recorded($Copy) {
     if ($null -eq $there) { return 'silent' }
     if ($there) {
         if ($X.FromGh) { return 'yes' }
-        $proof = Find-Proof $all
+        $proof = Find-Proof $all; if ($proof -eq $false) { $proof = Find-InOtherFolders $all }
         if ($null -eq $proof) { return 'silent' } elseif ($proof) { return 'yes' } else { return 'unlike' }
     }
     if (-not $G.TooMany) { $G.GoneFrom = Get-Label }

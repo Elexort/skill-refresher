@@ -61,8 +61,11 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
   - an address given in the dialogue (`find_given`) does so too if the file is the same; else the folder at the address is taken, or the one
     that ever had this text, and if none did, a person has to give the address of one;
   - `moved` takes none.
+
+  A folder of its name need not be the skill: many a repository keeps its skill at the root and in `.claude/skills/<skill>` how to work on it. So where
+  the history of that folder lacks the copy's text, the others of the name and the root are asked for theirs (`other_folders`; `find_given`).
 - **A skill that has moved** (`moved`). It is looked for in its repository, once for each new commit, by that ranking. If nothing fits, the
-  name inside each SKILL.md is looked at, in texts older than the wait only (`by_name`).
+  name inside each SKILL.md is looked at (`inner_name`), in texts older than the wait only (`by_name`). Names are compared without regard to case.
   - In doubt it counts as removed: a wrong guess would put somebody else's skill over the user's copy. That it is the only skill there is
     never enough. One with another text that was there already beside ours is another skill: `newcomers` looks at the commit at which ours
     was last seen in its place, so every check moves `version_at` or `waiting_at` on.
