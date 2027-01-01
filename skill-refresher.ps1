@@ -4,6 +4,18 @@
 & {   # One block: half a download does nothing, and "irm ... | iex" leaves nothing behind in the user's session.
 $Version = '0.8.0'
 $Name = 'skill-refresher'
+# Where a guard of the computer restricts PowerShell (App Control, AppLocker for scripts), every call of .NET is refused, and with it nearly all that
+# follows. So this stands before the first of them and does with commands alone. The daily start says nothing. From the web there is no exit code:
+# "exit" would close the session of whoever typed it, and what sets the code at the end of this script is refused here.
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+    if ($args[0] -ne 'run') {
+        $byHand = if (Test-Path -LiteralPath "$env:USERPROFILE\.$Name\.bin") {   # the folder of the starters is there as long as the program stays
+            " It is installed, but it updates nothing any more and cannot uninstall itself. To delete it by hand: its tasks in Task Scheduler, $Name.*, the folder ~\.$Name, and its entry in the PATH variable of your account or its starters in ~\.local\bin. The skills stay where they are."
+        }
+        Write-Host "$($Name): PowerShell is restricted on this computer, so the program cannot work here. Nothing was changed.$byHand"
+    }
+    if ($MyInvocation.MyCommand.ScriptBlock.File) { exit 1 } else { return }
+}
 $Owner = 'Elexort'; $Number = 1513520631   # the repository the program renews itself from; the number outlives a renaming
 $Web = 'https://'
 $Task = '1'                                # the form of the scheduler's task; another number has every task made anew
@@ -4803,7 +4815,6 @@ try {
     if (-not $UserHome -or -not (Test-Folder $UserHome)) { throw 'there is no home folder.' }
     $starts = $command -in 'enable', 'install', ''
     if ($starts) {
-        if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { throw 'PowerShell is restricted on this machine. Nothing was installed.' }
         if (-not $command -and -not $Terminal) {
             throw "it asks questions only in a terminal. Without one say in the command what to do. For an installed skill: $(Get-How enable '<skill>'). For a new one: $(Get-How install '<address>' --all)"
         }

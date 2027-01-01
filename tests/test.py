@@ -6113,6 +6113,46 @@ def from_the_web():
         check('through a pipe without a terminal it asks nothing', b'only in a terminal' in p.stderr and not h.root.exists(), p.stderr)
 
 
+@scenario
+def powershell_restricted():
+    """Windows: App Control and AppLocker put PowerShell into the Constrained Language. A session that is put into it by hand refuses the same things in the same words, and hands it on to a file that it starts."""
+    if not WINDOWS:
+        return
+    sentence = f'{NAME}: PowerShell is restricted on this computer, so the program cannot work here. Nothing was changed.'
+    by_hand = (f' It is installed, but it updates nothing any more and cannot uninstall itself. To delete it by hand: its tasks in Task Scheduler, {NAME}.*, the folder ~\\.{NAME}, and its entry in the PATH variable of your account or its starters in ~\\.local\\bin. '
+               'The skills stay where they are.')
+    quoted = lambda s: "'" + str(s).replace("'", "''") + "'"
+    def limited(h, shell, line):
+        p = subprocess.run([*shell, f"$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; {line}"], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+        return (p.stdout + p.stderr).decode('utf-8', 'replace').replace('\r\n', '\n')
+    everything = lambda h: {f.relative_to(h.dir).as_posix(): f.read_bytes() for f in h.dir.rglob('*') if f.is_file() and 'AppData' not in f.parts}   # PowerShell 7 itself writes there
+    commands = '', '--help', 'none-such', 'status', f'enable {PAGE}', f'install {PAGE} --all', 'disable demo', 'uninstall'
+    for shell in [POWERSHELL + ['-Command']] + ([[shutil.which('pwsh'), '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command']] if shutil.which('pwsh') else []):
+        who, h = pathlib.Path(shell[0]).stem, Home()
+        two_versions(5)
+        h.put(AGENTS, V1)
+        before = everything(h)
+        out = limited(h, shell, "[IO.Path]::GetFullPath('x')")
+        check(f'{who}: the language is restricted in this trial', 'Cannot invoke method. Method invocation is supported only on core types in this language mode.' in out, out)
+        for args in commands:
+            out = limited(h, shell, f"& {quoted(program())} {args}; \"[$LASTEXITCODE]\"")
+            check(f'{who}, from a file, "{args.split(" ")[0]}": one plain sentence and an exit code', out == f'{sentence}\n[1]\n', out)
+        out = limited(h, shell, f"Get-Content -Raw {quoted(program())} | iex; 'still here'")
+        check(f'{who}, as text from the web: the same, and the session goes on', out == f'{sentence}\nstill here\n', out)
+        check('nothing is changed', everything(h) == before and not h.tasks(), set(everything(h)) ^ set(before))
+        h.do('enable', PAGE)
+        h.edit(day='2000-01-01')
+        before = everything(h)
+        for args in commands:
+            out = limited(h, shell, f"& {quoted(h.installed())} {args}; \"[$LASTEXITCODE]\"")
+            check(f'{who}, it is installed already, "{args.split(" ")[0]}": how to delete it by hand, too', out == f'{sentence}{by_hand}\n[1]\n', out)
+        out = limited(h, shell, f'& {quoted(h.installed())} run demo; "[$LASTEXITCODE]"')
+        check('the daily start says nothing', out == '[1]\n', out)
+        check('and nothing is changed', everything(h) == before, [f for f in before if everything(h).get(f) != before[f]])
+        h.do('uninstall')
+        check('where nothing is restricted any more it works again', h.code == 0 and not h.root.exists(), h.out)
+
+
 SHOWN = {}   # the dialogues, for the report: --show prints them
 
 
@@ -7530,7 +7570,8 @@ ONLY_SH = {'s, d) in comes', 'Or paste the address of the skill\'s page', 'Paste
            # what is done for the program's name
            'A link to', 'was put into', 'and a few lines at the end of', 'is called by its name', 'but your terminal does not look there, and that could not be changed', 'It can be called by its name',
            'once this folder is in your PATH', 'It cannot be called by its name, for no link to it could be put into', 'It cannot be called by its name, for something else is there under it'}
-ONLY_PS = {'In WSL install the one for Linux', 'Automatic updates of the agent skill', 'PowerShell is restricted on this machine', 'Repeat the command in a few minutes', 'Task Scheduler is not running',
+ONLY_PS = {'In WSL install the one for Linux', 'Automatic updates of the agent skill', 'PowerShell is restricted on this computer, so the program cannot work here', 'It is installed, but it updates nothing any more and cannot uninstall itself',
+           'To delete it by hand', 'its tasks in Task Scheduler', 'Repeat the command in a few minutes', 'Task Scheduler is not running',
            'Windows 10 version 1809 or newer is needed', 'a policy forbids scripts on this machine', 'is too long for this Windows', 'links to where somebody develops them',
            'the address of the skill\'s page', 'the path of', 'this one is for Windows',
            # what is done for the program's name
