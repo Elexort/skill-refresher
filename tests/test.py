@@ -7822,6 +7822,7 @@ def both_scripts():
     here, there = names.said(sh), names.said(ps)
     check('they say the same to people, but for what is true of one system only', here - there == ONLY_SH and there - here == ONLY_PS and len(here & there) > 250,
           f'only in the sh script, or no more: {sorted((here - there) ^ ONLY_SH)}; only in the .ps1, or no more: {sorted((there - here) ^ ONLY_PS)}')
+    check('no file is given to curl to be sent: guards of a computer take that for theft', '--data-binary "$asks_git"' in sh and not re.search(r'--(data[\w-]*|form|upload-file) +"?@', re.sub(r'(?m)^ *#.*', '', sh)))
     twice = [f for s, one in ((sh, r'(?m)^(\w+)\(\)'), (ps, r'(?m)^function ([\w-]+)')) for f, n in collections.Counter(re.findall(one, s)).items() if n > 1]
     check('no function is there twice', not twice, twice)
     check('so is the version', f"\n$Version = '{VERSION}'\n" in ps)

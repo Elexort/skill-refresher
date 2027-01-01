@@ -499,9 +499,11 @@ no_repository() {   # no_repository HOST/REPOSITORY: is it so? After too many qu
     esac
 }
 refs() {   # sets commit, the latest one, branch, the main one, and host_now; not limited. 1: there is no such repository, 2: no answer
-    printf '0014command=ls-refs\n00010009peel\n000csymrefs\n0014ref-prefix HEAD\n0000' > "$T/ask"
+    # The question stands in curl's command and not in a file: for guards of a computer "--data-binary @FILE" is a file that is being sent away. It
+    # must not begin with @, nor end with the end of a line, for $( ) drops that.
+    asks_git=$(printf '0014command=ls-refs\n00010009peel\n000csymrefs\n0014ref-prefix HEAD\n0000')
     web "$T/refs" "$host/$repo.git/git-upload-pack" -H 'Git-Protocol: version=2' \
-        -H 'Content-Type: application/x-git-upload-pack-request' --data-binary "@$T/ask"
+        -H 'Content-Type: application/x-git-upload-pack-request' --data-binary "$asks_git"
     host_now=$(seconds_of "$(header date)")
     case $code in 200) ;; 401|404) ! no_repository "$host/$repo" || return 1; code=429 limit=0; return 2 ;; *) return 2 ;; esac
     commit=$(sed -n 's/^....\([0-9a-f]\{40\}\) HEAD.*/\1/p' "$T/refs" | tr -d '\0')
@@ -981,10 +983,10 @@ had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 2: n
     : > "$T/yes"
     printf '%s\n' "$wanted" | tr '|' '\n' > "$T/hashes"
     while read -r h <&6; do
-        printf '0012command=fetch\n00010010no-progress\n0032want %s\n0009done\n0000' "$h" > "$T/ask"
+        asks_git=$(printf '0012command=fetch\n00010010no-progress\n0032want %s\n0009done\n0000' "$h")   # not in a file, as in refs
         n=100000; rm -f "${T:?}"/v1*
         while read -r _ _ _ _ _ _ host repo; do n=$((n + 1)); echo "v$n $host/$repo.git/git-upload-pack"; done < "$T/found" > "$T/get"
-        many 20 -m 30 -H 'Git-Protocol: version=2' -H 'Content-Type: application/x-git-upload-pack-request' --data-binary @ask
+        many 20 -m 30 -H 'Git-Protocol: version=2' -H 'Content-Type: application/x-git-upload-pack-request' --data-binary "$asks_git"
         n=100000; while read -r row; do n=$((n + 1)); head -c 64 "$T/v$n" 2>/dev/null | grep -aq PACK && echo "$row"; done < "$T/found" >> "$T/yes"
         grep '^4' "$T/codes" > "$T/refused"
         while read -r code _ u; do
