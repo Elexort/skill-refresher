@@ -2,7 +2,7 @@
 
 Written by whoever is in charge of the wave. Brief: `brief.md`. What every critic is told: `tasks/common.md` (and `tasks/github.md`); each view's task: `tasks/<view>.md`. Tools for copies and whole runs: `local/critics/tools/` (`take.py`, `suite.py`, `suite-wsl.sh`), logs: `local/critics/logs/`. Temporary files: `critics/<view>/` in the scratch folder of the session.
 
-Looked at: branch `critics`, `d68ab15`.
+Looked at: branch `critics`, `44e652a` (same script as `next` before `for-all`). `for-all` is merged into `next` (`94663b1`); findings it overtakes are named in `report.md`. No reset of the worktree mid-wave (lead's word); do it between waves when more is needed.
 
 ## Whole suites before the beginning
 
@@ -20,20 +20,22 @@ Waves of five; a result counts when its file stands in order and its last messag
 | 1 | documents (D) | Sonnet high | done | 3 of weight 2 |
 | 1 | completeness (M) | Opus high | done | 7 of weight 2 |
 | 1 | texts (T) | Opus high | done | 1 of weight 1, 5 of 2 |
-| 2 | claims (C) | Sonnet high | started 15:20 | |
-| 2 | odd (O) | Opus high | started 15:20 | |
-| 2 | twins (W) | Sonnet high | started 15:20 | |
-| 2 | environments (E) | Sonnet high | started 15:20 | GitHub: 4 machines until 16:30 |
-| 2 | long-life (L) | Opus high | started 15:20 | |
-| 3 | first-time (F) | Sonnet high | | |
-| 3 | agents (G) | Opus high | | |
-| 3 | real-skills (R) | Sonnet high | | GitHub: 5 machines |
-| 3 | neighbours (N) | Opus high | | |
-| 3 | tests (H) | Opus high | | task `tests-view.md`; GitHub: 7 machines, 2 of them macOS |
+| 2 | claims (C) | Sonnet high | done | 12 of weight 2 |
+| 2 | odd (O) | Opus high | done | 1 of weight 1, 4 of 2 |
+| 2 | twins (W) | Sonnet high | done | 3 of weight 2 |
+| 2 | environments (E) | Sonnet high | done | 3 of weight 2 |
+| 2 | long-life (L) | Opus high | done | none above weight 3 |
+| 3 | first-time (F) | Sonnet high | done | 1 of weight 1, 3 of 2; |
+| 3 | agents (G) | Opus high | done | 9 of weight 3; |
+| 3 | real-skills (R) | Sonnet high | done | 2 of weight 1, 6 of 2; GitHub: 5 machines |
+| 3 | neighbours (N) | Opus high | done | 2 of weight 1, 5 of 2; |
+| 3 | tests (H) | Opus high | done | 1 of weight 1, 7 of 2; task `tests-view.md`; GitHub: 7 machines, 2 of them macOS |
 
 If a limit has stopped them: the same ones go on by a message (ids below), else a new one with the same prompt and "your file is begun, go on from it".
 
-Ids (for a message): architecture a7c40a1e6edc2f92c, security ad66335f66e4f9069, documents a395db52fbae07902, completeness a28ff349622e300a3, texts af93d54d5fe6e2bcc
+Ids wave 1: architecture a7c40a1e6edc2f92c, security ad66335f66e4f9069, documents a395db52fbae07902, completeness a28ff349622e300a3, texts af93d54d5fe6e2bcc.
+Ids wave 2: claims acdeec928cd0672b3, odd a47371924db6309a4, twins a8cfc10abc896a1dc, environments a8467577d91df0219, long-life a06e8c2f196b41bfb.
+Old ids: architecture a7c40a1e6edc2f92c, security ad66335f66e4f9069, documents a395db52fbae07902, completeness a28ff349622e300a3, texts af93d54d5fe6e2bcc
 
 ## Messages of the lead, taken in
 
@@ -42,10 +44,19 @@ Ids (for a message): architecture a7c40a1e6edc2f92c, security ad66335f66e4f9069,
 
 ## Checking
 
-My repetitions: `local/critics/checks/wave1.py` by `local/critics/tools/check.py` (Windows) and `check.sh` (WSL), output in `local/critics/logs/check1-*.log`.
+- Wave 1 + overlaps reproduced by me on Windows and WSL: `local/critics/checks/wave1.py` (logs `check1-*.log`). Confirmed S-1, S-4, S-5, A-1, A-2, A-3, T-1, T-4, T-5, T-6, M-1, M-2, M-3/4, M-9 — the harness matched every critic claim tried.
+- Waves 2/3 remaining weight-1/2, locally reproducible: `local/critics/checks/wave23.py`, **queued** behind `local/quiet` by `local/critics/tools/when-free.sh` (background task `by1ex3alv`) → `check23-win.log`, `check23-wsl.log`. Covers S-O1, S-R1(stand-in), R-1, N-1, F-1, O-2, O-4, C-1, C-3, W-1, E-1.
+- Real-host findings (R-*, S-R1) were run by the critic on GitHub's machines; branches/runs deleted.
+- When `check23-*` land: fold the results into `report.md` §1 verification note and §2 marks; nothing else should change unless one does not reproduce.
 
-After each wave: every finding of weight 1 and 2 repeated, of the rest a sample; notes in `checks.md`.
+## The report
+
+`work/critics/report.md` is written (all 3 waves, §2 ordered by part of the program = the weight-1/2 list the lead asked for). Message to the lead sent with the path, the counts and the worst points.
 
 ## Left to do
 
-Waves 1 to 3, the checks, `report.md`, commits on `next` with `[skip ci]` (no push), branches `try-critics-*` and temporary folders gone. When the lead says that `proxy` and `after-antiviruses` are finished: merge them into `critics`, look at what has changed.
+- Let `by1ex3alv` finish (after ~02:30) and fold `check23-*` into the report.
+- If any queued finding does not reproduce, move it to §6 "Not taken over" with the reason.
+- The tests critic (H) may send a last round; its file is already in.
+- Clean up: `local/critics/checks`, `tools`, `logs` stay (useful for the mending); no `try-critics-*` branches of mine remain (the view critics deleted their own). Temporary homes are cleaned by `t.clean()`.
+- No push; commits on `next` in the main checkout, `[skip ci]`.
