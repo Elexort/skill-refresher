@@ -6,7 +6,7 @@
                                          under the name test-skill
     AWK=mawk python3 tests/test.py       with another awk
 """
-import collections, concurrent.futures, contextlib, ctypes, datetime, hashlib, json, os, pathlib, re, shlex, shutil, signal, subprocess, sys, tempfile, textwrap, threading, time, traceback, urllib.parse
+import ast, collections, concurrent.futures, contextlib, ctypes, datetime, hashlib, json, os, pathlib, re, shlex, shutil, signal, subprocess, sys, tempfile, textwrap, threading, time, traceback, urllib.parse
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hosts, names, terminal
@@ -44,10 +44,15 @@ COMPLAINT = re.compile(r'(?m)^(?!.* cannot be moved to ).*(Illegal number|intege
                        r'^(awk|sed|grep|cut|sort|cat|mv|cp|rm|tr|head|tail|date|wc|paste|find|mkdir|ls|ln|chmod): |CategoryInfo|FullyQualifiedErrorId).*$')
 
 
+# A sentence with an empty list in it, or with nothing where a word belongs: no check of what an answer says would miss such a one.
+EMPTY = re.compile(r'(?m)^(?! *-?\d+\) ).*(?:[:,] *[.,;](?=\s|$)|\(\)|(?<=[a-z,.]) {2}(?=[a-z])).*$')   # but for the rows of a question, whose texts stand in a column
+
+
 def quiet(out):
-    m = COMPLAINT.search(out)
-    if m:
+    if m := COMPLAINT.search(out):
         check('no complaint of the shell itself', False, m[0])
+    if m := EMPTY.search(out):
+        check('no sentence with nothing where something belongs', False, m[0])
 
 
 # ---- The script, with the stand-in in place of the hosts and of the scheduler ----
@@ -89,8 +94,9 @@ esac
 }
 
 
-def patched(version=None, web=None, stubs=True, wait=None):
-    """stubs: with a made-up scheduler; on macOS and Linux it is in PATH. wait: so many days in place of two."""
+def patched(version=None, web=None, stubs=True, wait=None, token=False):
+    """stubs: with a made-up scheduler; on macOS and Linux it is in PATH. wait: so many days in place of two. token: its questions to api.github.com go
+    with GitHub's token for this run, which the program itself takes none of (real.py)."""
     t, web = SCRIPT.read_text(encoding='utf-8'), web or world.web
     was = {"$Web = 'https://'": f"$Web = '{web}'{TASKS if stubs else ''}"} if WINDOWS else {'\nWEB=https://\n': f'\nWEB={web}\n'}
     if WINDOWS and stubs:
@@ -107,6 +113,10 @@ def patched(version=None, web=None, stubs=True, wait=None):
             was['PATH=$PATH:/opt/homebrew/bin:/usr/local/bin '] = 'PATH=$PATH${SR_PATH-:/opt/homebrew/bin:/usr/local/bin} '
     if wait is not None:
         was.update({'\n$Wait = 2 ': f'\n$Wait = {wait} '} if WINDOWS else {'\nWAIT=2 ': f'\nWAIT={wait} '})
+    if token and WINDOWS:
+        was['), "$Web$a"\n'] = '), "$Web$a"\n            if ($env:SR_TOKEN -and $q.RequestUri.Host -eq \'api.github.com\') { [void]$q.Headers.TryAddWithoutValidation(\'Authorization\', "Bearer $env:SR_TOKEN") }\n'
+    elif token:   # curl sends what this file has to that one host, and to no other
+        was['-A "$NAME" "$@"'] = '-A "$NAME" ${SR_NETRC:+--netrc-file "$SR_NETRC"} "$@"'
     for k, v in was.items():
         assert t.count(k) == 1, k
         t = t.replace(k, v)
@@ -154,6 +164,7 @@ class Home:
 
     def __init__(self):
         Home.count += 1
+        self.number = Home.count
         world.fresh()
         self.dir = WORK / f"home {Home.count} & 50% it's Дом"
         self.dir.mkdir()
@@ -201,18 +212,23 @@ class Home:
         r = subprocess.run(self.cmd(*args, script=script), env={**self.env(), **(env or {})}, cwd=WORK, stdin=subprocess.DEVNULL,
                            capture_output=True, **({} if WINDOWS else {'start_new_session': True}))
         self.code, self.out = r.returncode, (r.stdout + r.stderr).decode('utf-8', 'replace').replace('\r\n', '\n')
+        self.errors = r.stderr.decode('utf-8', 'replace').replace('\r\n', '\n')
         quiet(self.out)
         return self.out
 
-    def talk(self, *answers, args=(), script=None, env=None, columns=300, cmd=None, some_stay=False):
+    def talk(self, *answers, args=(), script=None, env=None, columns=300, cmd=None, some_stay=False, some_unasked=False):
         """At a terminal; returns all that was written there, the answers included. An answer is what is typed, or row('Choose all'), by the text of the rows.
-        Whatever is not answered gets Esc. TERM=dumb: on Windows only the end can
+        A question without an answer gets Esc. The program has to end by itself, and to ask for every answer that is given here, unless some_unasked. TERM=dumb: on Windows only the end can
         be read, so nothing is replaced there but in the scenarios about that. some_stay: lines of a question may stay, of others none may go."""
         said = WORK / 'said'   # all that the program has said for good
         said.write_bytes(b'')
         self.out = terminal.play(cmd or self.cmd(*args, script=script), answers, {**self.env(), 'TERM': 'dumb' if WINDOWS else 'xterm', 'SR_SAID': str(said), **({'SR_WIDTH': str(columns)} if columns > 120 else {}), **(env or {})}, WORK, columns)
         self.code = self.out.code
         quiet(self.out)
+        if not self.out.ended:
+            check('the dialogue ends by itself', False, self.out.screens[-1])
+        if self.out.unasked and not some_unasked:
+            check('every answer is asked for', False, (self.out.unasked, self.out.screens[-1]))
         for pieces, screen in self.out.unfound:
             check(f'each of these names one row of the question: {pieces}', False, screen)
         for at, what, screen in self.out.wrong:
@@ -308,6 +324,65 @@ class Home:
         return sorted(p.name for p in d.iterdir()) if d.exists() else []
 
 
+KEPT = {}   # what made_once has set up in this process
+
+
+def made_once(build, *args):
+    """A home as build(home, *args) sets it up, with the stand-in's repositories: set up once in a process, then copied. For a scenario that is not about the
+    setting up, which is the dearest thing the program does. What build does depends on its arguments alone; it ends well and leaves no link and nothing moved
+    away. Nothing counts as asked of the hosts yet."""
+    key = build.__code__.co_filename, build.__code__.co_firstlineno, repr(args)
+    h = Home()
+    if key not in KEPT:
+        build(h, *args)
+        assert not h.code and not list(h.away.iterdir()), (h.code, h.out)
+        kept = WORK / f'kept{len(KEPT)}'
+        shutil.copytree(h.dir, kept / 'home', symlinks=True)
+        KEPT[key] = h.number, h.out, kept / 'home', world.keep(kept / 'hosts')
+    else:
+        number, out, home, hosts_then = KEPT[key]
+        was, now = f'home {number} ', f'home {h.number} '   # every path in the copy begins with the home's
+        shutil.copytree(home, h.dir, symlinks=True, dirs_exist_ok=True)
+        for f in h.dir.rglob('*'):
+            if f.is_symlink():
+                to = os.readlink(f).replace(was, now)
+                f.unlink()
+                f.symlink_to(to)
+            elif f.is_file() and '.git' not in f.parts:
+                data = f.read_bytes()
+                new = data.replace(was.encode(), now.encode()).replace(was.encode('utf-16-le'), now.encode('utf-16-le'))
+                if new != data:
+                    f.write_bytes(new)
+        world.take_back(hosts_then)
+        h.code, h.out = 0, out.replace(was, now)
+    world.asked.clear()
+    world.left = 60
+    return h
+
+
+def v1_on(h, ago):
+    two_versions(ago)
+    h.put(AGENTS, V1)
+    h.do('enable', PAGE)
+
+
+def v1_enabled(ago):
+    """h, r: a home with V1 in the shared folder, enabled from PAGE when V2 was so many days old; made once."""
+    return made_once(v1_on, ago), world.names['github.com', 'maker/skills']
+
+
+def from_page(h, files, folders):
+    world.repo('maker/skills', under('skills/demo', files), age=50)
+    for f in folders:
+        h.put(f, files)
+    h.do(*(('enable', PAGE) if folders else ('install', PAGE, 'universal')))
+
+
+def set_up(files, *folders):
+    """A home with the skill of PAGE, published 50 days ago with these files: installed into the shared folder, or enabled where it lies in these; made once."""
+    return made_once(from_page, files, folders)
+
+
 def md(name, *lines):
     return f'---\nname: {name}\ndescription: about {name}\n---\n' + ''.join(x + '\n' for x in lines)
 
@@ -342,6 +417,33 @@ def answers_by_the_text_of_rows():
     for pieces, typed in (('demo',), '1'), (('demo-two',), '2'), (('Choose all', 'Back'), '3 -1'), (('o',), None), (('not there',), None):
         check(f'{pieces}: {typed}', terminal.numbers(pieces, screen) == typed, terminal.numbers(pieces, screen))
     check('the rows of a question that has been answered are not counted', terminal.numbers(('demo',), screen + ['> 1', '   4) demo', '> ']) == '4')
+
+
+@scenario
+def choose_all_leaves_links_out():
+    h = Home()
+    for n in 'demo', 'second':
+        world.repo(f'maker/{n}', {'SKILL.md': md(n, 'x')}, age=50)
+        h.put(AGENTS, {'SKILL.md': md(n, 'x')}, n)
+    world.catalogue = [('demo', 'maker/demo', 300), ('second', 'maker/second', 300)]
+    lies = h.put('work', {'SKILL.md': md('linked', 'x')}, 'linked')   # in a checkout of several skills
+    subprocess.run(['git', 'init', '-q', str(h.path('work'))], check=True)
+    link(h.path(AGENTS, 'linked'), lies)
+    out = h.talk(row('Choose all'), '2')
+    check('"Choose all" leaves out what is only a link to where somebody develops it, and says so', '\nLeft out: linked, a link to where somebody develops it.\n' in out
+          and h.state() and h.state('second') and not h.state('linked') and h.has('work', {'SKILL.md': md('linked', 'x')}, 'linked'), out)
+
+
+@scenario
+def a_list_in_pages():
+    # GitLab names a hundred files at a time; and 200 files are ten times as many as are asked for at once.
+    many = {'SKILL.md': md('demo', 'x'), **{f'lib/{i:03}.txt': f'{i}\n' for i in range(199)}}
+    h = Home()
+    world.repo('maker/skills', under('skills/demo', many), age=50, host='gitlab.com')
+    h.do('install', 'https://gitlab.com/maker/skills/-/tree/main/skills/demo', 'universal')
+    got = collections.Counter(world.downloads())
+    twice = [a for a, n in got.items() if n > 1 and not a.endswith('/SKILL.md')]   # SKILL.md is also read beforehand
+    check('a folder of 200 files on GitLab: all are there, and none was asked for twice', h.code == 0 and h.has(AGENTS, many) and len(got) == 200 and not twice, (len(got), twice, h.out))
 
 
 @scenario
@@ -551,9 +653,7 @@ def the_wait_by_the_log():
 
 @scenario
 def the_first_update():
-    h, r = Home(), two_versions(ago=5)
-    h.put(AGENTS, V1)
-    h.do('enable', PAGE)
+    h, r = v1_enabled(5)
     check('a version that has stood long enough comes at once', h.has(AGENTS, LATER) and 'Brought to the latest version: Universal.' in h.out, h.out)
     h, r = Home(), two_versions(ago=5, host='gitlab.com', repo='group/sub/skills')
     h.put(AGENTS, V1)
@@ -677,9 +777,7 @@ def versions_that_are_refused():
 
 @scenario
 def the_skill_is_gone():
-    h, r = Home(), two_versions(5)
-    h.put(AGENTS, V1)
-    h.do('enable', PAGE)
+    h, r = v1_enabled(5)
     r.push(under('skills/demo', {k: None for k in LATER}))
     h.daily()
     check('a skill removed by its author stays as it is', h.has(AGENTS, LATER) and h.code == 0 and h.tasks())
@@ -842,13 +940,18 @@ OWN = 'it has commits that are not in main of GitHub: maker/demo, so it is left 
 ME = ['-c', 'user.name=Me', '-c', 'user.email=me@example.com']
 
 
-def clone_on(*more, files=V1):   # a clone that is on, and up to date
-    h, r = Home(), world.repo('maker/demo', files)
+def a_clone(h, more, files):
+    world.repo('maker/demo', files)
     clone = h.path(AGENTS, 'demo')
     subprocess.run(['git', 'clone', '-q', *more, f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
-    git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
-    git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
+    subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/maker/demo.git'], check=True)
     h.do('enable', 'demo')
+
+
+def clone_on(*more, files=V1):   # a clone that is on, and up to date
+    h = made_once(a_clone, more, files)
+    r, clone = world.names['github.com', 'maker/demo'], h.path(AGENTS, 'demo')
+    git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
     check('(it is on)', bool(h.state()), h.out)
     return h, r, clone, git
 
@@ -1120,6 +1223,8 @@ def another_disk():
             far = pathlib.Path(tempfile.mkdtemp(prefix='sr-', dir=there))
         elif WINDOWS:
             far = pathlib.Path(f'\\\\?\\{tempfile.mkdtemp(dir=WORK)}')
+            if 'GITHUB_ACTIONS' in os.environ:
+                print('note  no other disk here: a folder that only counts as one stands for it')
         yield far
     finally:
         if far:
@@ -1648,11 +1753,13 @@ def which_version_a_copy_is():
                 url = f'https://{host}/maker/skills{TREE[host]}skills/demo'
                 h.do(how[0], url, *how[1:])
                 said = h.out
-                waits = 'waits until' in said and [a for a in world.downloads() if r.head in a and '.sh' in a]
+                # install puts the latest version in at once, and with enable the one of today waits
+                early = how == ['enable'] and [a for a in world.downloads() if r.head in a and '.sh' in a]
+                in_time = h.has(AGENTS, second if how == ['enable'] else third)
                 h.daily(2.1)
                 h.daily(0.1)
-                check(f'{host}, {how[0]}: a copy of yesterday\'s version, {"known by its SKILL.md" if told else "with the SKILL.md of all of them"}, becomes the new one, and nothing of the one that waits is downloaded before',
-                      h.has(AGENTS, {**third, 'conf': 'mine'}) and 'edited or damaged' not in h.do('status') and not waits, (said, waits, h.state(), h.out))
+                check(f'{host}, {how[0]}: a copy of yesterday\'s version, {"known by its SKILL.md" if told else "with the SKILL.md of all of them"}, becomes the new one, and nothing of one that waits is downloaded before',
+                      h.has(AGENTS, {**third, 'conf': 'mine'}) and 'edited or damaged' not in h.do('status') and in_time and not early, (said, in_time, early, h.state(), h.out))
 
     # A file that the author has taken away without touching SKILL.md.
     h = Home()
@@ -1702,7 +1809,7 @@ def edits_in_an_ordinary_folder():
             r, had = scripts(host)
             h.put(AGENTS, had[n])
             h.do('enable', pages[host])
-            check(f'{host}, a copy of version {n + 1}, not edited, becomes exactly the new one', h.code == 0 and h.has(AGENTS, had[4]) and 'were replaced' not in h.out and 'not as the author' not in h.out, (h.out, h.state()))
+            check(f'{host}, a copy of version {n + 1}, not edited, becomes exactly the new one', h.code == 0 and h.has(AGENTS, had[4]) and not h.moved() and 'not as the author' not in h.out, (h.out, h.state()))
             if host == 'github.com':
                 check(f'and that costs few requests ({60 - world.left})', 60 - world.left <= 6, world.asked)
         h = Home()
@@ -1965,7 +2072,7 @@ def the_last_word():
     h.put(AGENTS, {**theirs, 'x.sh': None})
     h.path(AGENTS, 'demo/x.sh').unlink()
     h.do('install', OTHER, 'universal')
-    check('(something else was put there meanwhile: replaced as a whole, or it is from there)', h.has(AGENTS, theirs), h.out)
+    check('(something else was put there meanwhile: replaced as a whole, or it is from there)', h.code == 0 and h.has(AGENTS, theirs) and h.state()['repo'] == 'other/skills', (h.out, h.state()))
 
     # It could not finish: what is going to give way is named.
     h = two()
@@ -2029,9 +2136,7 @@ def a_break_and_what_the_person_does_then():
     # The old skill was on its way, or gone already, and before the new one was there the person has put one of their own into its place: only an address makes that one go too.
     for at in 'out', 'away':
         for how in ['the next day'], ['enable', 'demo'], ['install', PAGE, 'claude-code'], ['disable', 'demo'], ['install', PAGE, 'universal'], ['enable', PAGE]:
-            h = Home()
-            world.repo('maker/skills', under('skills/demo', ours), age=50)
-            h.do('install', PAGE, 'universal')
+            h = set_up(ours)
             broken_exchange(h, AGENTS, theirs, ours, at)
             h.put(AGENTS, mine)
             goes = 'universal' in how
@@ -2049,9 +2154,7 @@ def a_break_and_what_the_person_does_then():
 
     # Only a file of theirs, into the place that is still empty.
     for how in ['disable', 'demo'], ['install', PAGE, 'universal'], ['enable', 'demo']:
-        h = Home()
-        world.repo('maker/skills', under('skills/demo', ours), age=50)
-        h.do('install', PAGE, 'universal')
+        h = set_up(ours)
         broken_exchange(h, AGENTS, theirs, ours, 'out')
         h.put(AGENTS, {'key.txt': 'key', 'sub/y': 'y'})
         h.do(*how)
@@ -2073,9 +2176,9 @@ def a_break_and_what_the_person_does_then():
             d.parent.chmod(0o555)
             h.do('install', OTHER, 'universal')
             d.parent.chmod(0o755)
-        check('(it could not be put in place)', h.code == 0 and h.has(AGENTS, {**old, 'y.sh': None}) or h.code == 1, (h.out, h.state()))
+        check('(it could not be put in place)', h.code == 1 and h.has(AGENTS, {**old, 'y.sh': None}) and h.state()['dir'][0].startswith('in '), (h.out, h.state()))
         h.do(*how)
-        check(f'a wrong address, then {how[0]} with the right one: the old copy becomes the new version', h.code == 0 and h.has(AGENTS, {**ours, 'y.sh': None, 'login.txt': 'key'}) and 'count as your own' not in h.out, (h.out, h.state()))
+        check(f'a wrong address, then {how[0]} with the right one: the old copy becomes the new version', h.code == 0 and h.has(AGENTS, {**ours, 'y.sh': None, 'login.txt': 'key'}), (h.out, h.state()))
 
     # An edited old copy has hardly anything of the latest version in it: it is known by the same old version, unedited in another program, whichever that is.
     first, second = ({**ours, 'SKILL.md': md('demo', *lines)} for lines in (('a', 'b', 'c'), ('p', 'q', 'r')))
@@ -2160,7 +2263,8 @@ def what_must_not_be_forgotten():
     h.do('install', PAGE, 'claude-code')
     check('so it is while a version waits that is refused for the same file', h.code == 1 and 'cannot be installed: it has a Git LFS pointer' in h.out and len(h.state()['dir']) == 1, (h.out, h.state()))
     r.push({'skills/demo/SKILL.md': md('demo', 'one', 'two'), 'skills/demo/big.bin': pointer})
-    check('(back to the version before)', h.daily() or True, h.out)
+    h.daily()
+    check('(back to the version before)', h.code == 0 and not h.state()['waiting'], (h.out, h.state()))
     check('and the next version comes to the one that has it', h.has(AGENTS, {'SKILL.md': md('demo', 'one', 'two'), 'big.bin': 'the real one'}), (h.out, h.state()))
 
     if not WINDOWS:
@@ -2175,10 +2279,9 @@ def what_must_not_be_forgotten():
     r = world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'one'), 'a': 'a'}), age=90)
     r.push({'skills/demo/SKILL.md': md('demo', 'one', 'two')}, ago=50)
     closed = h.put(AGENTS, {'SKILL.md': md('demo', 'one'), 'a': 'a', 'closed/x': 'x'}) / 'closed'
-    who = f'{os.environ.get("USERNAME")}:(RD)'
-    subprocess.run(['icacls', str(closed), '/deny', who], capture_output=True) if WINDOWS else closed.chmod(0)
+    readable(closed, False)
     h.do('enable', PAGE)
-    subprocess.run(['icacls', str(closed), '/remove:d', who.split(':')[0]], capture_output=True) if WINDOWS else closed.chmod(0o755)
+    readable(closed, True)
     check('a folder in it that may not be read does not matter', h.code == 0 and h.has(AGENTS, {'SKILL.md': md('demo', 'one', 'two'), 'closed/x': 'x'}) and 'denied' not in h.out, h.out)
 
 
@@ -2251,11 +2354,8 @@ def turned_off_after_a_break():
     now = {'SKILL.md': md('demo', 'one', 'two'), 'a.txt': 'a 2', 'b.txt': 'b 2', 'c.txt': 'c', 'conf': 'conf'}
     off = ('disable', 'demo'), ('disable', '--all'), ('uninstall',)
     for i, how in enumerate(off):
-        h = Home()
-        r = world.repo('maker/skills', under('skills/demo', now), age=50)
-        h.put(AGENTS, now)
-        h.put(CODEX, now)
-        h.do('enable', PAGE)
+        h = set_up(now, AGENTS, CODEX)
+        r = world.names['github.com', 'maker/skills']
         broken_off(h, AGENTS, before, now, ['a.txt'])
         h.put(AGENTS, {'conf': 'mine', 'own.txt': 'mine', 'b.txt': 'mine'})
         broken_off(h, CODEX, before, now, [], staged=False)
@@ -2264,15 +2364,13 @@ def turned_off_after_a_break():
         check(f'{how[0]} after an update that was broken off: it is finished, without a host, and what the person has stays',
               h.code == 0 and h.has(AGENTS, {**now, 'gone.txt': None, 'conf': 'mine', 'own.txt': 'mine', f'.{NAME}': None}) and h.noted(AGENTS, 'b.txt') and h.tells(AGENTS, 'b.txt') and not world.asked and not h.tasks(), (h.out, world.asked, list(h.path(AGENTS).rglob('*'))))
         check('broken off before the first file was moved: the old version is whole', h.has(CODEX, {**before, 'c.txt': None, f'.{NAME}': None}), list(h.path(CODEX).rglob('*')))
-        h = Home()
-        r = world.repo('maker/skills', under('skills/demo', now), age=50)
-        h.do('install', PAGE, 'universal')
+        h = set_up(now)
+        r = world.names['github.com', 'maker/skills']
         broken_off(h, AGENTS, before, now, ['a.txt'], installing=True)
         h.do(*how)
         check('while it was being installed: finished', h.code == 0 and h.has(AGENTS, {**now, f'.{NAME}': None}) and 'not been installed' not in h.out, h.out)
-        h = Home()
-        r = world.repo('maker/skills', under('skills/demo', now), age=50)
-        h.do('install', PAGE, 'universal')
+        h = set_up(now)
+        r = world.names['github.com', 'maker/skills']
         broken_off(h, AGENTS, before, now, [], staged=False, installing=True)
         if i:
             h.put(AGENTS, {'own.txt': 'mine'})
@@ -2280,9 +2378,8 @@ def turned_off_after_a_break():
         check('and if nothing of it was there yet: the person\'s stays, and it is said',
               h.code == 0 and (h.has(AGENTS, {**dict.fromkeys(now), 'own.txt': 'mine', f'.{NAME}': None}) if i else not h.path(AGENTS, 'demo').exists()) and 'had not been installed yet' in h.out, (h.out, list(h.path(AGENTS).rglob('*'))))
 
-        h = Home()
-        r = world.repo('maker/skills', under('skills/demo', now), age=50)
-        h.do('install', PAGE, 'universal')
+        h = set_up(now)
+        r = world.names['github.com', 'maker/skills']
         broken_off(h, AGENTS, before, now, [], staged=False, installing=True)
         wipe(h.path(AGENTS, 'demo'))
         h.path(AGENTS, 'demo').mkdir()
@@ -2295,29 +2392,23 @@ def turned_off_after_a_break():
     h.do('install', PAGE, 'universal')
     check('nothing but our working folder is left there, and nobody knows of it any more: that is an empty folder', h.code == 0 and h.has(AGENTS, {**now, f'.{NAME}': None}), (h.out, list(h.path(AGENTS).rglob('*'))))
 
-    h = Home()
-    r = world.repo('maker/skills', under('skills/demo', now), age=50)
-    h.put(AGENTS, now)
-    h.do('enable', PAGE)
+    h = set_up(now, AGENTS)
+    r = world.names['github.com', 'maker/skills']
     h.put(AGENTS, {'SKILL.md': md('demo', 'foreign')})
     h.do('enable', 'demo')
-    check('another skill lies in its place, and its name alone is given: the answer has the command that replaces it', h.code == 1 and 'none of the copies of demo is from GitHub: maker/skills. Nothing was changed. To put the one from there in their place: ' in h.out and re.search('install https://github.com/maker/skills/tree/HEAD/skills/demo Universal', h.out)
+    check('another skill lies in its place, and its name alone is given: the answer has the command that replaces it', h.code == 1 and 'none of the copies of demo is from GitHub: maker/skills. Nothing was changed. To put the one from there in their place: ' in h.errors and 'its SKILL.md was never published there' in h.errors and re.search('install https://github.com/maker/skills/tree/HEAD/skills/demo Universal', h.errors)
           and h.has(AGENTS, {'SKILL.md': md('demo', 'foreign')}), h.out)
 
-    h = Home()
-    r = world.repo('maker/skills', under('skills/demo', now), age=50)
-    h.put(AGENTS, now)
-    h.do('enable', PAGE)
+    h = set_up(now, AGENTS)
+    r = world.names['github.com', 'maker/skills']
     wipe(h.path(AGENTS, 'demo'))
     h.do('disable', 'demo')
     check('its folder was deleted: that is said', 'in none of its folders any more' in h.out, h.out)
 
     # disable itself is killed: whatever comes next goes on from there.
     for how in (('status',), ('enable', PAGE), ('uninstall',), ('run', 'demo')):
-        h = Home()
-        r = world.repo('maker/skills', under('skills/demo', now), age=50)
-        h.put(AGENTS, now)
-        h.do('enable', PAGE)
+        h = set_up(now, AGENTS)
+        r = world.names['github.com', 'maker/skills']
         broken_exchange(h, AGENTS, {'SKILL.md': md('demo', 'foreign')}, now, 'out')
         (h.root / 'demo/state').rename(h.root / 'demo/leaving')
         h.do(*how)
@@ -2451,7 +2542,7 @@ def what_status_says_of_the_program():
     check('no host is asked for it', not world.asked, world.asked)
     check('the skill is up to date all the same', 'up to date; the wait is' in h.out, h.out)
     seen = h.state('.program')['seen']
-    h.edit('.program', seen=str(int(seen) - 9 * 86400))
+    h.edit('.program', seen=str(int(time.time()) - 9 * 86400))   # by the machine's clock: no host is asked, and the stand-in's may be far ahead
     check('it has waited long enough', last() == f'{NAME} {VERSION}: a new version has waited long enough and comes at the next check. What has changed: {link}\n', h.out)
     h.edit('.program', seen=seen)
     was = h.installed().read_bytes()
@@ -2770,6 +2861,16 @@ def clones_that_git_cannot_bring_on():
         r.push({**r.files, 'more.txt': '2'}, new=True)
         later(h)
         check('and so does the next one', fine(h, r, git) and git('rev-parse', 'try'), h.do('status'))
+    # What the person has fetched and the program has never seen: after a rewritten history only the journal knows that it was published.
+    h, r, clone, git = clone_on()
+    r.push({'more.txt': '1'})
+    fetch = lambda: git('fetch', '-q', f'{world.web}github.com/maker/demo.git', '+main:refs/remotes/origin/main')
+    fetch()
+    git('merge', '-q', '--ff-only', 'origin/main')
+    r.push({**r.files, 'more.txt': '2'}, new=True)
+    fetch()
+    later(h)
+    check('a version that the person has pulled and the program never saw, then a rewritten history that they have fetched: it comes', fine(h, r, git), h.do('status'))
 
     # Another repository in the environment, as people with dotfiles have it.
     h, r, clone, git = clone_on()
@@ -2995,14 +3096,10 @@ def files_in_the_way():
     r.push({'skills/demo/new.txt': 'n', 'skills/demo/SKILL.md': md('demo', 'new')})
     h.daily()
     f = h.path(AGENTS, 'demo/SKILL.md')
-    if WINDOWS:
-        subprocess.run(['icacls', str(f), '/deny', f'{os.environ["USERNAME"]}:(RD)'], check=True, capture_output=True)
-    else:
-        f.chmod(0)
+    readable(f, False)
     h.daily(2.1)
     check('a copy that cannot be read is no reason to leave the others', h.has(CODEX, {'new.txt': 'n'}) and (not WINDOWS or 'may not be changed' in h.do('status')), h.do('status'))
-    if WINDOWS:
-        subprocess.run(['icacls', str(f), '/remove:d', os.environ['USERNAME']], check=True, capture_output=True)
+    readable(f, True)
     h.daily()
     check('and it is put right when it can be', h.has(AGENTS, {'new.txt': 'n', 'SKILL.md': md('demo', 'new')}), h.state())
     if not WINDOWS:
@@ -3046,9 +3143,7 @@ def at_the_same_time():
     h.daily(2.1)
     check('pushed while its source is searched for: it is not overlooked', h.has(AGENTS, {'new.txt': 'n'}), h.state())
 
-    h, r = Home(), two_versions(5)
-    h.put(AGENTS, V1)
-    h.do('enable', PAGE)
+    h, r = v1_enabled(5)
     r.push({'skills/demo/new.txt': 'n'})
     h.daily()
 
@@ -3057,7 +3152,7 @@ def at_the_same_time():
         h.do('enable', PAGE, '--safe-days', '30')
     once('raw.', again)
     h.daily(2.1)
-    check('disabled and enabled again during a run: the run stops', h.has(AGENTS, {'new.txt': None}) and (not h.state() or h.state()['days'] == '30'), h.state())
+    check('disabled and enabled again during a run: the run stops', h.has(AGENTS, {'new.txt': None}) and h.state() and h.state()['days'] == '30', h.state())
 
     h, r = Home(), two_versions(5)
     h.put(AGENTS, V1)
@@ -3120,9 +3215,14 @@ def adding_again():
         check(f'an address {what} is refused', h.code == 1 and says in h.out and h.state() == before, h.out)
     for args in (['enable'], ['enable', PAGE, '--now'], ['enable', PAGE, '--safe-days', '31'], ['enable', PAGE, '--safe-days'], ['enable', PAGE, '--all'], ['enable', '--all', 'demo'], ['enable', PAGE, 'universal'], ['install'], ['update'], ['status', 'x']):
         h.do(*args)
-        check(f'refused: {" ".join(args[-2:])}', h.code != 0 and h.state() == before, h.out)
+        # what is not understood gets the list of commands, a value that does not fit gets its sentence
+        code, says = (1, '--safe-days takes a number from 0 to 30. Nothing was changed.') if '--safe-days' in args else (2, f'asks what to do: for people, in a terminal')
+        check(f'refused: {" ".join(args[-2:])}', h.code == code and says in h.errors and h.state() == before, (h.code, h.out, h.errors))
+    for days in '30', '0':   # the most and the least that --safe-days takes
+        h.do('enable', 'demo', '--safe-days', days)
+        check(f'--safe-days {days} is taken', h.code == 0 and h.state()['days'] == days, (h.out, h.state()))
     h.do('enable', 'nothing')
-    check('a name that is not installed is refused', h.code == 1 and 'in no folder of a known program' in h.out, h.out)
+    check('a name that is not installed is refused', h.code == 1 and 'in no folder of a known program' in h.errors, (h.out, h.errors))
     h, r = Home(), two_versions(ago=1)
     h.put(AGENTS, V1)
     world.down.add('github.com')
@@ -3166,6 +3266,10 @@ def addresses():
     h.put(AGENTS, V1)
     h.do('enable', 'https://GitHub.com/maker/skills/tree/main/tools/blob/demo/')
     check('the host in capitals, and a folder named blob', h.code == 0 and h.has(AGENTS, LATER), h.out)
+    h, r = Home(), two_versions(5)
+    h.put(AGENTS, V1)
+    h.do('enable', 'https://github.com/maker/skills/tree/main/skills')
+    check('the folder above the only skill: the skill in it is meant', h.code == 0 and h.state()['path'] == 'skills/demo' and h.has(AGENTS, LATER), h.out)
 
 
 @scenario
@@ -3286,7 +3390,7 @@ def where_from():
     check('a copy changed by hand is left alone without a terminal', h.code == 1 and h.has(AGENTS, {'tool.sh': None}) and 'not found' in h.out, h.out)
     h.talk('1', PAGE, '1', ESC)
     check('the dialogue with the address: Esc at the days leaves it', h.has(AGENTS, {'tool.sh': None}) and not h.state() and '1) Universal   will replace another skill of this name' in h.out and 'How many days' in h.out, h.out)
-    h.talk('y', args=('install', PAGE, 'universal'))
+    h.talk('y', args=('install', PAGE, 'universal'), some_unasked=True)
     check('install replaces it, without a question, and says so', h.code == 0 and '> ' not in h.out and 'one changed by hand. Now in ' in h.out and h.has(AGENTS, LATER), h.out)
 
 
@@ -3522,7 +3626,7 @@ def moved_with_another_beside_it():
     r.push(gone('skills/demo'), ago=50)
     h.put(AGENTS, V1)
     h.do('enable', PAGE)
-    check('enable with the old address does not take it either, least of all at once', h.code == 1 and h.has(AGENTS, V1) and not h.state() and 'there is no folder skills/demo' in h.out or 'removed it' in h.out, h.out)
+    check('enable with the old address does not take it either, least of all at once', h.code == 1 and h.has(AGENTS, V1) and not h.state() and ('there is no folder skills/demo' in h.out or 'removed it' in h.out), h.out)
 
 
 @scenario
@@ -3828,9 +3932,9 @@ NEXT_DAYS = '\n\nNew versions are not installed on the day'
 QUESTION, END_OF_IT = 'Where else to install it and enable updates?\n  -1) Back (or Esc)\n', 'Type the number of each program to install it into.\n'
 
 
-def with_programs(*more, copies=((AGENTS, V1),), ago=5):
+def with_programs(*more, copies=((AGENTS, V1),), ago=5, home=None):
     """A home with Claude Code, Antigravity and whatever else is named; the skill has two versions, the later one published so many days ago."""
-    h, r = Home(), two_versions(ago)
+    h, r = home or Home(), two_versions(ago)
     world.catalogue = [('demo', 'maker/skills', 300)]
     for d in ('.claude', '.gemini/config') + more:
         h.path(d).mkdir(parents=True, exist_ok=True)
@@ -4080,7 +4184,7 @@ def where_else_after_an_address():
     check('not chosen, it stays', h.has(CLAUDE, FOREIGN) and h.has(AGENTS, LATER) and 'Left alone' not in out, out)
     h = home([(AGENTS, FOREIGN), (CLAUDE, FOREIGN)])
     out = SHOWN['no copy is from the source'] = h.talk('1', PAGE, '', '2', '2')
-    check('no copy is from there: all of these places are rows, and there is no "nowhere else"', plain(out).count('\n' + ALL) == 1 and '\n   2) Claude Code   will replace another skill of this name\n   3) Antigravity\n   4) Choose all\nType the number' in out and 'will be enabled where' not in out and 'not from there' not in out, out)
+    check('no copy is from there: all of these places are rows, and there is no "nowhere else"', plain(out).count('\n' + ALL) == 1 and '\n   2) Claude Code   will replace another skill of this name\n   3) Antigravity\n   4) Choose all\nType the number' in out and 'will be enabled where' not in out, out)
     check('only the one that was chosen is replaced', h.has(CLAUDE, LATER) and h.moved(CLAUDE) == FOREIGN and h.has(AGENTS, FOREIGN) and not h.path('.gemini/config/skills').exists()
           and f'\n\ndemo (Claude Code) ENABLED\n{NOW} The latest version is installed.\n' in out and 'Left alone' not in out, out)
     out = h.talk('1', '1', '1', args=())
@@ -4242,7 +4346,7 @@ def where_to_install():
     out = SHOWN['install in a terminal'] = h.talk('2 3', args=('install', PAGE))
     part = out.partition('Type the number')[0]
     check('it lies nowhere yet: no first line and no "nowhere else"', part.startswith('\nWhere to install demo and enable updates?\n  -1) Exit (or Esc)\n   1) Universal     the folder ~') and part.endswith('\n   2) Claude Code   will replace another skill of this name\n   3) Antigravity\n   4) Choose all\n'), out)
-    check('the command without questions stands below, as before', re.search(r'\nType the number of each program to install it into\.\nThe same without questions:\s[^\n]*install \S+ Universal Antigravity\n>', out.replace('\n' + 'curl', ' curl')) or 'The same without questions:' in out, out)
+    check('the command without questions stands below, as before', re.search(r'\nType the number of each program to install it into\.\nThe same without questions:\s[^\n]*install \S+ Universal Antigravity"?\n>', out.replace('\n' + 'curl', ' curl')), out)   # on Windows it ends a quoted string
     check('installed and enabled', h.code == 0 and h.has(CLAUDE, LATER) and h.moved(CLAUDE) == FOREIGN and h.has('.gemini/config/skills', LATER) and not h.path(AGENTS).exists() and f'\ndemo (Claude Code, Antigravity) ENABLED\n{NOW} Installed into: Antigravity. The latest version is installed.\nReplaced in Claude Code: ' in out, out)
     out = h.talk('1', args=('install', PAGE))
     check('it is enabled already', '\nUpdates of demo are enabled where it is installed: Claude Code, Antigravity.\nWhere else to install it and enable updates?\n' in out and h.has(AGENTS, LATER), out)
@@ -4333,7 +4437,7 @@ def nobody_asks_an_agent():
     """Agents run commands in a real terminal and would hang at a question. Whatever has no answer here gets Esc, but the sign of a question would be on the screen."""
     def ends(*args, code=0):
         out = h.talk(args=args)
-        check(f'in a terminal `{" ".join(args)}` asks nothing and ends', not re.search('(?m)^> ', out) and not out.moved and '(it did not end)' not in out and out.code == code, (out.code, out.moved, out))
+        check(f'in a terminal `{" ".join(args)}` asks nothing and ends', not re.search('(?m)^> ', out) and not out.moved and out.ended and out.code == code, (out.code, out.moved, out))
 
     h, r = Home(), two_versions(5)
     world.repo('maker/other', under('demo', {'SKILL.md': md('demo', 'other')}))
@@ -4640,9 +4744,12 @@ def what_was_broken_off_is_told():
     FINISHED = 'What had been broken off is finished'
     PLACE = '\nReplaced in Claude Code: all that was there. Now in '
 
-    def home():
-        h, r = with_programs()
+    def installed(h):
+        with_programs(home=h)
         h.do('install', PAGE, 'claude-code')
+
+    def home():
+        h = made_once(installed)
         broken_exchange(h, CLAUDE, FOREIGN, LATER, 'away')
         h.away_from = h.moved(CLAUDE)
         return h
@@ -4685,10 +4792,7 @@ def what_was_broken_off_is_told():
     before = {'SKILL.md': md('demo', 'one'), 'a.txt': 'a 1', 'b.txt': 'b 1'}
     now = {'SKILL.md': md('demo', 'one', 'two'), 'a.txt': 'a 2', 'b.txt': 'b 2'}
     for args in ('enable', 'demo'), ('disable', 'demo'):
-        h = Home()
-        world.repo('maker/skills', under('skills/demo', now), age=50)
-        h.put(AGENTS, now)
-        h.do('enable', PAGE)
+        h = set_up(now, AGENTS)
         broken_off(h, AGENTS, before, now, ['a.txt'])
         to = h.away / f'{NAME}-demo-2026-01-02-abcdef/agents-skills-demo'
         to.mkdir(parents=True)
@@ -4864,7 +4968,7 @@ def the_choice_leaves_it_to_a_person():
     world.catalogue += [('demo', r.name, 300), ('demo', c.name, 3)]
     picks(h, None, 'a contributor had it a day before the author, in a younger folder: nobody is chosen', 'not certain', 'https://github.com/maker/skills/tree/HEAD/skills/demo', 'https://github.com/contributor/skills/tree/HEAD/skills/demo')
     check('and nothing is left', not h.root.exists() or not h.tasks())
-    out = h.talk('1', args=('enable', 'demo'))
+    out = h.talk('1', args=('enable', 'demo'), some_unasked=True)
     check('the command says the same in a terminal, and asks nothing', h.code == 1 and h.out.count(' enable https://github.com/') == 2 and '   1) ' not in out and '\nNothing was changed.\n' in out and not h.state(), out)
     out = h.talk('1')
     check('the dialogue says so too', 'not certain' in out and '1) GitHub: maker/skills' in out and '2) GitHub: contributor/skills' in out, out)
@@ -5907,13 +6011,16 @@ def the_name_by_a_file_of_the_shell():
     h = begin(shell, **{file.replace('.', '__'): b'alias a=b\\'})
     check('a last line that goes on: nothing is written', h.path(file).read_bytes() == b'alias a=b\\' and NEW_NAME not in h.out, h.out)
     # Broken off in the middle, whatever step it is: not a line of the person's may be missing.
-    for step in 1, 2:
+    for step in 1, 2, 3:   # reading what stands before our lines, moving up what stands below them, making the file shorter
         h = begin(shell, **{file.replace('.', '__'): b'alias a=b\n'})
         with h.path(file).open('ab') as f:
             f.write(b'export LATER=1\n' * 40)
+        before = h.path(file).read_bytes()
         h.put('fake', {'dd': f'#!/bin/sh\necho >> "$HOME/steps"\n[ $(wc -l < "$HOME/steps") -lt {step} ] || exit 1\nexec {shutil.which("dd")} "$@"\n'}, ''); h.path('fake/dd').chmod(0o755)
         h.do('uninstall', env={'PATH': f'{h.path("fake")}:{h.env()["PATH"]}'})
         check(f'the {step}. step of taking them out fails: all that is the person\'s is there', h.path(file).read_bytes().startswith(b'alias a=b\n') and h.path(file).read_bytes().count(b'export LATER=1\n') >= 40 and 'were left' in h.out, h.path(file).read_bytes())
+        now, ran = h.path(file).read_bytes(), h.path('steps').read_text().count('\n')
+        check(f'(it was broken off there: {"nothing of the file has changed" if step < 3 else "moved up, and not yet cut"})', ran >= step and (now == before if step < 3 else now != before and len(now) == len(before)), (ran, len(before), len(now)))
     if os.getuid():
         h = Home(); two_versions(5); h.put(AGENTS, V1); h.path(file).write_text('alias a=b\n'); h.path(file).chmod(0o400)
         h.do('enable', PAGE, env={'SHELL': shell})
@@ -5991,9 +6098,7 @@ def turning_off():
     check('and then it says that it is not there', h.code == 1 and 'not installed' in h.out, h.out)
 
     # disable while a run waits for its next attempt, and while it downloads
-    h, r = Home(), two_versions(0)
-    h.put(AGENTS, V1)
-    h.do('enable', PAGE)
+    h, r = v1_enabled(0)
     on_sleep = h.when('sleep', 'disable', 'demo')
     world.down.add('github.com')
     h.daily()
@@ -6088,9 +6193,7 @@ def every_program_and_what_is_said():
     check('a repository of the person\'s own is another skill: nothing about pushing', 'another skill of this name' in out and 'pushed' not in out, out)
 
     # Another repository has the name now.
-    h, r = Home(), two_versions(5)
-    h.put(AGENTS, V1)
-    h.do('enable', PAGE)
+    h, r = v1_enabled(5)
     world.delete(r)
     world.repo('maker/skills', under('skills/demo', LATER), age=10)
     h.do('enable', 'demo')
@@ -6168,8 +6271,8 @@ def the_last_before_the_trial():
 
     # The first install was broken off while the old skill gave way.
     for at in 'there', 'out', 'away':
-        h = both()
-        h.do('install', PAGE, 'universal')
+        h = set_up(ours)
+        world.repo('other/skills', under('skills/demo', theirs), age=50)
         broken_exchange(h, AGENTS, theirs, ours, at)
         h.do('enable', 'demo')
         check(f'enable with the name goes on from an install that was broken off half way, the old one was {at}', h.moved(AGENTS) == theirs and h.code == 0 and 'no folder' not in h.out and h.has(AGENTS, {**ours, 'y.sh': None}) and not h.path(AGENTS, f'.{NAME}.demo').exists() and 'up to date' in h.do('status'), (h.out, h.state()))
@@ -6197,9 +6300,7 @@ def renamed_and_taken_over():
     r.push({'README.md': 'we have a new name'})
     h.daily()
     check('a new name is learnt with the next commit, wherever it is', h.state()['repo'] == 'better/name' and h.state()['head'] == r.head, h.state())
-    h, r = Home(), two_versions(5)
-    h.put(AGENTS, V1)
-    h.do('enable', PAGE)
+    h, r = v1_enabled(5)
     world.rename(r, 'better/name')
     r.push({'skills/demo/new.txt': 'n'})
     h.daily()
@@ -6212,9 +6313,7 @@ def renamed_and_taken_over():
     check('a stranger under the old name gives nothing', h.has(AGENTS, {'evil.txt': None}))
     h.daily()
     check('and the true one goes on under its new name', h.has(AGENTS, {'new.txt': 'n2'}) and h.state()['repo'] == 'better/name', h.state())
-    h, r = Home(), two_versions(5)
-    h.put(AGENTS, V1)
-    h.do('enable', PAGE)
+    h, r = v1_enabled(5)
     world.delete(r)
     world.repo('maker/skills', under('skills/demo', {**LATER, 'evil.txt': 'e'}), age=0)
     h.daily()
@@ -6222,9 +6321,7 @@ def renamed_and_taken_over():
     check('one deleted and made anew by a stranger gives nothing', h.has(AGENTS, {**LATER, 'evil.txt': None}) and 'no longer' in h.do('status'), h.out)
 
 
-    h, r = Home(), two_versions(5)
-    h.put(AGENTS, V1)
-    h.do('enable', PAGE)
+    h, r = v1_enabled(5)
     world.rename(r, 'better/name')
     world.repo('maker/skills', under('skills/demo', {**LATER, 'evil.txt': 'e'}), age=0)
     h.daily()
@@ -6347,6 +6444,7 @@ def starters_of_before():
         if h.path('waits').exists():
             break
         time.sleep(0.1)
+    check('(the starter is at work)', h.path('waits').exists() and p.poll() is None)
     h.daily()
     check('the next run makes the task anew', h.code == 0 and h.state()['task'] == '2' and now in h.path('.tasks', h.tasks()[0]).read_text(), h.state())
     check('and the starters with it, but for one that a person has changed and one that they have taken away', [f.exists() and f.read_bytes().count(now.encode()) for f in files] == [1, False, 0, 1] and files[2].read_bytes() == mine, [f.exists() and f.read_bytes() for f in files])
@@ -6645,7 +6743,7 @@ def dialogue_addresses():
     out = SHOWN['no source, and wrong addresses'] = h.talk('2', '?', ESC, 'https://github.com/no/such', 'github.com/maker/skills', 'https://github.com/maker/skills/tree/main/skills', 'https://github.com/maker/skills/tree/main/skills/demo', 'https://github.com/maker/skills/tree/dev/own', 'https://example.com/a/b', 'own')
     check('no source: help', source in out and 'copy the address' in out and 'type ?' in out, out)
     check('of no such repository', '\nThe repository GitHub: no/such was not found, or it is closed. Check the address and paste it again. If you do not know it, type ?\n' in out, out)
-    check('of one that does not have it: another of its skills is not offered, though it is installed or the only one', '\nGitHub: maker/skills has no skill own. ' in out and 'GitHub: maker/skills, folder skills, has no skill own' in out and 'folder skills/demo, has no skill own' in out and 'It fits' not in out and 'matches no' not in out, out)
+    check('of one that does not have it: another of its skills is not offered, though it is installed or the only one', '\nGitHub: maker/skills has no skill own. ' in out and 'GitHub: maker/skills, folder skills, has no skill own' in out and 'folder skills/demo, has no skill own' in out and 'It fits' not in out, out)
     check('of another branch, of another host', 'only the main branch, main, is followed' in out and 'must be a page on github.com' in out, out)
     check('nothing was enabled or changed', not h.root.exists() and h.has(AGENTS, {'SKILL.md': md('own', 'x')}, 'own') and h.has(AGENTS, V1), out)
     h, r = paste(more={'tools/own/SKILL.md': md('own', 'x')})
@@ -7698,9 +7796,7 @@ def two_starts_at_once():
 @scenario
 def a_state_in_use():
     """Another start may read a state or replace it at any moment, and a scanner may have it open."""
-    h, r = Home(), two_versions(5)
-    h.put(AGENTS, V1)
-    h.do('enable', PAGE)
+    h, r = v1_enabled(5)
     state, new, times = h.root / 'demo/state', h.root / 'demo/state.test', collections.Counter()
 
     def read():
@@ -7740,7 +7836,7 @@ def a_state_in_use():
     r.push({'skills/demo/new.txt': 'n'})
     with all_the_while(look, 0):
         h.daily()
-    check('a state is there at every moment while others are written in its place', not times['missing'] and times['there'] > 1000, times)
+    check('a state is there at every moment while others are written in its place', not times['missing'] and times['there'] > 50, times)   # a loaded machine looks a few hundred times
     with all_the_while(read):
         h.daily(2.1)
     check('a state that others read all the time is written all the same', h.has(AGENTS, {**LATER, 'new.txt': 'n'}) and h.state()['day'] != '2000-01-01' and h.code == 0, (h.out, h.state()))
@@ -7774,9 +7870,7 @@ def a_state_in_use():
 def disabled_at_a_bad_moment():
     """A run is going on, and holds the lock for longer than disable waits."""
     def begin():
-        h, r = Home(), two_versions(0)
-        h.put(AGENTS, V1)
-        h.do('enable', PAGE)
+        h, r = v1_enabled(0)
         return h, r
 
     def left(h, when):
@@ -7835,9 +7929,7 @@ def disabled_at_a_bad_moment():
 def disabled_while_it_is_enabled():
     """A skill that is enabled already is enabled once more, and another command disables it meanwhile, which does not wait for the end. What each of the two says is so, and nothing is left behind."""
     for after, when in enumerate(('while what was begun before is finished', 'before anything is downloaded', 'before it is written down', 'while the files are put in place')):
-        h, r = Home(), two_versions(0)
-        h.put(AGENTS, V1)
-        h.do('enable', PAGE)
+        h, r = v1_enabled(0)
         world.later(2.1)
         h.when('save', 'disable', 'demo', after=after)
         h.do('enable', PAGE)
@@ -7954,6 +8046,9 @@ ONLY_PS = {'In WSL install the one for Linux', 'Automatic updates of the agent s
            'the address of the skill\'s page', 'the path of', 'this one is for Windows',
            # what is done for the program's name
            'by its name', 'two small starters were put into', 'was added to the PATH variable of your account'}
+# What no script has as it is written here, though an answer could: put together there from parts, or said by somebody else.
+NOT_IN_ONE_PIECE = {'1) Yes', 'will be enabled where', ' install https://', 'enable demo', 'alpha: not', 'Kode has no', 'Claude Code has no', 'Codex reads',
+                    'denied', 'ermission', 'Terminate', '\x1b', 'SECRET', 's3cret', 'xxx', 'demo', 'fake/demo', 'a-folder'}
 WIDE = ['return "@(goto) 2>nul', '\'exec "$SYSTEMROOT', '[void]$G.Mover.AddScript(']   # a line of the .cmd, one of the starter for Git Bash, and a program in a string: a line end would be a part of it
 
 
@@ -8027,6 +8122,12 @@ def both_scripts():
     check('no file is given to curl to be sent: guards of a computer take that for theft', '--data-binary "$asks_git"' in sh and not re.search(r'--(data[\w-]*|form|upload-file) +"?@', re.sub(r'(?m)^ *#.*', '', sh)))
     twice = [f for s, one in ((sh, r'(?m)^(\w+)\(\)'), (ps, r'(?m)^function ([\w-]+)')) for f, n in collections.Counter(re.findall(one, s)).items() if n > 1]
     check('no function is there twice', not twice, twice)
+    # That words are not in an answer proves nothing once nobody says them any more.
+    flat = lambda t: ' '.join(t.replace("''", "'").split())
+    absent = {n.left.value for n in ast.walk(ast.parse(pathlib.Path(__file__).read_text(encoding='utf-8')))
+              if isinstance(n, ast.Compare) and isinstance(n.ops[0], ast.NotIn) and isinstance(n.left, ast.Constant) and isinstance(n.left.value, str) and n.left.value.strip()}
+    gone = sorted(w for w in absent - NOT_IN_ONE_PIECE if flat(w) not in flat(sh) and flat(w) not in flat(ps))
+    check('what an answer must not have is still said by a script', not gone and len(absent) > 100, (gone, len(absent)))
     check('so is the version', f"\n$Version = '{VERSION}'\n" in ps)
     check('the changelog tells of this version', f'\n## {VERSION}\n' in (HERE / 'CHANGELOG.md').read_text(encoding='utf-8'))
     check('the .ps1 is ASCII', ps.isascii())
@@ -8072,12 +8173,28 @@ def clean():
         subprocess.run(['reg', 'delete', rf'HKCU\Software\{KEY}', '/f'], capture_output=True)
 
 
+FLAGS = '--together', '--real', '--only-real', '--show', '--keep'
+
+
+def unknown(args, names):
+    """What of these words and flags there is not: a mistyped one would run nothing and say that nothing has failed."""
+    i = args.index('--together') + 1 if '--together' in args else len(args)
+    if '--together' in args and not (args[i:i + 1] and args[i].isdigit()):
+        return ['--together takes a number']
+    return [f'there is no {"flag" if a.startswith("--") else "scenario with"} {a}' for j, a in enumerate(args) if j != i
+            and not (a in FLAGS if a.startswith('--') else any(a in name for name in names))]
+
+
 def main():
     args = sys.argv[1:]
+    names = [f.__name__ for f in scenarios]   # a whole name means that one alone, a part of it all that have it
+    if odd := unknown(args, names):
+        clean()
+        print('\n'.join(odd), f'The flags: {", ".join(FLAGS)}. The scenarios:', *textwrap.wrap(' '.join(names), 150, break_on_hyphens=False), sep='\n')
+        sys.exit(2)
     n = int(args.pop(args.index('--together') + 1)) if '--together' in args else 0
     words = [a for a in args if not a.startswith('--')]
     try:
-        names = [f.__name__ for f in scenarios]   # a whole name means that one alone, a part of it all that have it
         chosen = [f for f in scenarios if not words or any(w == f.__name__ if w in names else w in f.__name__ for w in words)]
         chosen = [] if '--only-real' in args else chosen
         if n:
@@ -8089,6 +8206,9 @@ def main():
                 f()
             except Exception:
                 check(f'{f.__name__} ran to its end', False, traceback.format_exc())
+            if world.faults:
+                check('the stand-in for the hosts has answered every question', False, '\n'.join(world.faults))
+                world.faults.clear()
             print(f'     {time.time() - t:.0f} s', flush=True)
         if '--show' in args:
             for k, v in SHOWN.items():

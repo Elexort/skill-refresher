@@ -7,6 +7,8 @@ on:
     - cron: '23 5 * * 1'   # the job defender alone, every Monday: the verdict comes from Microsoft's cloud and changes without us
 permissions:
   contents: read
+env:
+  GITHUB_TOKEN: ${{ github.token }}   # for tests/real.py: GitHub's machines share their addresses, and with them what an address may ask
 jobs:
   unix:
     if: github.event_name != 'schedule'

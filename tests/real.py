@@ -1,6 +1,10 @@
 """What the stand-in cannot show: the commands of README from the public address, the real hosts, the program's own renewal from its
 real repository, and the real scheduler with the real home folder.
 
+GitHub allows 60 questions an hour to an internet address, and its machines share theirs with many. So where GITHUB_TOKEN is set (test.yml), the copies of
+the program that ask the real hosts send it with their questions to api.github.com. Not tried with it: that those are answered to one who has none. The
+commands of README are typed as they stand, and what they download asks without it. On GitHub's machines a part that GitHub has left out fails the run.
+
 The scheduler works for one skill, test-skill, whose repository is the stand-in's, and everything is taken away
 afterwards. The user's real PATH is touched only on GitHub's machines (the variable CI).
 """
@@ -12,6 +16,26 @@ SKILL = 'test-skill'
 PLACES = [('github.com', 'https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search', 'exa-search'),
           ('gitlab.com', 'https://gitlab.com/gitlab-org/cli/-/tree/main/internal/commands/skills/bundled/assets/glab', 'glab'),
           ('codeberg.org', 'https://codeberg.org/caution/agentic-skills/src/branch/main/fj-codeberg', 'fj-codeberg')]
+
+
+def skip(what, why):
+    """A part that cannot be tried: a host does not answer. On GitHub's machines that must not pass for a run in which all was tried, where it is GitHub."""
+    print(f'skip  {what}: {why.strip()}')
+    if os.environ.get('CI') and ('github.com' in what or 'GitHub' in why):
+        t.check(f'{what}: GitHub has answered', False, why)
+
+
+def token():
+    """What the copies of the program need to send GitHub's token of this run: variables for h.also."""
+    it = os.environ.get('GITHUB_TOKEN')
+    if not it:
+        return {}
+    if t.WINDOWS:
+        return {'SR_TOKEN': it}
+    netrc = t.WORK / 'netrc'
+    netrc.write_text(f'machine api.github.com login x-access-token password {it}\n')
+    netrc.chmod(0o600)
+    return {'SR_NETRC': str(netrc)}
 
 
 def program(name, web, stubs, **changes):
@@ -31,7 +55,7 @@ def asked(h, *args, script=None):
             return True
         if 'too many' in h.out or time.time() - start > 60:
             break
-    print(f'skip  {args[1]}: {h.out.strip()}')
+    skip(args[1], h.out)
     return False
 
 
@@ -64,7 +88,7 @@ def the_readme(check):
                     print('skip  the program on main does not know this command yet')
                     break
                 if 'too many requests' in out or 'did not answer' in out:
-                    print(f'skip  {command}: {out.strip()}')
+                    skip(command, out)
                     continue
                 check(name, re.search(answer, out) and h.root.exists() == (' --for-all' in command), p)
                 if h.root.exists():
@@ -73,9 +97,22 @@ def the_readme(check):
 
 
 def the_hosts(check):
-    script = program('real-hosts', 'https://', True)
-    for host, page, name in PLACES:
+    script = program('real-hosts', 'https://', True, token=True)
+
+    def home():
         h = t.Home()
+        h.also = token()
+        return h
+    if token():   # what every part below counts on: asked as the program asks, for a token that is refused would look like a host that does not answer
+        if t.WINDOWS:
+            with urllib.request.urlopen(asking('https://api.github.com/rate_limit'), timeout=30) as a:
+                said = a.read()
+        else:
+            said = subprocess.run(['curl', '-s', '--netrc-file', token()['SR_NETRC'], 'https://api.github.com/rate_limit'], capture_output=True).stdout
+        allowed = json.loads(said or b'{}').get('resources', {}).get('core', {}).get('limit', 0)
+        check('GitHub takes the token of this run: it allows more than to anybody', allowed > 60, said[:200])
+    for host, page, name in PLACES:
+        h = home()
         if not asked(h, 'install', page, 'universal', script=script):
             continue
         s = h.state(name)
@@ -88,20 +125,22 @@ def the_hosts(check):
             h.do('run', name)
             now = h.state(name)
             if 'too many requests' in now['error'] or 'did not answer' in now['error']:
-                print(f'skip  {page}: {now["error"]}')
+                skip(page, now['error'])
             elif main != s['main']:
                 check(f'{host}: a version of another main branch waits', h.code == 0 and now['waiting'] == s['version'] and abs(int(now['seen']) - time.time()) < 600, now)
             else:
                 check(f'{host}: one that has been there for long by its own log does not (unless the author changed the skill in the last two days)', h.code == 0 and now['version'] == s['version'] and not now['waiting'], now)
-        h = t.Home()
+        h = home()
         h.put(t.AGENTS, {'SKILL.md': 'x', 'own.txt': 'x'}, name)
         if asked(h, 'install', page, 'universal', script=script):
             check(f'{host}: the address replaces another skill of this name', h.code == 0 and h.has(t.AGENTS, {'own.txt': None}, name) and h.path(t.AGENTS, name, 'SKILL.md').read_bytes() != b'x'
                   and 'Replaced in Universal: another skill of this name' in h.out and len(list(h.away.rglob('own.txt'))) == 1, h.out)
     # The search, with a copy that is as published: of a skill that few have, and of one with dozens of copies.
     for page, name in (PLACES[0][1], 'exa-search'), ('https://github.com/remotion-dev/skills/tree/main/skills/remotion-render', 'remotion-render'):
-        h = t.Home()
-        h.do('install', page, 'universal', script=script)
+        h = home()
+        if not asked(h, 'install', page, 'universal', script=script):
+            continue
+        check(f'{name} is installed, to search for its author', h.state(name), h.out)
         if h.state(name):
             h.do('disable', name)
             start = time.time()
@@ -110,15 +149,21 @@ def the_hosts(check):
                 check(f'the real search finds the author of {name}, in {time.time() - start:.0f} s', h.code == 0 and h.state(name)['repo'].split('/')[0] == owner, h.out)
 
 
+def asking(address):
+    """The request for one of GitHub's addresses, with the token of this run where there is one."""
+    it = os.environ.get('GITHUB_TOKEN')
+    return urllib.request.Request(address, headers={'Authorization': f'Bearer {it}'} if it and address.startswith('https://api.github.com/') else {})
+
+
 def refusal(*addresses):
     """Why GitHub would not answer the program just now; nothing if it does. The program itself never says so of its own renewal. The first question is not
     counted. That to git, which GitHub may refuse alone, the clone of the_renewal has asked."""
     try:
-        with urllib.request.urlopen('https://api.github.com/rate_limit', timeout=30) as a:
+        with urllib.request.urlopen(asking('https://api.github.com/rate_limit'), timeout=30) as a:
             if not json.load(a)['resources']['core']['remaining']:
                 return 'too many requests'
         for address in addresses:
-            urllib.request.urlopen(address, timeout=30).close()
+            urllib.request.urlopen(asking(address), timeout=30).close()
     except urllib.error.HTTPError as e:
         return f'{e.code} from {e.url}' if e.code in (401, 403, 429) or e.code >= 500 else ''
     except OSError as e:
@@ -128,8 +173,9 @@ def refusal(*addresses):
 
 def the_renewal(check):
     """The daily start of an old copy puts what is on main in its own place. That one is the real program, with the real scheduler: it is only looked at."""
-    old, (_, page, name) = program('old', 'https://', True, version='0.0.1', wait=0), PLACES[0]
+    old, (_, page, name) = program('old', 'https://', True, version='0.0.1', wait=0, token=True), PLACES[0]
     h = t.Home()
+    h.also = token()
     if not asked(h, 'install', page, 'universal', script=old):
         return
     check('an old copy is there, and a skill is enabled', h.code == 0 and h.state(name) and h.installed().read_bytes() == old.read_bytes(), h.out)
@@ -146,9 +192,9 @@ def the_renewal(check):
     git('clone', '-q', '--depth', '1', '--no-checkout', f'https://github.com/Elexort/{t.NAME}', str(main))
     there = git('-C', str(main), 'show', f'HEAD:{t.SCRIPT.name}')   # as it lies there, whatever ends its lines here
     if there.returncode or not there.stdout:
-        print(f'skip  the renewal: main cannot be fetched: {there.stderr.decode("utf-8", "replace").strip()}')
+        skip('the renewal from github.com', f'main cannot be fetched: {there.stderr.decode("utf-8", "replace")}')
     elif h.installed().read_bytes() != there.stdout and (why := refusal(f'https://api.github.com/repositories/{t.OWN_ID}', f'https://raw.githubusercontent.com/Elexort/{t.NAME}/main/{t.SCRIPT.name}')):
-        print(f'skip  the renewal: {why}')
+        skip('the renewal from github.com', why)
     else:
         now = h.state('.program')
         check('its daily start puts the program that is on main in its place, byte for byte', h.installed().read_bytes() == there.stdout and now and not now['waiting'] and not now['refused'], (h.out, now, len(there.stdout), h.installed().stat().st_size))

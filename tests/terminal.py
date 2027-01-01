@@ -18,7 +18,8 @@ THEIRS = ['$ ls', 'somebody else has', 'written this', '', '$ skill-refresher'] 
 
 class Screen(str):
     """The text on the screen. moved: what was written beside the moving sign; green: what is painted; restored: is the terminal as it was? code.
-    screens: without THEIRS; wrong: what is on one of them and should not be"""
+    screens: without THEIRS; wrong: what is on one of them and should not be; ended: by itself, and not killed after LIMIT seconds; unasked: the
+    answers that no question has come for; unfound: rows that row() has not found"""
 
 
 def when(text, keys, count=1):
@@ -62,7 +63,7 @@ def come(a, text):
 
 
 def play(cmd, answers, env, cwd, columns=300):
-    """What is left unanswered gets Esc: so every way through the dialogue comes to its end."""
+    """A question that is left without an answer gets Esc: so every way through the dialogue comes to its end."""
     r = (console if os.name == 'nt' else pseudo)([str(c) for c in cmd], list(answers), env, str(cwd), columns)
     s = Screen(r.pop('text'))
     r['wrong'] = [] if columns <= 20 or env.get('TERM', '') in ('dumb', *([] if os.name == 'nt' else [''])) else wrong(r['screens'], any(a == CTRL_C or isinstance(a, dict) and ('columns' in a or CTRL_C in a.get('keys', '')) for a in answers))
@@ -163,13 +164,13 @@ def pseudo(cmd, answers, env, cwd, columns):
         os.chdir(cwd)
         os.execvpe(cmd[0], cmd, env)
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', ROWS, columns, 0, 0))
-    unfound = []
+    unfound, ended = [], True
     before, raw, end, stops = termios.tcgetattr(fd), b'', time.time() + LIMIT, []   # stops: where it waited for an answer, and how wide the window was from then on
     after = before
     while True:
         if time.time() > end:
             os.kill(pid, signal.SIGKILL)
-            raw += b'\n(it did not end)'
+            ended = False
             break
         ready = select.select([fd], [], [], 0.1)[0]
         try:
@@ -214,7 +215,7 @@ def pseudo(cmd, answers, env, cwd, columns):
         at, screen.columns = stop, now
     raw = raw.decode('utf-8', 'replace').replace('\r\n', '\n')
     text, green = drawn(raw)
-    return {'code': code, 'text': text, 'green': green, 'moved': re.findall(r'\r[-\\|/] ([^\x1b]*)', raw), 'restored': after == before, 'screens': screens, 'unfound': unfound}
+    return {'code': code, 'text': text, 'green': green, 'moved': re.findall(r'\r[-\\|/] ([^\x1b]*)', raw), 'restored': after == before, 'screens': screens, 'unfound': unfound, 'ended': ended, 'unasked': answers}
 
 
 # ---- Windows ----
@@ -317,12 +318,12 @@ def inside():   # in the console: the program has it for its own, this process k
     k.WriteConsoleW(screen, theirs, len(theirs), ctypes.byref(w.DWORD()), None)
     before, screens, unfound = state(), [], []
     p = subprocess.Popen(order['cmd'], cwd=order['cwd'], stdin=msvcrt.open_osfhandle(keyboard, 0), stdout=msvcrt.open_osfhandle(screen, 0), stderr=msvcrt.open_osfhandle(screen, 0))
-    moved, answered, end = [], 0, time.time() + order['limit']
+    moved, answered, ended, end = [], 0, True, time.time() + order['limit']
     while p.poll() is None:
         time.sleep(0.02)
         if time.time() > end:
             subprocess.run(['taskkill', '/f', '/t', '/pid', str(p.pid)], capture_output=True)
-            print('(it did not end)', file=sys.stderr)
+            ended = False
             break
         i, (last,) = lines(None)
         m = re.match(r'[-\\|/] (\S.*?) *$', last)
@@ -354,7 +355,7 @@ def inside():   # in the console: the program has it for its own, this process k
     colours, got = (w.WORD * (width * len(all_lines)))(), w.DWORD()
     k.ReadConsoleOutputAttribute(screen, colours, len(colours), w._COORD(0, len(THEIRS)), ctypes.byref(got))
     green = [g for g in re.split('\0+', ''.join(c if colours[j] & 15 == 2 else '\0' for j, c in enumerate(''.join(all_lines)))) if g.strip()]
-    sys.stdout.buffer.write(json.dumps({'code': p.returncode, 'text': text, 'green': green, 'moved': moved, 'restored': state() == before or [before, state()], 'screens': screens, 'unfound': unfound}).encode())
+    sys.stdout.buffer.write(json.dumps({'code': p.returncode, 'text': text, 'green': green, 'moved': moved, 'restored': state() == before or [before, state()], 'screens': screens, 'unfound': unfound, 'ended': ended, 'unasked': answers}).encode())
 
 
 if __name__ == '__main__':
