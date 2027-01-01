@@ -7,25 +7,24 @@ GitHub's run 53103209068 on all systems, README's commands with Windows Defender
 - **The guards of a computer**: closed on 1 January. What was mended is merged (GitHub's run 53127603522 of the branch had passed); three antiviruses for people at home have nothing against the program; what is left for the release stands in `ROADMAP.md`, `release`. Raw data to measure again: WSL's `/tmp/av` (1.4 GB). The whole report on the antiviruses for people at home, with the licences
   accepted: `local/guards/consumer-report.md`. If the developer brings a result from VirusTotal: take it into account; **which engine said what must not go into the repository**.
 - **The proxy**: closed on 1 January, its lines are in README. Decided by the lead: a proxy's password may lie in the start's own temporary folder until the start ends (only the person can read it; their shell's files have it too).
-- **The whole suites have to run once more before 0.8.1 goes into `main`**, here on Windows and in WSL with both shells. On `next` with both pieces merged (`63276aa`) GitHub's run 53135344722 goes since 1 January, 15:59.
+- **The whole suites** run once more, here on Windows and in WSL with both shells, on the state that is to go into `main`: when `for-all` and what the critics' report asks for are merged. On `next` with the proxy and the guards merged GitHub's run 53135344722 goes since 1 January, 15:59 (its commit has another hash since the history was rewritten).
 
-- `critics`: an agent (Opus) in charge since 1 January, 13:45, in the worktree `~/source/repos/skr-critics`, branch `critics` (`next` with both branches of 0.8.1 merged as they were at 13:50). Brief: `work/critics/brief.md`; it ends with `report.md` beside it. What could be used against somebody it writes into `local/critics/security.md`. When `proxy` and `after-antiviruses` are finished and merged into `next`: tell it, it takes them in.
-- **Our own skill for agents**: the critic's text was taken; the lead has made it simpler by the developer's word, and since 1 January, 16:34, the same critic (Opus) goes through it once more and measures the final text word for word on all situations (`work/critics/own-skill/`: `SKILL.md`, `report.md`, "The last round"). It goes in with `for-all`, not before.
+- `critics`: an agent (Opus) in charge since 1 January, 13:45, in the worktree `~/source/repos/skr-critics`, branch `critics`. Brief: `work/critics/brief.md`; it ends with `report.md` beside it. What could be used against somebody it writes into `local/critics/security.md`. Told that the history of `next` is another one since 16:46, so `git reset --hard next` in its worktree between two waves, no merge; the branches `try-critics-*` at GitHub are deleted before its report.
+- `for-all`: an agent (Sonnet) since 1 January, 16:49, in the worktree `~/source/repos/skr-for-all`, branch `for-all`. Brief: `work/for-all/brief.md`. With it goes the new text of our own skill, finished and measured (`work/critics/own-skill/SKILL.md`, 753 words in place of 1288; `report.md`, "The last round"). Merged into `next` before the mending begins.
 
 ## With the developer
 
 **Decided on 1 January, 16:32:**
 
-- The new text of our skill is taken, but it is to be gone through once more: one word for one thing, simpler sentences, nothing that models do right by themselves, yet with the weak ones in mind («вычитай его еще на отсутствие разночтения слов или формулировок, не переусложняй предложений, делай их проще. Не пиши то что модели и сами сделают верно, но учитывай наличие слабых»).
 - Both lines for README: yes, done.
-- **The history of `next` may be rewritten.** To do when the critics have reported and nobody commits on `next`: a brief of the lead's had a path with the name of the developer's account on this computer (commit `cab6673` of 1 January, 11:10; not in `main`). Rewrite `origin/main..next` with that line changed, push by force, delete all branches that still have it, here and at GitHub.
+- **The history of `next` has been rewritten** (16:46): the name of the developer's account is in no commit of it any more, the files are the same. The former commits are still in the branches `try-critics-*` and, here, `critics` (above), and whoever knows a hash can still open one at GitHub: only its support removes them. To tell the developer.
 - Nothing is reported to Huorong or to anybody else outside.
 - They will show both scripts to VirusTotal themselves; they have the instruction. Waiting for the result.
 - After the pause the whole computer may be used for our runs.
 
 **Their message of 1 January, about 13:35**, in short: nothing is to be handed to the session of `read-page`, they see to it themselves; the skill for agents is offered once a month and not once for all time; a whole wave of critics over 0.8.1, before another project begins to use the program; in 0.8.x mend, add what is missing, polish as far as it goes without real users; 0.9 gathers cases of real use; before 1.0 README is written anew in a session of its own, with a skill for READMEs.
 What I made of it, and told them: `ROADMAP.md`. They have confirmed that the way back to the version before and `install` from a collection move from 0.9 to 0.8.x («Переносим»).
-Agreed on 1 January, 14:10: how both are to look (`work/way-back-and-collections/design.md`), and that `--all` means skills everywhere, all programs are `--for-all` (`ROADMAP.md`, `for-all`; the critics have been told). Nothing of it is begun before the critics have reported.
+Agreed on 1 January, 14:10: how both are to look (`work/way-back-and-collections/design.md`), and that `--all` means skills everywhere, all programs are `--for-all` (`for-all`, begun on a branch of its own). The way back and the collections are not begun before the critics have reported.
 
 Decided before, on 1 January: 0.9 is not begun before they say so; what is mended goes out as 0.8.1, 0.8.2 and so on. Whether 0.8.1 goes into `main` is asked when it is ready.
 
@@ -37,7 +36,6 @@ Decided before, on 1 January: 0.9 is not begun before they say so; what is mende
 
 ## Owed
 
-- **A pause for runs on this computer**: another session of the developer measures, since 16:14 on 1 January, to about 17:20. The agents have been told: no suites, chains or containers while the file `local/quiet` exists. To do: delete it when that session says that it is done, or at 17:20 if it has not asked for more; then run the whole suites on `next`. From then on all critics together run at most 14 processes at a time (the developer allows the whole computer; beyond that limits of time fail by chance).
+- **A pause for runs on this computer**: another session of the developer measures, since 16:14 on 1 January, to about 17:20. The agents have been told: no suites, chains or containers while the file `local/quiet` exists. To do: delete it when that session says that it is done, or at 17:20 if it has not asked for more. From then on all critics together run at most 14 processes at a time, `for-all` 5 (the developer allows the whole computer; beyond that limits of time fail by chance).
 - When no test is running any more: take the leftovers of broken-off tests out of the registry, the keys `HKCU\Software\sr-test-*`, each by its exact name.
-- Delete the branch `ready-for-strangers` at GitHub and here: all of it is in `main`. Not at once, a link in the conversation leads to it.
 - Rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md` and `local/test-in-wsl.sh`.
