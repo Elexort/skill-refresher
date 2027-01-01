@@ -286,10 +286,11 @@ json() {
 # this machine's clock may be wrong, and the date in a commit is set by its author. 0: it is to be installed at once. day: when we last
 # asked, by this machine's clock; it only decides when to ask.
 # main: the main branch when we last saw what is there. Another one may have had for long what is new to us.
-# file: the version's files, now: those of the one that waits. former: the version before the installed one. changed: the commits before and after the last
-# update, for people.
+# file: the version's files, now: those of the one that waits. former: the version before the installed one, or what a copy had when the skill was enabled.
+# changed: the commits before and after the last update, for people.
 # path: the folder of the version that is installed; there: that of the latest one. Empty: the root of the repository. They differ only while a skill
 # that its author has moved and changed waits: until then unfinished copies are completed from the old folder.
+# moved_from: "commit folder", where the installed version, or the one before it, lay until its author moved the skill.
 # touched: the last commit that touched the folder there, by GitHub's feed; empty if it is not known.
 # dir: a folder that is ours, "word with folder", one line for each. The words:
 #   ok -        it is updated and has the version
@@ -307,7 +308,7 @@ json() {
 # the version: nobody can tell while that one waits.
 # other: a folder left alone, with the hash of its SKILL.md, or "link".
 LISTS="dir other file now had edit"
-KEYS="host repo id path there touched days task day main head version version_at waiting waiting_at seen refused former gone missing error changed checked"
+KEYS="host repo id path there moved_from touched days task day main head version version_at waiting waiting_at seen refused former gone missing error changed checked"
 load() {   # load FOLDER [FILE]
     S=$1
     for k in $KEYS; do eval "$k="; done
@@ -1706,7 +1707,7 @@ learn() {   # asks what is new. 2: no answer
         [ -z "$waiting" ] || [ "$v" = "$waiting" ] || remember "+$waiting" "$T/waited"
         if [ -n "$gone" ]; then waiting= refused=
         else
-            if [ "$v" = "$version" ]; then waiting= waiting_at= refused= version_at=$commit path=$there
+            if [ "$v" = "$version" ]; then waiting= waiting_at= refused=; now_there; version_at=$commit
             else
                 # Not asked again when its time has come: where the log does not answer the wait would begin anew, and a computer that is on
                 # once a week would never have a version.
@@ -1720,6 +1721,8 @@ learn() {   # asks what is new. 2: no answer
     look; [ -z "$gone" ] || unasked=   # nobody can answer
     if [ -s "$T/dir" ]; then missing=; else missing=${missing:-$host_now}; fi
 }
+# where the latest one is, the installed one is too
+now_there() { [ "$path" = "$there" ] || [ -z "$version_at" ] || moved_from="$version_at $path"; path=$there; }
 # For how many whole days, up to the wait, has what waits been there without a break? The host's own log is asked for each day, for a hacked
 # version may come, be taken back and come again; what it does not tell counts as a break. Sets lain. At GitHub the last commit that touched
 # the folder tells it, which is not counted.
@@ -1786,7 +1789,8 @@ settle() {   # brings the folders to the version whose time has come. 2: no answ
         # From now on whatever came before this version is an earlier one.
         sed -e "s/^ok -/new $version/" -e 's/^\([a-z]* \)[+]/\1/' "$T/dir" > "$T/dir.new"; mv "$T/dir.new" "$T/dir"
         sed 's/^[+]//' "$T/had" > "$T/part"; mv "$T/part" "$T/had"
-        was_at=${version_at:-$proof} former=$version version=$waiting version_at=$waiting_at path=$there waiting= waiting_at=; : > "$T/now"
+        now_there
+        was_at=${version_at:-$proof} former=$version version=$waiting version_at=$waiting_at waiting= waiting_at=; : > "$T/now"
         changed=${was_at:+$was_at...$version_at}
         save
     elif [ -n "$version" ] && unfinished; then
@@ -1801,7 +1805,10 @@ settle() {   # brings the folders to the version whose time has come. 2: no answ
             *) if [ -f "$T/plan.$n" ]; then ! place "$d" "$T/plan.$n" || was=ok; elif [ "$with" != '?' ] && [ -e "$d/.git" ]; then ! pull "$d" || was=ok; fi ;;
         esac
         went_wrong "$d"
-        [ "$was" != ok ] || { with=-; arrived "$d"; }
+        [ "$was" != ok ] || {
+            case $former$with in "$version"|*[!0-9a-f]*) ;; *) ! grep -q "^$former$with " "$T/had" || former=$former$with ;; esac
+            with=-; arrived "$d"
+        }
         echo "$was $with $d" >> "$T/dir.new"
     done < "$T/dir"
     mv "$T/dir.new" "$T/dir"
@@ -1925,7 +1932,7 @@ lying() { sed -n "s/^$1 //p" "$T/lies"; }   # lying KIND: what was found last
 # computer. Then its_base is the version that lies there now. Only a text that is not known here is asked about, once for each version that is installed;
 # without an answer it counts as an edit until tomorrow. 1: nothing is to be done
 strayed() {
-    it=$1 lists=0 all_read=1; echo "$version_at $path" > "$T/spans"; : > "$T/asked_of"
+    it=$1 lists=0 all_read=1; { echo "$version_at $path"; [ -z "$moved_from" ] || echo "$moved_from"; } > "$T/spans"; : > "$T/asked_of"
     how_far=quick; [ -z "$adding" ] || how_far=
     while what_lies "$it" $how_far; one_text=$(lying strange | grep -vxF -f "$T/asked_of" | first_line); [ -n "$one_text" ]; do
         busy "$skill: comparing your copy with what is published"
@@ -2135,7 +2142,8 @@ author_ever() {
         while read -r from in <&5; do
             start=$from
             while :; do
-                history "$start" "${in:+$in/}$its_file" && versions "$in" "$its_file" > "$T/more" || return 2
+                history "$start" "${in:+$in/}$its_file" && versions "$in" "$its_file" > "$T/more" || {
+                    [ "$code" = 404 ] && [ "$from" = "${moved_from%% *}" ] || return 2; break; }   # the host has dropped that commit
                 found=$(F=$its_file awk 'FILENAME == ARGV[1] { h = $1; sub(/^[^ ]* /, ""); if ($0 == ENVIRON["F"]) its[h]; next }
                     $1 in its { print $1, newer; exit } { newer = $2 }' "$T/its" "$T/more")
                 if [ -n "$found" ]; then
@@ -2999,10 +3007,10 @@ unlike() {
         return 0
     fi
     lying bad | cut -d' ' -f2- > "$T/names"
-    [ ! -s "$T/names" ] || { : > "$T/to_mend"; note "In $where these files are missing or empty: $(ten_of "$T/names"). To have them again: $(how enable "$skill")"; }
+    [ ! -s "$T/names" ] || { : > "$T/to_mend"; note "In $where these files are missing or empty: $(ten_of "$T/names").$([ -n "$gone" ] || echo " To have them again: $(how enable "$skill")")"; }
     lying edit | cut -d' ' -f2- > "$T/names"
     [ ! -s "$T/names" ] ||
-        note "In $where these files are not as the author has them, edited or damaged: $(ten_of "$T/names"). They stay until the author changes them; to have the author's now: $(how install "$(path=$there; address)" "$(echo "$1" | programs_with | first_line)")"
+        note "In $where these files are not as the author has them, edited or damaged: $(ten_of "$T/names").$([ -n "$gone" ] || echo " They stay until the author changes them; to have the author's now: $(how install "$(path=$there; address)" "$(echo "$1" | programs_with | first_line)")")"
     sed -n -e 's/^old [^ ]* //p' -e 's/^strange [^ ]* //p' "$T/lies" > "$T/names"
     [ ! -s "$T/names" ] || {
         : > "$T/to_mend"; note "In $where these files are not as in the installed version: $(ten_of "$T/names").$([ -n "$gone" ] || echo " The next check brings those up to date that are only of another version; what was edited stays. To check now: $(how enable "$skill")")"

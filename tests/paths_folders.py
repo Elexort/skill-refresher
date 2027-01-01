@@ -23,6 +23,10 @@ def ours(n, name='demo', far=False):
     return {'SKILL.md': md(name, *(LONG[:3] + LONG_AGO[3:] if far else LONG), f'version {n}'), 'tool.sh': ('run', f'echo ours, the tool of version {n}\n'), 'lib/table.txt': f'the table of version {n}\n', f'lib/part{n}.txt': f'only version {n} has this\n', 'data/same.txt': 'same\n'}
 
 
+def blob(content):
+    return hashlib.sha1(b'blob %d\0' % len(content) + content).hexdigest()
+
+
 def theirs(n):
     return {'SKILL.md': md('demo', *[f'quite another text {i}' for i in range(12)], f'number {n}'), 'tool.sh': ('run', f'echo other, the tool of version {n}\n'), 'scripts/x.sh': ('run', f'echo x, the script of version {n}\n'), f'gone/b{n}.txt': 'b\n'}
 
@@ -203,6 +207,7 @@ class Folders(Case):
         self.in_the_way = set()   # files of the person's own where a file or a folder of a later version has no room beside them
         self.lies_in_folder = set()   # theirs in a folder that a later version may make a file of
         self.ours_name = 'maker/demo' if root else OURS
+        self.installed = {}   # {file: hash} of the version that the program has put there
         self.page = {'ours': f'https://github.com/{self.ours_name}' + ('' if root else '/tree/main/skills/demo'), 'theirs': f'https://github.com/{THEIRS}', 'second': f'https://github.com/{OURS}/tree/main/skills/second'}
         self.r = self.repos['ours'] = world.repo(self.ours_name, age=100)
         self.n = {'ours': 0, 'theirs': 0, 'second': 0}
@@ -458,7 +463,7 @@ class Folders(Case):
         """put there by `gh skill`, which writes into SKILL.md where it is from"""
         self.lay_old()
         p = self.at / 'SKILL.md'
-        tree = at_host(self.r.dir, 'rev-parse', f'{self.pushed["ours"][0]}:{self.under.rstrip("/")}').strip()
+        tree = at_host(self.r.dir, 'rev-parse', f'{self.pushed["ours"][0]}:{self.under.rstrip("/")}').decode().strip()
         its = by_gh(p.read_text(encoding='utf-8'), 'maker/skills', 'skills/demo', tree).encode()
         self.before_gh[its] = p.read_bytes()
         p.write_bytes(its)
@@ -951,8 +956,7 @@ class Folders(Case):
         state = self.h.state()
         if not state or not state['version'] or state['repo'] != self.ours_name:
             return
-        files = {k: h for _, h, k in (x.split(' ', 2) for x in state['file'])}
-        blob = lambda v: hashlib.sha1(b'blob %d\0' % len(v) + v).hexdigest()
+        files = self.installed
         of = lambda tree: {k: blob(v) for k, v in tree.items() if isinstance(v, bytes)}
         versions = [{k: blob(data(v)) for k, v in x[0].items()} for x in self.versions['ours']]
         at = versions.index(files) if files in versions else None
@@ -964,10 +968,11 @@ class Folders(Case):
             bad = [k for k, h in files.items() if its.get(k) != h]
             if bad and 'up to date;' in self.line(status, 'demo'):
                 self.note(f'{name}: says "up to date", but in {place} these are not as in the installed version: {bad}')
-            if at is None or self.gone or self.obstacle or self.refuses or self.muted or self.unfinished(re.sub('a new version waits until', '', status), said):
+            if at is None or self.gone or 'your copies stay as they are' in status or self.obstacle or self.refuses or self.muted or self.unfinished(re.sub('a new version waits until', '', status), said):
                 continue
             n = self.told(place, a)[2]
-            if n and n - 1 > at and versions[n - 1] != files and bad:
+            later = {(h, k) for _, h, k in (x.split(' ', 2) for x in state['now'] + [x for x in state['had'] if x.startswith('+')])}   # what the program knows of them
+            if n and versions[n - 1] != files and bad and {(h, k) for k, h in versions[n - 1].items()} <= later:
                 if 'from a later version than the installed one' not in status:
                     self.note(f'{name}: in {place} there is the later version {n}, and `status` does not say so')
             elif name in ('day', 'wait', 'month') and (old := [k for k in {**files, **its} if its.get(k) != files.get(k) and k not in self.touched and any(v.get(k, 0) == its.get(k) for v in versions[:at])]) and (a[0] == 'folder' or n and n - 1 < at) and place not in self.leftover:
@@ -1319,6 +1324,8 @@ class Folders(Case):
         self.last_seen, self.now_seen = getattr(self, 'now_seen', {}), after
         self.last_told, self.now_told = getattr(self, 'now_told', {}), {}   # what lay there after the last start, told then: a clone cannot be asked once it is gone
         now = {k: self.h.state(k) for k in ('demo', 'second')}
+        was_installed = self.installed
+        self.installed = {k: h for _, h, k in (x.split(' ', 2) for x in now['demo']['file'])} if now['demo'] and now['demo']['repo'] == self.ours_name else {}
         row = dict(step=name, muted=self.muted, says_new=getattr(self, 'says_new', []), at=getattr(self, 'at_step', 0), said=said, code=code, status=status, places={}, copies=[])
         broken = getattr(self, 'broken', False)
         if broken and not self.after_break:
@@ -1381,9 +1388,11 @@ class Folders(Case):
             else:
                 self.whole_or_not(name, args, place, b, a, tb, ta, was_on, status, said)
             files, since = (self.versions.get(ta[1]) or [({}, 0)])[-1]
-            if changed and name in ('day', 'wait', 'month') and not self.after_break and self.slots[place] in self.knew and ta[1] and ta[1] == tb[1] and ta[2] == len(self.versions[ta[1]]) != tb[2] and world.now() - since < paths.WAIT and self.versions[ta[1]][-2][0] != files:
+            # something else had put another one there, and the program brings back the one that it has installed
+            installed_already = ta[1] == 'ours' and was_installed and was_installed == {k: blob(data(v)) for k, v in self.versions['ours'][ta[2] - 1][0].items()}
+            if changed and name in ('day', 'wait', 'month') and not self.after_break and self.slots[place] in self.knew and ta[1] and ta[1] == tb[1] and ta[2] == len(self.versions[ta[1]]) != tb[2] and world.now() - since < paths.WAIT and self.versions[ta[1]][-2][0] != files and not installed_already:
                 self.note(f'{name}: version {ta[2]} was put into {place} before its time')
-            if changed and name in ('day', 'wait', 'month') and not self.after_break and ta[1] in ('ours', 'theirs') and place != 'second' and (ta[1], ta[2]) != (tb[1], tb[2]) and self.slots[place] in self.knew and (self.gone or self.versions[ta[1]][ta[2] - 1][0] != files):
+            if changed and name in ('day', 'wait', 'month') and not self.after_break and ta[1] in ('ours', 'theirs') and place != 'second' and (ta[1], ta[2]) != (tb[1], tb[2]) and self.slots[place] in self.knew and not installed_already and (self.gone or self.versions[ta[1]][ta[2] - 1][0] != files):
                 self.note(f'{name}: version {ta[2]} was put into {place}, but the author has {"none" if self.gone else "another one"} there now')
             if self.refuses and place != 'second' and 'SKILL.md' in b[-1]:
                 mine = [k for k in b[-1] if k in self.touched | self.in_the_way] or self.goes_whole(name, args, place, b, tb, ta[1] if changed else 'ours', was_on)   # something would have to be moved
@@ -1780,7 +1789,8 @@ class Folders(Case):
         came = waited - waits if paths.BY_LOG else set()
         now = self.snapshot()
         others = [p for p in was if was[p] != now[p] and ('second' if p == 'second' else 'demo') not in came]
-        if others and not hindered and not self.linked and 'deletes folder' not in self.text:
+        promised = 'The next check' in seen or 'missing or empty' in seen   # something else has been at it after the last check, and status has said what comes of it
+        if others and not hindered and not promised and not self.linked and 'deletes folder' not in self.text:
             self.note(f'the next day changes the folders although nothing has happened: {others}')
         if waits:
             self.steps.append('(wait)')

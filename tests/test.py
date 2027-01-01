@@ -1870,6 +1870,23 @@ def something_else_puts_an_older_version_back():
     out = h.do('status')
     check('the author has taken the skill away: what was put back stays, and is named without a promise', h.has(AGENTS, {'x.sh': 'x 5'}) and 'not as in the installed version: x.sh.\n' in out, out)
 
+    # What was there before the skill was enabled, or moved by its author.
+    h = Home()
+    r, had = scripts()
+    h.put(AGENTS, had[2])
+    h.do('enable', PAGE)
+    wipe(h.path(AGENTS, 'demo'))
+    h.put(AGENTS, had[2])
+    asked = a_day(h)
+    check('what lay there when it was enabled, put back: it is brought up, and no file is asked about', h.has(AGENTS, had[4]) and not [a for a in asked if '/commits/' in a and '/skills/demo/' in a], (asked, h.state()))
+    r.push({**{f'skills/demo/{k}': None for k in had[4]}, **under('tools/demo', had[4])})
+    h.daily(.1)
+    wipe(h.path(AGENTS, 'demo'))
+    h.put(AGENTS, {**had[0], 'conf': 'mine'})
+    h.daily(.1)
+    check('the author has moved it, and a version from before that is put back: it is brought up too, and what was edited stays',
+          h.state()['path'] == 'tools/demo' and h.has(AGENTS, {**had[4], 'conf': 'mine', 'was/old.txt': None}) and not h.moved(), (h.out, h.state()))
+
 
 @scenario
 def something_else_brings_the_version_that_waits():

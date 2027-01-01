@@ -299,10 +299,11 @@ function Join-File($Folder, $File) { "$($Folder.TrimEnd('\'))\$($File -replace '
 # Seen: since when the version that waits has been there without a break, in whole days before we first saw it, by the host's clock and log:
 # this machine's clock may be wrong, and the date in a commit is set by its author. 0: it is to be installed at once. Day: when we last
 # asked, by this machine's clock; it only decides when to ask.
-# file: the version's files, now: those of the one that waits. former: the version before the installed one. changed: the commits before and after the last
-# update, for people.
+# file: the version's files, now: those of the one that waits. former: the version before the installed one, or what a copy had when the skill was enabled.
+# changed: the commits before and after the last update, for people.
 # path: the folder of the version that is installed; there: that of the latest one. Empty: the root of the repository. They differ only while a skill
 # that its author has moved and changed waits: until then unfinished copies are completed from the old folder.
+# moved_from: "commit folder", where the installed version, or the one before it, lay until its author moved the skill.
 # touched: the last commit that touched the folder there, by GitHub's feed; empty if it is not known.
 # main: the main branch when we last saw what is there. Another one may have had for long what is new to us.
 # dir: a folder that is ours, "word with folder", one line for each. The words:
@@ -322,7 +323,7 @@ function Join-File($Folder, $File) { "$($Folder.TrimEnd('\'))\$($File -replace '
 # other: a folder left alone, with the hash of its SKILL.md, or "link".
 $Lists = 'dir', 'other', 'file', 'now', 'had', 'edit'
 $Keys =
-    'host repo id path there touched days task day main head version version_at waiting waiting_at seen refused former gone missing error changed checked' -split ' '
+    'host repo id path there moved_from touched days task day main head version version_at waiting waiting_at seen refused former gone missing error changed checked' -split ' '
 function Read-State($Folder, $From = 'state') {   # into $X
     $X.Clear(); $X.Folder = $Folder; $X.Skill = [IO.Path]::GetFileName($Folder)
     foreach ($k in $Keys) { $X[$k] = '' }
@@ -1882,7 +1883,7 @@ function Update-Knowledge {   # asks what is new. $false: no answer
         if ($X.waiting -and $v -ne $X.waiting) { Add-Had "+$($X.waiting)" $X.now }
         if ($X.gone) { $X.waiting = ''; $X.refused = '' }
         else {
-            if ($v -eq $X.version) { $X.waiting = ''; $X.waiting_at = ''; $X.refused = ''; $X.version_at = $X.Commit; $X.path = $X.there }
+            if ($v -eq $X.version) { $X.waiting = ''; $X.waiting_at = ''; $X.refused = ''; Set-NowThere; $X.version_at = $X.Commit }
             else {
                 # Not asked again when its time has come: where the log does not answer the wait would begin anew, and a computer that is on
                 # once a week would never have a version.
@@ -1897,6 +1898,10 @@ function Update-Knowledge {   # asks what is new. $false: no answer
     if ($X.gone) { $X.Unasked = $false }   # nobody can answer
     if ($X.dir) { $X.missing = '' } elseif (-not $X.missing) { $X.missing = $X.HostNow }
     $true
+}
+# where the latest one is, the installed one is too
+function Set-NowThere {
+    if ($X.path -cne $X.there -and $X.version_at) { $X.moved_from = "$($X.version_at) $($X.path)" }; $X.path = $X.there
 }
 # For how many whole days, up to the wait, has what waits been there without a break? The host's own log is asked for each day, for a hacked
 # version may come, be taken back and come again; what it does not tell counts as a break. At GitHub the last commit that touched the folder
@@ -1970,8 +1975,8 @@ function Update-Copies {   # brings the folders to the version whose time has co
         # From now on whatever came before this version is an earlier one.
         foreach ($d in $X.dir) { if ($d.Was -eq 'ok') { $d.Was = 'new'; $d.With = $X.version } else { $d.With = $d.With.TrimStart('+') } }
         foreach ($e in $X.had) { $e.Version = $e.Version.TrimStart('+') }
-        $X.former = $X.version; $X.file = $X.now; $X.now = @()
-        $X.version = $X.waiting; $X.version_at = $X.waiting_at; $X.path = $X.there; $X.waiting = ''; $X.waiting_at = ''
+        Set-NowThere; $X.former = $X.version; $X.file = $X.now; $X.now = @()
+        $X.version = $X.waiting; $X.version_at = $X.waiting_at; $X.waiting = ''; $X.waiting_at = ''
         Save-State
     } elseif ($X.version -and @(Get-Unfinished)) {
         $unfit = $X.refused; $X.refused = ''; $got = Get-Files $X.file $X.version_at $X.path -New
@@ -1989,7 +1994,11 @@ function Update-Copies {   # brings the folders to the version whose time has co
         elseif ($d.Plan) { $why = Set-Files $d.Path $d.Plan $got; $done = -not $why }
         elseif ($d.With -ne '?' -and (Test-Path -LiteralPath "$($d.Path)\.git")) { $why = Update-Clone $d.Path; $done = -not $why }
         if ($why) { Set-Wrong $d.Path $why }
-        if ($done) { $d.Was = 'ok'; $d.With = '-'; Set-Arrived $d.Path }
+        if ($done) {
+            $known = $d.With -match '^[0-9a-f]+$' -and @($X.had | Where-Object { $_.Version -eq $d.With })
+            if ($known -and -not $X.former -and $d.With -ne $X.version) { $X.former = $d.With }
+            $d.Was = 'ok'; $d.With = '-'; Set-Arrived $d.Path
+        }
     }
     # Of what the author had before, only what is still to be compared with stays.
     $of = @($X.dir | Where-Object { $_.Was -notin 'ok', 'out' } | ForEach-Object { $_.With, '-', '~-' })
@@ -2101,6 +2110,7 @@ function Find-Strayed($Folder, [switch]$Careful) {
         Folder = $Folder; Texts = @(); Careful = $Careful; Its = @{}; Names = @()
         Best = -1; Fits = @(); Lists = 0; Asked = @{}; Spans = @(@{ From = $X.version_at; Folder = $X.path }); AllRead = $true
     }
+    if ($X.moved_from) { $from, $in = $X.moved_from -split ' ', 2; $c.Spans += @{ From = $from; Folder = $in; Moved = $true } }
     while ($true) {
         $lies = Get-WhatLies $Folder -Quick:(-not $X.Adding)
         $one = @(Get-Lying $lies 'strange' | Where-Object { -not $c.Asked["$($_.Hash) $($_.File)"] })[0]; if (-not $one) { break }
@@ -2328,7 +2338,8 @@ function Test-AuthorEver($C, $File) {
             $s = $C.Spans[$n]; $start = $s.From; $newer = $null
             while ($start) {
                 $changes = Get-History $start $(if ($s.Folder) { "$($s.Folder)/$File" } else { $File })
-                $rest = $G.Rest; if ($null -eq $changes) { return $null }
+                $rest = $G.Rest
+                if ($null -eq $changes) { if ($s.Moved -and $G.Code -eq 404) { break }; return $null }   # the host has dropped that commit
                 $rows = Get-Versions $changes $s.Folder $File (Join-File $C.Folder $File); if ($null -eq $rows) { return $null }
                 foreach ($v in $rows) {
                     if ($v.Hash -in $C.Its[$File]) {
@@ -3289,10 +3300,10 @@ function Get-Unlike($Folder) {
             "In $where these files are not as in the installed version: $(& $named 'bad', 'old', 'edit', 'strange'). This folder belongs to git, so they stay as they are, and git shows what was changed there."
         }; return
     }
-    if (Get-Lying $lies 'bad') { $X.ToMend = $true; "In $where these files are missing or empty: $(& $named 'bad'). To have them again: $(Get-How enable $X.Skill)" }
+    if (Get-Lying $lies 'bad') { $X.ToMend = $true; "In $where these files are missing or empty: $(& $named 'bad').$(if (-not $X.gone) { " To have them again: $(Get-How enable $X.Skill)" })" }
     if (Get-Lying $lies 'edit') {
         $page = $X.Clone(); $page.path = $X.there
-        "In $where these files are not as the author has them, edited or damaged: $(& $named 'edit'). They stay until the author changes them; to have the author's now: $(Get-How install (Get-Page $page) @(Get-ProgramsWith $Folder)[0])"
+        "In $where these files are not as the author has them, edited or damaged: $(& $named 'edit').$(if (-not $X.gone) { " They stay until the author changes them; to have the author's now: $(Get-How install (Get-Page $page) @(Get-ProgramsWith $Folder)[0])" })"
     }
     if (Get-Lying $lies 'old', 'strange') {
         $X.ToMend = $true
