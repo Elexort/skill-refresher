@@ -412,16 +412,16 @@ ask_shell() {
 # The shell that is being asked ends, with all that it has started; only what has made itself independent of it stays
 end_shell() {
     [ -s "$TOP/asks" ] || return 0
-    began=$(cat "$TOP/asks"); rm -f "${TOP:?}/asks"
-    all_of_it=$(ps -A -o pid= -o ppid= | awk -v top="$began" '
-        { above[$1] = $2 }
+    began=$(cat "$TOP/asks")
+    all_of_it=$(ps -A -o pid= -o ppid= -o pgid= | awk -v top="$began" '
+        { above[$1] = $2; if ($3 == top) its[$1] }
         END {
-            its[top]
             do { more = 0; for (p in above) if (!(p in its) && above[p] in its) { its[p]; more = 1 } } while (more)
             for (p in its) print p
         }')
-    # Its group too: what has lost its parent is still in that
+    # Itself and its group by their number too: there may be no ps
     { kill -HUP $began -$began $all_of_it; sleep 1; kill -KILL $began -$began $all_of_it; wait "$began"; } 2>/dev/null
+    rm -f "${TOP:?}/asks"   # not before: if this is broken off, leave does it again
 }
 fetch() (   # fetch OPTION…: what is silent for half a minute is given up
     by_proxy
@@ -3010,6 +3010,7 @@ take_out() {   # take_out made|kept FILE: exactly our lines. 1: they are still t
     return 0
 }
 leave() {   # at the end of every start
+    trap '' HUP INT TERM   # people press Ctrl+C twice
     screen_off; end_shell
     rm -rf "${T:?}"
     # Nothing was enabled at the first start: as if there was none.

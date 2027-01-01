@@ -29,7 +29,7 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
     names none, the noted one is taken. The question is then asked a third time, by the proxy, and if anything comes, all goes by it from there on, git too.
     If nothing comes, all goes directly again, until the next skill (`take_up`). Each attempt of `run` and each round of the dialogue begins anew with the direct way.
   - `fetch` and `from_remote` look at `$TOP/way.now` by themselves (`by_proxy`), so a new question to a host needs nothing for this. They give the address to curl
-    and git as `all_proxy`, in the environment and not as an argument, for everybody can read those. Until the start ends it lies in `$TOP/proxy`, with its password if it has one: in a folder that only the person can read,
+    and git as `all_proxy`, in the environment and not as an argument, for everybody can read those. Until the start ends it lies in `$TOP/proxy`, with its password if it has one, through the pauses of `run` too: in a folder that only the person can read,
     and the files of their shell have it too. `$TOP` is `$T` even where a part of the start has a `$T` of its own, as `aside`.
   - Where the environment itself names a proxy, curl goes by that one from the beginning, and nobody is asked. A proxy in `~/.curlrc` or in git's settings goes before ours.
   - The files that a shell begins with are anybody's code. So it runs in a session of its own, without a terminal and without our output, for at most `SHELL_TIME`

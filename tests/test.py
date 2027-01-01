@@ -5498,7 +5498,7 @@ def a_shell_that_is_asked():
     mine = f'31{os.getpid()}'   # so many seconds: to know them by
     hangs = f'trap "" HUP\n/bin/sleep 1{mine} &\n[ -n "$ZSH_VERSION" ] || set -m\n(/bin/sleep 2{mine} & /bin/sleep 3{mine})\n'
     for what, text in ('hangs', hangs), ('waits for an answer', 'read answer < /dev/tty || read answer || /bin/sleep 5\n'), ('ends before it is asked', 'exit 3\n'), ('becomes another program', f'exec /bin/sleep 4{mine}\n'), \
-            ('leaves something running that keeps our output', f'/bin/sleep 5{mine} &\n'), ('leaves a daemon', f'setsid /bin/sleep 6{mine} &\n' if shutil.which('setsid') else f'perl -MPOSIX -e "POSIX::setsid(); exec qw(/bin/sleep 6{mine})" &\n'):
+            ('leaves something running that keeps our output', f'/bin/sleep 5{mine} &\n'), ('leaves something whose parent has gone', f'(bash -c "set -m; /bin/sleep 8{mine} & wait" &)\n'), ('leaves a daemon', f'setsid /bin/sleep 6{mine} &\n' if shutil.which('setsid') else f'perl -MPOSIX -e "POSIX::setsid(); exec qw(/bin/sleep 6{mine})" &\n'):
         for shell in filter(None, map(shutil.which, ('bash', 'zsh'))):
             h, r, proxy = behind_a_proxy()
             h.put('', {'.bash_profile': TRACE + text, '.zshrc': TRACE + text}, '')
@@ -5527,6 +5527,10 @@ def a_shell_that_is_asked():
         h.put('', {f: TRACE + f'/bin/sleep 7{mine}\n' for f in ('.bash_profile', '.zshrc')}, '')
         out = h.talk('1', when(h.path('asked'), CTRL_C))
         check('Ctrl+C while it is asked: it goes too', asked(h) == 1 and out.code and not running(mine) and out.restored is True, (out, running(mine)))
+        h.path('asked').unlink(); h.path('tmp').mkdir(exist_ok=True)
+        h.put('', {f: f'trap "" HUP\n{TRACE}/bin/sleep 9{mine}\n/bin/sleep 9{mine}\n' for f in ('.bash_profile', '.zshrc')}, '')
+        out = h.talk('1', when(h.path('asked'), CTRL_C), when(h.path('asked'), CTRL_C), env={'TMPDIR': str(h.path('tmp'))})
+        check('and with two of them', out.code and not running(mine) and not list(h.path('tmp').iterdir()) and out.restored is True, (out, running(mine), list(h.path('tmp').iterdir())))
 
 
 @scenario
