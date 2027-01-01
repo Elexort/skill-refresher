@@ -20,7 +20,7 @@ else: cases = (('nothing but "1"', ps + ['-Command', '1'], 20), ('small, not our
 for what, line, times in cases:
     ends = collections.Counter(); first = ''
     for _ in range(times):
-        for l in ([line] if line else [f(ours) + ['install', page, '--all'], f(ours) + ['uninstall']]):
+        for l in ([line] if line else [f(ours) + ['install', page, '--for-all'], f(ours) + ['uninstall']]):
             try: p = subprocess.run(l, capture_output=True, stdin=subprocess.DEVNULL, timeout=150); out = (p.stdout + p.stderr).decode('utf-8', 'replace'); code = p.returncode
             except subprocess.TimeoutExpired: out, code = '', 'over 150 s'
             broken = code in ('over 150 s',) or (isinstance(code, int) and (code & 0xffffffff) >= 0xC0000000) or '   at System.' in out

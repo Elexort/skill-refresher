@@ -3457,7 +3457,7 @@ function Install-Skill {   # install: the address is $target, the names of progr
     $G.Meant = @(Find-Programs $programs)
     $none = @($G.Meant | Where-Object { $_ -like '`? *' } | ForEach-Object { $_.Substring(2) })
     if ($none) { throw "there is no program $($none -join ', '). $(Get-OnThisComputer)`r`nNothing was changed." }
-    if ($toAll) { $G.Meant += @(Get-Installable | ForEach-Object { $_.Name }); $G.Everywhere = $true }
+    if ($forAll) { $G.Meant += @(Get-Installable | ForEach-Object { $_.Name }); $G.Everywhere = $true }
     Read-Address $target
     Show-Busy 'Checking the address'; Set-NewName; Resume-Skill $X.Skill
     if ($X.NoSkillNow) {   # before anybody is asked for programs
@@ -3476,7 +3476,7 @@ function Install-Skill {   # install: the address is $target, the names of progr
                 throw "$NoOther Nothing was changed.$(if (-not (Test-EnabledFromHere)) { " To enable its automatic updates: $(Get-HowAgain enable (Get-AsGiven))" })"
             }
         }
-        throw "where to install $($X.Skill)? Name the programs in the command, or start it in a terminal. $(Get-OnThisComputer)`r`nFor example: $(Get-ForExample)`r`nTo install it into all of them write --all in place of the names. Nothing was changed."
+        throw "where to install $($X.Skill)? Name the programs in the command, or start it in a terminal. $(Get-OnThisComputer)`r`nFor example: $(Get-ForExample)`r`nTo install it into all of them write --for-all in place of the names. Nothing was changed."
     }
     if ($G.Asking) { if (-not (Start-Updates 'Write-One')) { $G.Exit = 1 } }
     else { Enable-Skill; $well = Write-One; Assert-NotBroken; if ($well) { Write-Out "To see how it goes: $(Get-How status)" } else { $G.Exit = 1 } }
@@ -4787,7 +4787,7 @@ $usage = "$Name $Version keeps the skills of AI agents up to date, in the backgr
     "  $Name enable <skill>                 enables updates of an installed skill, in all programs that have it",
     "  $Name enable --all                   the same for every installed skill",
     "  $Name install <address> <programs>   installs a skill into these programs and enables its updates",
-    "  $Name install <address> --all        the same, into every program that has a folder here",
+    "  $Name install <address> --for-all    the same, into every program that has a folder here",
     "  $Name status                         what is updated, in which programs, from where, what waits or failed",
     "  $Name disable <skill>                disables updates of a skill; the skill stays",
     "  $Name disable --all                  the same for all skills; this program stays",
@@ -4816,19 +4816,22 @@ try {
     # Started by a program that PowerShell 7 has started, 5.1 would look for its own commands among the modules of 7.
     if ($PSVersionTable.PSVersion.Major -lt 6) { $env:PSModulePath = "$PSHOME\Modules" }
     $given = @($args | Where-Object { $null -ne $_ } | ForEach-Object { "$_" })
-    $command = "$($given[0])"; $target = ''; $programs = @(); $toAll = $false; $bad = $false
+    # --all is all skills, in every command: after install that is the one skill at the address. Into all programs is --for-all, which goes with install only
+    $command = "$($given[0])"; $target = ''; $programs = @(); $toAll = $false; $forAll = $false; $bad = $false
     if ("$given" -ceq 'help' -or $given -ccontains '--help' -or $given -ccontains '-h') { Write-Out -AsItIs $usage; return }
     for ($i = 1; $i -lt $given.Count; $i++) {
         if ($given[$i] -eq '--safe-days') {
             $i++; if (-not (Test-Days $given[$i])) { throw '--safe-days takes a number from 0 to 30. Nothing was changed.' }; $G.Days = $given[$i]
         }
         elseif ($given[$i] -eq '--all') { $toAll = $true }
+        elseif ($given[$i] -eq '--for-all') { $forAll = $true }
         elseif ($given[$i] -like '-*') { $bad = $true }
         elseif (-not $target) { $target = $given[$i] }
         elseif ($command -eq 'install') { $programs += $given[$i] }
         else { $bad = $true }
     }
     $form = "$($command):$([int][bool]$target)$([int][bool]"$($G.Days)")$([int]$toAll)"
+    if ($forAll -and $command -cne 'install') { $bad = $true }
     if ($bad -or $form -cnotmatch '^(enable:(1.0|0.1)|install:1..|run:100|disable:(.00|001)|(|status|uninstall):000)$') {
         Write-Out -Bad -AsItIs $usage; $G.Exit = 2; return
     }
@@ -4836,9 +4839,9 @@ try {
     $starts = $command -in 'enable', 'install', ''
     if ($starts) {
         if (-not $command -and -not $Terminal) {
-            throw "it asks questions only in a terminal. Without one say in the command what to do. For an installed skill: $(Get-How enable '<skill>'). For a new one: $(Get-How install '<address>' --all)"
+            throw "it asks questions only in a terminal. Without one say in the command what to do. For an installed skill: $(Get-How enable '<skill>'). For a new one: $(Get-How install '<address>' --for-all)"
         }
-        $G.Asking = $Terminal -and (-not $command -or ($command -eq 'install' -and -not $programs -and -not $toAll))
+        $G.Asking = $Terminal -and (-not $command -or ($command -eq 'install' -and -not $programs -and -not $forAll))
         if (-not $command -and $Me -eq $Self) { Write-Out "$Name $Version" }
         Show-Busy 'Getting ready'; Test-Machine; Set-Mark
     } elseif (-not (Test-File $Self)) { throw 'the program is not installed, so automatic updates are not enabled for any skill. Nothing was changed.' }

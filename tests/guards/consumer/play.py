@@ -49,9 +49,9 @@ for form in 'Bypass', 'RemoteSigned':
         for how, line, typed in (('cmd /c', f'cmd /c {person}', None), ('as Node starts it', f'cmd.exe /d /s /c "{person}"', None), ('typed into cmd', 'cmd', person), ('Git Bash', [bash, '-c', person], None), ('no shell', person, None), ('PowerShell', [ps, '-c', person], None)):
             out = run(line, typed)[1]; result(f'command, {how}', 'only in a terminal' in out, out)
         said('the command')
-        code, out = run('cmd /c ' + web(f' install {page} --all')); result('command installs', code == 0, out); files(); said('the command installs')
+        code, out = run('cmd /c ' + web(f' install {page} --for-all')); result('command installs', code == 0, out); files(); said('the command installs')
     else:
-        code, out = run([ps, '-NoProfile', '-ExecutionPolicy', 'RemoteSigned', '-File', str(signed), 'install', page, '--all']); result('install from the file', code == 0, out); files(); said('install from the file')
+        code, out = run([ps, '-NoProfile', '-ExecutionPolicy', 'RemoteSigned', '-File', str(signed), 'install', page, '--for-all']); result('install from the file', code == 0, out); files(); said('install from the file')
     print(run([ps, '-NoProfile', '-Command', f"(Get-ScheduledTask 'skill-refresher.exa-search.*').Actions | ForEach-Object {{ $_.Execute + ' ' + $_.Arguments }}"])[1].strip())
     code, out = starter('status'); result('starter', code == 0 and 'up to date' in out, out)
     code, out = run([bash, '-c', f'"{(root / ".bin/skill-refresher").as_posix()}" status']); result('starter for Git Bash', code == 0 and 'up to date' in out, out); said('starters')

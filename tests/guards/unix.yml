@@ -20,9 +20,9 @@ jobs:
           raw=https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh page=https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search
           mark() { /bin/echo "SCENE $1"; sleep 1; }
           s=$HOME/.skill-refresher/skill-refresher.sh
-          mark command; sh -c "curl -fsSL $raw | sh -s -- install $page --all"
+          mark command; sh -c "curl -fsSL $raw | sh -s -- install $page --for-all"
           mark uninstall-of-main; sh $s uninstall
-          mark install-from-file; sh ./skill-refresher.sh install $page --all
+          mark install-from-file; sh ./skill-refresher.sh install $page --for-all
           mark scheduler; sed -i 's/^day .*/day 2000-01-01/' ~/.skill-refresher/exa-search/state; systemctl --user start skill-refresher.exa-search.service; grep ^day ~/.skill-refresher/exa-search/state
           mark by-name; ~/.local/bin/skill-refresher status
           mark renewal; sed -i "s/^VERSION=.*/VERSION=0.0.1/; s/^WAIT=2/WAIT=0/" $s; rm -f ~/.skill-refresher/.program/state; sed -i 's/^day .*/day 2000-01-01/' ~/.skill-refresher/exa-search/state; systemctl --user start skill-refresher.exa-search.service; grep ^VERSION= $s
@@ -50,9 +50,9 @@ jobs:
           raw=https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh page=https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search
           mark() { /bin/echo "SCENE $1"; sleep 1; }
           s=$HOME/.skill-refresher/skill-refresher.sh; run() { sed -i '' 's/^day .*/day 2000-01-01/' ~/.skill-refresher/$id/state; launchctl kickstart "gui/$(id -u)/skill-refresher.$id"; for i in $(seq 60); do grep -q '^day 2000' ~/.skill-refresher/$id/state || break; sleep 1; done; grep ^day ~/.skill-refresher/$id/state; }
-          id=exa-search; mark command; sh -c "curl -fsSL $raw | sh -s -- install $page --all" || { id=glab page=https://gitlab.com/gitlab-org/cli/-/tree/main/internal/commands/skills/bundled/assets/glab; sh -c "curl -fsSL $raw | sh -s -- install $page --all"; }   # GitHub often refuses these machines
+          id=exa-search; mark command; sh -c "curl -fsSL $raw | sh -s -- install $page --for-all" || { id=glab page=https://gitlab.com/gitlab-org/cli/-/tree/main/internal/commands/skills/bundled/assets/glab; sh -c "curl -fsSL $raw | sh -s -- install $page --for-all"; }   # GitHub often refuses these machines
           mark uninstall-of-main; sh $s uninstall
-          mark install-from-file; sh ./skill-refresher.sh install $page --all
+          mark install-from-file; sh ./skill-refresher.sh install $page --for-all
           xattr -r ~/.skill-refresher ~/Library/LaunchAgents | head; sleep 3
           mark scheduler; run
           mark by-name; ~/.local/bin/skill-refresher status

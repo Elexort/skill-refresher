@@ -1046,7 +1046,7 @@ class Folders(Case):
         self.on('install', self.page['ours'], 'codex')
 
     def install_all(self):
-        self.on('install', self.page['ours'], '--all')
+        self.on('install', self.page['ours'], '--for-all')
 
     def install_other(self):
         self.on('install', self.page['theirs'], 'universal', 'claude-code')
@@ -1437,7 +1437,7 @@ class Folders(Case):
         """The places that a command with an address is about"""
         if name != 'install':   # `enable` replaces nothing, with an address either
             return []
-        return [p for p, w in (('shared', 'universal'), ('claude', 'claude-code'), ('codex', 'codex')) if w in args or '--all' in args]
+        return [p for p, w in (('shared', 'universal'), ('claude', 'claude-code'), ('codex', 'codex')) if w in args or '--for-all' in args]
 
     def known_besides(self, place, b):
         return set(b[-1])
@@ -1481,7 +1481,7 @@ class Folders(Case):
         if name == 'enable' and args[1] == 'second':
             return ['left']
         lies = b[0]
-        if '--all' in args:   # every program, with the outcome that it has named by itself
+        if '--for-all' in args:   # every program, with the outcome that it has named by itself
             args = [*args[:2], 'universal', 'claude-code', 'codex']
         if name in ('enable', 'install') and '://' in args[1]:
             target = 'theirs' if THEIRS in args[1] else 'fork' if FORK in args[1] else 'ours'
@@ -1653,7 +1653,7 @@ class Folders(Case):
             why = re.search(r'(?:^|Left alone: |\| )' + re.escape(short(place)) + r'[.:] ([^|]*)', text)
             if why and '://' not in ''.join(args[1:2]) and re.search('push them or take|the version comes', why[1]) and (other not in (None, 'theirs' if on['repo'] == THEIRS else 'ours') or self.lies.get(place) == 'own repository'):
                 self.note(f'{name}: {place} is not of this source, but the reason told is another: {why[1]}')
-            if name == 'install' and place == 'codex' and set(args) & {'codex', '--all'} and a != b and ta[1] == ('theirs' if THEIRS in args[1] else 'ours') and 'Codex' not in said:
+            if name == 'install' and place == 'codex' and set(args) & {'codex', '--for-all'} and a != b and ta[1] == ('theirs' if THEIRS in args[1] else 'ours') and 'Codex' not in said:
                 self.note(f'{name}: the copy in codex was updated, and the answer does not name Codex')
         if 'Nothing was changed' in said and 'and the version comes' in said:
             self.note(f'{name}: "Nothing was changed", and yet "the version comes"')

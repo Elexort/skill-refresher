@@ -63,7 +63,7 @@ powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.github
 **Команды из этого списка ни о чём не спрашивают.** Они для агентов, для авторов, чей скилл ставится через эту программу, и
 для тех, кто хочет сделать всё одной строкой.
 
-- `skill-refresher install <адрес страницы скилла> --all`: установить скилл во все найденные на компьютере программы и дальше
+- `skill-refresher install <адрес страницы скилла> --for-all`: установить скилл во все найденные на компьютере программы и дальше
   его обновлять. Если в какой-то из них под этим именем лежит другой скилл, он уступит место без вопроса: его папка не
   удаляется, а переезжает.
 - `skill-refresher install <адрес страницы скилла> Universal Antigravity LM Studio`: то же, но только в те программы, которые
@@ -102,13 +102,13 @@ powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.github
 macOS и Linux:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --all
+curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --for-all
 ```
 
 Windows, из любого терминала:
 
 ```
-powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --all"
+powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --for-all"
 ```
 
 Вместо адреса `exa-search` поставьте адрес нужного скилла: это страница его папки на GitHub, GitLab или Codeberg. Не
@@ -124,7 +124,7 @@ powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.github
 согласен, установите и его:
 
 ```
-skill-refresher install https://github.com/Elexort/skill-refresher/tree/main/skills/skill-refresher --all
+skill-refresher install https://github.com/Elexort/skill-refresher/tree/main/skills/skill-refresher --for-all
 ```
 
 **Если адрес неизвестен,** а скилл уже установлен, хватит его названия. Программа сама найдёт, откуда он, и включит обновление
@@ -153,10 +153,10 @@ powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.github
 
 - Только некоторые программы:
   `skill-refresher install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search Universal Claude Code`. Чтобы
-  узнать названия, запустите команду без них и без `--all`: она ничего не меняет, а отвечает списком программ этого компьютера и
+  узнать названия, запустите команду без них и без `--for-all`: она ничего не меняет, а отвечает списком программ этого компьютера и
   готовой командой. Пусть выберет пользователь. В настоящем терминале она вместо этого спросит.
 - Другой срок ожидания. Обычно новая версия ждёт перед установкой 2 дня, здесь – 5:
-  `skill-refresher install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --all --safe-days 5`.
+  `skill-refresher install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --for-all --safe-days 5`.
 - Только включить обновление установленного скилла, не добавляя его в другие программы:
   `skill-refresher enable https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search`. Файлы, которые пользователь правил,
   останутся, пока их не изменит автор, а `install` сразу возвращает авторские, правленые переезжают. Другой скилл с этим именем
@@ -191,13 +191,13 @@ powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.github
 macOS и Linux:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --all
+curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --for-all
 ```
 
 Windows:
 
 ```
-powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --all"
+powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --for-all"
 ```
 
 **Если ваш скилл попадает к людям другим путём,** он всё равно может обновляться сам. Пусть при настройке скилла выполнится эта
@@ -313,7 +313,7 @@ powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.github
 **Что будет с тем, что уже лежит на месте**
 
 `install` и интерактивный режим ставят скилл в программы, которые вы выбрали, и только там заменяют то, что лежит под его именем.
-С `--all` это все найденные программы. `enable` ничего не заменяет, с адресом тоже.
+С `--for-all` это все найденные программы. `enable` ничего не заменяет, с адресом тоже.
 
 - Можно назвать и программу, у которой на этом компьютере ещё нет папки: скилл всё равно туда попадёт, и об этом будет сказано.
 - Если там уже лежит этот же скилл, старый или правленый, он обновляется. На место правленых файлов ставятся авторские, ваши

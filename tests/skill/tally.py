@@ -1,5 +1,5 @@
 import json, re, sys, collections, pathlib
-h = pathlib.Path(__file__).parent; key = json.loads((h/'key.json').read_text()); ids = json.loads((h/'sheet.json').read_text()); marks = json.loads((h/'marks.json').read_text())
+h = pathlib.Path(__file__).resolve().parent.parent.parent / 'local' / 'skill'; key = json.loads((h/'key.json').read_text()); ids = json.loads((h/'sheet.json').read_text()); marks = json.loads((h/'marks.json').read_text())
 T = collections.defaultdict(collections.Counter); odd = []; look = collections.Counter()
 for k, c in ids.items():
     sit, wave, i = k.split('.'); v = key[c]; m = marks.get(f'{sit}.{wave}', {}).get(i, 'R')

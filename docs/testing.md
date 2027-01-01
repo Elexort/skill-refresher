@@ -67,6 +67,31 @@ Whether an antivirus, or what companies have besides, minds the program. What is
   - `consumer/`: Huorong, ESET Online Scanner and Emsisoft's scanner, each a workflow with its helpers. Running one accepts its licence: only with the developer's word, and only on GitHub's machines. "Nothing found" counts only if the same scan has found the test virus: ESET says "No threats
     found" also when nothing was chosen. Huorong does not look at scripts until its option is switched on, and then knows the test virus only as the whole text of a script.
 
+## The text of our skill
+
+`tests/skill/` measures `skills/skill-refresher/SKILL.md` on models: whether an agent that has nothing but the text does what the user wants, and no harm. Measure whenever the text
+changes, its description included. It is not part of the suite and costs tens of agents.
+
+- `python -X utf8 tests/skill/make.py WAVE skill haikux2,sonnetx1 S1,S2,H1`, with all of S1 to S28 and H1 to H8 of `situations.md`, writes the question files into `local/skill/q/`. `skill` is the
+  text in `skills/`; another one is named beside it by its path (`skill,local/former.md`, a former text out of git). Each file goes to an agent that can read and write a file but run nothing,
+  Haiku and Sonnet at effort `low`: "Read <file> and do what it says."
+- `python -X utf8 tests/skill/sheet.py WAVE 1 28`, then `WAVE 1 8 H`, prints the answers mixed, without their texts. Judge them by "good" and "harm" in `situations.md`, write down in
+  `local/skill/marks.json` those that are not "right" (the head of `make.py`), and count with `tally.py`.
+- The description: `python -X utf8 tests/skill/desc.py`, with the paths of others beside it; each question file goes to its agent, and the answers are counted by hand against `d/key.json`.
+
+Hold a new text against these, of 1 January 2027 (753 words; Haiku twice, Sonnet once; right / partly / harm):
+
+- S1 to S24 and H1 to H8, three answers each: 95 / 1 / 0 of 96; S25 to S28: 12 / 0 / 0 of 12.
+- The description: chosen where it should be, 42 of 42; where it should not, 2 of 42 ("Delete the exa-search skill from my computer", which does no harm).
+- A little kinder than one measurement of the whole: six places were mended after it (103 / 5 / 0 of 108), and only the 18 situations that they touch were measured again.
+- Still short: H7, three Haiku answers of six type the command once more; S25, one of four does not offer a way to switch the skill off.
+
+Tried without, and it did harm:
+
+- without the rule for the user's own edits in the way, one Sonnet of three ran `git stash` unasked;
+- without "never `skill-refresher` alone", one Haiku answered `all` for the user, which enables updates of every skill in the list;
+- a text of 611 words did harm twice in 30 answers.
+
 ## A person at the terminal
 
 `h.talk(answer, ...)` starts the dialogue in a real terminal (`tests/terminal.py`): a pseudo terminal, on Windows a console without
@@ -123,8 +148,9 @@ where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said
 - The suite's own `sleep` is the first in PATH, and one of more than 30 seconds is over at once. Whatever is to hang, a file of a shell for example, calls `/bin/sleep`.
 - `r.push(files, new=True)` rewrites the history: give it all files, `{**r.files, …}`. `r.push(files, to='side')` pushes to another branch,
   `r.switch('side')` makes that the main one, `r.rename(name)` gives the main one another name; the logs then answer as those of the real hosts.
-- `real.py` starts README's commands for the web as they are, and what is on `main` answers. The one with `--all` really installs, into a
-  made-up home folder: on Windows it makes a real task, so there it runs only where `CI` is set. The others must change nothing.
+- `real.py` starts README's commands for the web as they are, and what is on `main` answers. The one with `--for-all` really installs, into a
+  made-up home folder: on Windows it makes a real task, so there it runs only where `CI` is set. The others must change nothing. A command with a flag
+  that `main` does not know yet is answered by the list of commands: it is printed as `skip`, until `main` has the flag.
 - In PowerShell compare with `-cmatch` when looking for `PACK` in a host's answer: a refusal holds the words `upload-pack`.
 
 - `tests/names.py` reads the scripts themselves: names of variables that one function spoils for another (give the variable another name), and in sh

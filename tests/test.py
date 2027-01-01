@@ -675,7 +675,7 @@ def the_skill_is_gone():
     REASON = 'there is no such skill at GitHub: maker/skills, folder skills/demo: its author has removed it, or has moved it and it is not certain where. Nothing was changed.'
     was = h.state()
     h.path('.claude').mkdir()
-    for programs in (), ('claude-code',), ('--all',):
+    for programs in (), ('claude-code',), ('--for-all',):
         h.do('install', PAGE, *programs)
         check(f'install {" ".join(programs) or "without programs"} refuses with the reason', h.code == 1 and h.out == f'{NAME}: {REASON}\n' and h.state() == was, h.out)
     out = h.talk(args=('install', PAGE))
@@ -4343,8 +4343,8 @@ def nobody_asks_an_agent():
     ends('status')
     ends('install', PAGE, 'Claude', 'Code')
     ends('install', PAGE, 'LM', 'Studio', '--safe-days', '3')
-    ends('install', PAGE, '--all')
-    ends('install', PAGE, '--all', '--safe-days', '3')
+    ends('install', PAGE, '--for-all')
+    ends('install', PAGE, '--for-all', '--safe-days', '3')
     ends('install', PAGE, 'none-such', code=1)
     ends('run', 'demo')
     ends('disable', code=1)
@@ -4410,7 +4410,7 @@ def the_end_says_what_happened():
     answer('enabled, and there is nothing to be brought', 'enable', 'demo', has=[f'\n{NOW} The latest version is installed.\n'])
     h.do('disable', '--all')
     h.put('.gemini/config/skills', FOREIGN)
-    answer('from elsewhere and in every program, at once', 'install', OTHER, '--all', has=[f'\n{NOW.replace("maker/skills", "other/tools")} ', '\nReplaced in Universal: ', '\nReplaced in LM Studio: ', '\nReplaced in Antigravity: '])
+    answer('from elsewhere and in every program, at once', 'install', OTHER, '--for-all', has=[f'\n{NOW.replace("maker/skills", "other/tools")} ', '\nReplaced in Universal: ', '\nReplaced in LM Studio: ', '\nReplaced in Antigravity: '])
     answer('the program goes', 'uninstall', has=['\nThe program is gone, and with it: its tasks in the system\'s scheduler, '])
     h = home()
     wipe(h.path(AGENTS, 'demo'))
@@ -6018,8 +6018,8 @@ def every_program_and_what_is_said():
         h.path('.codex').mkdir()
         h.path('.codex/settings').write_text('x')
         return h
-    # Codex reads the shared folder and has the skill in its own as well: with --all it goes as with its name.
-    for how in ['--all'], ['codex']:
+    # Codex reads the shared folder and has the skill in its own as well: with --for-all it goes as with its name.
+    for how in ['--for-all'], ['codex']:
         h = two()
         h.put(AGENTS, text())
         h.put(CODEX_OWN, {**text(), 'SKILL.md': md('demo', 'one', 'two', 'three', 'mine'), 'login.txt': 'key'})
@@ -6060,8 +6060,8 @@ def every_program_and_what_is_said():
     h.put(AGENTS, text())
     edited = {**text(), 'SKILL.md': md('demo', 'one', 'two', 'three', 'mine')}
     h.put(CODEX_OWN, edited)
-    h.do('install', PAGE, '--all')
-    check('--all: a folder with nothing but skills counts as a program too, so an edited copy there becomes the author\'s', h.code == 0 and h.has(CODEX_OWN, text('four')) and h.has(AGENTS, text('four')) and h.moved(CODEX_OWN) == {'SKILL.md': edited['SKILL.md']} and 'Left alone' not in h.out, h.out)
+    h.do('install', PAGE, '--for-all')
+    check('--for-all: a folder with nothing but skills counts as a program too, so an edited copy there becomes the author\'s', h.code == 0 and h.has(CODEX_OWN, text('four')) and h.has(AGENTS, text('four')) and h.moved(CODEX_OWN) == {'SKILL.md': edited['SKILL.md']} and 'Left alone' not in h.out, h.out)
 
     # Whose a folder under git is comes first.
     h = two()
@@ -6107,7 +6107,7 @@ def the_last_before_the_trial():
         world.repo('other/skills', under('skills/demo', theirs), age=50)
         return h
     # Kept up to date through a link, and then it gets another source: what the link leads to is not touched, whichever program is named.
-    for how, over in (['install', PAGE, 'claude-code'], ['.claude/skills']), (['install', PAGE, 'universal'], [AGENTS]), (['install', PAGE, '--all'], [AGENTS, '.claude/skills']):
+    for how, over in (['install', PAGE, 'claude-code'], ['.claude/skills']), (['install', PAGE, 'universal'], [AGENTS]), (['install', PAGE, '--for-all'], [AGENTS, '.claude/skills']):
         for edit in None, 'my y':
             h = both()
             h.put('Documents', theirs)
@@ -6257,10 +6257,13 @@ def the_program_itself():
     check('status tells its version', h.do('status').endswith(f'\n\n{NAME} 0.12.0\n') and h.code == 0, h.out)
     for ask in '--help', '-h', 'help', 'enable demo --help', '-h status':
         out = h.do(*ask.split())
-        check(f'{ask}: every command and flag', h.code == 0 and all(f'{NAME} {c}' in out for c in ('enable <skill>', 'enable --all', 'install <address> <programs>', 'install <address> --all', 'status', 'disable <skill>', 'disable --all', 'uninstall'))
+        check(f'{ask}: every command and flag', h.code == 0 and all(f'{NAME} {c}' in out for c in ('enable <skill>', 'enable --all', 'install <address> <programs>', 'install <address> --for-all', 'status', 'disable <skill>', 'disable --all', 'uninstall'))
               and '--safe-days N' in out and max(map(len, out.splitlines())) < 120, out)
-    for wrong in ['none-such'], ['enable'], ['status', 'demo'], ['enable', 'demo', '--all'], ['disable', 'demo', '--all'], ['enable', '--all', '--none-such'], ['enable', 'demo', 'universal'], ['install'], ['install', '--all'], ['uninstall', '--all']:
+    was = h.state(), h.tasks()
+    for wrong in ['none-such'], ['enable'], ['status', 'demo'], ['enable', 'demo', '--all'], ['disable', 'demo', '--all'], ['enable', '--all', '--none-such'], ['enable', 'demo', 'universal'], ['install'], ['install', '--all'], ['uninstall', '--all'], \
+            ['install', '--for-all'], ['enable', '--for-all'], ['enable', 'demo', '--for-all'], ['enable', PAGE, '--for-all'], ['enable', '--all', '--for-all'], ['disable', 'demo', '--for-all'], ['disable', '--all', '--for-all'], ['status', '--for-all'], ['uninstall', '--for-all'], ['--for-all']:
         check(f'{" ".join(wrong)}: the same, and an error', h.do(*wrong) == out and h.code == 2, h.out)
+    check('and none of these has changed anything', (h.state(), h.tasks()) == was and was[0] and was[1], (h.state(), h.tasks()))
     h.do('disable', '--all')
     check('status tells it while nothing is enabled, too', 'Automatic updates are not enabled for any skill yet. To begin: ' in h.do('status') and h.out.endswith(f'\n\n{NAME} 0.12.0\n') and h.code == 0, h.out)
 
@@ -6461,7 +6464,7 @@ def powershell_restricted():
         p = subprocess.run([*shell, f"$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; {line}"], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
         return (p.stdout + p.stderr).decode('utf-8', 'replace').replace('\r\n', '\n')
     everything = lambda h: {f.relative_to(h.dir).as_posix(): f.read_bytes() for f in h.dir.rglob('*') if f.is_file() and 'AppData' not in f.parts}   # PowerShell 7 itself writes there
-    commands = '', '--help', 'none-such', 'status', f'enable {PAGE}', f'install {PAGE} --all', 'disable demo', 'uninstall'
+    commands = '', '--help', 'none-such', 'status', f'enable {PAGE}', f'install {PAGE} --for-all', 'disable demo', 'uninstall'
     for shell in [POWERSHELL + ['-Command']] + ([[shutil.which('pwsh'), '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command']] if shutil.which('pwsh') else []):
         who, h = pathlib.Path(shell[0]).stem, Home()
         two_versions(5)
@@ -6573,7 +6576,7 @@ def dialogue():
     h.do()
     check('without a terminal it asks nothing', h.code == 1 and 'terminal' in h.out and not h.root.exists(), h.out)
     whole = rf'raw\.githubusercontent\.com/Elexort/{NAME}/main/{re.escape(SCRIPT.name)}(\){{3}}| \| sh -s --) '
-    check('and says what to do by whole commands, which work as they stand here', re.search(whole + 'enable <skill>', h.out) and re.search(whole + 'install <address> --all', h.out), h.out)
+    check('and says what to do by whole commands, which work as they stand here', re.search(whole + 'enable <skill>', h.out) and re.search(whole + 'install <address> --for-all', h.out), h.out)
 
     h = Home()
     r = two_versions(5)
@@ -7014,8 +7017,10 @@ def install():
     out = SHOWN['install without a terminal'] = h.do('install', PAGE)
     listed = re.findall(r'(?m)^  (\w+(?: \w+)*)', out)
     check('without programs and without a terminal: what there is, by the names that the command takes', h.code == 1 and listed == ['Universal', 'AdaL', 'Claude Code', 'Antigravity', 'Kode', 'LM Studio', 'Trae'] and 'These programs have a folder on this computer:\n' in out and '\n  Universal     the folder ~' in out and not h.root.exists(), out)
-    check('and a command ready to be copied', re.search(rf'(?m)^For example: .*install {re.escape(PAGE)} Universal AdaL LM Studio"?$', out) and '--all' in out, out)
-    h.do('install', PAGE, 'claude-code', 'word', 'Star', '--all')
+    check('and a command ready to be copied', re.search(rf'(?m)^For example: .*install {re.escape(PAGE)} Universal AdaL LM Studio"?$', out) and '\nTo install it into all of them write --for-all in place of the names. ' in out, out)
+    h.do('install', PAGE, '--all')
+    check('with --all, which means all skills and so names no program, the answer is the same', h.code == 1 and h.out == out and not h.root.exists(), h.out)
+    h.do('install', PAGE, 'claude-code', 'word', 'Star', '--for-all')
     check('an unknown name is refused, with the list', h.code == 1 and 'there is no program word, Star.' in h.out and '\n  LM Studio\n' in h.out and not h.root.exists() and not h.path(CLAUDE, 'demo').exists(), h.out)
     for what, address, says in [('no such repository', 'https://github.com/no/such', 'was not found'), ('no such folder', PAGE + '2', 'no folder'), ('no skill', 'https://github.com/maker/empty', 'no SKILL.md'),
                                 ('several skills', 'https://github.com/maker/many', 'not one skill there, but 2: a, b'), ('a skill with a link in it', 'https://github.com/maker/linked', 'has a link in it')]:
@@ -7039,8 +7044,14 @@ def install():
     h.daily(5.1)
     check('it acts once', not h.path(CLAUDE, 'demo').exists() and h.has(AGENTS, {'new.txt': 'n'}))
     h.path('.pi').mkdir()
-    h.do('install', PAGE, '--all')
-    check('--all: every program that is found', h.has('.gemini/config/skills', {'new.txt': 'n'}) and h.has(CLAUDE, {'new.txt': 'n'}) and h.state()['days'] == '5', h.out)
+    h.do('install', PAGE, '--for-all')
+    check('--for-all: every program that is found', h.has('.gemini/config/skills', {'new.txt': 'n'}) and h.has(CLAUDE, {'new.txt': 'n'}) and h.state()['days'] == '5', h.out)
+
+    h, r = with_programs()
+    h.do('install', PAGE, 'claude-code', '--all')
+    check('--all beside the names of programs adds none: into those that are named', h.code == 0 and h.has(CLAUDE, LATER) and not h.path('.gemini/config/skills/demo').exists(), h.out)
+    h.do('install', PAGE, 'claude-code', '--for-all')
+    check('--for-all beside them: into all', h.code == 0 and h.has('.gemini/config/skills', LATER), h.out)
 
     h = Home()
     world.repo('maker/one-skill', {'SKILL.md': md('short', 'x')})
@@ -7350,7 +7361,7 @@ def install_over_another_skill():
     h.do('install', PAGE, 'claude-code')
     check('a folder without a SKILL.md at its top may hold other skills: left alone', h.code == 1 and h.has(CLAUDE, {'one/SKILL.md': md('one'), 'SKILL.md': None}) and 'has no SKILL.md' in h.out, h.out)
 
-    for how in ['--all'], ['universal'], ['codex']:
+    for how in ['--for-all'], ['universal'], ['codex']:
         for kind in 'a folder', 'a clone', 'a link':
             h, r = begin()
             if kind == 'a clone':
@@ -7863,6 +7874,7 @@ def install_in_a_terminal():
     out = h.talk(ESC, args=('install', PAGE))
     check('it asks where to; Esc leaves, nothing stays, and that is said', out.endswith('\nNothing was changed.\n') and re.search(r'Where to install demo and enable updates\?\n  -1\) Exit \(or Esc\)\n   1\) Universal   the folder ~.\.agents.skills: Codex, Cline and dozens of other programs read it\n   2\) Claude Code\n   3\) LM Studio\n   4\) Choose all\n', out) and h.code == 0 and not h.root.exists() and out.restored is True, out)
     check('the same without questions is shown for agents', re.search(rf'The same without questions: .*install {re.escape(PAGE)} Universal LM Studio"?\n', out), out)
+    check('with --all, which names no program, it asks the same', h.talk(ESC, args=('install', PAGE, '--all')) == out and h.code == 0 and not h.root.exists(), h.out)
     out = SHOWN['install'] = h.talk('1, 2', args=('install', PAGE, '--safe-days', '4'))
     check('into those that are chosen', h.has(AGENTS, now) and h.has(CLAUDE, now) and not h.path('.lmstudio/skills').exists() and h.state()['days'] == '4' and f'\ndemo (Universal, Claude Code) ENABLED\n{NOW} Installed into: Universal, Claude Code. The latest version is installed.\n' in out, out)
     check('then it leaves: neither the list nor the skill for agents', h.code == 0 and '1) Yes' not in out and 'Installed skills' not in out and out.count('> ') == 1, out)
@@ -7872,6 +7884,9 @@ def install_in_a_terminal():
     h.put('.lmstudio/skills', foreign)
     out = h.talk(args=('install', PAGE, 'LM', 'Studio'))
     check('with programs named it asks nothing, in a terminal neither, and nothing moves', h.code == 0 and h.has('.lmstudio/skills', now) and '> ' not in out and not out.moved and out.green == ['ENABLED'], out)
+    h.put('.lmstudio/skills', foreign)
+    out = h.talk(args=('install', PAGE, '--for-all'))
+    check('with --for-all it asks nothing either', h.code == 0 and h.has('.lmstudio/skills', now) and '> ' not in out and not out.moved and 'To see how it goes: ' in out, out)
     h = Home()
     world.repo(f'Elexort/{NAME}', {SCRIPT.name: program().read_bytes()}, id=OWN_ID)
     two_versions(5)
@@ -7994,12 +8009,15 @@ def both_scripts():
     check('the changelog tells of this version', f'\n## {VERSION}\n' in (HERE / 'CHANGELOG.md').read_text(encoding='utf-8'))
     check('the .ps1 is ASCII', ps.isascii())
     skill = (HERE / f'skills/{NAME}/SKILL.md').read_text(encoding='utf-8')
-    # Automatic updates are enabled or disabled, and the program enables and disables them: one thing has one name.
-    old = re.compile(r"""(?i)[^\n]*(?:\bturn(?:s|ed|ing)?\b(?: [\w'`]+){0,5} (?:on|off)\b|\b(?:is|are|was|were) (?:already )?(?:on|off)(?: already)?(?=[.,;:)"'`]|$)|\bkept up to date\b|\bskill-refresher (?:add|remove)\b|`(?:add|remove)(?:`| )|(?:how|Get-How) (?:add|remove)\b)[^\n]*""", re.M)
+    # Automatic updates are enabled or disabled, and the program enables and disables them: one thing has one name. And into all programs is --for-all: --all is all skills.
+    old = re.compile(r"""(?i)[^\n]*(?:\binstall\b[^\n]*--all\b|\bturn(?:s|ed|ing)?\b(?: [\w'`]+){0,5} (?:on|off)\b|\b(?:is|are|was|were) (?:already )?(?:on|off)(?: already)?(?=[.,;:)"'`]|$)|\bkept up to date\b|\bskill-refresher (?:add|remove)\b|`(?:add|remove)(?:`| )|(?:how|Get-How) (?:add|remove)\b)[^\n]*""", re.M)
     texts = {'the .sh': re.sub(r'(?m)(^|[ \t;])#(?![!}]).*', '', sh), 'the .ps1': re.sub(r'(?m)(^|[ \t;])#(?![!}]).*', '', ps), 'README': (HERE / 'README.md').read_text(encoding='utf-8'), 'the skill': skill}
     for where, text in texts.items():
-        check(f'the former words for enabled and disabled have not come back: {where}', not old.findall(text), old.findall(text))
+        check(f'the former words for enabled, disabled and into all programs have not come back: {where}', not old.findall(text), old.findall(text))
     check('and that check finds them', len(old.findall('To turn it off, type\nturns automatic updates of a skill on\ndemo is on already.\ndemo is kept up to date\nrun `add demo`\nit is on GitHub\nit takes turns')) == 5)
+    wrong = 'skill-refresher install <address> --all', '`install` always with `--all`, or with names'
+    right = 'skill-refresher install <address> --for-all', 'skill-refresher enable --all', 'skill-refresher uninstall, not --all'
+    check('and that check finds --all after install, and no other', [bool(old.findall(t)) for t in (*wrong, *right)] == [True, True, False, False, False])
     if WINDOWS:   # somebody there may take the command for macOS and Linux
         h = Home()
         p = subprocess.run([git_bash(), str(HERE / f'{NAME}.sh'), 'enable', 'demo', '--safe-days', '3'], env={**h.env(), 'HOME': str(h.dir)},

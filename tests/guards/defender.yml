@@ -88,9 +88,9 @@ jobs:
               for how, line, typed in (('cmd /c', f'cmd /c {person}', None), ('as Node starts it', f'cmd.exe /d /s /c "{person}"', None), ('typed into cmd', 'cmd', person), ('Git Bash', [bash, '-c', person], None), ('no shell', person, None), ('PowerShell', [ps, '-c', person], None)):
                   out = run(line, typed)[1]; result(f'command, {how}', 'only in a terminal' in out, out)
               told('the command')
-              code, out = run('cmd /c ' + web(f' install {page} --all')); result('command installs', code == 0, out); told('the command installs')
+              code, out = run('cmd /c ' + web(f' install {page} --for-all')); result('command installs', code == 0, out); told('the command installs')
               code, out = starter('uninstall'); result('uninstall', code == 0 and not root.exists(), out)
-              code, out = run([ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(HERE / 'skill-refresher.ps1'), 'install', page, '--all']); result('install from the file', code == 0, out); told('install from the file')
+              code, out = run([ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(HERE / 'skill-refresher.ps1'), 'install', page, '--for-all']); result('install from the file', code == 0, out); told('install from the file')
               code, out = starter('status'); result('starter', code == 0, out)
               code, out = run([bash, '-c', f'"{(root / ".bin/skill-refresher").as_posix()}" status']); result('starter for Git Bash', code == 0, out); told('starters')
               good, out = task('exa-search'); result('task', good, out); told('task')

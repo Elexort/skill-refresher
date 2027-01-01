@@ -1,10 +1,10 @@
-"""python -X utf8 desc.py : for each description in D three question files in d/ (two for Haiku, one for Sonnet): 17 skills, 28 messages; Y should lead to the skill, N not. Answers: d/<code>.answer."""
-import pathlib, random, json
-h = pathlib.Path(__file__).parent
-D = {
-'final': "Enables, disables and checks automatic updates of installed agent skills with the program skill-refresher. Also gets a new version now, takes back a wrong install, finds lost edits. Not for writing, finding or just installing skills.",
-'present': "Enables and disables automatic updates of installed agent skills, shows what is updated, in which programs and from where, and installs a skill that is to update itself. Use only when the user asks for skills to update themselves, or about the program skill-refresher. Not for writing, editing or finding skills, nor for installing one without updates.",
-}
+"""python -X utf8 tests/skill/desc.py [FILE ...] : for the description of skills/skill-refresher/SKILL.md, and for that of each FILE named beside it, three question files in
+local/skill/d/ (two for Haiku, one for Sonnet): 17 skills, 28 messages; in d/key.json the messages with 1 should lead to the skill, those with 0 not. Answers: d/<code>.answer."""
+import pathlib, random, json, re, sys
+root = pathlib.Path(__file__).resolve().parent.parent.parent; h = root / 'local' / 'skill'
+def description(path):
+    return re.search(r'(?m)^description: (.*?)\r?$', pathlib.Path(path).read_text(encoding='utf-8'))[1]
+D = {'skill': description(root / 'skills/skill-refresher/SKILL.md'), **{f: description(f) for f in sys.argv[1:]}}
 OTHERS = {
 'browser-use': "Direct browser control via CDP for web interaction: automation, scraping, testing, screenshots, and site/app work.",
 'exa-search': "Call Exa Search directly with cURL or raw HTTP. Use when an agent needs Exa semantic web retrieval from POST /search without an SDK, including ranked results, domain filters, highlights or text extraction, or streaming search responses.",
@@ -30,7 +30,7 @@ Y = ['Пусть мои скиллы обновляются сами.', 'Why is 
 N = ['Write me a skill for our release notes.', 'Найди скилл для работы с Figma.', 'Install the pdf skill from https://github.com/anthropics/skills/tree/main/skills/pdf.', 'Aktualisiere den Text meines deploy-Skills, er soll Staging erwähnen.', 'Update all npm packages in this repo.', 'Actualiza Claude Code a la última versión.',
  'Fill in this PDF form.', '帮我把这个技能的描述写得更好。', 'Set up Dependabot for this repo.', 'Quelles skills as-tu ?', 'Delete the exa-search skill from my computer.', 'Почему скилл pdf не срабатывает, когда я прошу про PDF?', 'Refresh this page and tell me what changed.', 'Ustaw codzienne zadanie, które robi kopię zapasową moich skilli.']
 if __name__ == '__main__':
-    (h/'d').mkdir(exist_ok=True); key = {}; r = random.Random(5)
+    (h/'d').mkdir(parents=True, exist_ok=True); key = {}; r = random.Random(5)
     for d in D:
         print(d, len(D[d]), 'chars,', len(D[d].split()), 'words')
         for m in 'haiku1', 'haiku2', 'sonnet1':

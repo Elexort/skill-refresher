@@ -9,7 +9,7 @@ One program, written twice: two scripts that do the same, one for each family of
   every session of every program.
 - `tests/`: `test.py`, one suite for both; `hosts.py`, the stand-in for the hosts; `paths.py`, whole chains of events on a skill's folder;
   `terminal.py`, a person at a terminal; `real.py`, the real hosts and the real scheduler; `names.py`, faults that can be read off the
-  scripts; `demo.py`, the dialogue to try by hand; `picture.py`, README's picture; `guards/`, what measures antiviruses, by hand.
+  scripts; `demo.py`, the dialogue to try by hand; `picture.py`, README's picture; `guards/`, what measures antiviruses, by hand; `skill/`, what measures the text of our skill on models, by hand.
 
 Both scripts are laid out alike: constants and folder lists, small helpers, state, the hosts, the history of a SKILL.md, the search, the
 choice, folders, an update, what is moved away, clones, the scheduler, commands, installing a new skill, the screen, the dialogue, the

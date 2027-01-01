@@ -3206,7 +3206,7 @@ left_alone() {
 # ---- Installing a new skill ----
 install() {   # install: the address is in target, the names of programs in programs_given
     take_up ''; everywhere= replacing=1 repair=1 bring=1   # whatever is in the folders of the programs named gives way
-    match "$programs_given"; [ -z "$to_all" ] || { places | cut -f1 >> "$T/meant"; everywhere=1; }
+    match "$programs_given"; [ -z "$for_all" ] || { places | cut -f1 >> "$T/meant"; everywhere=1; }
     ! grep -q '^? ' "$T/meant" || die "there is no program $(sed -n 's/^? //p' "$T/meant" | paste -sd, - | sed 's/,/, /g'). $(on_this_computer)
 Nothing was changed."
     wrong=$(understand "$target") || die "$wrong. Nothing was changed."
@@ -3226,7 +3226,7 @@ Nothing was changed."
         to_choose_from; case $? in
             0) die "where to install $skill? Name the programs in the command, or start it in a terminal. $(on_this_computer)
 For example: $(for_example)
-To install it into all of them write --all in place of the names. Nothing was changed." ;;
+To install it into all of them write --for-all in place of the names. Nothing was changed." ;;
             1) say_all < "$T/lines" >&2; [ -n "$has_it" ] || die "$NOWHERE Nothing was changed."
                 die "$NOWHERE Nothing was changed.$(enabled_from_here || echo " To enable its automatic updates: $(how_again enable "$(as_given)")")" ;;
             *) die "$(why_not). Nothing was changed." ;;
@@ -4496,7 +4496,7 @@ usage() {   # in columns, as wide as it is
         "  $NAME enable <skill>                 enables updates of an installed skill, in all programs that have it" \
         "  $NAME enable --all                   the same for every installed skill" \
         "  $NAME install <address> <programs>   installs a skill into these programs and enables its updates" \
-        "  $NAME install <address> --all        the same, into every program that has a folder here" \
+        "  $NAME install <address> --for-all    the same, into every program that has a folder here" \
         "  $NAME status                         what is updated, in which programs, from where, what waits or failed" \
         "  $NAME disable <skill>                disables updates of a skill; the skill stays" \
         "  $NAME disable --all                  the same for all skills; this program stays" \
@@ -4511,12 +4511,14 @@ usage() {   # in columns, as wide as it is
         "                                                 from 0 to 30; without it $WAIT"
 }
 misused() { usage >&2; exit 2; }
+# --all is all skills, in every command: after install that is the one skill at the address. Into all programs is --for-all, which goes with install only
 parse() {
-    typed=$* command=$1 target= want_days= programs_given= to_all= asking=; [ $# -eq 0 ] || shift
+    typed=$* command=$1 target= want_days= programs_given= to_all= for_all= asking=; [ $# -eq 0 ] || shift
     while [ $# -gt 0 ]; do
         case $1 in
             --safe-days) good_days "${2-}" || die "--safe-days takes a number from 0 to 30. Nothing was changed."; want_days=$2; shift ;;
             --all) to_all=1 ;;
+            --for-all) for_all=1 ;;
             -*) misused ;;
             *) if [ -z "$target" ]; then target=$1; elif [ "$command" = install ]; then programs_given="$programs_given $1"; else misused; fi ;;
         esac
@@ -4526,6 +4528,7 @@ parse() {
         enable:?*:*:|enable::*:1|install:?*:*:*|run:?*::|disable:*::|disable:::1|:::|status:::|uninstall:::) ;;
         *) misused ;;
     esac
+    [ -z "$for_all" ] || [ "$command" = install ] || misused
 }
 mark() { [ ! -d "$ITSELF/fresh" ] || : > "$ITSELF/fresh/$$"; }
 bring_itself() {   # the program goes into its folder, if there is none there or an older one
@@ -4551,12 +4554,12 @@ TOP=$T   # for what holds for the whole start, where a part of it has a $T of it
 trap leave EXIT; trap 'exit 1' HUP INT TERM
 : > "$T/into"; : > "$T/did"
 starts=; case $command in enable|install|'') starts=1 ;; *) [ -f "$SELF" ] || die "the program is not installed, so automatic updates are not enabled for any skill. Nothing was changed." ;; esac
-case $command:$programs_given$to_all in
+case $command:$programs_given$for_all in
     :|install:)
         if terminal; then
             screen_on
         elif [ -z "$command" ]; then
-            die "it asks questions only in a terminal. Without one say in the command what to do. For an installed skill: $(how enable "<skill>"). For a new one: $(how install "<address>" --all)"
+            die "it asks questions only in a terminal. Without one say in the command what to do. For an installed skill: $(how enable "<skill>"). For a new one: $(how install "<address>" --for-all)"
         fi
         ;;
 esac
