@@ -219,6 +219,8 @@ So a single file that fits does not tell which version a copy is.
   GitHub Desktop start `$SHELL` as an interactive login shell for that (`-ilc` or the same apart; csh and tcsh `-ic`), with the answer between marks or in a file, and mostly with a limit of 10 to 20 s.
   - What goes wrong there: files that ask something (oh-my-zsh about its update) or start tmux or zellij, daemons that keep the output open, seconds of waiting, `noclobber`, a shell that takes the terminal; on macOS a question of the system
     about access to other programs' data. What only the terminal sets, as GNOME's does from the settings of the desktop, no shell knows when it is asked.
+  - bash, asked so, reads the first it finds of `~/.bash_profile`, `~/.bash_login` and `~/.profile`, and `~/.bashrc` only if that one calls it: on GitHub's Ubuntu it does not. What stands in `~/.bashrc` alone is then
+    not named, though a terminal on Linux knows it. VS Code and the others have the same gap; here the noted address serves, but for one with a password.
   - systemd sets no limit of time to a `Type=oneshot` service. When a task ends, it kills all that the task has started, daemons too; launchd kills only the task's own process group.
   - No public rule of Sigma, Elastic or Jamf matches `sh` starting `zsh -ilc`. One of Sigma looks for `bash` with ` -i ` standing alone. What CrowdStrike, SentinelOne and other closed ones make of it is not known.
   - A proxy in the settings of macOS, GNOME or KDE is not looked at by curl. fish, zsh, bash, dash, ksh, mksh and tcsh were tried: each answers so without a terminal.

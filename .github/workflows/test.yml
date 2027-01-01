@@ -1,7 +1,8 @@
-# For one run only: which shell the schedulers of GitHub's machines give, and the real part of the tests by itself. The next commit takes it back.
 name: test
 on:
   push:
+    paths-ignore: ['**.md', LICENSE, .gitignore, '.github/ISSUE_TEMPLATE/**']   # no test looks at these
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -9,9 +10,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-latest, ubuntu-latest]
+        os: [macos-15, macos-latest, ubuntu-latest]   # the oldest macOS that GitHub offers, and the newest
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: a user session for systemd
@@ -19,15 +20,38 @@ jobs:
         run: |
           sudo loginctl enable-linger "$USER"
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
-      - name: the shells
+      - name: the shells that the runner does not have
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y -q zsh fish
+      - run: python3 tests/test.py --real --together 3
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]   # the second is the nearest to Windows 10 that GitHub offers
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -X utf8 tests/test.py --real --together 4
+  defender:   # the antivirus of Windows is off on GitHub's machines: here the program is put on, started by the scheduler and taken off before its eyes
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - name: the antivirus on, without the machine's exceptions
         run: |
-          echo "here: $SHELL; the account: $(python3 -c 'import os, pwd; print(pwd.getpwuid(os.getuid()).pw_shell)')"
-          ls -la ~ | grep -E ' \.(profile|bash|zsh|zprofile)' || true
-          for f in ~/.bash_profile ~/.profile ~/.zprofile; do echo "== $f"; cat "$f" 2>/dev/null || true; done
-          if [ "$RUNNER_OS" = Linux ]; then
-            systemctl --user show-environment | grep SHELL || echo "the manager has no SHELL"
-            systemd-run --user --pipe --wait -q sh -c 'echo "the scheduler gives: $SHELL"'
-          else
-            launchctl submit -l skr.shell -o /tmp/skr-shell -- /bin/sh -c 'echo "the scheduler gives: $SHELL"; sleep 30'; sleep 5; cat /tmp/skr-shell; launchctl remove skr.shell
-          fi
-      - run: python3 tests/test.py --only-real
+          (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
+          Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -PUAProtection Enabled
+          Start-Sleep 20
+          $s = Get-MpComputerStatus; $s | Format-List *Enabled, AntivirusSignatureLastUpdated
+          if (-not ($s.RealTimeProtectionEnabled -and $s.OnAccessProtectionEnabled -and $s.BehaviorMonitorEnabled) -or (Get-MpPreference).ExclusionPath) { throw 'it is not on' }
+      - run: python -X utf8 tests/test.py --only-real
+      - name: it has nothing against the program
+        if: always()
+        run: |
+          $found = @(Get-MpThreatDetection); $found | Format-List InitialDetectionTime, ProcessName, Resources; Get-MpThreat | Format-List ThreatName
+          if ($found) { throw 'it has' }
