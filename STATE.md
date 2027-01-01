@@ -34,6 +34,6 @@ Decided before, on 1 January: 0.9 is not begun before they say so; what is mende
 
 ## Owed
 
-- **How much may run here at a time**, since 17:22 on 1 January: Windows and WSL are free. The developer has been at the computer with a game since about 17:00: the critics together at most 8 processes, on Windows below normal priority (`local/fast.py`); when they are away again, 14. The session `read-page` has up to 5 of its own for an hour or two, and writes before it next measures seconds; then make `local/quiet` again and tell the agents.
+- **The computer belongs to the session `read-page`** since 1 January, 23:56: whole suites until about 01:00 on 2 January, then passes that measure seconds; it writes when it is done. Until then nothing of ours runs here but single scenarios, and from 01:00 on not even these: the tests run on GitHub's machines. The mark for the agents is `local/quiet` (deleted by the lead). Afterwards: the critics together 8 processes while the developer is at the computer, else 14, on Windows below normal priority (`local/fast.py`).
 - When no test is running any more: take the leftovers of broken-off tests out of the registry, the keys `HKCU\Software\sr-test-*`, each by its exact name.
 - Rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md` and `local/test-in-wsl.sh`.
