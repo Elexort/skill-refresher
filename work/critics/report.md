@@ -10,7 +10,7 @@ Fifteen views, each with a file `work/critics/<view>.md`; what could be used aga
 
 The program is sound at its core and does the hard things well: one version is never half installed under a normal run, the wait by the host's log holds through moved clocks and weeks off, the author is told from the copies, nothing of a person's is lost, the two scripts really do the same, and against 165 real skills every folder it installed was byte-for-byte what git had. The weak places are three: **its own memory** (a `state` it cannot read stops a skill for ever and can delete the skill's files); **what it trusts without asking** (private file); and **what it does not notice has changed underneath it** (an older version put back by git, a copy brought by another tool, a second computer on the same folder). Most answers are true and clear; the untrue ones cluster where a host gives a wrong "200", where the state is damaged, and where something outside the program touched the folder.
 
-Counts (merging what several saw as one): **weight 1: 11**; **weight 2: ~46**; weight 3: ~70; weight 4: ~55. Verification: the heaviest cluster (the state, the private ones, the dialogue loop, `install`/`enable` answers) I reproduced myself in made-up homes on Windows and WSL (`local/critics/checks/`); the machine was reserved for another session overnight, so the remaining weight-1/2 reproductions were queued to run the moment it frees (`when-free.sh` → `check23-*.log`) — marked **[queued]** below; the real-host findings (R-*, S-R1) the critic ran on GitHub's throw-away machines with the logs since deleted.
+Counts (merging what several saw as one): **weight 1: 12**; **weight 2: 58**; as the critics wrote them, before merging, 86 of weight 3 and 43 of weight 4. Verification: the heaviest cluster (the state, the private ones, the dialogue loop, `install`/`enable` answers) I reproduced myself in made-up homes on Windows and WSL (`local/critics/checks/`); the machine was reserved for another session overnight, so the remaining weight-1/2 reproductions are queued to run the moment it frees (`when-free.sh` → `check23-*.log`) — marked **[queued]** below, and until then seen by the critic only; the real-host findings (R-*, S-R1) the critic ran on GitHub's throw-away machines with the logs since deleted.
 
 ## 2. Faults to mend, by the part of the program
 
@@ -24,8 +24,8 @@ Grouped so the mending can be handed out without two people in the same function
 
 ### Staging and folders — `finish`/`Complete-Broken`, `go_on_all`/`Resume-All`, `plan`, `place`/`Set-Files` (one hand)
 - **(1) S-1**: private file. [✓ both]
-- **(2) S-2** (Windows only): private file. [✓]
-- **(2) O-7** — our own skill folder unwritable, or a `lock` that is a plain file / wrong type: runs stop silently, `enable` says "being updated right now" for ever. [queued] *Where*: `lock`/`Lock-Folder` gives one "no" for "held" and "cannot be made".
+- **(2 with the critic; 3 as I saw it) S-2** (Windows only): private file. [✓]
+- **(2; 3 with the critic, but updates stop in silence) O-7** — our own skill folder unwritable, or a `lock` that is a plain file / wrong type: runs stop silently, `enable` says "being updated right now" for ever. [queued] *Where*: `lock`/`Lock-Folder` gives one "no" for "held" and "cannot be made".
 
 ### Clones — `clone_git`/`Invoke-Git`, `pull`, `mend` (one hand)
 - **(1) S-5 / S-C1**: private file. [✓ both]
@@ -36,7 +36,7 @@ Grouped so the mending can be handed out without two people in the same function
 - **(1) S-O1 / O-12**: private file. [queued]
 - **(1) S-R1 / R-2**: private file. [GH on 2 real skills; stand-in queued] **R-7 / H-11**: `enable <name>` often says "not found where it is from" with no reason, while the dialogue knows it. *Do*: call `why_left` from the `enable <name>` branch.
 - **(2) A-1** — of several "only similar" sources only the one asked last can be taken; the rest answer "GitHub did not answer" (untrue). [✓ both] *Where*: `take`/`Use-Source` leave the commit set; `texts_of_it`/`Test-Targets` then ask the new repo at the other's commit → 404. (2 lines each + a scenario)
-- **(1→2) A-3** (sh) — with a written-down source that never had the text plus two differing copies, the dialogue loops for ever and writes a file `1.not` in the current folder (name clash: `found`). [✓; the twin keeps it by name] *Do*: rename in `sift`/`follow`; needs A-1.
+- **(2) A-3** (sh) — with a written-down source that never had the text plus two differing copies, the dialogue loops for ever and writes a file `1.not` in the current folder (name clash: `found`). [✓; the twin keeps it by name] *Do*: rename in `sift`/`follow`; needs A-1.
 - **(2) C-3** — "only a repository that has your very copy in its history": only SKILL.md is compared, so a fork that changed only scripts is switched to the author, and the fork's files are then called "edited or damaged". [queued] *Do*: "has your SKILL.md in its history"; perhaps leave it to the person when other files match another proved source better.
 - **(2) C-6** — "the skill links to somebody else → nothing chosen" is not so (`choose`). [queued]
 - **(2) C-7** — "different skills under one name → enables nothing" is not so. [queued]
@@ -50,11 +50,11 @@ Grouped so the mending can be handed out without two people in the same function
 - **(2) R-5 / R-6** — a GitLab 429, or a mirror it refuses, becomes "did not answer, or there is no network", with no source shown and no command; `many` leaves `limit` for callers to clear. [GH] *Do*: one place sets `limit` from a 429; when a silent host keeps the choice, show the proved ones with their commands and say who refused.
 - **(2) E-2** — with curl < 7.66 (RHEL 8 family) one silent address voids the whole batch and blames skills.sh. [GH container] *Do*: on such curl ask one at a time; put an old curl in `test.yml`.
 - **(2) C-14** — a file whose checksum did not match → "GitHub did not answer" (a proxy/guard that rewrites a download is looked for in the wrong place). [queued]
-- **(4) R-10** — finding one source fetched >100 MB (a collection's recursive list, fetched twice); `--compressed`/decompression and keeping a list once fetched would cut it.
+- **(3) R-10** [GH] — finding one source fetched >100 MB (a collection's recursive list, fetched twice); `--compressed`/decompression and keeping a list once fetched would cut it.
 
 ### "What lies there" vs. what the state says — `look`, `first_look`, `settle`, `unlike`, `authors` (one hand; it underlies several weight-1 reports)
 - **(1) N-1 / N-4** — an older version put back by anything outside the program (git checkout, `chezmoi apply`, a restored backup, `git submodule update`, or another installer bringing a *newer* one early) is never corrected: `status` says "up to date"/"edited or damaged", the next version makes a lasting mixture, and for a clone nothing at all is said. [queued] *Do*: in `look`, an `ok` folder whose SKILL.md is not the recorded version (and not already noted edited) becomes `new ?`; for a clone, HEAD behind `version_at` → `new -`; and before installing, ask `author_ever` for each differing file so a published file is no "edit". (a function each)
-- **(3) F-3 / N-9** — "The latest version is installed" / "edited or damaged" said for a file the program itself or `gh skill` wrote; compare before showing, and compare SKILL.md without gh's own head lines.
+- **(2) F-3** — the dialogue says "The latest version is installed" of a skill whose file the person has edited, while `status` names the file. [queued] *Do*: compare before showing. **(3) N-9** — "edited or damaged" said of what `gh skill` itself writes into SKILL.md; compare without those head lines.
 
 ### Lock and two computers — `lock`/`Lock-Folder`, `schedule` (one hand)
 - **(1, rare) N-2** — the sh lock is only a PID, so one home on two computers (or two programs on one shared skills folder) can leave a skill half-updated or stale with state `ok`, silently. [queued; Windows file-lock holds] *Do*: put the machine name in the lock, respect a foreign lock unless older than ~an hour, add `RandomizedDelaySec`.
@@ -63,24 +63,29 @@ Grouped so the mending can be handed out without two people in the same function
 ### Scheduler and program install — `schedule`/`Register-Task`, `in_place`/`Set-InPlace`, `bring_itself`, `uninstall` (one hand)
 - **(2) O-4 / N-7** — a deleted `~/.skill-refresher` (by hand or a cleaner) leaves its scheduler tasks for ever; `uninstall` says "not installed, nothing changed". [queued] *Do*: `uninstall` also removes `skill-refresher.*` tasks and runs when only tasks/links/shell-lines remain.
 - **(2) E-3** (Linux) — from a shell without `XDG_RUNTIME_DIR` (`su -`, cron) `enable` wrongly says systemd is not running; `disable` leaves the timer. [GH container] *Do*: set it from `/run/user/$(id -u)/bus` when empty.
-- **(3) E-4** the Windows daily task is bound to a UTC offset, not local noon (drifts after DST / a time-zone change); **E-6/C-10** the shown command fails in cmd; **E-7** a shell-only `XDG_CONFIG_HOME` breaks enabling; **N-8** (sh) a copied home keeps an absolute-path link; **C-11** Windows says the name works while something else runs under it.
+- **(3) E-4** the Windows daily task is bound to a UTC offset, not local noon (drifts after DST / a time-zone change); **E-6** the quoted name fails in cmd; **E-7** a shell-only `XDG_CONFIG_HOME` breaks enabling; **N-8** (sh) a copied home keeps an absolute-path link.
+- **(2) C-10 / E-5** (Windows) — the command that the program shows is a syntax error in the command prompt, which README invites to. [queued] **(2, rare) C-11** (Windows) — it says that a new window knows the name, while something else runs under it. [queued]
 
 ### Name reading and parsing — `inner_name`/`Get-InnerName`, `name_new`/`Set-NewName`, `parse`/`Read-Address` (one hand)
 - **(1) R-1** — a `name:` with a blank is cut at the blank, so `install` uses the first word as the skill's name and moves away another skill already called that. [GH on 2 real skills; stand-in queued] *Do*: read the whole line; refuse it, use the folder's name. (2 lines)
 - **(2) W-1** — a moved skill whose `name:` differs in letter case from the folder is followed on Windows, reported "removed" on sh. [queued] *Do*: compare without case in sh.
 - **(2) W-2** — a skill-lock entry without `skillPath` is believed on Windows, skipped on sh. [queued]
 - **(2) E-1** (Turkish/Azerbaijani Windows) — capital `I` refused in addresses and shown as `?` in names (`-match`/`-replace` fold case by locale). [queued, culture set in the copy] *Do*: `-cmatch`/`-creplace`.
-- **(3) O-5 / T-4** — a mistyped command (`enable demo Claude Code`, `update`, `install`) gets 20 lines of help, no word of what was wrong; **(4) W-6** capitals in addresses/flags taken on Windows, refused by sh.
+- **(2 with the texts' critic, 3 with two others) T-4 / O-5 / G-5** [✓ both] — a mistyped command (`enable demo Claude Code`, `update`, `install`) gets 20 lines of help, no word of what was wrong; **(4) W-6** capitals in addresses/flags taken on Windows, refused by sh.
 
 ### The dialogue — `talk`, `help_out`/`give_skill`, `one_enabled`, `several_picked`, `tell_it` (one hand)
 - **(1) F-1** — typing `1` on a question's *help* screen installs the program and its own skill into every program, though the help just said numbers choose skills and nothing changes yet. [queued] *Do*: a yes/no naming the programs, or a row that no list numbers. (F-11 is the same root.)
 - **(2) F-2** — choosing several skills silently leaves out a different skill of one name; afterwards it shows only under "install into other programs". [queued] *Do*: say it in the dialogue and on the skill's screen.
-- **(3) F-4/F-5** — the "how many days" help says 0 = next check (it is at once), and "I want it now" has no row of its own.
+- **(2) F-4** — the "how many days" help says 0 = next check; it is at once. [queued] **(3) F-5** — "I want it now" has no row of its own.
 
 ### Answers / texts — `what_happened`/`tell_it`, `outcome`/`standing`, `say`, `misused`, `how` (one hand; ~30 wordings)
-- **(2) T-3** — `enable --all`: a skill refused midway is unnamed and "Nothing was changed" is said though others were enabled. [suite shows it; ✓-adjacent]
+- **(2) A-2** (both) — of several folders that could not be put right only the last is named, and what only the person can put right may never be said. [✓ both] *Where*: `went_wrong`/`Set-Wrong` keep one sentence. *Do*: keep one for each folder.
+- **(2) T-3** — `enable --all`: a skill refused midway is unnamed and "Nothing was changed" is said though others were enabled. [queued; the critic saw it in the suite's own scenario `add_all`]
+- **(2) S-3** (both): private file. [✓ both]
 - **(2) N-5** — a skills folder that is a link into a dotfiles repo gets an untrue reason ("is a link to where somebody develops it", "none is from …") and a dead `install` command. [queued]
 - **(2, privacy) C-8** — more than names+checksums leaves the computer: repositories linked inside any SKILL.md (hand-written ones too) are searched (SECURITY.md/README say otherwise). [queued] See also the privacy inventory in `security.md`.
+- **(3, one 4) From the critic of our own skill** (`own-skill/report.md`, "For the others"): `enable` of a skill that lies only in a project lacks the sentence `enable --all` has; `status` names repository and folder but no address to copy; "take your change back first, for example with git stash" is followed by agents; `--safe-days 0` in the usage text does not say "at once", nor that it stays; the line on copies in other folders comes with every `enable`; README's "For an agent" begins with `install … --all` (G-7).
+- **(4)** The `.ps1` says "a policy forbids scripts on this machine", every other text says "computer".
 - The ~30 weight-3/4 wordings are in `texts.md` §"as it is → as it should be" and its word-list; T-7 ("not finished" for what waits the person), T-8 (copyable command mid-line), T-2=S-T1.
 
 ### Texts/claims that are only documentation (README / SECURITY.md / CHANGELOG — one hand, text only)
@@ -88,7 +93,7 @@ Grouped so the mending can be handed out without two people in the same function
 - **(2) C-2** — "an edited file stays until the author changes it" / "safe to repeat" is false for `install` (it moves your edits away). [queued]
 - **(2) C-4 / N-10** — "updates a skill wherever you have it / every copy" fails for programs that nest skills in category folders (Hermes), and `install` makes a second copy. [queued] Either look one folder deeper for such programs (a narrow sign — agree first), or take the claim back.
 - **(2) C-5** — "the program waits as long before it updates itself": self-update ignores `--safe-days`, and any README command from the web replaces it at once. [queued]
-- **(2) C-9** — "for any skill, whatever installed it" holds only for the three hosts. **(3) C-15** "a forgery has usually been noticed and fixed by then" is not supported for skills.
+- **(2) C-9** — "for any skill, whatever installed it" holds only for the three hosts. [queued] **(3) C-15** "a forgery has usually been noticed and fixed by then" is not supported for skills.
 - The full claim table (every README/SECURITY/CHANGELOG sentence, verdict, how tried) is in `claims.md`.
 
 ### The tests — `tests/` (one hand; see `tests.md`)
@@ -108,6 +113,8 @@ Grouped so the mending can be handed out without two people in the same function
 6. **The wait counted in whole days before the first look (meant).** Makes "installed at the first check" come 2.6–3.0 days after a version, not 2, for people who start the computer at odd times. `status` names the true day, so nobody is misled; leave it, or count in hours.
 
 ## 4. What is missing, and what is superfluous (detail in `completeness.md`)
+
+Of weight 2 with the critic: M-1 to M-7 (M-1 to M-4 and M-9 [✓ both]; M-5, a way back to the version before, is decided and planned; M-6 and M-7 stand in §3).
 
 Missing, almost all about *being told* (the program knows; the person does not): **M-1** `disable` forgets the source and the wait and may make re-enabling by name impossible; **M-2** the dialogue's first list shows green ENABLED for a dead or long-unchecked skill; **M-3** taking a waiting version at once leaves the wait at 0 with no reminder; **M-4** nothing records when a skill was last updated, so "what changed this week?" cannot be answered; **M-8** a daily-published skill never arrives and nobody says since when; **M-9** a first install does not say how young the repository/version is; **M-11** "no skills yet" sends the person away though `install` exists; **M-12** `update`/`list`/`remove` get only the help. Most are a line or a few.
 
@@ -133,24 +140,25 @@ Superfluous / should not grow: the monthly offer (above); the per-skill task (ab
 
 ## 7. Not looked at, and how
 
-- **macOS** at all (no host): launchd, bash 3.2, its awk, the "Background Items" message (M-15/claims), APFS case-fold cousin of S-2. → GitHub's macOS machines, which `real-skills`/`environments` reached only in part.
+- **macOS**, but for two machines of GitHub's in the tests' view: launchd, bash 3.2, its awk, the "Background Items" message (M-15/claims), and S-2 there. → GitHub's macOS machines, which `real-skills`/`environments` reached only in part.
 - **The real hosts from here** (allowance is the developer's): the "~13 skills an hour" figure, skills.sh counts, the private-advisory link.
 - **The real schedulers** waking from sleep / flashing a window; a real power cut; a real month; Windows 10 1809; OneDrive placeholder files; real `chezmoi`/`stow`/`npx skills` (played by hand).
 - **Git LFS, submodules, empty files** on real skills (none in the sample).
 - Agents were single `reader` turns, not whole conversations with real tools.
+- The changes merged after 13:50 on 1 January (the proxy, how PowerShell is started, the starters, the job `defender`, `tests/guards/`) have had no critic of their own; the third wave only worked on a version that has them.
 
 ## 8. A plan for the mending
 
 Cut by the parts of §2 so no two people share functions. Order by how much each buys and what it unblocks:
 
 1. **State** (load/save): the unreadable-state stop + the silent delete + the dead cure. Small, self-contained, highest harm-per-line. → review by the **texts** and **odd** critics.
-2. **Staging & clones** (S-1, S-2, S-5): the three security weight-1s; one hand, one review. → **security** critic, same model as the mender.
+2. **Staging & clones** (S-1 and S-5 of weight 1, S-2): one hand, one review. → **security** critic, same model as the mender.
 3. **Source & choice** (S-4, S-O1, S-R1, A-1, A-3, C-3/6/7, R-7/R-8, N-6): the largest piece; do `for-all` first (done), then the trust rules, then the "only similar"/loop fixes, then the messages. → **security** + **claims** + **architecture**.
 4. **"What lies there" vs state** (N-1/N-4, F-3/N-9): a function in `look`/`settle`; unblocks the neighbours and several "edited or damaged" lies. → **neighbours** + **architecture**.
 5. **Hosts** (O-2, R-3/4/5/6, E-2, C-14): answers that blame the network; `%2F`, hash length, 429→limit, old curl. → **odd** + **real-skills** + **environments**.
 6. **Scheduler/install & lock** (O-4/N-7, E-3/4/6/7, N-2/N-3, N-8): → **environments** + **neighbours** + **long-life**.
 7. **Dialogue** (F-1, F-2, F-4/5) and **name/parse** (R-1, W-1/2, E-1, O-5). → **first-time** + **twins** + **environments**.
-8. **Texts** (T-3…T-37, C-8 message) and **documentation-only claims** (C-1/2/4/5/9/15, D-1…): two text passes, last, after behaviour settles so wordings are not redone. → **texts** + **claims** + **documents**.
+8. **Texts** (A-2 and S-3 first, they change behaviour; T-3…T-37, C-8 message) and **documentation-only claims** (C-1/2/4/5/9/15, D-1…): two text passes, last, after behaviour settles so wordings are not redone. → **texts** + **claims** + **documents**.
 9. **Tests** (H-1…H-13): alongside each piece above — the mender adds the missing scenario — plus H-1/H-2/H-4/H-12 as a pass of their own. → **tests** critic.
 
 Each weight-1/2 fix that changes behaviour is reviewed once by the critic who found it (woken by a message), on the mender's model.

@@ -1,6 +1,6 @@
 # State of the wave of critics
 
-Written by whoever is in charge of the wave. Brief: `brief.md`. What every critic is told: `tasks/common.md` (and `tasks/github.md`); each view's task: `tasks/<view>.md`. Tools for copies and whole runs: `local/critics/tools/` (`take.py`, `suite.py`, `suite-wsl.sh`), logs: `local/critics/logs/`. Temporary files: `critics/<view>/` in the scratch folder of the session.
+Written by whoever is in charge of the wave. Brief: `brief.md`. What every critic is told: `tasks/common.md` (and `tasks/github.md`); each view's task: `tasks/<view>.md`. Tools for copies and whole runs: `local/critics/tools/` (`take.py`, `suite.py`, `suite-wsl.sh`), logs: `local/critics/logs/`. The critics' temporary folders are deleted; what they will need again when woken is in `local/critics/tools/long-life/` (a year of starts, load) and `local/critics/tools/slips-of-tests/` (faults put in on purpose: read `READ_FIRST.txt` there).
 
 Looked at: branch `critics`, `44e652a` (same script as `next` before `for-all`). `for-all` is merged into `next` (`94663b1`); findings it overtakes are named in `report.md`. No reset of the worktree mid-wave (lead's word); do it between waves when more is needed.
 
@@ -35,28 +35,25 @@ If a limit has stopped them: the same ones go on by a message (ids below), else 
 
 Ids wave 1: architecture a7c40a1e6edc2f92c, security ad66335f66e4f9069, documents a395db52fbae07902, completeness a28ff349622e300a3, texts af93d54d5fe6e2bcc.
 Ids wave 2: claims acdeec928cd0672b3, odd a47371924db6309a4, twins a8cfc10abc896a1dc, environments a8467577d91df0219, long-life a06e8c2f196b41bfb.
-Old ids: architecture a7c40a1e6edc2f92c, security ad66335f66e4f9069, documents a395db52fbae07902, completeness a28ff349622e300a3, texts af93d54d5fe6e2bcc
+Ids wave 3: first-time a0a5a1fd66145f188, agents af9462c677889fa44, real-skills a02530c6d80c5963d, neighbours a0c9796873652c77c, tests a11823e33abaa6b1f.
 
 ## Messages of the lead, taken in
 
 - `--all` is to mean all skills, `--for-all` all programs, `rollback` goes back: in `tasks/agents.md`, `claims.md`, `common.md`.
-- Our own skill has had a critic of its own: left out of the views C, T, G. What wave 1 had on it: `own-skill/from-the-wave.md`. His six remarks on README and the answers (`own-skill/report.md`, "For the others") go into `report.md` together with T and C. **To do.**
+- Our own skill has had a critic of its own: left out of the views C, T, G. What wave 1 had on it: `own-skill/from-the-wave.md`. His six remarks on README and the answers (`own-skill/report.md`, "For the others") are in `report.md` §2, answers.
 
 ## Checking
 
 - Wave 1 + overlaps reproduced by me on Windows and WSL: `local/critics/checks/wave1.py` (logs `check1-*.log`). Confirmed S-1, S-4, S-5, A-1, A-2, A-3, T-1, T-4, T-5, T-6, M-1, M-2, M-3/4, M-9 — the harness matched every critic claim tried.
-- Waves 2/3 remaining weight-1/2, locally reproducible: `local/critics/checks/wave23.py`, **queued** behind `local/quiet` by `local/critics/tools/when-free.sh` (background task `by1ex3alv`) → `check23-win.log`, `check23-wsl.log`. Covers S-O1, S-R1(stand-in), R-1, N-1, F-1, O-2, O-4, C-1, C-3, W-1, E-1.
-- Real-host findings (R-*, S-R1) were run by the critic on GitHub's machines; branches/runs deleted.
-- When `check23-*` land: fold the results into `report.md` §1 verification note and §2 marks; nothing else should change unless one does not reproduce.
+- The rest of weight 1 and 2 that can be made here: `local/critics/checks/wave23.py` (33 checks; it refuses to start a script that is not turned to the stand-in), queued behind `local/quiet` by `local/critics/tools/when-free.sh`, started in the background -> `local/critics/logs/check23-win.log`, `check23-wsl.log`, each ending with `EXIT n`. None of it has run yet: a check that prints nothing of use may be at fault itself, so mend and repeat it before a finding is called not reproduced.
+- Not repeated by me, seen by the critic on GitHub's machines or in containers: R-3 to R-8, R-10, E-2, E-3 (by reading: `XDG_RUNTIME_DIR` stands nowhere in the sh script), H-1 to H-8.
 
 ## The report
 
-`work/critics/report.md` is written (all 3 waves, §2 ordered by part of the program = the weight-1/2 list the lead asked for). Message to the lead sent with the path, the counts and the worst points.
+Taken over by the lead, who cuts the mending from its §2 and §8. Two copies: `report.md` here names S-1, S-2, S-3, S-4, S-5, S-O1, S-R1, S-T1 by number only; `local/critics/report.md` is the whole text. What is changed in one is changed in the other, but for these.
 
 ## Left to do
 
-- Let `by1ex3alv` finish (after ~02:30) and fold `check23-*` into the report.
-- If any queued finding does not reproduce, move it to §6 "Not taken over" with the reason.
-- The tests critic (H) may send a last round; its file is already in.
-- Clean up: `local/critics/checks`, `tools`, `logs` stay (useful for the mending); no `try-critics-*` branches of mine remain (the view critics deleted their own). Temporary homes are cleaned by `t.clean()`.
-- No push; commits on `next` in the main checkout, `[skip ci]`.
+- When `check23-*.log` are there: fold the results into both reports (the marks "[queued]" and the sentence in §1), what did not reproduce into §6 with the reason; commit by name, `[skip ci]`, no push, the diff looked over for what the private ones are about.
+- Then tell the lead in a few lines what did not reproduce or has another weight, and close. No mending; whoever mends wakes the critics through the one in charge.
+- After the quiet: delete `/tmp/critics-tests` in WSL.

@@ -47,7 +47,7 @@ README 38 invites the command prompt, 109 "from any terminal", 118-119 "write [t
 **C-11 (2, rare) Windows says a new window knows the program by its name while the name starts something else.**
 *How*: user PATH holds `%USERPROFILE%\.local\bin`, which has somebody else's `skill-refresher.cmd` (`t.set_path`, as in `the_name_on_windows`); `enable`; in a new window (`PATH` = that user PATH) type `skill-refresher status`. *Came*: "In a new terminal window it is called by its name"; the other program runs, for our folder is added behind theirs. *Should*: as sh does: "It cannot be called by its name, for something else is there under it". README 47-48. *Both*: Windows; sh is right (tried). *Where*: `Set-InPlace`. *What to do*: the sh sentence where `Get-ForeignStarters`; a few lines.
 
-**C-12 (2) SECURITY.md's "never starts them" has an exception**: see the private file, S-C1. Tried on both.
+**C-12 (2)**: see the private file, S-C1. Tried on both.
 
 ### Weight 3
 

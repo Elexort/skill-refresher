@@ -82,7 +82,7 @@ Debian in WSL with dash. What the tests cover already (`docs/testing.md`) was no
 - sh, a start killed before the first skill was enabled: its mark in `.program/fresh` stays, and so does the program, after later starts that enable nothing as well.
 - sh, a skill's folder that may not be read: "it is in no folder now; after a month its updates are disabled by themselves".
 
-**O-12** (an empty SKILL.md): see the private file, S-O1.
+**O-12**: see the private file, S-O1.
 
 ## Held
 
@@ -161,7 +161,7 @@ ok: as expected. Without a system named: both.
 | `demo` and `DEMO` side by side (Linux) | O-11 |
 | Links: to another skill, in a circle, two programs on one folder, home behind a link, variables | ok |
 | Clock ahead and back (sh); the day of the last check in the future, broken, missing | ok |
-| SKILL.md in nine unusual forms | ok; empty and of unknown source: S-O1 |
+| SKILL.md in nine unusual forms | ok, but for one (private file) |
 | 1500 files, 60 MB, 2100 files | ok |
 | 101 MB | O-8 |
 | Names of 64, 200, 230, 250 letters; names of ours; with blanks, in Cyrillic | ok; 250 and the last two: O-11 |

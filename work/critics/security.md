@@ -51,11 +51,11 @@ Measured by logging the stand-in's request list for a skill with a confidential-
 - A *version's* file names are well guarded: `unfit`/`Get-Reason` refuse links (`120000`), submodules (`160000`),
   `..`, `//`, `.git/`, control chars, backslash, the note name, any `.skill-refresher/` prefix (case-blind), reserved
   DOS names, leading/trailing space, and >2000 files; the sh check lowercases first, so case-insensitive filesystems are
-  covered. For Windows see the private file, S-2.
+  covered.
 - Every installed file is verified against the host's blob hash; a half-finished download counts as nothing (the script
   is one block).
 - Literal control bytes and ANSI escapes in names are scrubbed to `?` before display (`tr -cs ' -~\n' '?'` /
-  `-replace`). What is left: the private file, S-3 and S-T1.
+  `-replace`).
 - The move-aside folder uses `mktemp -d … -XXXXXX` (0700), so its name is unpredictable and its contents are private.
   The only symlink-reachable primitive, `rm -f "$left_empty/note"` in the leftover-cleanup glob, is blocked cross-uid by
   Linux `fs.protected_symlinks` (default on); macOS not tested. No predictable-name file is created in a shared temp
@@ -64,7 +64,7 @@ Measured by logging the stand-in's request list for a skill with a confidential-
 - For an *already enabled* skill the source is pinned by the repository id, so a same-name re-registration does not
   silently switch an enabled skill.
 - `from_remote` sets `GIT_TERMINAL_PROMPT=0`, `GIT_ASKPASS=false`, a BatchMode `GIT_SSH_COMMAND` (which overrides a
-  clone's `core.sshCommand`), and `credential.helper=`, so a clone cannot prompt for or steal credentials (and see S-5).
+  clone's `core.sshCommand`), and `credential.helper=`, so a clone cannot prompt for or steal credentials.
 - sh `fetch` uses `curl -sL --proto =https --proto-redir =https` (the scheme is the configured one, https in
   production), so a redirect is followed only to https, never downgraded to http; a redirect to another https host would
   still be followed, but installed content is hash-checked against the host's stated blob, so substituted content fails.
@@ -72,7 +72,6 @@ Measured by logging the stand-in's request list for a skill with a confidential-
 
 ## Meant, and still odd
 
-- See the private file, S-1, on finishing what was broken off.
 - Download size has a per-file ceiling (`--max-filesize 100000000`, 100 MB) but no total ceiling, and up to 2000 files
   are allowed, 20 fetched at a time into temp — so a source that the person trusts could fill the disk;
   a total-size cap would close it. Observed by reading, not run (it would mean downloading that much).
