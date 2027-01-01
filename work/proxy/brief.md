@@ -22,6 +22,10 @@ Windows needs nothing: .NET goes by the system's settings. The twin stays as it 
 4. **One way for every command**, not for `run` alone: an agent's shell may lack the variable as well. Where the environment of a start names a proxy itself, curl goes by it as it does now.
 5. If nothing worked, the message about the host that is silent (`why_not`) says that neither the direct way nor the proxy helped, and names the address without a password. It is the sentence that `status` shows days later, so it has to be clear there.
 
+6. **What `asking-the-shell.md` settles.** It is the common way (VS Code, Zed, JetBrains and others), and no public rule of a guard matches it, so it is built; what is found out about the closed ones comes from the piece on antiviruses. One cluster of letters, `-ilc`, never ` -i ` by itself: a public rule looks for that
+   with bash. Only the variables in question are asked for, between marks, into a file and not through a pipe that a daemon may keep open. A variable of ours tells the start-up files what is going on, and the ones that keep oh-my-zsh from asking and tmux from starting are set. No look into the settings of GNOME, KDE or
+   macOS: a case of its own for each. Where the terminal puts the variable in by itself from those settings, the shell does not know it when asked, and the noted address serves.
+
 Open, yours to decide: where in `fetch`, `web` and `many` this stands, so that it is there once; the form of the note; which shells are asked and how each is called; what a start tells the shell so that start-up files and their tools stay quiet; the limit of time; how the answer is told from what the
 start-up files print. Ask me before you add a command, a flag, a question to a person or a new file outside the program's folder.
 
