@@ -27,7 +27,7 @@ Easy to break:
   `--headless` with `-File` pass (`research.md`, "Guards").
 - Six words in the `.ps1` make Windows mark its text as suspicious in its own log: `Bypass`, `Add-Type`, `MemoryStream`, `ExpandString`, `Cryptography`, `TransformFinalBlock`. They stay: the script needs them, nobody is told, and to write
   around them would be hiding.
-- The question about PowerShell's language stands at the top of the `.ps1`, before the first call of .NET: where App Control or AppLocker restrict PowerShell, every such call ends the script with an error that tells a person nothing. Before it only what
+- At the top of the `.ps1` one call of .NET is tried before anything else: where App Control or AppLocker restrict PowerShell, every such call ends the script with an error that tells a person nothing. Before it, and in what is said then, only what
   the Constrained Language allows: constants, commands, `exit`. README's command cannot say the sentence there: PowerShell refuses `[scriptblock]::Create` before it has read a word of ours. `uninstall` cannot work there either, so the sentence names all that is to be
   deleted by hand: whoever puts something of ours in another place changes it too.
 - On Windows only the starters may lie in the PATH folder. Not the script: PowerShell takes a `.ps1` of the same name first, and

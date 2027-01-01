@@ -6142,15 +6142,27 @@ def powershell_restricted():
         check('nothing is changed', everything(h) == before and not h.tasks(), set(everything(h)) ^ set(before))
         h.do('enable', PAGE)
         h.edit(day='2000-01-01')
-        before = everything(h)
+        before, tasks = everything(h), h.tasks()
         for args in commands:
             out = limited(h, shell, f"& {quoted(h.installed())} {args}; \"[$LASTEXITCODE]\"")
             check(f'{who}, it is installed already, "{args.split(" ")[0]}": how to delete it by hand, too', out == f'{sentence}{by_hand}\n[1]\n', out)
         out = limited(h, shell, f'& {quoted(h.installed())} run demo; "[$LASTEXITCODE]"')
         check('the daily start says nothing', out == '[1]\n', out)
-        check('and nothing is changed', everything(h) == before, [f for f in before if everything(h).get(f) != before[f]])
+        check('and nothing is changed', everything(h) == before and h.tasks() == tasks != [], [f for f in before if everything(h).get(f) != before[f]])
         h.do('uninstall')
         check('where nothing is restricted any more it works again', h.code == 0 and not h.root.exists(), h.out)
+    # A process of its own does not get the language of the session that has started it: there the script is made to believe so.
+    h, text, call = Home(), program().read_text(encoding='utf-8'), "[void][IO.Path]::GetFullPath('x')"
+    two_versions(5)
+    h.put(AGENTS, V1)
+    h.do('enable', PAGE)
+    check('the script tries one call of .NET', text.count(call) == 1)
+    h.installed().write_text(text.replace(call, 'throw'), encoding='utf-8', newline='\n')
+    for what, cmd in {'by -File': h.cmd('status'), 'by the starter': [str(h.root / f'.bin/{NAME}.cmd'), 'status'], 'by the one for Git Bash': [git_bash(), str(h.root / '.bin' / NAME), 'status'],
+                      'handed over by a file that is not restricted': h.cmd('enable', 'demo', script=program())}.items():
+        p = subprocess.run(cmd, env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+        check(f'{what}: the same', p.returncode == 1 and (p.stdout + p.stderr).decode('utf-8', 'replace').replace('\r\n', '\n') == f'{sentence}{by_hand}\n', p)
+    check('the daily start says nothing there either', h.do('run', 'demo') == '' and h.code == 1, h.out)
 
 
 SHOWN = {}   # the dialogues, for the report: --show prints them

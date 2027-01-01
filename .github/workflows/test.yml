@@ -62,8 +62,8 @@ jobs:
           @'
           $s = Get-MpComputerStatus; $p = Get-MpPreference; $n = @($p.AttackSurfaceReductionRules_Actions | Where-Object { $_ -eq 1 }).Count
           $s | Format-List *Enabled, AMProductVersion, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
-          "rules that block: $n; cloud level $($p.CloudBlockLevel); network protection $($p.EnableNetworkProtection); exceptions: $($p.ExclusionPath)"
-          if (-not ($s.RealTimeProtectionEnabled -and $s.OnAccessProtectionEnabled -and $s.BehaviorMonitorEnabled) -or $p.ExclusionPath -or $n -ne 19 -or $p.CloudBlockLevel -ne 4 -or $p.EnableNetworkProtection -ne 1) { throw 'it is not on as it should be' }
+          "rules that block: $n; cloud level $($p.CloudBlockLevel), asked: $($p.MAPSReporting); network protection $($p.EnableNetworkProtection), on a server: $($p.AllowNetworkProtectionOnWinServer); exceptions: $($p.ExclusionPath)"
+          if (-not ($s.RealTimeProtectionEnabled -and $s.OnAccessProtectionEnabled -and $s.BehaviorMonitorEnabled) -or $p.ExclusionPath -or $n -ne 19 -or $p.CloudBlockLevel -ne 4 -or $p.MAPSReporting -ne 2 -or $p.EnableNetworkProtection -ne 1 -or -not $p.AllowNetworkProtectionOnWinServer) { throw 'it is not on as it should be' }
           '@ | Set-Content "$env:RUNNER_TEMP\on.ps1"
           & "$env:RUNNER_TEMP\on.ps1"; "SINCE=$([DateTime]::Now.ToString('s'))" | Add-Content $env:GITHUB_ENV
       - run: python -X utf8 tests/test.py --only-real
@@ -72,6 +72,11 @@ jobs:
         run: |
           $found = @(Get-MpThreatDetection); $found | Format-List InitialDetectionTime, ProcessName, Resources; Get-MpThreat | Format-List ThreatName
           # what the rules and the network protection stop is no threat and stands only in the log
-          $log = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Windows Defender/Operational'; StartTime = [datetime]$env:SINCE } -ErrorAction SilentlyContinue | Where-Object { $_.Id -in 1006, 1007, 1008, 1015, 1116, 1117, 1118, 1119, 1121, 1126 }); $log | Format-List TimeCreated, Id, Message
+          function Get-Told { Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Windows Defender/Operational'; StartTime = [datetime]$env:SINCE } -ErrorAction SilentlyContinue | Where-Object { $_.Id -in 1006, 1007, 1008, 1015, 1116, 1117, 1118, 1119, 1121, 1126 } }
+          $log = @(Get-Told); $log | Format-List TimeCreated, Id, Message
           & "$env:RUNNER_TEMP\on.ps1"
           if ($found -or $log) { throw 'it has' }
+          # a test virus, which every antivirus knows: would it have been seen here?
+          try { [IO.File]::WriteAllText("$env:RUNNER_TEMP\control.txt", 'X5O!P%@AP[4\PZX54(P^)7CC)7}' + '$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'); [void][IO.File]::ReadAllText("$env:RUNNER_TEMP\control.txt") } catch { "$_" }
+          for ($i = 0; $i -lt 12 -and -not (Get-Told); $i++) { Start-Sleep 5 }
+          if (-not (Get-Told)) { throw 'it says nothing of a test virus either, so its silence proves nothing' }

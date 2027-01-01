@@ -5,10 +5,11 @@
 $Version = '0.8.0'
 $Name = 'skill-refresher'
 # Where a guard of the computer restricts PowerShell (App Control, AppLocker for scripts), every call of .NET is refused, and with it nearly all that
-# follows. So this stands before the first of them and does with commands alone. The daily start says nothing. From the web there is no exit code:
-# "exit" would close the session of whoever typed it, and what sets the code at the end of this script is refused here.
-if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
-    if ($args[0] -ne 'run') {
+# follows. So one is tried before anything else, and what is said then does with commands alone. The name of the language does not tell: PowerShell 7 has
+# the restricted one also where the guard only watches. The daily start says nothing. From the web there is no exit code: "exit" would close the session
+# of whoever typed it, and what sets the code at the end of this script is refused here.
+try { [void][IO.Path]::GetFullPath('x') } catch {
+    if ("$args" -notlike 'run *') {
         $byHand = if (Test-Path -LiteralPath "$env:USERPROFILE\.$Name\.bin") {   # the folder of the starters is there as long as the program stays
             " It is installed, but it updates nothing any more and cannot uninstall itself. To delete it by hand: its tasks in Task Scheduler, $Name.*, the folder ~\.$Name, and its entry in the PATH variable of your account or its starters in ~\.local\bin. The skills stay where they are."
         }

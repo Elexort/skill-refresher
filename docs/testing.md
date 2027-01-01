@@ -57,7 +57,7 @@ cancelled after 15 minutes without a line of output has got no machine: `gh run 
 
 Whether an antivirus, or what companies have besides, minds the program. What is known: `research.md`, "Guards".
 
-- **The job `defender`** in `test.yml`, `windows-latest` and `windows-11-arm`: all 19 rules for attack surface reduction set to block, network protection on, the cloud's level High+. It stops if one of these is not on, before the trial or after it, for then the trial is worth
+- **The job `defender`** in `test.yml`, `windows-latest` and `windows-11-arm`: all 19 rules for attack surface reduction set to block, network protection on, the cloud's level High+. It fails if one of these is not on, before the trial or after it, or if a test virus is not noticed at the end, for then the trial is worth
   nothing; and it fails if Defender has found a threat, or if its log says that a rule or the network protection has stopped something. README's commands there are answered by `main`, the rest is the script of the branch.
 - **`tests/guards/`**: what measures, by hand. Each `.yml` is a workflow that is not run where it lies: push a temporary branch of the name that stands in it, with this file as its only workflow, and delete the branch and its runs afterwards. Its head says what it tells.
   - `defender.yml`: many starts on six machines at four levels of the cloud, when the job has failed or the command from the web is to be spelled otherwise.
@@ -130,5 +130,5 @@ where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said
 ## Not covered
 
 - Chains (`paths.py`) on GitLab and Codeberg: they all use GitHub. Windows with a full disk, or with git broken off at every place.
-- A PowerShell that App Control or AppLocker restricts: `powershell_restricted` puts a session into the same language by hand. The real thing only by `guards/control.yml`.
+- A PowerShell that App Control or AppLocker restricts: `powershell_restricted` puts a session into the same language by hand, and for a start as a process of its own makes the script believe so. The real thing only by `guards/control.yml`.
 - A real wait of days, Windows 10, macOS before 15, folders kept in OneDrive, another antivirus than Windows's own, a real power cut.

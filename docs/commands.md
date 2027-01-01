@@ -9,7 +9,8 @@ the same parts.
 - **A new command or option** goes into `parse`, `usage`, README and `skills/skill-refresher/SKILL.md`.
 - **The exit code** is 2 if the command was written wrongly, and 1 if it was refused. After `enable` it is 1 too if there was an error and
   no copy has the version; after `install` if the skill is in none of the programs named and will not come there by waiting; after `enable
-  --all` if one of these holds for any skill, if it was stopped, or if nothing is enabled.
+  --all` if one of these holds for any skill, if it was stopped, or if nothing is enabled. Where PowerShell is restricted it is 1 from a file, and none from `irm … | iex`,
+  a command that we show nowhere.
 - **`enable --all`** (`enable_all`) goes from skill to skill. One that was not found is looked for once more at the end, for it may lie in a
   repository that was read for another (`look_again`). At GitHub's limit it stops, and the same command goes on from there.
 - **`status`, `disable`, `uninstall`** ask no host. How `disable` goes on after a break: `folders.md`, "What was broken off"; what
