@@ -1,6 +1,11 @@
 #!/bin/sh
 # skill-refresher: keeps the skills of AI agents up to date in the folders of all their programs, in the background.
+# What it does to the computer, only when a command has asked for it: it copies itself into ~/.skill-refresher, makes its name known to the terminal (a link
+# in ~/.local/bin and, if need be, marked lines in the shell's file) and gives the system a task for each skill, at login and at noon. It needs no root. It
+# asks GitHub, GitLab, Codeberg and skills.sh and puts files of skills, checked by their hashes, into folders of skills; it never starts them. What gives way
+# there is moved to /var/tmp, with a note. "skill-refresher uninstall" takes all of it back but the skills. More: SECURITY.md.
 # macOS and Linux. Windows has its twin, skill-refresher.ps1: change both together. How it works: ARCHITECTURE.md.
+# VERSION stays within the first nine lines: copies that are installed look for it there.
 VERSION=0.8.1
 { # Read whole before anything runs: half a download does nothing, and the file may be replaced while it runs.
 NAME=skill-refresher

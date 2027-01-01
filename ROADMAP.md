@@ -40,7 +40,7 @@ From 1.0 on a tag for each version, and a test that begins with the script and t
 to `main` that changes a script is an update for everybody who has the program: agree with the developer how work is kept away
 from `main` until it is accepted. Look at `npx skills` once more (`work/release/competitors/competitors.md`): its wait is out since 1.13.0 (29 December 2026),
 switched off by default, and nothing in it starts by itself; if it learns that too, discuss with the developer whether releasing still makes sense.
-Guards of a computer (`work/release/guards/`): measure them again with the version that is to go out (`docs/testing.md`, "Guards"). Nobody outside is written to about them, neither the makers of antiviruses nor those of rules: the developer's word of 1 January 2027.
+Guards of a computer (`work/release/guards/`): measure them again with the version that is to go out (`docs/testing.md`, "Guards"), and ask the developer to show both files to VirusTotal once more: only a person may upload. Nobody outside is written to about them, neither the makers of antiviruses nor those of rules: the developer's word of 1 January 2027.
 Topics for the repository. README says that the commands and flags in it go on working in all of 1.x.
 README in Russian, for the developer to read whenever it changes: `work/release/readme/readme-ru.md`.
 **The name has to be settled before it**, for authors will copy the command with the address into their pages. The developer's conditions: short; it begins with the word that comes to mind first in a terminal, `skill`, and Tab offers the rest; not like all the others; no hint that something has to be pressed.

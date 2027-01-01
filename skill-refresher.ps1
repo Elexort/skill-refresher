@@ -1,4 +1,8 @@
 # skill-refresher: keeps the skills of AI agents up to date in the folders of all their programs, in the background.
+# What it does to the computer, only when a command has asked for it: it copies itself into ~\.skill-refresher, makes its name known to the terminal (starters
+# in ~\.local\bin, or its own folder in the user's PATH) and gives the system a task for each skill, at login and at noon. It needs no administrator. It asks
+# GitHub, GitLab, Codeberg and skills.sh and puts files of skills, checked by their hashes, into folders of skills; it never starts them. What gives way there
+# is moved to the folder for temporary files, with a note. "skill-refresher uninstall" takes all of it back but the skills. More: SECURITY.md.
 # Windows 10 and newer, the built-in PowerShell 5.1. macOS and Linux have its twin, skill-refresher.sh: change both
 # together. How it works: ARCHITECTURE.md. The file stays ASCII: PowerShell 5.1 reads it in the local code page.
 & {   # One block: half a download does nothing, and "irm ... | iex" leaves nothing behind in the user's session.
