@@ -37,18 +37,20 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - shell: bash {0}   # go on after a refusal
+        run: |
           sw_vers; mkdir -p out ~/.claude ~/.cursor
           sudo xprotect version || true; sudo xprotect update || true; sudo xprotect version || true
           brew install -q yara 2>&1 | tail -2
           find /Library/Apple/System/Library/CoreServices/XProtect.bundle /var/protected/xprotect/XProtect.bundle -name 'XProtect.yara' 2>/dev/null | while read -r y; do
             echo "== $y: $(grep -c '^rule ' "$y") rules"; yara -w -r "$y" skill-refresher.sh && yara -w -r "$y" skill-refresher.ps1; printf 'end %s\n' $?; done
           sudo find /var/protected/xprotect -name XProtect.yara | head
+          set -m   # eslogger passes over its own group of processes: it is to have one for itself
           (sudo eslogger exec create rename unlink btm_launch_item_add xp_malware_detected > out/es.jsonl 2> out/es.err & ) ; sleep 5; cat out/es.err
           raw=https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh page=https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search
           mark() { /bin/echo "SCENE $1"; sleep 1; }
-          s=$HOME/.skill-refresher/skill-refresher.sh; run() { sed -i '' 's/^day .*/day 2000-01-01/' ~/.skill-refresher/exa-search/state; launchctl kickstart "gui/$(id -u)/skill-refresher.exa-search"; for i in $(seq 60); do grep -q '^day 2000' ~/.skill-refresher/exa-search/state || break; sleep 1; done; grep ^day ~/.skill-refresher/exa-search/state; }
-          mark command; sh -c "curl -fsSL $raw | sh -s -- install $page --all"
+          s=$HOME/.skill-refresher/skill-refresher.sh; run() { sed -i '' 's/^day .*/day 2000-01-01/' ~/.skill-refresher/$id/state; launchctl kickstart "gui/$(id -u)/skill-refresher.$id"; for i in $(seq 60); do grep -q '^day 2000' ~/.skill-refresher/$id/state || break; sleep 1; done; grep ^day ~/.skill-refresher/$id/state; }
+          id=exa-search; mark command; sh -c "curl -fsSL $raw | sh -s -- install $page --all" || { id=glab page=https://gitlab.com/gitlab-org/cli/-/tree/main/internal/commands/skills/bundled/assets/glab; sh -c "curl -fsSL $raw | sh -s -- install $page --all"; }   # GitHub often refuses these machines
           mark uninstall-of-main; sh $s uninstall
           mark install-from-file; sh ./skill-refresher.sh install $page --all
           xattr -r ~/.skill-refresher ~/Library/LaunchAgents | head; sleep 3
