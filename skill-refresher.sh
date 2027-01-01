@@ -633,6 +633,7 @@ list() {   # list COMMIT FOLDER FILE
     cut="$2/"; [ "$host" = gitlab.com ] && [ -n "$2" ] || cut=
     awk -F'\t' -v cut="${#cut}" '$2 != "tree" { print $1, $3, substr($4, cut + 1) }' "$T/parts" | sort -k3 > "$3"
     [ -z "$cut_short" ] || { cp "$3" "$list_cache.cut"; return 2; }
+    [ -s "$3" ] || [ -z "$2" ] || return 2   # a folder that is there has files, and of one that is not the host says so
     cp "$3" "$list_cache"
     [ -s "$3" ]
 }

@@ -5469,6 +5469,9 @@ def any_question_may_get_no_answer():
 def a_skill_that_is_there_after_all():
     h, r = enabled_at_v1()
     r.push({'skills/demo/new.txt': 'n'}, ago=5)
+    world.instead = lambda a: (200, b'{"sha":"%s","url":"u","tree":[],"truncated":false}' % r.head.encode(), {'Content-Type': 'application/json; charset=utf-8'}) if '/git/trees/' in a else None
+    h.daily()
+    check('a list of a folder with nothing in it is no answer', not h.state()['gone'] and 'did not answer' in h.state()['error'], h.state())
     world.instead = lambda a: (404, b'{"message": "Not Found"}', {'Content-Type': 'application/json; charset=utf-8'}) if '/git/trees/' in a else None
     h.daily()
     check('(a host that says for once that the folder is not there is believed)', 'removed' in h.state()['gone'], h.state())

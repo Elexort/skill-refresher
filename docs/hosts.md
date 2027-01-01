@@ -58,7 +58,7 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
   the number first, and says if the repository is gone.
 - **A list cut short** (`cut_short`). GitHub does not name all files of a very large repository. What it names is searched, the recorded
   folder is asked for by itself. That a file is missing from such a list does not mean that it is gone.
-- **A folder that is not there.** GitHub and GitLab say 404, Codeberg 400. Codeberg takes a folder below the first level only with its
+- **A folder that is not there.** GitHub and GitLab say 404, Codeberg 400. So a list of a folder with nothing in it is no answer. Codeberg takes a folder below the first level only with its
   slashes escaped (`%2F`). Of a file that has no commits its list of commits is no empty list but a 404 that names `FileCommitsCount`
   (`history`).
 - Answers are kept in `$T` for the whole start, so that nothing is asked twice: a list of files may have tens of megabytes. Those of `HEAD`

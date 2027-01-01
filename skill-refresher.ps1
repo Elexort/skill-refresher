@@ -664,6 +664,7 @@ function Get-List($Commit, $Folder) {
     if ($page -ge 40) { return $null }
     $names = [string[]]@($rows | ForEach-Object { $_.File }); $rows = @($rows)
     [Array]::Sort($names, $rows, [StringComparer]::Ordinal)
+    if ($Folder -and -not $rows.Count) { return $null }   # a folder that is there has files, and of one that is not the host says so
     if (-not $Folder -and $rows.Count) { $G.Trees[$key] = $rows }
     $G.Lists[$kept] = @{ Rows = $rows }
     , $rows
