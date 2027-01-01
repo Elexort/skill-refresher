@@ -1,0 +1,98 @@
+# A measurement, not a test: Windows Defender beyond the job `defender` of test.yml. On each system GitHub has, the program's life at four strictnesses of the
+# cloud, one after another on the same machine, with every rule for attack surface reduction, network protection and controlled folder access set to block.
+# The outcome: the lines RESULT in the logs, and after each scene whatever Defender wrote into its log.
+# To repeat: a temporary branch try-av-defender with this file as its only workflow, pushed; afterwards delete the branch and its runs.
+name: try-av-defender
+on:
+  push:
+    branches: [try-av-defender]
+permissions:
+  contents: read
+jobs:
+  play:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2022, windows-2025]
+        n: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - name: the antivirus on, without the machine's exceptions
+        shell: powershell
+        run: |
+          (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
+          Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -PUAProtection Enabled
+          try { Update-MpSignature -ErrorAction Stop } catch { "signatures: $_" }
+          $rules = '56a863a9-875e-4185-98a7-b882c64b5ce5', '7674ba52-37eb-4a4f-a9a1-f0f9a1619a2c', 'd4f940ab-401b-4efc-aadc-ad5f3c50688a', '9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2', 'be9ba2d9-53ea-4cdc-84e5-9b1eeee46550', '01443614-cd74-433a-b99e-2ecdc07bfc25',
+              '5beb7efe-fd9a-4556-801d-275e5ffc04cc', 'd3e037e1-3eb8-44c8-a917-57927947596d', '3b576869-a4ec-4529-8536-b80a7769e899', '75668c1f-73b5-4cf0-bb93-3ecf5cb7cc84', '26190899-1602-49e8-8b27-eb1d0a1ce869', 'e6db77e5-3df2-4cf1-b95a-636979351e5b',
+              'd1e49aac-8f56-4280-b9ba-993a6d77406c', '33ddedf1-c6e0-47cb-833e-de6133960387', 'b2b3f03d-6a65-4f7b-a9c7-1c7ef74a9ba4', 'c0033c00-d16d-4114-a5a0-dc9b3a7d2ceb', 'a8f5898e-1dc8-49a9-9878-85004b8a61e6', '92e97fa1-2edf-4476-bdd6-9dd0b4dddc7b', 'c1db55ab-c21a-4637-bb3f-a12568109d35'
+          foreach ($r in $rules) { try { Add-MpPreference -AttackSurfaceReductionRules_Ids $r -AttackSurfaceReductionRules_Actions Enabled -ErrorAction Stop } catch { "rule ${r}: $_" } }
+          try { Set-MpPreference -EnableNetworkProtection Enabled -EnableControlledFolderAccess Enabled -ErrorAction Stop; Set-MpPreference -AllowNetworkProtectionOnWinServer $true -ErrorAction Stop } catch { "network, folders: $_" }
+          Start-Sleep 30
+          $s = Get-MpComputerStatus; $s | Format-List *Enabled, AMProductVersion, AMEngineVersion, AntivirusSignatureVersion, AntivirusSignatureLastUpdated, IsTamperProtected
+          $p = Get-MpPreference; "rules that block: $(@($p.AttackSurfaceReductionRules_Actions | Where-Object { $_ -eq 1 }).Count) of $($rules.Count); exceptions: $($p.ExclusionPath)"
+          if (-not ($s.RealTimeProtectionEnabled -and $s.OnAccessProtectionEnabled -and $s.BehaviorMonitorEnabled) -or $p.ExclusionPath) { throw 'it is not on' }
+      - name: play
+        shell: python
+        env:
+          PYTHONUTF8: 1
+        run: |
+          import os, pathlib, re, subprocess, time
+          HOME, HERE = pathlib.Path.home(), pathlib.Path.cwd()
+          bash, ps = r'C:\Program Files\Git\bin\bash.exe', r'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+          raw = 'https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1'
+          page = 'https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search'
+          root, level = HOME / '.skill-refresher', ''
+          web = lambda words='': f'powershell -NoProfile -Command "& ([scriptblock]::Create((irm {raw}))){words}"'
+          def run(line, typed=None):
+              try:
+                  p = subprocess.run(line, capture_output=True, timeout=400, **({'input': (typed + '\r\n').encode()} if typed else {'stdin': subprocess.DEVNULL}))
+                  return p.returncode, (p.stdout + p.stderr).decode('utf-8', 'replace')
+              except (OSError, subprocess.TimeoutExpired) as e:
+                  return -1, str(e)
+          psh = lambda text: run([ps, '-NoProfile', '-Command', text])[1].strip()
+          def result(what, good, out=''): print(f'RESULT\t{level}\t{what}\t{"passes" if good else "REFUSED " + repr(out.strip()[-300:])}', flush=True)
+          def told(what):   # what Defender wrote since the last question
+              time.sleep(4)
+              said = psh("$s = [datetime]'" + told.since + "'; Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Windows Defender/Operational'; StartTime=$s; Id=1006,1007,1008,1015,1116,1117,1118,1119,1121,1122,1123,1124,1125,1126,1127,1128} -ErrorAction SilentlyContinue | ForEach-Object { \"$($_.Id) \" + ($_.Message -replace '\\s+', ' ') }")
+              told.since = time.strftime('%Y-%m-%dT%H:%M:%S')
+              print(f'DEFENDER\t{level}\t{what}\t{said[:3000] or "silent"}', flush=True)
+          told.since = time.strftime('%Y-%m-%dT%H:%M:%S')
+          def starter(words):
+              p = next((p for p in (root / '.bin/skill-refresher.cmd', HOME / '.local/bin/skill-refresher.cmd') if p.exists()), None)
+              return run(f'cmd /c ""{p}" {words}"') if p else (-1, 'no starter')
+          def task(skill):
+              state = root / skill / 'state'
+              if not state.exists(): return False, 'no state'
+              state.write_text(re.sub(r'(?m)^day .*$', 'day 2000-01-01', state.read_text('utf-8')), 'utf-8', newline='\n')
+              out = run(['schtasks', '/run', '/tn', f'skill-refresher.{skill}.{os.environ["USERNAME"]}'])[1]
+              for _ in range(90):
+                  if 'day 2000-01-01' not in state.read_text('utf-8'): return True, ''
+                  time.sleep(1)
+              return False, out + state.read_text('utf-8')
+          script = root / '.program' / 'skill-refresher.ps1'
+          version = lambda: (re.search(r"(?m)^\$Version = '(.*?)'", script.read_text('utf-8')) or [0, '?'])[1] if script.exists() else 'none'
+          (HOME / '.claude').mkdir(exist_ok=True)
+          for level in 'Default', 'High', 'HighPlus', 'ZeroTolerance':
+              print(f'\n######## {level}: {psh(f"Set-MpPreference -CloudBlockLevel {level} -CloudExtendedTimeout 50; (Get-MpPreference).CloudBlockLevel")}', flush=True); time.sleep(8)
+              person = web()
+              for how, line, typed in (('cmd /c', f'cmd /c {person}', None), ('as Node starts it', f'cmd.exe /d /s /c "{person}"', None), ('typed into cmd', 'cmd', person), ('Git Bash', [bash, '-c', person], None), ('no shell', person, None), ('PowerShell', [ps, '-c', person], None)):
+                  out = run(line, typed)[1]; result(f'command, {how}', 'only in a terminal' in out, out)
+              told('the command')
+              code, out = run('cmd /c ' + web(f' install {page} --all')); result('command installs', code == 0, out); told('the command installs')
+              code, out = starter('uninstall'); result('uninstall', code == 0 and not root.exists(), out)
+              code, out = run([ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(HERE / 'skill-refresher.ps1'), 'install', page, '--all']); result('install from the file', code == 0, out); told('install from the file')
+              code, out = starter('status'); result('starter', code == 0, out)
+              code, out = run([bash, '-c', f'"{(root / ".bin/skill-refresher").as_posix()}" status']); result('starter for Git Bash', code == 0, out); told('starters')
+              good, out = task('exa-search'); result('task', good, out); told('task')
+              if script.exists():
+                  t = script.read_text('utf-8'); t = re.sub(r"(?m)^\$Version = '.*?'", "$Version = '0.0.1'", t, count=1); script.write_text(re.sub(r'(?m)^\$Wait = 2 ', '$Wait = 0 ', t, count=1), 'utf-8', newline='\n')
+                  (root / '.program' / 'state').unlink(missing_ok=True); good, out = task('exa-search'); result(f'renewal (now {version()})', version() not in ('0.0.1', 'none'), out); told('renewal')
+              code, out = starter('uninstall'); result('uninstall', code == 0 and not root.exists(), out); told('uninstall')
+          e = HOME / 'control.txt'
+          try: e.write_bytes(b'X5O!P%@AP[4\\PZX54(P^)7CC)7}' + b'$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'); e.read_bytes()
+          except OSError as x: print('control:', x)
+          time.sleep(5); told('control: a test virus')
+          print(psh('Get-MpThreatDetection | Format-List InitialDetectionTime, ProcessName, Resources; Get-MpThreat | Format-List ThreatName, SeverityID'))

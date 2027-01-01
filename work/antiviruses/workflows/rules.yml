@@ -1,0 +1,130 @@
+# A measurement, not a test: the program's whole life on a Windows machine whose logs are all on (Security, Sysmon as Windows's own feature, PowerShell's script
+# blocks, the Task Scheduler), to hold the logs against public detection rules (Sigma, by Hayabusa and Zircolite) afterwards. The installers of well-known
+# programs are played the same way, to know what is ordinary; `variants` are other forms of the scheduler's task.
+# To repeat: a temporary branch try-av-rules with this file as its only workflow, pushed; the artifacts hold a folder of .evtx for each scene. Then
+# report.md, "How to repeat". Afterwards delete the branch and its runs.
+name: try-av-rules
+on:
+  push:
+    branches: [try-av-rules]
+permissions:
+  contents: read
+jobs:
+  play:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [ours, others, variants]
+    steps:
+      - uses: actions/checkout@v4
+      - name: all logs on
+        shell: powershell
+        run: |
+          foreach ($s in 'Process Creation', 'Process Termination', 'Other Object Access Events', 'Registry', 'Filtering Platform Connection') { auditpol /set /subcategory:"$s" /success:enable }
+          $p = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell'
+          foreach ($k in "$p\ScriptBlockLogging", "$p\ModuleLogging\ModuleNames", 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit') { New-Item $k -Force | Out-Null }
+          Set-ItemProperty "$p\ScriptBlockLogging" EnableScriptBlockLogging 1 -Type DWord
+          Set-ItemProperty "$p\ModuleLogging" EnableModuleLogging 1 -Type DWord; Set-ItemProperty "$p\ModuleLogging\ModuleNames" '*' '*'
+          Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit' ProcessCreationIncludeCmdLine_Enabled 1 -Type DWord
+          foreach ($l in 'Microsoft-Windows-TaskScheduler/Operational', 'Microsoft-Windows-DNS-Client/Operational') { wevtutil sl $l /e:true }
+          foreach ($l in 'Security', 'Microsoft-Windows-PowerShell/Operational', 'Windows PowerShell', 'Microsoft-Windows-TaskScheduler/Operational') { wevtutil sl $l /ms:1073741824 }
+          dism /online /enable-feature /featurename:Sysmon /all /norestart
+          '<Sysmon schemaversion="4.90"><HashAlgorithms>sha256</HashAlgorithms><EventFiltering><ProcessCreate onmatch="exclude"/><FileCreateTime onmatch="exclude"/><NetworkConnect onmatch="exclude"/><ProcessTerminate onmatch="exclude"/><ImageLoad onmatch="exclude"/><CreateRemoteThread onmatch="exclude"/><FileCreate onmatch="exclude"/><RegistryEvent onmatch="exclude"/><FileCreateStreamHash onmatch="exclude"/><PipeEvent onmatch="exclude"/><DnsQuery onmatch="exclude"/><FileDelete onmatch="include"/><ClipboardChange onmatch="include"/><ProcessTampering onmatch="exclude"/><FileDeleteDetected onmatch="exclude"/></EventFiltering></Sysmon>' | Set-Content "$env:RUNNER_TEMP\sysmon.xml"
+          Get-Command sysmon* | Format-Table Name, Source
+          sysmon -i "$env:RUNNER_TEMP\sysmon.xml"
+          wevtutil sl Microsoft-Windows-Sysmon/Operational /ms:2147483648
+          Get-Service Sysmon* | Format-Table Name, Status
+          exit 0
+      - name: play
+        shell: python
+        env:
+          WHAT: ${{ matrix.what }}
+          PYTHONUTF8: 1
+        run: |
+          import datetime, os, pathlib, re, subprocess, time
+          HOME, HERE, OUT = pathlib.Path.home(), pathlib.Path.cwd(), pathlib.Path(os.environ['RUNNER_TEMP']) / 'evtx'
+          LOGS = {'security': 'Security', 'sysmon': 'Microsoft-Windows-Sysmon/Operational', 'powershell': 'Microsoft-Windows-PowerShell/Operational', 'powershell-old': 'Windows PowerShell',
+                  'tasks': 'Microsoft-Windows-TaskScheduler/Operational', 'dns': 'Microsoft-Windows-DNS-Client/Operational', 'system': 'System', 'application': 'Application'}
+          bash, ps = r'C:\Program Files\Git\bin\bash.exe', r'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+          raw = 'https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1'
+          page = 'https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search'
+          web = lambda words='': f'powershell -NoProfile -Command "& ([scriptblock]::Create((irm {raw}))){words}"'
+          now = lambda: datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%fZ')
+          def run(line, typed=None, **more):
+              print(f'\n> {line if typed is None else typed}', flush=True)
+              try:
+                  p = subprocess.run(line, capture_output=True, timeout=400, **({'input': (typed + '\r\n').encode()} if typed else {'stdin': subprocess.DEVNULL}), **more)
+                  print((p.stdout + p.stderr).decode('utf-8', 'replace')[-1800:], f'[{p.returncode}]', flush=True)
+              except (OSError, subprocess.TimeoutExpired) as e:
+                  print('!!', e, flush=True)
+          def scene(name, *acts):
+              time.sleep(3); start = now(); print(f'\n======== {name} {start}', flush=True)
+              for a in acts:
+                  a() if callable(a) else run(a)
+              time.sleep(6); end = now(); (OUT / name).mkdir(parents=True)
+              for short, log in LOGS.items():
+                  p = subprocess.run(['wevtutil', 'epl', log, str(OUT / name / f'{short}.evtx'), f"/q:*[System[TimeCreated[@SystemTime>='{start}' and @SystemTime<='{end}']]]"], capture_output=True, text=True)
+                  if p.returncode: print(log, p.stdout, p.stderr)
+          for f in '.claude', '.cursor', '.codex': (HOME / f).mkdir(exist_ok=True)
+          root = HOME / '.skill-refresher'
+          task = lambda skill: f'skill-refresher.{skill}.{os.environ["USERNAME"]}'
+          def scheduler(skill, days=True):
+              state = root / skill / 'state'
+              if days: state.write_text(re.sub(r'(?m)^day .*$', 'day 2000-01-01', state.read_text('utf-8')), 'utf-8', newline='\n')
+              run(['schtasks', '/run', '/tn', task(skill)])
+              for _ in range(90):
+                  if 'day 2000-01-01' not in state.read_text('utf-8'): break
+                  time.sleep(1)
+              print(state.read_text('utf-8'), flush=True)
+          def older():
+              p = root / '.program' / 'skill-refresher.ps1'; t = p.read_text('utf-8')
+              t = re.sub(r"(?m)^\$Version = '.*?'", "$Version = '0.0.1'", t, count=1); t = re.sub(r'(?m)^\$Wait = 2 ', '$Wait = 0 ', t, count=1); p.write_text(t, 'utf-8', newline='\n')
+              (root / '.program' / 'state').unlink(missing_ok=True)
+          def version(): print(re.search(r"(?m)^\$Version = .*", (root / '.program' / 'skill-refresher.ps1').read_text('utf-8'))[0], flush=True)
+          starter = next((p for p in (HOME / '.local/bin/skill-refresher.cmd', root / '.bin/skill-refresher.cmd')), None)
+          name = lambda words: (lambda: run(f'cmd /c ""{next(p for p in (root / ".bin/skill-refresher.cmd", HOME / ".local/bin/skill-refresher.cmd") if p.exists())}" {words}"'))
+          what = os.environ['WHAT']
+          scene('0-nothing', lambda: time.sleep(20))   # what the machine does by itself
+          if what == 'ours':
+              scene('1-command-by-cmd', 'cmd /c ' + web(f' install {page} --all'))
+              scene('2-uninstall-of-main', name('uninstall'))
+              scene('3-command-other-ways', lambda: run('cmd', web(' enable exa-search')), [ps, '-c', web(' enable exa-search')], ['pwsh', '-c', web(' enable exa-search')], [bash, '-c', web(' enable exa-search')],
+                    web(' enable exa-search'), f'cmd.exe /d /s /c "{web(" enable exa-search")}"')
+              scene('4-install-from-file', [ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(HERE / 'skill-refresher.ps1'), 'install', page, '--all'])
+              scene('5-enable-a-clone', ['git', 'clone', '-q', 'https://github.com/blader/humanizer', str(HOME / '.claude/skills/humanizer')], name('enable humanizer'))
+              scene('6-by-the-scheduler', lambda: scheduler('exa-search'), lambda: scheduler('humanizer'))
+              scene('7-by-its-name', name('status'), [bash, '-c', f'"{(root / ".bin/skill-refresher").as_posix()}" status'])
+              scene('8-dialogue', ['python', '-X', 'utf8', 'tests/demo.py', '--answers', '1,1,1,1,1'])
+              scene('9-renewal', older, version, lambda: scheduler('exa-search'), version)
+              scene('a-disable-uninstall', name('disable exa-search'), name('uninstall'))
+              print('left:', root.exists(), subprocess.run('schtasks /query /fo csv | findstr skill-refresher', shell=True, capture_output=True, text=True).stdout)
+          if what == 'others':
+              scene('uv', 'cmd /c powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"')
+              scene('bun', [ps, '-c', 'powershell -c "irm bun.sh/install.ps1|iex"'])
+              scene('deno', [ps, '-Command', 'irm https://deno.land/install.ps1 | iex'])
+              scene('scoop', [ps, '-ExecutionPolicy', 'RemoteSigned', '-Command', 'iex "& {$(irm get.scoop.sh)} -RunAsAdmin"'], [ps, '-ExecutionPolicy', 'RemoteSigned', '-Command', r'& $HOME\scoop\shims\scoop.ps1 install jq; & $HOME\scoop\shims\scoop.ps1 update'])
+              scene('pnpm', [ps, '-Command', 'Invoke-WebRequest https://get.pnpm.io/install.ps1 -UseBasicParsing | Invoke-Expression'])
+              scene('git-for-windows-silent', ['winget', '--version'])
+          if what == 'variants':
+              d = HOME / '.trial' / '.program'; d.mkdir(parents=True); f = d / 'trial.ps1'; f.write_text("Get-Date | Out-File \"$PSScriptRoot\\$($args[1]).txt\"\n"); (d / 'trial.cmd').write_text('@powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0trial.ps1" %*\r\n')
+              (d / 'trial.vbs').write_text(f'CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ""{f}"" run vbs", 0, True\r\n')
+              con, rest = r'C:\Windows\System32\conhost.exe', f'-File "{f}" run'
+              for key, exe, arguments in [
+                  ('conhost-bypass', con, f'--headless "{ps}" -NoProfile -NonInteractive -ExecutionPolicy Bypass {rest} conhost-bypass'),
+                  ('conhost-remotesigned', con, f'--headless "{ps}" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned {rest} conhost-remotesigned'),
+                  ('conhost-no-policy', con, f'--headless "{ps}" -NoProfile -NonInteractive {rest} conhost-no-policy'),
+                  ('hidden-bypass', ps, f'-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass {rest} hidden-bypass'),
+                  ('hidden-remotesigned', ps, f'-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned {rest} hidden-remotesigned'),
+                  ('plain-bypass', ps, f'-NoProfile -NonInteractive -ExecutionPolicy Bypass {rest} plain-bypass'),
+                  ('plain-remotesigned', ps, f'-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned {rest} plain-remotesigned'),
+                  ('conhost-cmd', con, f'--headless "{d / "trial.cmd"}" run conhost-cmd'),
+                  ('wscript', r'C:\Windows\System32\wscript.exe', f'"{d / "trial.vbs"}"')]:
+                  q = lambda s: "'" + s.replace("'", "''") + "'"
+                  s = d / 'register.ps1'; s.write_text(f"Register-ScheduledTask -TaskName trial-{key} -Action (New-ScheduledTaskAction -Execute {q(exe)} -Argument {q(arguments)}) -Trigger (New-ScheduledTaskTrigger -Daily -At '12:00') -Force\n")
+                  scene(key, [ps, '-NoProfile', '-ExecutionPolicy', 'RemoteSigned', '-File', str(s)], ['schtasks', '/run', '/tn', f'trial-{key}'], lambda: time.sleep(6))
+              print(sorted(p.name for p in d.iterdir()))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "evtx-${{ matrix.what }}", path: "${{ runner.temp }}/evtx", retention-days: 2 }

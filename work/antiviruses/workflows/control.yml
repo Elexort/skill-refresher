@@ -1,0 +1,116 @@
+# A measurement, not a test: what becomes of the command from the web, the starters, the task and the program's own words where PowerShell or scripts are
+# restricted: Smart App Control (switched on in a real Windows 11), App Control with a company's policy, AppLocker for scripts, and the two execution policies
+# that a company sets. First the restriction is there before the program, then it comes after it. The outcome: the log of the step "play".
+# To repeat: a temporary branch try-av-control with this file as its only workflow, pushed; afterwards delete the branch and its runs.
+name: try-av-control
+on:
+  push:
+    branches: [try-av-control]
+permissions:
+  contents: read
+jobs:
+  play:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { what: smart-app-control, os: windows-11-arm }
+          - { what: app-control, os: windows-2025 }
+          - { what: applocker, os: windows-2025 }
+          - { what: all-signed, os: windows-2025 }
+          - { what: remote-signed, os: windows-2025 }
+    steps:
+      - uses: actions/checkout@v4
+      - name: play
+        shell: python
+        env:
+          WHAT: ${{ matrix.what }}
+          PYTHONUTF8: 1
+        run: |
+          import os, pathlib, re, subprocess, time
+          HOME, HERE, what = pathlib.Path.home(), pathlib.Path.cwd(), os.environ['WHAT']
+          bash, ps = r'C:\Program Files\Git\bin\bash.exe', r'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+          raw = 'https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1'
+          page = 'https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search'
+          root = HOME / '.skill-refresher'
+          web = lambda words='': f'powershell -NoProfile -Command "& ([scriptblock]::Create((irm {raw}))){words}"'
+          def run(line, quiet=False):
+              if not quiet: print(f'\n> {line}', flush=True)
+              try:
+                  p = subprocess.run(line, capture_output=True, timeout=300, stdin=subprocess.DEVNULL)
+                  out = (p.stdout + p.stderr).decode('utf-8', 'replace')
+                  if not quiet: print(out[:1500], f'[{p.returncode}]', flush=True)
+                  return out
+              except (OSError, subprocess.TimeoutExpired) as e:
+                  print('!!', e, flush=True); return ''
+          psh = lambda text, **k: run([ps, '-NoProfile', '-Command', text], **k)
+          xml = r'C:\Windows\schemas\CodeIntegrity\ExamplePolicies\AllowMicrosoft.xml'
+          def on():
+              print(f'\n######## {what}: ON', flush=True)
+              if what == 'smart-app-control':
+                  psh(r"Set-MpPreference -MAPSReporting Advanced -SubmitSamplesConsent NeverSend; Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy VerifiedAndReputablePolicyState 1 -Type DWord")
+                  run(['CiTool.exe', '--refresh', '--json']); time.sleep(10)
+                  psh("(Get-MpComputerStatus).SmartAppControlState; (CiTool.exe --list-policies --json | ConvertFrom-Json).Policies | Where-Object IsEnforced | Format-Table FriendlyName, PolicyID")
+              elif what == 'app-control':   # a company's: Windows, Microsoft's programs, and what lies in folders that only an administrator can write to; here also the machine's own tools
+                  rules = '; '.join(f"$r += New-CIPolicyRule -FilePathRule '{p}'" for p in (r'C:\Program Files\*', r'C:\Program Files (x86)\*', r'C:\hostedtoolcache\*', r'C:\actions*', r'C:\a*', r'D:\a*', r'C:\ProgramData\*'))
+                  psh(f"$ErrorActionPreference = 'Stop'; $r = @(); {rules}; Copy-Item '{xml}' $env:TEMP\\m.xml; Set-ItemProperty $env:TEMP\\m.xml IsReadOnly $false; Merge-CIPolicy -OutputFilePath $env:TEMP\\p.xml -PolicyPaths $env:TEMP\\m.xml -Rules $r | Out-Null; Set-RuleOption $env:TEMP\\p.xml 3 -Delete; Set-RuleOption $env:TEMP\\p.xml 18; Set-RuleOption $env:TEMP\\p.xml 16; "
+                      "Set-CIPolicyIdInfo $env:TEMP\\p.xml -ResetPolicyID -PolicyName trial | Out-Null; $id = ([xml](Get-Content $env:TEMP\\p.xml)).SiPolicy.PolicyID; $id | Set-Content $env:TEMP\\id.txt; ConvertFrom-CIPolicy $env:TEMP\\p.xml \"$env:TEMP\\$id.cip\"; CiTool.exe --update-policy \"$env:TEMP\\$id.cip\" --json")
+                  time.sleep(5)
+              elif what == 'applocker':
+                  (pathlib.Path(os.environ['TEMP']) / 'a.xml').write_text('<AppLockerPolicy Version="1"><RuleCollection Type="Script" EnforcementMode="Enabled">' + ''.join(
+                      f'<FilePathRule Id="{i}" Name="{n}" Description="" UserOrGroupSid="S-1-1-0" Action="Allow"><Conditions><FilePathCondition Path="{n}"/></Conditions></FilePathRule>'
+                      for i, n in (('06dce67b-934c-454f-a263-2515c8796a5d', '%PROGRAMFILES%\\*'), ('9428c672-5fc3-47f4-808a-a0011f36dd2c', '%WINDIR%\\*'))) + '</RuleCollection></AppLockerPolicy>')
+                  psh("Set-AppLockerPolicy -XmlPolicy $env:TEMP\\a.xml; sc.exe start AppIDSvc; Start-Sleep 15; Get-AppLockerPolicy -Effective -Xml"); time.sleep(20)
+              else:
+                  psh(r"$k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell'; New-Item $k -Force | Out-Null; Set-ItemProperty $k EnableScripts 1 -Type DWord; Set-ItemProperty $k ExecutionPolicy " + {'all-signed': 'AllSigned', 'remote-signed': 'RemoteSigned'}[what])
+              t = HOME / 'mode.ps1'; t.write_text("'mode of a file: ' + $ExecutionContext.SessionState.LanguageMode\n"); file = [ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(t)]
+              if what in ('app-control', 'applocker'):   # it takes a while until such a policy is in force
+                  for n in range(40):
+                      if 'FullLanguage' not in run(file, quiet=True): break
+                      time.sleep(6)
+                  print('in force after about', n * 6, 's more')
+              psh("'mode of a command: ' + $ExecutionContext.SessionState.LanguageMode; Get-ExecutionPolicy -List | Format-Table"); run(file)
+              c = HOME / 'mode.cmd'; c.write_text('@echo a cmd file runs\n'); run(f'cmd /c "{c}"')
+          def off():
+              print(f'\n######## {what}: OFF', flush=True)
+              if what == 'smart-app-control':
+                  psh(r"Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy VerifiedAndReputablePolicyState 0 -Type DWord"); run(['CiTool.exe', '--refresh', '--json']); time.sleep(10); psh('(Get-MpComputerStatus).SmartAppControlState')
+              elif what == 'app-control': run(f"CiTool.exe --remove-policy {(pathlib.Path(os.environ['TEMP']) / 'id.txt').read_text('utf-8', 'replace').strip()} --json"); time.sleep(5)
+              elif what == 'applocker':
+                  (pathlib.Path(os.environ['TEMP']) / 'b.xml').write_text('<AppLockerPolicy Version="1"><RuleCollection Type="Script" EnforcementMode="NotConfigured"/></AppLockerPolicy>'); psh("Set-AppLockerPolicy -XmlPolicy $env:TEMP\\b.xml"); time.sleep(20)
+              else: psh(r"Remove-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell' -Recurse")
+              psh("'mode of a command: ' + $ExecutionContext.SessionState.LanguageMode")
+          def starter(words):
+              p = next((p for p in (root / '.bin/skill-refresher.cmd', HOME / '.local/bin/skill-refresher.cmd') if p.exists()), None)
+              if not p: print('no starter'); return
+              run(f'cmd /c ""{p}" {words}"')
+          def install(): run([ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(HERE / 'skill-refresher.ps1'), 'install', page, '--all'])
+          def task(skill='exa-search'):
+              state = root / skill / 'state'
+              if not state.exists(): print('no state'); return
+              state.write_text(re.sub(r'(?m)^day .*$', 'day 2000-01-01', state.read_text('utf-8')), 'utf-8', newline='\n')
+              name = f'skill-refresher.{skill}.{os.environ["USERNAME"]}'
+              run(['schtasks', '/run', '/tn', name]); time.sleep(5)
+              for _ in range(50):
+                  if 'day 2000-01-01' not in state.read_text('utf-8') or 'Running' not in run(['schtasks', '/query', '/tn', name, '/fo', 'list'], quiet=True): break
+                  time.sleep(1)
+              print('the task has done its work:', 'day 2000-01-01' not in state.read_text('utf-8')); run(['schtasks', '/query', '/tn', name, '/fo', 'list', '/v'])
+          (HOME / '.claude').mkdir(exist_ok=True)
+          since = time.strftime('%Y-%m-%dT%H:%M:%S')
+          try:
+              on()
+              print('\n==== the restriction is there first', flush=True)
+              run('cmd /c ' + web(f' install {page} --all')); run('cmd /c ' + web()); run([bash, '-c', web(' enable exa-search')])
+              if not root.exists(): install()
+              print('the folder is there:', root.exists())
+              if root.exists(): starter('status'); task(); starter('uninstall'); print('the folder is there:', root.exists())
+              off()
+              print('\n==== the program is there first', flush=True)
+              install(); starter('status'); on(); starter('status'); task(); starter('disable exa-search'); starter('uninstall'); print('the folder is there:', root.exists())
+          finally:
+              off()
+          starter('uninstall')
+          for log in 'Microsoft-Windows-CodeIntegrity/Operational', 'Microsoft-Windows-AppLocker/MSI and Script', 'Microsoft-Windows-AppLocker/EXE and DLL':
+              psh(f"Get-WinEvent -FilterHashtable @{{LogName='{log}'; StartTime=[datetime]'{since}'}} -ErrorAction SilentlyContinue | Group-Object Id, {{ ($_.Message -replace '\\s+', ' ').Substring(0, [Math]::Min(330, ($_.Message -replace '\\s+', ' ').Length)) }} | Sort-Object Count -Descending | Select-Object -First 25 | ForEach-Object {{ \"$($_.Count) x $($_.Name)\" }}")

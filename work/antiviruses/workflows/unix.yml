@@ -1,0 +1,65 @@
+# A measurement, not a test: the program's whole life on Linux and macOS with every started program written down, to hold the list against public detection rules
+# (Sigma, Elastic), and Apple's own XProtect rules against our files. The artifacts hold the lists.
+# To repeat: a temporary branch try-av-unix with this file as its only workflow, pushed; afterwards delete the branch and its runs.
+name: try-av-unix
+on:
+  push:
+    branches: [try-av-unix]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get install -y -q auditd > /dev/null
+          sudo loginctl enable-linger "$USER"; export XDG_RUNTIME_DIR=/run/user/$(id -u); mkdir -p ~/.claude ~/.cursor out
+          sudo auditctl -b 65536; sudo auditctl -a always,exit -F arch=b64 -S execve,execveat -k exec; sudo auditctl -w "$HOME/.config" -p wa -k file; sudo auditctl -w "$HOME/.bashrc" -p wa -k file; sudo auditctl -w "$HOME/.local" -p wa -k file
+          raw=https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh page=https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search
+          mark() { /bin/echo "SCENE $1"; sleep 1; }
+          s=$HOME/.skill-refresher/skill-refresher.sh
+          mark command; sh -c "curl -fsSL $raw | sh -s -- install $page --all"
+          mark uninstall-of-main; sh $s uninstall
+          mark install-from-file; sh ./skill-refresher.sh install $page --all
+          mark scheduler; sed -i 's/^day .*/day 2000-01-01/' ~/.skill-refresher/exa-search/state; systemctl --user start skill-refresher.exa-search.service; grep ^day ~/.skill-refresher/exa-search/state
+          mark by-name; ~/.local/bin/skill-refresher status
+          mark renewal; sed -i "s/^VERSION=.*/VERSION=0.0.1/; s/^WAIT=2/WAIT=0/" $s; rm -f ~/.skill-refresher/.program/state; sed -i 's/^day .*/day 2000-01-01/' ~/.skill-refresher/exa-search/state; systemctl --user start skill-refresher.exa-search.service; grep ^VERSION= $s
+          mark uninstall; ~/.local/bin/skill-refresher uninstall
+          mark end
+          sleep 2; sudo cat /var/log/audit/audit.log* > out/audit.log; sudo auditctl -s | head; ls -la out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: linux, path: out, retention-days: 2 }
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sw_vers; mkdir -p out ~/.claude ~/.cursor
+          sudo xprotect version || true; sudo xprotect update || true; sudo xprotect version || true
+          brew install -q yara 2>&1 | tail -2
+          find /Library/Apple/System/Library/CoreServices/XProtect.bundle /var/protected/xprotect/XProtect.bundle -name 'XProtect.yara' 2>/dev/null | while read -r y; do
+            echo "== $y: $(grep -c '^rule ' "$y") rules"; yara -w -r "$y" skill-refresher.sh && yara -w -r "$y" skill-refresher.ps1; printf 'end %s\n' $?; done
+          sudo find /var/protected/xprotect -name XProtect.yara | head
+          (sudo eslogger exec create rename unlink btm_launch_item_add xp_malware_detected > out/es.jsonl 2> out/es.err & ) ; sleep 5; cat out/es.err
+          raw=https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh page=https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search
+          mark() { /bin/echo "SCENE $1"; sleep 1; }
+          s=$HOME/.skill-refresher/skill-refresher.sh; run() { sed -i '' 's/^day .*/day 2000-01-01/' ~/.skill-refresher/exa-search/state; launchctl kickstart "gui/$(id -u)/skill-refresher.exa-search"; for i in $(seq 60); do grep -q '^day 2000' ~/.skill-refresher/exa-search/state || break; sleep 1; done; grep ^day ~/.skill-refresher/exa-search/state; }
+          mark command; sh -c "curl -fsSL $raw | sh -s -- install $page --all"
+          mark uninstall-of-main; sh $s uninstall
+          mark install-from-file; sh ./skill-refresher.sh install $page --all
+          xattr -r ~/.skill-refresher ~/Library/LaunchAgents | head; sleep 3
+          mark scheduler; run
+          mark by-name; ~/.local/bin/skill-refresher status
+          mark renewal; sed -i '' "s/^VERSION=.*/VERSION=0.0.1/; s/^WAIT=2/WAIT=0/" $s; rm -f ~/.skill-refresher/.program/state; run; grep ^VERSION= $s
+          mark uninstall; ~/.local/bin/skill-refresher uninstall
+          mark end
+          sleep 3; sudo pkill eslogger; ls -la out; gzip out/es.jsonl
+          sudo sqlite3 /var/protected/xprotect/XPdb 'select * from events' 2>&1 | head -20
+          log show --last 15m --predicate 'subsystem == "com.apple.xprotect" OR process == "XprotectService" OR subsystem == "com.apple.syspolicy.exec"' --style compact 2>/dev/null | grep -i 'skill-refresher\|malware\|block\|deni' | head -40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: macos, path: out, retention-days: 2 }
