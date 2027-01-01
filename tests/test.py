@@ -7540,7 +7540,7 @@ WIDE = ['return "@(goto) 2>nul', '\'exec "$SYSTEMROOT', '[void]$G.Mover.AddScrip
 
 @scenario
 def the_commands_that_are_shown():
-    """Those from the web are the same in the script's answers, in README and in the skill, but for what is asked of the program. How they are spelled matters: `powershell -c` is a trojan for Windows Defender."""
+    """Those from the web are the same in the script's answers, in README and in the skill, but for what is asked of the program. How they are spelled matters: `powershell -c` and `| iex` are a trojan for Windows Defender."""
     frame = lambda command: re.sub(r' (enable|install) [^"\n]*', ' ...', command.replace(world.web, 'https://').strip())
     written = [line for f in ('README.md', f'skills/{NAME}/SKILL.md') for line in (HERE / f).read_text(encoding='utf-8').splitlines() if 'raw.githubusercontent.com' in line]
     known = {frame(c) for c in written}

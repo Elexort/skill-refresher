@@ -24,7 +24,7 @@ Version 0.8.0, on the branch of this name, while `first-real-use` goes on. The d
 
 ## way-back-and-collections
 
-Version 0.9.0, the last before the release. A skill can be put back to the version before the last update, by a command and by a row in its menu: the version left is not installed again, the next one is (so does snap). `install` with the address of a
+Version 0.9.0, the last before the release. Not begun before the developer says so: 0.8 is to be tried for longer first, and what is mended meanwhile goes out as 0.8.1, 0.8.2 and so on (their word of 1 January 2027). A skill can be put back to the version before the last update, by a command and by a row in its menu: the version left is not installed again, the next one is (so does snap). `install` with the address of a
 collection lets one choose from it, or takes all.
 
 ## release

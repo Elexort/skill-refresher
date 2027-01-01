@@ -39,16 +39,17 @@ def the_readme(check):
     """Its commands word for word, in each shell they may be pasted into. What is on main answers, not what is being tested."""
     commands = [*dict.fromkeys(c.strip() for c in re.findall(r'```\n(.*?)```', (t.HERE / 'README.md').read_text(encoding='utf-8'), re.S)
                                if 'raw.githubusercontent.com' in c and ('powershell' in c) == t.WINDOWS)]
-    check('README has a command for a person, two for an agent, with an address and with a name, and one with a question for authors',
-          [re.findall(r' (install|enable) | (--all)', c) for c in commands] == [[], [('install', ''), ('', '--all')], [('enable', '')], [('install', '')]], commands)
-    for command, answer in zip(commands, ('only in a terminal', r'exa-search (is installed: |\()Universal', 'exa-search is in no folder of a known', r'where to install exa-search\?')):   # main may be older
+    check('README has a command for a person, two for an agent, with an address and with a name, and two for authors, one with a question and one for a skill that is there',
+          [re.findall(r' (install|enable) | (--all)', c) for c in commands] == [[], [('install', ''), ('', '--all')], [('enable', '')], [('install', '')], [('enable', '')]], commands)
+    nowhere = 'exa-search is in no folder of a known'
+    for command, answer in zip(commands, ('only in a terminal', r'exa-search (is installed: |\()Universal', nowhere, r'where to install exa-search\?', nowhere)):   # main may be older
         if ' --all' in command and t.WINDOWS and not os.environ.get('CI'):   # what is on main knows nothing of tests: it makes a real task there
             continue
         # ['cmd'] alone: typed into its window. An antivirus judges that, `cmd /c` and Git Bash each in another way.
         for shell in ([['cmd', '/c'], ['cmd'], ['powershell', '-c'], ['pwsh', '-c'], [t.git_bash(), '-c']] if t.WINDOWS else [['sh', '-c'], ['bash', '-c'], ['zsh', '-c']]):
             if shutil.which(shell[0]):
                 h = t.Home()
-                name = f"the command for {('a person', 'an agent', 'an agent with a name', 'authors')[commands.index(command)]}, in {pathlib.Path(shell[0]).stem}{' /c' if shell == ['cmd', '/c'] else ''}"
+                name = f"the command for {('a person', 'an agent', 'an agent with a name', 'authors', 'authors whose skill is there')[commands.index(command)]}, in {pathlib.Path(shell[0]).stem}{' /c' if shell == ['cmd', '/c'] else ''}"
                 line = shell[0] if len(shell) == 1 else f'cmd /c {command}' if shell[0] == 'cmd' else [*shell, command]   # a list would be quoted once more
                 typed = {'input': f'{command}\r\n'.encode()} if len(shell) == 1 else {'stdin': subprocess.DEVNULL}
                 try:

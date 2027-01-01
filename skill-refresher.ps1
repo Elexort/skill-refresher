@@ -211,9 +211,9 @@ function Get-Unbroken($Text) { "$Text".Replace(' ', [string][char]31) }
 function Get-How {
     $with = if ($args) { " $args" }
     if ((Test-Folder "$Itself\fresh") -or -not (Test-File $Self)) {
-        $from = "irm ${Web}raw.githubusercontent.com/$Owner/$Name/main/$Name.ps1"
-        # Spelled just so: with -c Windows Defender takes the command for a trojan. The same in README, in the skill and in the sh script.
-        return Get-Unbroken "powershell -NoProfile -Command `"$(if ($with) { "& ([scriptblock]::Create(($from)))$with" } else { "$from | iex" })`""
+        # Spelled just so: with -c, or as "irm ... | iex", Windows Defender takes it for a trojan. The same in README, in the skill and in the sh script.
+        $from = "${Web}raw.githubusercontent.com/$Owner/$Name/main/$Name.ps1"
+        return Get-Unbroken "powershell -NoProfile -Command `"& ([scriptblock]::Create((irm $from)))$with`""
     }
     $c = if ((Test-InPath $env:Path $Bin) -or ((Test-InPath $env:Path $HomeBin) -and (Test-Starter "$HomeBin\$Name.cmd"))) { $Name }
         # it is Git Bash that will read it

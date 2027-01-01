@@ -66,7 +66,7 @@ def main():
             h.sleeps('pdf')
         page, what = f'{t.world.web}raw.githubusercontent.com/Elexort/{t.NAME}/main/{t.SCRIPT.name}', f'install {PAGE}' if '--install' in sys.argv else ''
         if t.WINDOWS:
-            shell = [option('--shell') or t.POWERSHELL[0], '-NoProfile', '-Command', f'& ([scriptblock]::Create((irm {page}))) {what}' if what else f'irm {page} | iex']
+            shell = [option('--shell') or t.POWERSHELL[0], '-NoProfile', '-Command', f'& ([scriptblock]::Create((irm {page}))) {what}'.strip()]
         else:
             shell = ['sh', '-c', f'curl -fsSL {page} | sh' + (f' -s -- {what}' if what else '')]
         if option('--command'):

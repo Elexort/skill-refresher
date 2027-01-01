@@ -7,15 +7,19 @@ What had failed on macOS until then: first two lines of the sh script that the a
 
 ## With the developer
 
-**Waiting for their answer** (asked on 31 December, before midnight, and again in full on 1 January, 7:25), both for 0.8.0:
-1. The proxy on macOS and Linux. The scheduler's start does not know the shell's `https_proxy`. Proposed: enabling notes its address, as it notes the folders that a variable moves, and every start uses it; if the address holds a password it is not noted, and the program says what to do (a line in `~/.curlrc`). The other way: only the warning. The question: «Запоминать адрес прокси, если в нём нет пароля?»
-2. The Russian texts of what goes into README, and of `SECURITY.md`: `work/ready-for-strangers/readme/draft-ru.md`. The question: «Напишите, что поправить, или что всё подходит». `SECURITY.md` is on the branch already, in English; README is not touched before their word. What they change goes into `README.md` and into the whole Russian text, `work/ready-for-strangers/readme/readme-ru.md`, part by part. Since 1 January it has a point 8, the command for Windows: to be told of in words.
+**Their answer of 1 January, about 10:45** (word for word: `work/ready-for-strangers/developer.md`): the texts for README are fine; 0.9 is not begun before they say so, 0.8 is tried for longer, and what is mended meanwhile goes out as 0.8.1, 0.8.2 and so on
+(`ROADMAP.md`); two questions, answered at once in the conversation: what happens if the address of the proxy changes, and what is in 0.8.0.
+
+**Waiting for their answer** (asked on 1 January, about 11:30):
+- The proxy on macOS and Linux, proposed anew after their question. The scheduler's start goes directly first, and by the noted address only if that fails; the address is noted anew at every start from a shell that has one, `status` too, and is not
+  forgotten where the shell has none; one with a password is not noted, and the program says what to do (a line in `~/.curlrc`). If the address itself changes, updates stop until the next start from a shell, and `status` says that the last check was long ago.
+- Whether 0.8.0 goes into `main` now, as soon as GitHub's tests have passed, and the proxy is made in 0.8.1. The question: «Отправить 0.8.0 в основную ветку, а прокси сделать в 0.8.1?»
 
 **`D:\sr-sbml8_o9`**, four empty folders left by a broken-off test: only a person may delete it (Claude Code's own safety check). The developer has been told twice and has the command.
 
 ## Who is working
 
-Nobody but the lead, and nothing runs in the background.
+Nobody but the lead. In the background: the whole suites on Windows and in WSL, and GitHub's run of this push.
 
 ## 0.8.0: what is done and what is left
 
@@ -28,17 +32,14 @@ Nobody but the lead, and nothing runs in the background.
   Checked at that commit: the whole suites in WSL with macOS's shell and awk (1993) and on Windows (1988), no failure; the program ended at every step, 64 chains in WSL and 60 on Windows, none odd; 94 rounds of several commands at once at one skill;
   each new scenario against scripts with the fault put in. GitHub's run 53072657915: all systems passed, the scheduler's part too: both macOS (2046), ubuntu (2038), windows-latest (2041), windows-2022 (2038); only `defender` failed, by README's command alone (next point).
   Before that, at `efc02f4`: 186 chains (`author`, `silent`, `refused`, `log`) held against the version before, no difference but the new sentence of `status`.
-- **README's command for a person on Windows has to be spelled otherwise**, on the developer's word (point 8 of `readme/draft-ru.md`). In that run's job `defender` it was refused as a trojan, `cmd /c powershell -NoProfile -Command "irm … | iex"`; everything
-  else of the job passed, the scheduler's part too. Measured at once on 80 clean machines (`docs/research.md`; to repeat it: `work/release/antivirus/spellings.yml`): refused by `cmd /c` on 9 of 15, while the form of the commands for agents,
-  `powershell -NoProfile -Command "& ([scriptblock]::Create((irm …)))"`, passed all 75 starts. Until it is changed the job `defender` fails now and then by this alone. To be changed together, for a test compares them: README, `Get-How` in the .ps1 and
-  the answer of the sh script in Git Bash (both lose a branch), and in `docs/program.md` the first point of "Easy to break".
-- GitHub shows the picture, and it moves there (looked at in a browser without a window). Its line in README, with the texts that wait for the developer's word:
-  `<p align="center"><img src=".github/interactive-mode.svg" width="731" alt="skill-refresher in a terminal: it lists the installed skills; numbers choose pdf, two more programs to install it into and a wait of 2 days; pdf is then shown as ENABLED, updated automatically."></p>`
+- **README has the agreed texts** (1 January), its Russian text too, with the moving picture (GitHub shows it, and it moves there), and the command for a person on Windows is spelled as those for agents, in both scripts, README and `docs/program.md`:
+  Windows Defender had refused the former one by `cmd /c` on 9 clean machines of 15, this one passed all 75 starts (`docs/research.md`). Tried: the dialogue opened by it in both PowerShells; README's advice for a fix at once, step by step; the scenarios that
+  look at it, on Windows and in WSL with the shell and awk of macOS. The whole suites and GitHub's run: under way since 11:15.
 - Shown to the developer on 1 January, about 2:00: some screens, and one thing they had not decided: in the question of `install` for a skill that is enabled already "Nowhere else" stays, for there it is not the same as "back": missing files are put
   back, and copies that have come since are taken up.
 - **Their trial.** They still have 0.7.0. The command given to them at 2:00 (`irm …/ready-for-strangers/… | iex`) was wrong: it puts in what is on `main`. The right one starts the file of this checkout (`docs/testing.md`). Once they have 0.8.0, a later
   build of the same number does not take its place by a start: raise `VERSION` before another trial. Two days after the last 0.8.0 is on `main` it comes by itself.
-- **Left:** the proxy and README (both wait for the answers above), then 0.8.0 into `main` on the developer's word.
+- **Left:** 0.8.0 into `main` on the developer's word, then the item is closed and its folder with it; the proxy, if they agree, as 0.8.1.
 
 ## Owed
 

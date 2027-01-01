@@ -5,12 +5,14 @@
 A small program that keeps the skills of your AI agents up to date by itself. Enable it once, and Claude Code, Codex, Cursor
 and other programs work with the latest versions.
 
+<p align="center"><img src=".github/interactive-mode.svg" width="731" alt="skill-refresher in a terminal: it lists the installed skills; numbers choose pdf, two more programs to install it into and a wait of 2 days; pdf is then shown as ENABLED, updated automatically."></p>
+
 - **In all programs at once.** Knows the folders of practically every AI agent there is, about a hundred of them, and
   updates a skill wherever you have it. A new skill goes into all your programs or only into those that you choose.
 - **Does not go out of date itself.** It updates itself too, and with it the list of known agents.
 - **With protection.** It is very rare, but other people's skills do get hacked. A new version is installed after 2 days:
   by then a forgery has usually been noticed and fixed. You can change the number of days. The program waits as long
-  before it updates itself.
+  before it updates itself. A first installation comes at once: look at whose skill you install.
 - **Tells the author from the copies.** Finds whoever published the skill first, not whoever has the most stars: stars and
   installs are bought.
 - **Your data stays.** Settings, keys and files that you or the skill have saved in its folder are kept. A file of the skill
@@ -19,7 +21,10 @@ and other programs work with the latest versions.
 - **Nothing breaks.** A skill is never left half updated, even if the computer is switched off in the middle.
 - **Stays out of your way.** Checks for updates once a day, in the background: no windows, no notifications, no
   administrator rights. If there is no network, it tries later.
-- **One tiny file.** There is nothing else to install.
+- **One file.** There is nothing else to install.
+
+**Already using `npx skills`?** It updates when you tell it to, and only what it has installed itself. skill-refresher does it
+without you and for any skill, whatever has installed it, and leaves the files that you have added to the skill's folder in place.
 
 ## Installation
 
@@ -33,7 +38,7 @@ curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-
 Windows 10 version 1809 and newer. Open PowerShell or the command prompt and paste:
 
 ```
-powershell -NoProfile -Command "irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1 | iex"
+powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1)))"
 ```
 
 This opens the interactive mode: the program finds your skills and explains at every step what to do. Until you enable
@@ -71,7 +76,9 @@ for whoever wants it done by one line.
   skill that is only a link to a folder where somebody develops it is left out.
 - `skill-refresher status`: which skills are updated, in which programs and from where, whether a new version is waiting and
   until what day, whether all is well. It notices, for example, that updates were disabled in the system's scheduler. For GitHub
-  it also gives a link to what the last update changed. The last line is the version of the program itself.
+  it also gives a link to what the last update changed. The last line is the version of the program itself. If a newer one is
+  waiting already, it also says until what day, and where to see what has changed. If the skills have not been checked for more
+  than a week, `status` says that too, and what to do.
 - `skill-refresher disable <skill>`: disable updates of a skill. The skill itself stays.
 - `skill-refresher disable --all`: disable updates of all skills.
 - `skill-refresher uninstall`: disable all updates and delete the program.
@@ -79,6 +86,9 @@ for whoever wants it done by one line.
 
 Add `--safe-days 5` to `install` or `enable`, and a new version waits for 5 days before it is installed. It can be from 0 to 30
 days; without this it is 2.
+
+Need a new version right now, before its days are over? `skill-refresher enable <skill> --safe-days 0` installs it at once. Then
+put the wait back: `skill-refresher enable <skill> --safe-days 2`. The interactive mode can do the same.
 
 When you disable updates or delete the program, the skills stay where they are and work as before.
 
@@ -188,21 +198,19 @@ Windows:
 powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --all"
 ```
 
-**If people get your skill in another way**, it can still keep itself up to date. Put the program's two files,
-[skill-refresher.sh](skill-refresher.sh) and [skill-refresher.ps1](skill-refresher.ps1), into the skill's folder and have the
-command below run from that folder when the skill is set up. It asks nothing and enables updates in all programs that have the
-skill, so ask the user first.
+**If people get your skill in another way**, it can still keep itself up to date. Have this command run when the skill is set up.
+It asks nothing and enables updates in all programs that have the skill already, so ask the user first.
 
 macOS and Linux:
 
 ```
-sh skill-refresher.sh enable https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search
+curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- enable https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search
 ```
 
 Windows:
 
 ```
-powershell -ExecutionPolicy Bypass -File skill-refresher.ps1 enable https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search
+powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) enable https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search"
 ```
 
 The program settles in its own folder, `~/.skill-refresher`, and schedules the updates. In the skill's folder it leaves nothing

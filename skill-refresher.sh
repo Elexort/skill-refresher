@@ -2568,8 +2568,7 @@ able() {   # whatever a silent run needs is checked before anything is installed
         Linux) systemctl --user show-environment >/dev/null 2>&1 ||
             die "updates in the background need systemd, and it is not running for this user. Nothing was installed." ;;
         # the command as in README: spelled otherwise it is a trojan for Windows Defender
-        MINGW*|MSYS*|CYGWIN*) c="irm ${WEB}raw.githubusercontent.com/$OWNER/$NAME/main/$NAME.ps1"
-            if [ -n "$typed" ]; then c="& ([scriptblock]::Create(($c))) $typed"; else c="$c | iex"; fi
+        MINGW*|MSYS*|CYGWIN*) c="& ([scriptblock]::Create((irm ${WEB}raw.githubusercontent.com/$OWNER/$NAME/main/$NAME.ps1)))${typed:+ $typed}"
             die "Windows has a script of its own. Nothing was installed. Run this instead: $(echo "powershell -NoProfile -Command \"$c\"" | whole)" ;;
         *) die "$OS is not supported. Nothing was installed." ;;
     esac

@@ -24,3 +24,11 @@ It answers the three proposals: the next question takes the place of the last on
 And a little later:
 
 > 0.7.0 как пройдут тесты можно отправлять, да
+
+## The texts for README are fine; 0.8 is tried for longer before 0.9 (1 January 2027, about 10:45)
+
+It answers the two questions of 7:25: whether the program is to note the address of a proxy when updates are enabled, and whether the texts in `readme/draft-ru.md` are fine.
+
+> 1 Если запоминать адрес при включении то что будет если он сменится или часто меняется?
+> Что вошло в 0.8.0? Пока меня не было готово все что туда было запланировано? До 0.9 пока не поднимаем, будем докидывать исправления и обкатывать 0.8 дольше
+> Тексты README ок

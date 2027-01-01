@@ -7,11 +7,14 @@
 Небольшая программа, которая сама обновляет скиллы ваших ИИ-агентов. Один раз включили, и Claude Code, Codex, Cursor и
 другие программы работают со свежими версиями.
 
+<p align="center"><img src="../../../.github/interactive-mode.svg" width="731" alt="skill-refresher in a terminal: it lists the installed skills; numbers choose pdf, two more programs to install it into and a wait of 2 days; pdf is then shown as ENABLED, updated automatically."></p>
+
 - **Сразу во всех программах.** Знает папки практически всех существующих ИИ-агентов, их около сотни, и обновляет скилл
   везде, где он у вас есть. Новый скилл ставит во все ваши программы или только в те, которые вы выберете.
 - **Сама не устаревает.** Обновляет и себя, и список известных агентов.
 - **С защитой.** Чужие скиллы очень редко, но взламывают. Новая версия ставится через 2 дня: обычно за это время
-  подмену замечают и исправляют. Срок можно поменять. Столько же ждёт и обновление самой программы.
+  подмену замечают и исправляют. Срок можно поменять. Столько же ждёт и обновление самой программы. Первая
+  установка не ждёт: смотрите, чей скилл ставите.
 - **Отличает автора от копий.** Находит того, кто опубликовал скилл первым, а не того, у кого больше звёзд: звёзды и
   установки накручивают.
 - **Ваши данные на месте.** Настройки, ключи и файлы, которые вы или скилл сохранили в его папке, остаются. Файл самого
@@ -20,7 +23,10 @@
 - **Без поломок.** Скилл не останется наполовину обновлённым, даже если компьютер выключится посреди работы.
 - **Не отвлекает.** Проверяет обновления раз в день, в фоне: ни окон, ни уведомлений, ни прав администратора. Если нет
   сети, попробует позже.
-- **Один крошечный файл.** Больше ничего не нужно.
+- **Один файл.** Больше ничего не нужно.
+
+**Уже пользуетесь `npx skills`?** Он обновляет по команде и только то, что поставил сам. skill-refresher делает это без вас и
+для любых скиллов, чем бы их ни установили, а файлы, которые вы добавили в папку скилла, оставляет на месте.
 
 ## Установка
 
@@ -33,7 +39,7 @@ curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-
 Windows 10 сборки 1809 и новее. Откройте PowerShell или командную строку и вставьте:
 
 ```
-powershell -NoProfile -Command "irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1 | iex"
+powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1)))"
 ```
 
 Откроется интерактивный режим: программа найдёт ваши скиллы и на каждом шаге объяснит, что делать. Пока вы ничего не
@@ -72,7 +78,9 @@ powershell -NoProfile -Command "irm https://raw.githubusercontent.com/Elexort/sk
   Скилл, который подключён только ссылкой на папку, где его кто-то разрабатывает, она пропустит.
 - `skill-refresher status`: какие скиллы обновляются, в каких программах и откуда, ждёт ли новая версия и до какого дня, всё ли в
   порядке. Например, заметит, что обновление отключили в планировщике системы. Для GitHub даст ещё и ссылку на то, что изменило
-  последнее обновление. Последней строкой покажет версию самой программы.
+  последнее обновление. Последней строкой покажет версию самой программы. Если новая версия уже
+  ждёт своего срока, там же написано, до какого дня и где посмотреть, что изменилось. Если скиллы не проверялись больше недели,
+  `status` скажет и об этом, и что делать.
 - `skill-refresher disable <скилл>`: отключить обновление скилла. Сам скилл остаётся.
 - `skill-refresher disable --all`: отключить обновление всех скиллов.
 - `skill-refresher uninstall`: отключить все обновления и удалить программу.
@@ -80,6 +88,9 @@ powershell -NoProfile -Command "irm https://raw.githubusercontent.com/Elexort/sk
 
 С `--safe-days 5` в конце `install` или `enable` новая версия перед установкой ждёт 5 дней. Можно задать от 0 до 30, без этого она
 ждёт 2 дня.
+
+Нужна новая версия прямо сейчас, не дожидаясь срока? `skill-refresher enable <скилл> --safe-days 0` поставит её сразу. Потом
+верните срок: `skill-refresher enable <скилл> --safe-days 2`. То же есть в интерактивном режиме.
 
 Когда вы отключаете обновления или удаляете программу, скиллы остаются на месте и работают как раньше.
 
@@ -189,21 +200,20 @@ Windows:
 powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --all"
 ```
 
-**Если скилл попадает к людям другим путём,** он всё равно может обновляться сам. Положите в папку скилла два файла программы,
-[skill-refresher.sh](../../skill-refresher.sh) и [skill-refresher.ps1](../../skill-refresher.ps1), и сделайте так, чтобы при
-настройке скилла из этой папки запускалась команда ниже. Она ни о чём не спрашивает и включает обновление во всех программах,
-где есть этот скилл, поэтому сначала спросите пользователя.
+**Если ваш скилл попадает к людям другим путём,** он всё равно может обновляться сам. Пусть при настройке скилла выполнится эта
+команда. Она ни о чём не спрашивает и включает обновление во всех программах, где скилл уже лежит, поэтому сначала спросите
+пользователя.
 
 macOS и Linux:
 
 ```
-sh skill-refresher.sh enable https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search
+curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- enable https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search
 ```
 
 Windows:
 
 ```
-powershell -ExecutionPolicy Bypass -File skill-refresher.ps1 enable https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search
+powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) enable https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search"
 ```
 
 Программа сама поселится в своей папке, `~/.skill-refresher`, и запланирует обновления. В папке скилла от неё может
