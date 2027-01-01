@@ -230,8 +230,25 @@ def the_scheduler(check):
         elif not t.WINDOWS:
             check('the name works', SKILL in quiet(str(names / t.NAME), 'status').stdout)
             if ci:
-                r = subprocess.run([shell, '-lc' if t.MAC else '-ic', f'command -v {t.NAME}'], capture_output=True, text=True, env=h.env(), stdin=subprocess.DEVNULL)
-                check('a new window knows it', str(names / t.NAME) in r.stdout, r)
+                window = subprocess.run([shell, '-lc' if t.MAC else '-ic', f'command -v {t.NAME}'], capture_output=True, text=True, env=h.env(), stdin=subprocess.DEVNULL)
+                check('a new window knows it', str(names / t.NAME) in window.stdout, window)
+            # Nothing comes directly any more. On GitHub's machines only the shell knows the proxy, elsewhere its files are not touched, and the noted one serves.
+            proxy, was = t.world.proxy(), profile.read_bytes() if ci else None
+            (h.root / '.program/proxy').write_text('http://127.0.0.1:1\n' if ci else f'http://{proxy.address}\n')
+            if ci:
+                profile.write_bytes(was + f'\nexport https_proxy=http://{proxy.address} all_proxy=http://{proxy.address}\n'.encode())
+            r.push({f'skills/{SKILL}/more.txt': 'more'}, ago=3)
+            t.world.instead = lambda what: None if proxy.through else 'silent'
+            h.edit(SKILL, day='2000-01-01')
+            task(start=True)
+            for _ in range(90):
+                if h.state(SKILL)['day'] != '2000-01-01' or h.state(SKILL)['error']:
+                    break
+                time.sleep(1)
+            check('its own start gets through by the proxy that the shell of the person names', h.has(t.AGENTS, {'more.txt': 'more'}, SKILL) and proxy.through, h.state(SKILL))
+            t.world.instead = None
+            if ci:
+                profile.write_bytes(was)
         # what a disable that was killed has left; the task that is taken off is the one that has started this very run
         mine = h.root / SKILL
         (mine / 'state').rename(mine / 'leaving')

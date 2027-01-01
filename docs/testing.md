@@ -104,6 +104,8 @@ where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said
 - `world.instead`: a function that answers in place of the stand-in, for a host that is silent or refuses; `the_wait_by_the_log` has one that
   knows the questions to the log. A version that is pushed and first seen a day later has lain there for a day: write `h.daily(0.1)`
   where a count is to begin at the first look.
+- `world.proxy()` is a proxy through which alone `hosts.BEHIND` can be reached, `behind_a_proxy()` a home that has only this way; `h.also` has more variables for every start of a home, `SHELL` for example. Where a shell is missing,
+  `skip` is printed: on macOS fish. The sh that `SHELL` is otherwise reads `~/.profile`.
 - `r.push(files, new=True)` rewrites the history: give it all files, `{**r.files, …}`. `r.push(files, to='side')` pushes to another branch,
   `r.switch('side')` makes that the main one, `r.rename(name)` gives the main one another name; the logs then answer as those of the real hosts.
 - `real.py` starts README's commands for the web as they are, and what is on `main` answers. The one with `--all` really installs, into a

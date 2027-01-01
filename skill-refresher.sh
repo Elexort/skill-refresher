@@ -1,7 +1,7 @@
 #!/bin/sh
 # skill-refresher: keeps the skills of AI agents up to date in the folders of all their programs, in the background.
 # macOS and Linux. Windows has its twin, skill-refresher.ps1: change both together. How it works: ARCHITECTURE.md.
-VERSION=0.8.0
+VERSION=0.8.1
 { # Read whole before anything runs: half a download does nothing, and the file may be replaced while it runs.
 NAME=skill-refresher
 OWNER=Elexort NUMBER=1513520631   # the repository the program renews itself from; the number outlives a renaming
@@ -9,6 +9,7 @@ WEB=https://
 TASK=1                            # the form of the scheduler's task; another number has every task made anew
 WAIT=2                            # days, if nobody says otherwise
 SECOND_TRY=2                      # seconds until a question that got no answer is asked once more
+SHELL_TIME=20                     # seconds that the person's shell has to say which proxy it names
 PAUSES="60 600"                   # seconds before the second and the third attempt of a background run
 AWAY=/var/tmp                     # where things of the person's go that stand in the way: kept over a restart, unlike /tmp and $TMPDIR
 NOTE=WHERE_ARE_MY_OLD_FILES.txt   # says so in the skill's folder
@@ -363,15 +364,74 @@ clear_up() {
 }
 
 # ---- The hosts ----
-fetch() {   # fetch OPTION…: what is silent for half a minute is given up
-    curl -sL --proto "=${WEB%%:*}" --proto-redir "=${WEB%%:*}" --connect-timeout 20 --speed-limit 1 --speed-time 30 --max-filesize 100000000 -A "$NAME" "$@"
+# The daily start does not have the variables of the person's shell, and by one of them curl may get through where there is no other way. That a shell
+# has named a proxy is noted. Where it is, and nothing came directly, the shell is asked for the address of today (docs/hosts.md).
+# In $T: proxy, the address, there once it has been asked for; way.now, whether all goes by it now, or neither way has led anywhere.
+PROXY_NAMED='${https_proxy:-${HTTPS_PROXY:-${all_proxy:-$ALL_PROXY}}}'   # as curl looks for it, for an address with https
+note_proxy() {   # a name or a password is never written down, only that there is a proxy: -
+    eval "proxy_now=\"$PROXY_NAMED\""
+    case $proxy_now in '') return ;; *@*) proxy_now=- ;; esac
+    [ "$(cat "$ITSELF/proxy" 2>/dev/null)" = "$proxy_now" ] || { note "$proxy_now" > "$ITSELF/proxy"; } 2>/dev/null
 }
+# once_more TRY SILENT: is a question to be asked now, for the first time, once more after two seconds, and once by the proxy? SILENT: how many have
+# got no answer at all; an error of the host's is one
+once_more() {
+    case $1 in
+        0) ;;
+        1) sleep $SECOND_TRY ;;
+        2) were_silent=$2; [ "$2" -gt 0 ] && take_proxy ;;
+        *) [ "$2" -lt "$were_silent" ] || echo neither > "$T/way.now"; return 1 ;;
+    esac
+}
+take_proxy() {   # from here on all goes by the proxy. 1: there is none, or that has been tried
+    eval "proxy_now=\"$PROXY_NAMED\""   # by that one curl has gone already
+    [ -z "$proxy_now" ] && [ ! -f "$T/way.now" ] && [ -s "$ITSELF/proxy" ] || return 1
+    [ -f "$T/proxy" ] || ask_shell
+    echo neither > "$T/way.now"; [ -s "$T/proxy" ] && echo proxy > "$T/way.now"
+}
+by_proxy() { [ "$(cat "$T/way.now" 2>/dev/null)" != proxy ] || export all_proxy="$(cat "$T/proxy")"; }   # for curl and git, in a process of its own
+# The files that a shell begins with are anybody's: they print, ask, hang, or leave something running. So it gets no terminal, for it would take it
+# from us, no output of ours, which a daemon could keep open, and a limit of time; and a sh of ours, started by it, writes the answer into a file.
+ask_shell() {
+    : > "$T/proxy"; rm -f "$T/asked"
+    case ${SHELL##*/} in csh|tcsh) how_asked=-ic ;; *) how_asked=-ilc ;; esac
+    if command -v setsid >/dev/null; then set -- setsid; else set -- perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'; fi   # macOS has no setsid
+    (
+        trap - HUP INT TERM; unset LC_ALL; cd "$HOME"
+        # The first is for such a file, to see what is going on; the others keep oh-my-zsh from asking and from starting tmux.
+        export SKILL_REFRESHER_ASKS="$T/proxy" DISABLE_AUTO_UPDATE=true ZSH_TMUX_AUTOSTARTED=true ZSH_TMUX_AUTOSTART=false
+        exec "$@" /bin/sh -c '"$SHELL" "$1" "$2"; : > "$3"' "$NAME" $how_asked \
+            "/bin/sh -c 'printf \"%s\\n\" \"$PROXY_NAMED\" > \"\$SKILL_REFRESHER_ASKS\"'" "$T/asked"
+    ) </dev/null >/dev/null 2>&1 &
+    echo $! > "$T/asks"
+    waited=0; until [ -f "$T/asked" ] || [ $waited -ge $SHELL_TIME ]; do sleep 1; waited=$((waited + 1)); done
+    end_shell
+    # what it names, or else what was noted
+    grep -q . "$T/proxy" || grep -vx -e - "$ITSELF/proxy" > "$T/proxy"
+}
+# The shell that is being asked ends, with all that it has started; only what has made itself independent of it stays
+end_shell() {
+    [ -s "$T/asks" ] || return 0
+    began=$(cat "$T/asks"); rm -f "${T:?}/asks"
+    all_of_it=$(ps -A -o pid= -o ppid= -o pgid= | awk -v top="$began" '
+        { above[$1] = $2; of[$1] = $3 }
+        END {
+            do { more = 0; for (p in above) if (!(p in its) && (p == top || of[p] == top || above[p] in its)) { its[p]; more = 1 } } while (more)
+            for (p in its) print p
+        }')
+    { kill -HUP $all_of_it; sleep 1; kill -KILL $all_of_it; wait "$began"; } 2>/dev/null
+}
+fetch() (   # fetch OPTION…: what is silent for half a minute is given up
+    by_proxy
+    exec curl -sL --proto "=${WEB%%:*}" --proto-redir "=${WEB%%:*}" \
+        --connect-timeout 20 --speed-limit 1 --speed-time 30 --max-filesize 100000000 -A "$NAME" "$@"
+)
 web() {   # web FILE ADDRESS [OPTION…]: sets code; true if it is 200. No answer, or an error of the host's: once more
-    f=$1 u=$WEB$2; shift 2
-    for nth in 1 2; do
-        : > "$f"
+    f=$1 u=$WEB$2 nth=0 unheard=0; shift 2
+    while once_more $nth $unheard; do
+        nth=$((nth + 1)); : > "$f"
         code=$(fetch --max-time 120 -D "$T/headers" -o "$f" -w '%{http_code}' "$@" "$u" 2>/dev/null) || code=000   # half an answer is none
-        case $code in 000|5??) [ $nth = 2 ] || sleep $SECOND_TRY ;; *) break ;; esac
+        case $code in 000) unheard=1 ;; 5??) unheard=0 ;; *) break ;; esac
     done
     limit=
     # told by this machine's clock: a person looks at that one, right or wrong
@@ -386,10 +446,12 @@ many() {
     n=$1; shift; sed 's/^/000 /' "$T/get" > "$T/codes"
     # One by one, curl's own result is that of the last file, unless it stops at the first that breaks off.
     if [ -n "$TOGETHER" ]; then set -- $TOGETHER "$n" "$@"; else set -- --fail-early "$@"; fi
-    for nth in 1 2; do   # as in web, whatever has got no answer is asked for once more
+    nth=0
+    while   # as in web, whatever has got no answer is asked for once more
         awk -v w="$WEB" '/^(000|5)/ { printf "url = \"%s%s\"\noutput = \"%s\"\n", w, $3, $2 }' "$T/codes" > "$T/list"
-        [ -s "$T/list" ] || break
-        [ $nth = 1 ] || sleep $SECOND_TRY
+        [ -s "$T/list" ] && once_more $nth "$(grep -c '^000' "$T/codes")"
+    do
+        nth=$((nth + 1))
         (cd "$T" && fetch --max-time 300 "$@" -w '%{http_code} %{filename_effective} %{exitcode}\n' -K list 2>/dev/null) > "$T/part"; broken=$?
         # A curl before 7.75 does not say which of them broke off: then none counts.
         awk -v broken=$broken 'FILENAME == ARGV[1] { if ((NF > 2 ? $3 : broken) == 0) code[$2] = $1; next }
@@ -401,9 +463,16 @@ many() {
 unanswered() { awk '$1 != 200 && $1 != 404' "$T/codes"; }
 site() { case $host in github.com) echo GitHub ;; gitlab.com) echo GitLab ;; codeberg.org) echo Codeberg ;; *) echo "$host" ;; esac; }
 label() { echo "$(site): $repo"; }   # GitHub: exa-labs/agent-skills
+nor_by_proxy() {   # what is to be said if the proxy did not help either; a name and a password in its address are left out
+    [ "$(cat "$T/way.now" 2>/dev/null)" = neither ] || return 0
+    proxy_now=$(cat "$T/proxy") begins=
+    case $proxy_now in *://*@*) begins=${proxy_now%%://*}:// ;; esac
+    if [ -n "$proxy_now" ]; then echo "; through the proxy $begins${proxy_now##*@} it did not answer either"
+    else echo "; your terminal had a proxy with a password, which is not noted, and your shell, asked for it, did not name it"; fi
+}
 why_not() {   # why did the host not answer?
     case $limit in
-        '') echo "$(site) did not answer, or there is no network" ;;
+        '') echo "$(site) did not answer, or there is no network$(nor_by_proxy)" ;;
         0) echo "$(site) asks to wait: too many requests from this internet address; try again in an hour" ;;
         *) echo "$(site) asks to wait until $(date_of "$limit" +%H:%M): too many requests from this internet address" ;;
     esac
@@ -2334,7 +2403,7 @@ of_either() {   # of_either CLONE THING COMMIT: is it as in that commit or in HE
     else { [ ! -L "$1/$2" ] && [ ! -s "$1/$2" ]; } || same_as "$1" "$3" "$2" || same_as "$1" HEAD "$2"; fi
 }
 from_remote() {   # from_remote CLONE COMMAND…: what needs the network, without a question or a window for a login
-    (trap - HUP INT TERM; export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -oBatchMode=yes -oConnectTimeout=20"
+    (trap - HUP INT TERM; by_proxy; export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -oBatchMode=yes -oConnectTimeout=20"
     in=$1; shift; clone_git "$in" -c credential.helper= -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 "$@")
 }
 stuck() {   # stuck CLONE: is git at work there, did it leave its lock, or is something of the person's half done? Says in why
@@ -2585,7 +2654,7 @@ run() {   # what the scheduler calls
         sleep "$pause"
         [ -f "$S/state" ] && lock "$S" || exit 0
         load "$S" && [ "$day" != "$today" ] || exit 0
-        for k in tree past log pushes main repo branch; do rm -f "${T:?}/$k".*; done   # what was read a while ago
+        for k in tree past log pushes main repo branch way; do rm -f "${T:?}/$k".*; done   # what was read a while ago
         if [ "$task" != $TASK ]; then schedule quiet && task=$TASK; save; fi
         go_on_all; save
         if learn && { first_look; settle; } && [ -z "$unasked" ]; then
@@ -2939,7 +3008,7 @@ take_out() {   # take_out made|kept FILE: exactly our lines. 1: they are still t
     return 0
 }
 leave() {   # at the end of every start
-    screen_off
+    screen_off; end_shell
     rm -rf "${T:?}"
     # Nothing was enabled at the first start: as if there was none.
     # Another one may be at work at the same time: each has its mark, and the last one clears up.
@@ -4368,7 +4437,7 @@ talk() {
     first_time=1 all_shown=; [ -z "$(enabled_ones)" ] || first_time=
     while :; do
         blank_first=1; busy "Looking for installed skills"; skill= left_out= want_days= patient= all_meant=
-        rm -rf "${T:?}"/found.* "${T:?}"/asked.*; for k in picked left wanted; do : > "$T/$k"; done
+        rm -rf "${T:?}"/found.* "${T:?}"/asked.* "${T:?}"/way.*; for k in picked left wanted; do : > "$T/$k"; done
         where_they_lie; awk -F'\t' '$2 != "." && $3 != "comes" { print $1 }' "$T/lie" | sort -fu > "$T/mine"; count=$(wc -l < "$T/mine" | tr -d ' ')
         [ "$count" -gt 0 ] || { say "No skills were found in the folders of known programs. $ONLY_HOME Install a skill first, then start this again."; return 0; }
         if [ "$count" -gt 20 ] && [ -z "$all_shown" ]; then
@@ -4484,7 +4553,7 @@ if [ ! "$0" -ef "$SELF" ]; then
     [ -z "$starts" ] || bring_itself
     calm; rm -rf "${T:?}"; exec sh "$SELF" "$@"
 fi
-[ "$command" = run ] || finish_leaving
+[ "$command" = run ] || { finish_leaving; note_proxy; }
 case $command in
     '') talk; wipe ;;   # the last list goes, and the results are the last thing on the screen
     enable) if [ -z "$to_all" ]; then enable_one "$target"; else enable_all; result=$?; new_name; exit $result; fi ;;
