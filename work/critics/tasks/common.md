@@ -53,7 +53,7 @@ finally: t.clean()
 
 ## Not to be reopened
 
-Unless you can show a consequence that nobody seems to have seen: the rules in `CLAUDE.md`; what `docs/` gives a reason for; systemd only on Linux; no log and no notifications; a wait of two days counted by the host's own log; `install` replaces what has the name, `enable` replaces nothing; no lists for particular skills; the name; README's style (it is written anew before 1.0). Already planned: `ROADMAP.md` (the version of the branch `next`, in the main checkout): going back to the version before, choosing from a collection, offering the skill for agents once a month, asking the shell for a proxy.
+Unless you can show a consequence that nobody seems to have seen: the rules in `CLAUDE.md`; what `docs/` gives a reason for; systemd only on Linux; no log and no notifications; a wait of two days counted by the host's own log; `install` replaces what has the name, `enable` replaces nothing; no lists for particular skills; the name; README's style (it is written anew before 1.0). Already planned: `ROADMAP.md` (the version of the branch `next`, in the main checkout): going back to the version before (`rollback`), choosing from a collection, `--for-all` in place of `--all` at `install`, offering the skill for agents once a month, asking the shell for a proxy.
 
 ## What counts as a finding
 
