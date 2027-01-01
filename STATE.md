@@ -7,7 +7,7 @@ GitHub's run 53103209068 on all systems, README's commands with Windows Defender
 - `antiviruses`: measured, the report is accepted (`work/antiviruses/report.md`; its main claims held against the raw logs). What is changed after it: an agent (Opus) in charge since 1 January, 12:50, in the worktree `~/source/repos/skr-after-av`, branch `after-antiviruses`. Brief: `work/antiviruses/changes/brief.md`; that its point 2 and the weekly
   run in point 3 are allowed was sent to it at 13:12. Raw data to measure again: WSL's `/tmp/av` (1.4 GB).
   **Free consumer antiviruses on GitHub's machines**: another agent (Opus) in charge since 1 January, 13:20. Brief: `work/antiviruses/consumer/brief.md`; it ends with `report.md` beside it, commits on `next` and does not push. What a licence forbids to publish it says in its last message only.
-- `proxy`: done, accepted and merged into `next` on 1 January, 15:55; suites in WSL with both shells, ten groups of chains and GitHub's run 53126304013 have passed. Left: the lines for README (below, they wait for the developer's word), then close the item in `ROADMAP.md` and delete `work/proxy/`. The whole suites run once more when `after-antiviruses` is merged too.
+- `proxy`: done, accepted and merged into `next` on 1 January, 15:50; suites in WSL with both shells, ten groups of chains and GitHub's run 53126304013 have passed. Left: the lines for README (below, they wait for the developer's word), then close the item in `ROADMAP.md` and delete `work/proxy/`. The whole suites run once more when `after-antiviruses` is merged too.
   Decided by the lead: a proxy's password may lie in the start's own temporary folder until the start ends (only the person can read it; their shell's files have it too).
 
 - `critics`: an agent (Opus) in charge since 1 January, 13:45, in the worktree `~/source/repos/skr-critics`, branch `critics` (`next` with both branches of 0.8.1 merged as they were at 13:50). Brief: `work/critics/brief.md`; it ends with `report.md` beside it. What could be used against somebody it writes into `local/critics/security.md`. When `proxy` and `after-antiviruses` are finished and merged into `next`: tell it, it takes them in.
@@ -23,11 +23,11 @@ Their message of 1 January, about 11:00, word for word:
 
 Answered: yes, on macOS and Linux, and it is better than keeping the address; that it is a usual way and no open rule of a guard minds it, they have been told.
 
-**Waiting for the developer since 1 January, 16:00:**
+**Waiting for the developer since 1 January, 15:52:**
 
 1. Whether the new text of our skill is taken (above).
 2. Whether these lines go into README, "Technical details", at the end of "When it updates" (shown in Russian): "Works through a proxy too. On Windows the system's settings are used. On macOS and Linux it is enough to use any command of the program once in a terminal that knows the proxy (`https_proxy` and the like): from then on, when nothing comes directly, the program asks your shell for the address. It does not keep a password that stands in it."
-3. Whether the history of `next` may be rewritten before 0.8.1 goes into `main`: a brief of the lead's had a path with the name of the developer's account on this computer (commit of 1 January, 11:10; out of the files since 15:55, not in `main`). To do on a yes: when no agent works on `next` any more, rewrite `origin/main..next` with that line changed, push by force, delete the old branches that still have it.
+3. Whether the history of `next` may be rewritten before 0.8.1 goes into `main`: a brief of the lead's had a path with the name of the developer's account on this computer (commit of 1 January, 11:10; out of the files since 15:50, not in `main`). To do on a yes: when no agent works on `next` any more, rewrite `origin/main..next` with that line changed, push by force, delete the old branches that still have it.
 
 **Decided on 1 January, about 13:10 («Берем все три»)**, after the report on antiviruses: PowerShell is started with `RemoteSigned` in place of `Bypass`; free antiviruses may be put on GitHub's throw-away machines and their licences accepted there in the developer's name, none that wants an account; GitHub repeats the check with Windows's own antivirus once a week (a mail comes to the developer when something is found).
 Besides, a minute by hand, if they like: both scripts to VirusTotal (some 70 antiviruses at once), and tell me the result. **Which engine said what must not go into the repository**: VirusTotal's terms.
