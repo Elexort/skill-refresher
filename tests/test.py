@@ -4034,6 +4034,12 @@ def where_else_for_several():
     h = home()
     out = h.talk('3', '2', '-1', '5', '2')
     check('what was chosen before going back counts no more', h.state() and not h.path('.gemini/config/skills').exists(), out)
+    if not WINDOWS and os.getuid():
+        h = home()
+        h.path('.trae').chmod(0o500)
+        out = h.talk('3', '3', '2')
+        h.path('.trae').chmod(0o700)
+        check('the only one chosen cannot be written to: that is the reason given, and no host is blamed', '~/.trae/skills cannot be written to, so demo is not there.' in out and 'did not answer' not in out and '[:' not in out, out)
     # One whose source a person is asked for, and no copy is from there: it can only go where they let it.
     h = home()
     world.catalogue = [('second', 'maker/second', 7)]
@@ -7846,7 +7852,7 @@ def both_scripts():
           f'only in the sh script, or no more: {sorted((here - there) ^ ONLY_SH)}; only in the .ps1, or no more: {sorted((there - here) ^ ONLY_PS)}')
     check('what stands behind a | in the sh script reads to the end', not list(names.leaving(sh)), list(names.leaving(sh)))
     for line in 'x | grep -qx 1', 'x | LC_ALL=C grep -x -q 1', 'x | grep -m1 x', 'x |\n    head -n 1', 'x | { head -n 1; }', 'x | read -r d', 'x | cmp -s - y', "x | sed '1q'", "x | awk -F'\\t' -v a=1 '{ print }\n    { exit }'", \
-            'x | while read -r d; do [ -e "$d" ] || break; done', 'x | { while read -r d; do [ -e "$d" ] || exit 0; done; exit 1; }', 'x | (while read -r d; do for e in 1; do exit; done; done)':
+            'x | while read -r d; do [ -e "$d" ] || break; done', 'x | { while read -r d; do [ -e "$d" ] || exit 0; done; exit 1; }', 'x | { [ -n "$a" ] || exit 0; cat; }', 'x | { ! :; exit 0; }', 'x | (while read -r d; do for e in 1; do exit; done; done)':
         check(f'and that check finds {line}', len(list(names.leaving(line + "\n"))) == 1, list(names.leaving(line + "\n")))
     check('and nothing else', not list(names.leaving("x || grep -q 1 y\nx | grep -c 1\nhead -n 1 y\nx | awk '{ n++ } END { exit !n }'\nx | while read -r d; do echo 1; done; exit\nx | { while read -r d; do echo 1; done; echo 2; }; return\nx | sed 's/q/r/'\n")))
     check('no file is given to curl to be sent: guards of a computer take that for theft', '--data-binary "$asks_git"' in sh and not re.search(r'--(data[\w-]*|form|upload-file) +"?@', re.sub(r'(?m)^ *#.*', '', sh)))

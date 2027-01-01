@@ -133,7 +133,7 @@ def unopened(text):
 def leaving(text):
     whole, _, _, quoted = read(text)
     goes = r'\b(break|return|exit)\b'
-    for m in re.finditer(r'(?<!\|)\|(?!\|)\s*((?:[({]\s*|\w+=\S*\s+)*)(\w+)', whole):
+    for m in re.finditer(r'(?<!\|)\|(?!\|)\s*((?:[({]\s*|\w+=\S*\s+)*)(\w*)', whole):
         at, word, rest = m.start(), m[2], whole[m.end():]
         command = re.match(r'(?:\\\n|[^|;&)\n])*', rest)[0]   # with what it is told, up to the next one
         if '{' in m[1] or '(' in m[1]:   # a block: up to its end
