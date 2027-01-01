@@ -210,6 +210,8 @@ So a single file that fits does not tell which version a copy is.
 - macOS shows a background item in System Settings under the file name of its first argument: `sh`, if it is
   started through `/bin/sh`. A link counts under its own name, so a link for each skill to one script gives each
   its own line and switch, and "exa-search updates" for a name. Seen on macOS 15 and 26.
+- macOS 15.8 and 26.7 show a message of their own for each new launch agent ("Background Items Added", "App Background Activity"): 20 agents, 20 messages, however fast they come, still on the screen 8 to 11 minutes later (2 January 2027, GitHub's machines, whose Notification Centre has to be switched on first).
+  A plist written anew, even with the same text, brings another one, and so does `disable` with `enable`, at most three for one agent; loading it without writing, and replacing the program behind the links, bring none.
 - How long the system leaves files in its folders for temporary ones (30 December 2026). Linux with systemd: `/tmp` 10 days, and on new systems (Debian 13, Fedora) it lies in memory and is empty after a restart; `/var/tmp` 30 days by its defaults, by the latest of a file's times, so one that has only been moved there has to be touched. macOS 15.8, read on the machine: `$TMPDIR` 3 days without being opened
   (`dirhelper`), `/tmp` 3 days (`tmp_cleaner`); `/var/tmp` is cleaned by nobody and "kept between system reboots" (`hier(7)`). Windows: hardly ever; on a computer with Storage Sense on, files two years old lay in `%TEMP%`.
 - Windows PowerShell costs about a second of processor time and 110 MB at each start; 20 at once took 2 s of all

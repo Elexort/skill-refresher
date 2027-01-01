@@ -45,7 +45,7 @@ Ids wave 3: first-time a0a5a1fd66145f188, agents af9462c677889fa44, real-skills 
 ## Checking
 
 - Wave 1 + overlaps reproduced by me on Windows and WSL: `local/critics/checks/wave1.py` (logs `check1-*.log`). Confirmed S-1, S-4, S-5, A-1, A-2, A-3, T-1, T-4, T-5, T-6, M-1, M-2, M-3/4, M-9 — the harness matched every critic claim tried.
-- The rest of weight 1 and 2 that can be made here: `local/critics/checks/wave23.py` (33 checks; it refuses to start a script that is not turned to the stand-in), queued behind `local/quiet` by `local/critics/tools/when-free.sh`, started in the background -> `local/critics/logs/check23-win.log`, `check23-wsl.log`, each ending with `EXIT n`. None of it has run yet: a check that prints nothing of use may be at fault itself, so mend and repeat it before a finding is called not reproduced.
+- The rest of weight 1 and 2 that can be made here: `local/critics/checks/wave23.py` (34 checks; it refuses to start a script that is not turned to the stand-in), run on 2 January on Windows and in WSL, logs `check23-*.log`: all came again. What differs from the critics' words stands at the marks in `report.md` (O-2, O-3, N-2, R-1, T-3). Whoever mends can run one of them by its name: `check.py FILE c_r1` (it takes the branch `critics`).
 - Not repeated by me, seen by the critic on GitHub's machines or in containers: R-3 to R-8, R-10, E-2, E-3 (by reading: `XDG_RUNTIME_DIR` stands nowhere in the sh script), H-1 to H-8.
 
 ## The report
@@ -54,6 +54,4 @@ Taken over by the lead, who cuts the mending from its §2 and §8. Two copies: `
 
 ## Left to do
 
-- When `check23-*.log` are there: fold the results into both reports (the marks "[queued]" and the sentence in §1), what did not reproduce into §6 with the reason; commit by name, `[skip ci]`, no push, the diff looked over for what the private ones are about.
-- Then tell the lead in a few lines what did not reproduce or has another weight, and close. No mending; whoever mends wakes the critics through the one in charge.
-- After the quiet: delete `/tmp/critics-tests` in WSL.
+Nothing. The wave is closed; whoever mends wakes a critic by its id above, through the lead.
