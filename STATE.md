@@ -36,6 +36,6 @@ Decided before, on 1 January: 0.9 is not begun before they say so; what is mende
 
 ## Owed
 
-- **WSL is to be left alone** until the session `read-page` writes that its pass has ended (about 17:50 on 1 January; ask it at 18:10 if it has not written). Then delete the file `local/quiet`, for which the agents wait before they start anything in WSL. Windows is free since 16:58; the developer is at the computer with a game, so the critics together run at most 8 processes there and `for-all` 4, all below normal priority (`local/fast.py`). When the developer is away again, 14 and 5.
+- **How much may run here at a time**, since 17:22 on 1 January: Windows and WSL are free. The developer has been at the computer with a game since about 17:00: the critics together at most 8 processes, `for-all` 5, on Windows below normal priority (`local/fast.py`); when they are away again, 14 and 5. The session `read-page` has up to 5 of its own for an hour or two, and writes before it next measures seconds; then make `local/quiet` again and tell the agents.
 - When no test is running any more: take the leftovers of broken-off tests out of the registry, the keys `HKCU\Software\sr-test-*`, each by its exact name.
 - Rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md` and `local/test-in-wsl.sh`.
