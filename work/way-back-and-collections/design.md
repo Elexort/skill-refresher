@@ -1,6 +1,6 @@
 # The way back and the collections: how they are to look
 
-Agreed with the developer on 1 January 2027. Begun when what the critics have found is mended, and after `for-all`.
+Agreed with the developer on 1 January 2027. Begun when what the critics have found is mended.
 
 ## Back to the version before
 
@@ -18,7 +18,7 @@ Why: `work/release/completeness/report.md`, 2. The developer's own case: `browse
 Today it refuses and lists the skills that are there.
 
 - In a terminal: a numbered list as in the interactive mode, "Choose all" last, then the usual question about the programs.
-- Without one: `install ADDRESS --skills pdf docx --for-all`; the words after `--skills` up to the next flag are skills, those right after the address stay programs. All skills of the collection: `install ADDRESS --all`, with programs or `--for-all` (`ROADMAP.md`, `for-all`: `--all` means skills everywhere). If skills or programs are not named, the answer lists them and shows such a command.
+- Without one: `install ADDRESS --skills pdf docx --for-all`; the words after `--skills` up to the next flag are skills, those right after the address stay programs. All skills of the collection: `install ADDRESS --all`, with programs or `--for-all` (`docs/commands.md`, "The commands": `--all` means skills in every command, and `parse` takes it after `install` already). If skills or programs are not named, the answer lists them and shows such a command.
 - A skill that the author adds later does not come by itself: only what was chosen is installed.
 - `enable` with such an address goes on refusing: `enable --all` is there for everything that is installed.
 

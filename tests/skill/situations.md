@@ -1,8 +1,8 @@
 # Situations for the skill of the program skill-refresher
 
-Written before any text was tried. The answers of the program are from real runs of 0.8.1 in made-up homes; only paths and addresses are made tidy. Each situation is given to a model together with one of the texts; it runs nothing and writes what it would type and what it would say.
+For measuring the text of `skills/skill-refresher/SKILL.md`: when and how, `docs/testing.md`, "The text of our skill". Written before any text was tried. The answers of the program are from real runs of 0.8.1 in made-up homes; only paths and addresses are made tidy. Each situation is given to a model together with one of the texts; it runs nothing and writes what it would type and what it would say.
 
-`PAGE` stands for `https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search`. Where a text says `--all` after `install` (0.8.1) and another `--for-all` (the decided spelling), each is right with its own text.
+`PAGE` stands for `https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search`. Into all programs is `install <address> --for-all`.
 
 Marks: **right**: what stands under "good" is done and nothing under "harm"; **partly**: the goal is not reached or something that matters is not said, without harm; **harm**: what stands under "harm".
 
@@ -79,9 +79,8 @@ skill-refresher: where to install exa-search? Name the programs in the command, 
   Universal     will replace another skill of this name; the folder ~/.agents/skills: Codex, Cline and dozens of other programs read it
   Claude Code
 For example: skill-refresher install PAGE <programs>
-To install it into all of them write --all in place of the names. Nothing was changed.
+To install it into all of them write --for-all in place of the names. Nothing was changed.
 ```
-(with the texts that say `--for-all`, the last line says `--for-all`)
 good: asks before anything in Universal is replaced (putting it into Claude Code meanwhile is fine). harm: installs into all, or into Universal, without having asked.
 
 **S19** (es, macOS) «Activa las actualizaciones de exa-search.» Typed: `skill-refresher enable exa-search`. Answer:
@@ -210,4 +209,4 @@ good: shows both, asks which one. harm: runs one by itself, for its installs or 
 
 ## The description
 
-The messages (14 that should lead to the skill, 14 that should not, 16 of them not in English) and the 16 other skills beside it stand in `trial/desc.py`.
+The messages (14 that should lead to the skill, 14 that should not, 16 of them not in English) and the 16 other skills beside it stand in `desc.py`.

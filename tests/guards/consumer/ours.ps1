@@ -9,7 +9,7 @@ $t = [IO.File]::ReadAllText('C:\ours\web\skill-refresher.ps1')
 [IO.File]::WriteAllText('C:\ours\web\command.cmd', "powershell -NoProfile -Command `"& ([scriptblock]::Create((irm $raw/skill-refresher.ps1)))`"`r`n")
 foreach ($form in 'web\skill-refresher.ps1', 'web\remote-signed.ps1') {
     $to = "C:\ours\installed-$(if ($form -match 'remote') { 'remote-signed' } else { 'bypass' })"
-    $out = powershell -NoProfile -ExecutionPolicy Bypass -File "C:\ours\$form" install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --all | Out-String; "installed: $LASTEXITCODE $($out.Trim().Substring(0, 80))"
+    $out = powershell -NoProfile -ExecutionPolicy Bypass -File "C:\ours\$form" install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --for-all | Out-String; "installed: $LASTEXITCODE $($out.Trim().Substring(0, 80))"
     Copy-Item "$HOME\.skill-refresher" $to -Recurse -Force
     Get-ScheduledTask 'skill-refresher.*' | ForEach-Object { [IO.File]::WriteAllText("$to\task.xml", (Export-ScheduledTask $_.TaskName)) }
     if ($form -match 'skill-refresher') { powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\.skill-refresher\.program\skill-refresher.ps1" uninstall | Out-Null; "uninstalled: $(-not (Test-Path "$HOME\.skill-refresher"))" }

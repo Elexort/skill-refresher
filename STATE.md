@@ -7,10 +7,9 @@ GitHub's run 53103209068 on all systems, README's commands with Windows Defender
 - **The guards of a computer**: closed on 1 January. What was mended is merged (GitHub's run 53127603522 of the branch had passed); three antiviruses for people at home have nothing against the program; what is left for the release stands in `ROADMAP.md`, `release`. Raw data to measure again: WSL's `/tmp/av` (1.4 GB). The whole report on the antiviruses for people at home, with the licences
   accepted: `local/guards/consumer-report.md`. If the developer brings a result from VirusTotal: take it into account; **which engine said what must not go into the repository**.
 - **The proxy**: closed on 1 January, its lines are in README. Decided by the lead: a proxy's password may lie in the start's own temporary folder until the start ends (only the person can read it; their shell's files have it too).
-- **The whole suites** run once more, here on Windows and in WSL with both shells, on the state that is to go into `main`: when `for-all` and what the critics' report asks for are merged. `next` with the proxy and the guards merged has passed GitHub's run 53135344722 in all seven jobs (1 January, 17:24; its commit has another hash since the history was rewritten).
+- **The whole suites** run once more, here on Windows and in WSL with both shells, on the state that is to go into `main`: when what the critics' report asks for is mended. Until now: `next` with the proxy and the guards merged has passed GitHub's run 53135344722 in all seven jobs (1 January, 17:24); with `--for-all` and the new text of our skill besides, the suites on Windows (2087), in WSL (2111, with macOS's shell and awk too) and GitHub's run 53149108894 have passed, and that is merged since 1 January, 19:39.
 
 - `critics`: an agent (Opus) in charge since 1 January, 13:45, in the worktree `~/source/repos/skr-critics`, branch `critics`. Brief: `work/critics/brief.md`; it ends with `report.md` beside it. What could be used against somebody it writes into `local/critics/security.md`. Told that the history of `next` is another one since 16:46, so `git reset --hard next` in its worktree between two waves, no merge; the branches `try-critics-*` at GitHub are deleted before its report.
-- `for-all`: an agent (Sonnet) since 1 January, 16:49, in the worktree `~/source/repos/skr-for-all`, branch `for-all`. Brief: `work/for-all/brief.md`. With it goes the new text of our own skill, finished and measured (`work/critics/own-skill/SKILL.md`, 753 words in place of 1288; `report.md`, "The last round"). Merged into `next` before the mending begins.
 
 ## With the developer
 
@@ -24,7 +23,7 @@ GitHub's run 53103209068 on all systems, README's commands with Windows Defender
 
 **Their message of 1 January, about 13:35**, in short: nothing is to be handed to the session of `read-page`, they see to it themselves; the skill for agents is offered once a month and not once for all time; a whole wave of critics over 0.8.1, before another project begins to use the program; in 0.8.x mend, add what is missing, polish as far as it goes without real users; 0.9 gathers cases of real use; before 1.0 README is written anew in a session of its own, with a skill for READMEs.
 What I made of it, and told them: `ROADMAP.md`. They have confirmed that the way back to the version before and `install` from a collection move from 0.9 to 0.8.x («Переносим»).
-Agreed on 1 January, 14:10: how both are to look (`work/way-back-and-collections/design.md`), and that `--all` means skills everywhere, all programs are `--for-all` (`for-all`, begun on a branch of its own). The way back and the collections are not begun before the critics have reported.
+Agreed on 1 January, 14:10: how both are to look (`work/way-back-and-collections/design.md`), and that `--all` means skills everywhere, all programs are `--for-all` (done, with the new text of our skill). The way back and the collections are not begun before the critics have reported.
 
 Decided before, on 1 January: 0.9 is not begun before they say so; what is mended goes out as 0.8.1, 0.8.2 and so on. Whether 0.8.1 goes into `main` is asked when it is ready.
 
@@ -36,6 +35,6 @@ Decided before, on 1 January: 0.9 is not begun before they say so; what is mende
 
 ## Owed
 
-- **How much may run here at a time**, since 17:22 on 1 January: Windows and WSL are free. The developer has been at the computer with a game since about 17:00: the critics together at most 8 processes, `for-all` 5, on Windows below normal priority (`local/fast.py`); when they are away again, 14 and 5. The session `read-page` has up to 5 of its own for an hour or two, and writes before it next measures seconds; then make `local/quiet` again and tell the agents.
+- **How much may run here at a time**, since 17:22 on 1 January: Windows and WSL are free. The developer has been at the computer with a game since about 17:00: the critics together at most 8 processes, on Windows below normal priority (`local/fast.py`); when they are away again, 14. The session `read-page` has up to 5 of its own for an hour or two, and writes before it next measures seconds; then make `local/quiet` again and tell the agents.
 - When no test is running any more: take the leftovers of broken-off tests out of the registry, the keys `HKCU\Software\sr-test-*`, each by its exact name.
 - Rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md` and `local/test-in-wsl.sh`.

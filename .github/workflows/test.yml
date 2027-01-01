@@ -1,7 +1,7 @@
 name: test
 on:
   push:
-    paths-ignore: ['**.md', LICENSE, .gitignore, '.github/ISSUE_TEMPLATE/**']   # no test looks at these
+    paths: ['**', '!**.md', '!work/**', '!LICENSE', '!.gitignore', '!.github/ISSUE_TEMPLATE/**', README.md, CHANGELOG.md, 'skills/**']   # of the documents the tests read the last three
   workflow_dispatch:
   schedule:
     - cron: '23 5 * * 1'   # the job defender alone, every Monday: the verdict comes from Microsoft's cloud and changes without us

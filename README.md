@@ -61,7 +61,7 @@ asks where to put it.
 **The commands in this list ask nothing.** They are for agents, for authors whose skill is installed through this program, and
 for whoever wants it done by one line.
 
-- `skill-refresher install <address of the skill's page> --all`: install a skill into every program found on the computer and
+- `skill-refresher install <address of the skill's page> --for-all`: install a skill into every program found on the computer and
   keep it up to date. If one of them has another skill under this name, that one gives way without a question: its folder is not
   deleted, it is moved away.
 - `skill-refresher install <address of the skill's page> Universal Antigravity LM Studio`: the same, but only into the programs
@@ -100,13 +100,13 @@ found on the computer and keeps it up to date from then on.
 macOS and Linux:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --all
+curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --for-all
 ```
 
 Windows, from any terminal:
 
 ```
-powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --all"
+powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --for-all"
 ```
 
 Put the address of the skill you need in place of the one of `exa-search`: the page of its folder on GitHub, GitLab or
@@ -121,7 +121,7 @@ the full path before the word `status`: write it in place of the name.
 So that agents know next time how to use the program, it has a small skill of its own. If the user agrees, install it too:
 
 ```
-skill-refresher install https://github.com/Elexort/skill-refresher/tree/main/skills/skill-refresher --all
+skill-refresher install https://github.com/Elexort/skill-refresher/tree/main/skills/skill-refresher --for-all
 ```
 
 **If you do not know the address** and the skill is installed already, its name is enough. The program finds out by itself where
@@ -151,10 +151,10 @@ follows `)))`, inside the quotes.
 
 - Only some programs:
   `skill-refresher install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search Universal Claude Code`. To learn the
-  names, run the command without them and without `--all`: it changes nothing and answers with the programs of this computer and
+  names, run the command without them and without `--for-all`: it changes nothing and answers with the programs of this computer and
   a ready command. Let the user choose. In a real terminal it asks instead.
 - Another wait. A new version is held for 2 days before it is installed, here for 5:
-  `skill-refresher install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --all --safe-days 5`.
+  `skill-refresher install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --for-all --safe-days 5`.
 - Only the updates of an installed skill, without putting it into other programs:
   `skill-refresher enable https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search`. The files that the user has edited
   stay until the author changes them, while `install` puts the author's back at once and moves the edited ones away. Another skill
@@ -189,13 +189,13 @@ powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.github
 macOS and Linux:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --all
+curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s -- install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --for-all
 ```
 
 Windows:
 
 ```
-powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --all"
+powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1))) install https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search --for-all"
 ```
 
 **If people get your skill in another way**, it can still keep itself up to date. Have this command run when the skill is set up.
@@ -313,7 +313,7 @@ This is about ordinary folders. For those that git has installed see the next se
 **What happens to what is there already**
 
 `install` and the interactive mode put the skill into the programs that you choose, and replace what has its name only there. With
-`--all` that is every program found. `enable` replaces nothing, with an address either.
+`--for-all` that is every program found. `enable` replaces nothing, with an address either.
 
 - You may name a program that has no folder on this computer yet: the skill is put there all the same, and you are told.
 - A copy of this very skill, older or edited, is updated. The author's files are put in the place of edited ones, yours are moved

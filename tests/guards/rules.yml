@@ -88,12 +88,12 @@ jobs:
           what = os.environ['WHAT']
           scene('0-nothing', lambda: time.sleep(20))   # what the machine does by itself
           if what == 'ours':
-              scene('1-command-by-cmd', 'cmd /c ' + web(f' install {page} --all'))
+              scene('1-command-by-cmd', 'cmd /c ' + web(f' install {page} --for-all'))
               scene('2-uninstall-of-main', name('uninstall'))
               scene('3-command-other-ways', lambda: run('cmd', web(' enable exa-search')), [ps, '-c', web(' enable exa-search')], ['pwsh', '-c', web(' enable exa-search')], [bash, '-c', web(' enable exa-search')],
                     web(' enable exa-search'), f'cmd.exe /d /s /c "{web(" enable exa-search")}"')
               name('uninstall')()   # that was the one on main: a copy with the same number would stay, and not this branch's be measured
-              scene('4-install-from-file', [ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(HERE / 'skill-refresher.ps1'), 'install', page, '--all'])
+              scene('4-install-from-file', [ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(HERE / 'skill-refresher.ps1'), 'install', page, '--for-all'])
               scene('5-enable-a-clone', ['git', 'clone', '-q', 'https://github.com/blader/humanizer', str(HOME / '.claude/skills/humanizer')], name('enable humanizer'))
               scene('6-by-the-scheduler', lambda: scheduler('exa-search'), lambda: scheduler('humanizer'))
               scene('7-by-its-name', name('status'), [bash, '-c', f'"{(root / ".bin/skill-refresher").as_posix()}" status'])

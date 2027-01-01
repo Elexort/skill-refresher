@@ -91,7 +91,7 @@ jobs:
               if not p: print('no starter'); return
               run(f'cmd /c ""{p}" {words}"')
           def by_file(words): run([ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(root / '.program/skill-refresher.ps1'), *words.split()]); run(['pwsh', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(HERE / 'skill-refresher.ps1'), *words.split()])   # where a .cmd may not start, and in PowerShell 7
-          def install(): run([ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(HERE / 'skill-refresher.ps1'), 'install', page, '--all'])
+          def install(): run([ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(HERE / 'skill-refresher.ps1'), 'install', page, '--for-all'])
           def task(skill='exa-search'):
               state = root / skill / 'state'
               if not state.exists(): print('no state'); return
@@ -107,7 +107,7 @@ jobs:
           try:
               on()
               print('\n==== the restriction is there first', flush=True)
-              run('cmd /c ' + web(f' install {page} --all')); run('cmd /c ' + web()); run([bash, '-c', web(' enable exa-search')]); psh(text)
+              run('cmd /c ' + web(f' install {page} --for-all')); run('cmd /c ' + web()); run([bash, '-c', web(' enable exa-search')]); psh(text)
               if not root.exists(): install()
               print('the folder is there:', root.exists())
               if root.exists(): starter('status'); task(); starter('uninstall'); print('the folder is there:', root.exists())

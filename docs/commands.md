@@ -7,6 +7,10 @@ the same parts.
 ## The commands
 
 - **A new command or option** goes into `parse`, `usage`, README and `skills/skill-refresher/SKILL.md`.
+- **`--all` means all skills, in every command; into all programs is `--for-all`**, which goes with `install` only. `install` with `--all` is
+  no error: it is all the skills at the address, today the one that is there, so it names no program and goes as without it (with programs
+  named, into these). Texts of 0.8.0, our former skill among them, still say it, and a mere usage would help nobody. No text of ours tells of
+  it until `install` takes a collection.
 - **The exit code** is 2 if the command was written wrongly, and 1 if it was refused. After `enable` it is 1 too if there was an error and
   no copy has the version; after `install` if the skill is in none of the programs named and will not come there by waiting; after `enable
   --all` if one of these holds for any skill, if it was stopped, or if nothing is enabled. Where PowerShell is restricted it is 1 from a file, and none from `irm … | iex`,
@@ -19,7 +23,7 @@ the same parts.
 ## Enabling and installing
 
 - **`enable`** (`enable_one`): an address given to it says no more than which source is meant. **`install`** goes into the programs named,
-  with `--all` into every one that has a folder here, or into those that a person has chosen, and does not ask whether something there may
+  with `--for-all` into every one that has a folder here, or into those that a person has chosen, and does not ask whether something there may
   give way. What gives way, also when the skill was updated from another source until now: `folders.md`, "What gives way as a whole".
 - **The way**: `name_new` finds the skill at an address, for both commands. For `install` `targets` then says into which folders it goes,
   and `survey` what lies there and what has to be done. `enable_it` does it, for every command and for the dialogue.

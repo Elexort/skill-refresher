@@ -14,11 +14,6 @@ older than the time since when the found one has had the skill. For a source tha
 
 0.8.x. A wave of critics over the whole program, each with a view of its own (`work/critics/brief.md`), then the mending of what they find, cut into pieces by the part of the program, each looked at once more by the critic who found it. What changes what the program does or promises is decided by the developer.
 
-## for-all
-
-0.8.x, with the texts, and before an author copies our command into a page. The developer's word of 1 January 2027: `--all` means all skills in every command, as in `enable --all` and `disable --all` today, and "into all programs" is `--for-all`. So `install ADDRESS --for-all` in place of `install ADDRESS --all`, in both scripts, README (the Russian one too), `SKILL.md`, `docs/commands.md` and the tests. `install` with
-`--all` and the address of one skill then names no program: the answer lists them and says `--for-all`; nothing is guessed. Today the skill has to explain the double meaning to agents; that sentence goes.
-
 ## skill-offer
 
 0.8.x, together with what the critics say of the dialogue and the texts. The program offers to install the skill about itself for agents only once, in the interactive mode, after the first skill has been enabled there; a command never speaks of it. The developer's word of 1 January 2027: offer it once a month. While no program has the skill: in the interactive mode as a question after something was done, and
