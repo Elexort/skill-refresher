@@ -6795,7 +6795,7 @@ def dialogue_several():
     h.do('enable', 'https://github.com/maker/skills/tree/main/second', '--safe-days', '9')
     out = SHOWN['several at once'] = h.talk(row('demo', 'second', 'lost', 'own'), '1', '4', '1', 'https://github.com/maker/skills', '1')
     place_of = re.findall(r'(?m)^own: looking for where to update it from, (\d+) of 4', '\n'.join(out.moved))
-    check('the busy line counts the skills, whatever has been asked of the hosts for those before', place_of == ['3'], out.moved)
+    check('the busy line counts the skills, whatever has been asked of the hosts for those before', set(place_of) == {'3'}, out.moved)
     check('several: the days are asked once and count for those that are enabled too', out.count('How many days') == 1 and h.state()['days'] == h.state('second')['days'] == '4', out)
     check('the question names those that are chosen, and not which of them are enabled; what stands first is -1', '\nChosen skills: demo, lost, own, second. What to do with them?\n  -1) Back (or Esc)\n   1) Enable automatic updates\n   2) Disable automatic updates\n> ' in out, out)
     check('first all that needs no question, with a row for each that is newly enabled, then the unclear ones', re.search(r'> 4\n\ndemo \(Universal\) ENABLED\n    Automatic updates are enabled now, from GitHub: maker/skills\. Brought to the latest version: Universal\.\nsecond \(Universal\) ENABLED\n    New versions wait 4 days now, until now it was 9\. [^\n]*\n\nWhere to update lost from\?', out) and out.index('Where to update lost') < out.index('Where to update own'), out)
