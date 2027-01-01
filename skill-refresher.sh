@@ -438,9 +438,9 @@ fetch() (   # fetch OPTION…: what is silent for half a minute is given up
         --connect-timeout 20 --speed-limit 1 --speed-time 30 --max-filesize 100000000 -A "$NAME" "$@"
 )
 web() {   # web FILE ADDRESS [OPTION…]: sets code; true if it is 200. No answer, or an error of the host's: once more
-    f=$1 u=$WEB$2 nth=0 unheard=0; shift 2
-    while once_more $nth $unheard; do
-        nth=$((nth + 1)); : > "$f"
+    f=$1 u=$WEB$2 attempt=0 unheard=0; shift 2
+    while once_more $attempt $unheard; do
+        attempt=$((attempt + 1)); : > "$f"
         code=$(fetch --max-time 120 -D "$T/headers" -o "$f" -w '%{http_code}' "$@" "$u" 2>/dev/null) || code=000   # half an answer is none
         case $code in 000) unheard=1 ;; 5??) unheard=0 ;; *) break ;; esac
     done
@@ -457,12 +457,12 @@ many() {
     n=$1; shift; sed 's/^/000 /' "$T/get" > "$T/codes"
     # One by one, curl's own result is that of the last file, unless it stops at the first that breaks off.
     if [ -n "$TOGETHER" ]; then set -- $TOGETHER "$n" "$@"; else set -- --fail-early "$@"; fi
-    nth=0
+    attempt=0
     while   # as in web, whatever has got no answer is asked for once more
         awk -v w="$WEB" '/^(000|5)/ { printf "url = \"%s%s\"\noutput = \"%s\"\n", w, $3, $2 }' "$T/codes" > "$T/list"
-        [ -s "$T/list" ] && once_more $nth "$(grep -c '^000' "$T/codes")"
+        [ -s "$T/list" ] && once_more $attempt "$(grep -c '^000' "$T/codes")"
     do
-        nth=$((nth + 1))
+        attempt=$((attempt + 1))
         (cd "$T" && fetch --max-time 300 "$@" -w '%{http_code} %{filename_effective} %{exitcode}\n' -K list 2>/dev/null) > "$T/part"; broken=$?
         # A curl before 7.75 does not say which of them broke off: then none counts.
         awk -v broken=$broken 'FILENAME == ARGV[1] { if ((NF > 2 ? $3 : broken) == 0) code[$2] = $1; next }
