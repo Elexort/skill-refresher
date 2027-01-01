@@ -5,7 +5,7 @@ GitHub's run 53103209068 on all systems, README's commands with Windows Defender
 
 **In progress** (0.8.1; the branch `next`, in this checkout):
 - `antiviruses`: an agent (Opus) in charge since 1 January, 11:07. Brief: `work/antiviruses/brief.md`; it ends with `report.md` beside it, and changes nothing in the program. It may push temporary branches `try-av-…` and deletes them itself.
-- `proxy`: an agent (Sonnet) looks at how others ask the user's shell for its variables and whether guards mind: `work/proxy/asking-the-shell.md`. Then the brief, then the work, in the sh script only.
+- `proxy`: an agent (Opus) in charge since 1 January, 11:20, in the worktree `C:/…/source/repos/skr-proxy`, branch `proxy`. Brief: `work/proxy/brief.md`, and what was found out about asking a shell beside it. The sh script only. It pushes its own branch; merging is the lead's.
 
 ## With the developer
 
@@ -15,7 +15,7 @@ Their message of 1 January, about 11:00, word for word:
 > 0.8.0 можно отправлять после тестов
 > Антивирусы надо проверить повнимательнее, мы не хотим попасть под ложные срабатывания
 
-Answered at once: yes, on macOS and Linux, and it is better than keeping the address; what the guards make of it is being looked at. Owed: the outcome of both pieces.
+Answered at once: yes, on macOS and Linux, and it is better than keeping the address; no public rule of a guard matches it, the closed ones cannot be looked into (told them that it was being looked at; owed: this outcome, and the outcome of both pieces).
 Decided on 1 January: 0.9 is not begun before they say so; what is mended goes out as 0.8.1, 0.8.2 and so on. Whether 0.8.1 goes into `main` is asked when it is ready.
 
 **`D:\sr-sbml8_o9`**, four empty folders left by a broken-off test: only a person may delete it (Claude Code's own safety check). The developer has been told twice and has the command.
