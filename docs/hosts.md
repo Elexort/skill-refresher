@@ -11,17 +11,32 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
 
 - **What differs between the three.** `api` and `raw` make the addresses, `understand` reads one that a person gives, `address` writes one
   for a person. The rest is in the functions that ask: `refs`, `about`, `list`, `history`, `versions`, `logged`, `pushed`, `branch_born`,
-  `touch_of`, `lain`, and in the search and the choice. Look for `$host` (`$X.host`) before you add a host. Every address begins with `WEB`,
-  which the tests replace.
+  `touch_of`, `lain`, and in the search and the choice. Look for `$host` (`$X.host`) before you add a host: what names no host there is
+  taken for Codeberg's kind (`api`, `raw`, the page sizes in `list` and `history`), and `address` for GitHub's. The links that a SKILL.md
+  has (`candidates`) and the addresses that the dialogue takes name the three hosts themselves, and `shaped` the form of each answer. Every
+  address begins with `WEB`, which the tests replace.
 - **By number.** Once the repository's number is known, the API of GitHub and of GitLab is asked by it; Codeberg cannot be, so there the
   number is compared (`about`). So a renamed repository goes on, and one made anew under the old name is not taken for it. Git, single files
   and GitHub's feeds are asked by name everywhere: `about` has to come first, or the answer may be a stranger's. Only `learn` and `renew`
   begin without it: if the commit is the same as last time, or the folder's last one, there is nothing that a stranger could have changed.
 - **One question or many** (`web`, `many`; `Send-One`, `Send-Many`). Half an answer counts as none: `many` deletes what broke off, and
   `unanswered` names whatever got neither 200 nor 404. Whoever calls `many` looks there. What got no answer, or 500 and more, is asked once
-  more after two seconds, and then perhaps by a proxy (below). No caller repeats a question by itself; only `run` begins the whole check anew. A refusal (403, 429) is not
-  repeated. After `web` `limit` says until when the host refuses, and `why_not` tells it to a person; `many` leaves `limit` as it was, so
-  its caller sets or clears it.
+  more after two seconds, and then perhaps by a proxy (below). A refusal (403, 429) is not repeated. Only `run` begins the whole check anew,
+  and only the search repeats a question by itself: where a person has asked for many skills (`patient`), it waits 61 seconds after
+  GitHub has refused one and asks once more.
+- **An answer with another thing than was asked for is no answer** (`shaped`; `Test-Shape`). A network that wants a login answers everything
+  with its page, and code 200. So no 200 that is a web page counts, and each answer but a file has a form that is looked for in it: also where
+  there is nothing to tell, for an empty list is a "no" only in the host's form. The code of such an answer is 001 (1 in the twin). A new
+  kind of question gets its form there.
+- **Why it did not do** (`why_not`). `web` and `many` set `limit`, until when a host refuses for too many questions, by `Retry-After` or
+  `x-ratelimit-reset`, and clear `cannot`, a sentence for an answer that came and is of no use: a repository that keeps its files under SHA-256
+  (`refs`), a file that is not what its checksum says (`ready`). Whoever asks something between a failure and the sentence about it has to keep
+  both (`prepare`). A file of more than 100 MB is no fault of the network: the version is refused (`ready`).
+- **Compression.** What is asked for comes compressed where the host and curl can (`fetch`, `Send-Once`), but not a file that is to be
+  installed, for the size of one that is too large is known before it comes only so, nor headers alone (`-I`): the size and the hash that
+  they tell are of the file as it lies there.
+- **A curl that cannot tell which of many broke off** (before 7.75) gets them one after another (`asked_for`). Before 7.83 it does not tell
+  the headers of many either: then how long a host that refuses among many wants to be left alone is not known.
 - **Where nothing comes directly** (`once_more`, `take_proxy`, `ask_shell`; the sh script only, for .NET goes by the settings of Windows). The daily start does
   not have the variables of the person's shell, so a proxy that only these name is unknown to it. Every command, but not `run`, notes in `.program/proxy` that the
   environment names one: the address, or `-` if it holds a name or a password, which is never written down there.
@@ -43,8 +58,11 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
   the number first, and says if the repository is gone.
 - **A list cut short** (`cut_short`). GitHub does not name all files of a very large repository. What it names is searched, the recorded
   folder is asked for by itself. That a file is missing from such a list does not mean that it is gone.
-- Answers are kept in `$T` for the whole start, so that nothing is asked twice. A new kind of answer has to be added to what `run` throws
-  away before each attempt.
+- **A folder that is not there.** GitHub and GitLab say 404, Codeberg 400. Codeberg takes a folder below the first level only with its
+  slashes escaped (`%2F`). Of a file that has no commits its list of commits is no empty list but a 404 that names `FileCommitsCount`
+  (`history`).
+- Answers are kept in `$T` for the whole start, so that nothing is asked twice: a list of files may have tens of megabytes. Those of `HEAD`
+  only while it is the same commit (`list`). A new kind of answer has to be added to what `run` throws away before each attempt.
 
 ## Is there anything new?
 
@@ -52,6 +70,9 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
   number and the list of each skill every time would cost two counted requests. So GitHub's feed is asked first, which is not counted: the
   last commit that touched the folder. Only the same entry as last time ends the check; anything else, no answer too, goes the long way. The
   feed is asked at the commit, not at the branch, so it cannot lag behind.
+- **A skill that is gone** (`back`). The state's `gone` may be wrong, by a fault of the host's for a moment, and nothing would be looked at
+  until the next push. So each day its SKILL.md is asked for, by its headers, which is not counted. A repository that is gone costs one
+  counted question a day (`about`).
 - **Where is the skill now?** (`find_now`). For the daily check and for `install` (`deleted`) it alone says where the skill of a state is
   now, or why it is nowhere (`gone`). It asks by `current`, not by `moment`: the name may be somebody else's by now.
 - **Which folder of a repository is the skill's?** (`ranked`). One ranking of all SKILL.md of a list answers it everywhere: the folder that
