@@ -1603,7 +1603,6 @@ learn() {   # asks what is new. 2: no answer
     look; [ -z "$gone" ] || unasked=   # nobody can answer
     if [ -s "$T/dir" ]; then missing=; else missing=${missing:-$host_now}; fi
 }
-# Three hours short: with one check a day, a few minutes earlier than the day before, it would end a day late.
 # For how many whole days, up to the wait, has what waits been there without a break? The host's own log is asked for each day, for a hacked
 # version may come, be taken back and come again; what it does not tell counts as a break. Sets lain. At GitHub the last commit that touched
 # the folder tells it, which is not counted.
@@ -1649,6 +1648,7 @@ was_there() {   # was_there DAYS FOLDER: did the main branch have what waits in 
 }
 # what_it_is LIST: the version; of the program itself it is the hash of its one file
 what_it_is() { if [ "$S" = "$ITSELF" ]; then awk -v n="$NAME.sh" 'substr($0, 49) == n { print $2 }' "$1"; else version_of "$1"; fi; }
+# Three hours short: with one check a day, a few minutes earlier than the day before, the wait would end a day late.
 wait_ends() { echo $((seen + days * 86400 - (days > 0) * 10800)); }
 due() { [ -n "$waiting" ] && [ -z "$refused" ] && [ "$host_now" -ge "$(wait_ends)" ]; }
 
@@ -2564,7 +2564,7 @@ run() {   # what the scheduler calls
         sleep "$pause"
         [ -f "$S/state" ] && lock "$S" || exit 0
         load "$S" && [ "$day" != "$today" ] || exit 0
-        rm -f "${T:?}"/tree.* "${T:?}"/past.* "${T:?}"/before.* "${T:?}"/repo.* "${T:?}"/branch.*   # what was read a while ago
+        for k in tree past log pushes main repo branch; do rm -f "${T:?}/$k".*; done   # what was read a while ago
         if [ "$task" != $TASK ]; then schedule quiet && task=$TASK; save; fi
         go_on_all; save
         if learn && { first_look; settle; } && [ -z "$unasked" ]; then
@@ -2714,10 +2714,10 @@ none_there() {   # why there is no skill at the address in hand
     else echo "the folder $(shown "${path:-of the repository}") at $(label) has no SKILL.md, so it is no skill"; fi
 }
 unlike() {   # unlike FOLDER: names the files there that are not as in the version. No host is asked, and whether one was edited or damaged nobody can tell
+    : > "$T/names_bad"; is_a_copy "$1" || return 0
     cut -c 49- "$T/file" | hashed "$1" > "$T/is"
     awk 'FILENAME == ARGV[1] { h = $1; sub(/^[^ ]* /, ""); is[$0] = h; next }
         { f = substr($0, 49); if (is[f] != $2) print (f in is && is[f] != "" ? "other" : "missing"), $2, f }' "$T/is" "$T/file" > "$T/rows"
-    : > "$T/names_bad"
     while read -r what hash file; do case $what in
         missing) printf '%s\n' "$file" >> "$T/names_bad" ;;
         *) if spoilt "$1/$file" $hash; then printf '%s\n' "$file" >> "$T/names_bad"; else same "$1/$file" $hash || printf '%s\n' "$file"; fi ;;
@@ -2794,12 +2794,16 @@ outcome() {   # what a person wants to know about a skill, in a line
     elif [ -n "$(asleep "$skill")" ]; then echo "nothing is updated until it is enabled again$([ -n "$asking" ] || echo ": $(how enable "$skill")")"
     elif [ "$error" != "${error#!}" ]; then echo "not finished: ${error#!}"
     elif [ -n "$error" ]; then echo "not finished, it will be tried again by itself: ${error# }"
-    elif [ -n "$missing" ]; then
+    elif [ -n "$missing" ] || none_left; then
         echo "$([ -s "$T/other" ] && echo "none of its copies can be updated" || echo "it is in no folder") now; after a month its updates are disabled by themselves"
     elif [ -n "$waiting" ] && { [ -n "$refused" ] || [ "$seen" != 0 ]; }; then what_waits
     elif [ -n "$waiting" ] || unfinished; then echo "not finished, it will be tried again by itself: it was broken off"
     else echo "up to date"; fi
 }
+# Is a copy in the state still one? Somebody may have taken the skill away since the last check: the next one forgets it. Without a SKILL.md it is none,
+# unless an update was broken off there
+is_a_copy() { [ -f "$1/SKILL.md" ] || [ -d "$1/.$NAME" ]; }
+none_left() { [ -s "$T/dir" ] && ! unfinished && ! ok_ones | while IFS= read -r d; do ! is_a_copy "$d" || echo 1; done | grep -q 1; }
 what_waits() {   # how it stands with the version that waits, be it of a skill or of the program itself
     if [ -n "$refused" ]; then echo "the latest version cannot be installed: $refused; waiting for the next one"
     elif [ "$(date +%s)" -ge "$(wait_ends)" ]; then echo "a new version has waited long enough and comes at the next check"
@@ -3884,7 +3888,7 @@ uninstall() {
 ESC=$(printf '\033') TAB=$(printf '\t')
 green= plain=; [ -n "$NO_COLOR" ] || [ ! -t 1 ] || { green="$ESC[32m" plain="$ESC[0m"; }
 # After a Ctrl+Z others have written below the question, so it stays. A process in ( ) that writes to the screen has to set this anew.
-AWAY_AND_BACK='took 0 0'
+AWAY_AND_BACK='took 0 0; was_away=1'
 screen_on() {   # from here on it asks
     asking=yes blank_first= from_menu=; kept=$(stty -g < /dev/tty) DRAWN=$T/drawn; : > "$DRAWN"
     trap "$AWAY_AND_BACK" CONT
@@ -3949,9 +3953,9 @@ read_line() {   # sets line. 1: Esc, or there is nobody any more
     # What was typed while the program was busy was not meant for this question. Esc is made a second end of the line; the rest of the
     # editing is the terminal's own.
     stty -icanon min 0 time 0 < /dev/tty; dd bs=4096 count=1 < /dev/tty > /dev/null 2>&1; stty icanon eol "$ESC" < /dev/tty
-    printf '> '; waits_for_answer=1 line= gone_back=
+    printf '> '; waits_for_answer=1 line= gone_back= was_away=
     while :; do
-        got=$(dd bs=4096 count=1 2>/dev/null < /dev/tty; echo x); got=${got%x}
+        got=$(dd bs=4096 count=1 2>/dev/null < /dev/tty; echo "x$?"); how_read=${got##*x} got=${got%x*}
         case $got in
             *"
 ") line=$line${got%?}; break ;;
@@ -3959,7 +3963,11 @@ read_line() {   # sets line. 1: Esc, or there is nobody any more
                 stty -icanon min 0 time 1 < /dev/tty; rest=$(dd bs=64 count=1 2>/dev/null < /dev/tty; echo x); stty icanon eol "$ESC" < /dev/tty
                 if [ "$rest" = x ]; then gone_back=1 line=$line${got%?}; printf '\b\b  \b\b\n'; break; fi   # the terminal has shown it as ^[
                 line=$line${got%?}; printf "\\r$ESC[K> %s" "$line" ;;
-            *) gone_back=1; echo; break ;;
+            *)
+                [ "$how_read" = 0 ] || [ -z "$was_away" ] || {   # on macOS a Ctrl+Z breaks the reading off: that is no answer
+                    stty icanon eol "$ESC" < /dev/tty; printf '> '; line= was_away=; continue
+                }
+                gone_back=1; echo; break ;;
         esac
     done
     waits_for_answer=; stty "$kept" < /dev/tty

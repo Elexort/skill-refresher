@@ -2,8 +2,8 @@
 
     python tests/picture.py
 
-The made-up home is that of demo.py, with the updates of one skill enabled. Run it anew when a text of the dialogue changes. If the
-dialogue no longer goes as the story does, it says so and leaves the picture as it was: then look at STORY.
+The made-up home is that of demo.py, with the updates of one skill enabled. A scenario of test.py, the_picture, says when it has to be made
+anew. If the dialogue no longer goes as the story does, it says so and leaves the picture as it was: then look at STORY.
 """
 import html, pathlib, re, sys
 sys.dont_write_bytecode = True
@@ -132,6 +132,14 @@ def picture(screens, green):
         *body,
         '</g>',
         '</svg>', '']), total
+
+
+def is_true():
+    """Does the picture show what the program says now? The number of the version may be another one: that is no reason to make it anew."""
+    there = PICTURE.read_text(encoding='utf-8')
+    number = re.search(rf'{t.NAME} (\d+\.\d+\.\d+)<', there)[1]
+    screens, green = shown()
+    return picture([[line.replace(t.VERSION, number) for line in s] for s in screens], green)[0] == there
 
 
 def main():

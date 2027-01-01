@@ -275,8 +275,9 @@ function Join-File($Folder, $File) { "$($Folder.TrimEnd('\'))\$($File -replace '
 # Version, Waiting: the version is the hash of the list of the skill's files; _at is a commit to take it from, the
 # latest one known to have it. waiting_at is empty if the latest version is the installed one, and is left as it was if
 # what is there now has no SKILL.md: the one of the two that is asked first is where the skill was last seen in its place.
-# Seen: when we first saw the version that waits, by the host's clock: this machine's may be wrong, and the date in
-# a commit is set by its author. Day: when we last asked, by this machine's clock; it only decides when to ask.
+# Seen: since when the version that waits has been there without a break, in whole days before we first saw it, by the host's clock and log:
+# this machine's clock may be wrong, and the date in a commit is set by its author. 0: it is to be installed at once. Day: when we last
+# asked, by this machine's clock; it only decides when to ask.
 # file: the version's files. changed: the commits before and after the last update, for people.
 # path: the folder of the version that is installed; there: that of the latest one. Empty: the root of the repository. They differ only while a skill
 # that its author has moved and changed waits: until then unfinished copies are completed from the old folder.
@@ -1805,7 +1806,6 @@ function Update-Knowledge {   # asks what is new. $false: no answer
     if ($X.dir) { $X.missing = '' } elseif (-not $X.missing) { $X.missing = $X.HostNow }
     $true
 }
-# Three hours short: with one check a day, a few minutes earlier than the day before, it would end a day late.
 # For how many whole days, up to the wait, has what waits been there without a break? The host's own log is asked for each day, for a hacked
 # version may come, be taken back and come again; what it does not tell counts as a break. At GitHub the last commit that touched the folder
 # tells it, which is not counted.
@@ -1850,6 +1850,7 @@ function Test-WasThere($Days, $Folder) {   # did the main branch have what waits
 function Get-WhatItIs($List) {
     if ($X.Folder -eq $Itself) { "$(@($List | Where-Object { $_.File -ceq "$Name.ps1" } | ForEach-Object { $_.Hash })[0])" } else { Get-Version $List }
 }
+# Three hours short: with one check a day, a few minutes earlier than the day before, the wait would end a day late.
 function Get-WaitEnd { [long]"0$($X.seen)" + [int]$X.days * $Day - $(if ([int]$X.days) { 10800 } else { 0 }) }
 function Test-Due { $X.waiting -and -not $X.refused -and $X.HostNow -ge (Get-WaitEnd) }
 
@@ -2823,7 +2824,7 @@ function Invoke-Run($Skill) {   # what the scheduler calls
         try {
             if (-not (Read-State $folder) -or $X.day -eq $today) { $G.Exit = 0; return }
             if ($X.task -ne $Task) { Register-Task; $X.task = $Task; Save-State }
-            $G.Trees.Clear(); $G.Past.Clear(); $G.Before.Clear(); $G.Repos.Clear(); $G.BranchBorn.Clear(); $G.Pushes.Clear()   # what was read a while ago
+            foreach ($k in 'Trees', 'Past', 'Before', 'Pushes', 'Main', 'Repos', 'BranchBorn') { $G[$k].Clear() }   # what was read a while ago
             [void]@(Resume-All); Save-State
             if ((Update-Knowledge) -and (& { [void](Find-Bases); Update-Copies }) -and -not $X.Unasked) {
                 $G.Exit = 0
@@ -3041,6 +3042,7 @@ function Get-NoneThere {   # why there is no skill at the address in hand
     else { "the folder $(if ($X.path) { Get-Shown $X.path } else { 'of the repository' }) at $(Get-Label) has no SKILL.md, so it is no skill" }
 }
 function Get-Unlike($Folder) {   # names the files there that are not as in the version. No host is asked, and whether one was edited or damaged nobody can tell
+    if (-not (Test-IsCopy $Folder)) { return }
     $odd = @(); $bad = @()
     foreach ($e in $X.file) {
         $p = Join-File $Folder $e.File
@@ -3067,11 +3069,15 @@ function Get-Outcome {   # what a person wants to know about a skill, in a line
     elseif (Test-Asleep $X.Skill) { "nothing is updated until it is enabled again$(if (-not $G.Asking) { ": $(Get-How enable $X.Skill)" })" }
     elseif ($X.error -like '!*') { "not finished: $($X.error.Substring(1))" }
     elseif ($X.error) { "not finished, it will be tried again by itself: $($X.error)" }
-    elseif ($X.missing) { "$(if ($X.other) { 'none of its copies can be updated' } else { 'it is in no folder' }) now; after a month its updates are disabled by themselves" }
+    elseif ($X.missing -or (Test-NoneLeft)) { "$(if ($X.other) { 'none of its copies can be updated' } else { 'it is in no folder' }) now; after a month its updates are disabled by themselves" }
     elseif ($X.waiting -and ($X.refused -or "$($X.seen)" -ne '0')) { Get-WhatWaits }
     elseif ($X.waiting -or (Get-Unfinished)) { 'not finished, it will be tried again by itself: it was broken off' }
     else { 'up to date' }
 }
+# Is a copy in the state still one? Somebody may have taken the skill away since the last check: the next one forgets it. Without a SKILL.md it is none,
+# unless an update was broken off there
+function Test-IsCopy($Folder) { (Test-File "$Folder\SKILL.md") -or (Test-Folder "$Folder\.$Name") }
+function Test-NoneLeft { $X.dir -and -not (Get-Unfinished) -and -not @($X.dir | Where-Object { Test-IsCopy $_.Path }) }
 function Get-WhatWaits {   # how it stands with the version that waits, be it of a skill or of the program itself
     if ($X.refused) { "the latest version cannot be installed: $($X.refused); waiting for the next one" }
     elseif ((Get-Now) -ge (Get-WaitEnd)) { 'a new version has waited long enough and comes at the next check' }

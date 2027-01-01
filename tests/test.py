@@ -1639,6 +1639,25 @@ def which_version_a_copy_is():
 
 
 @scenario
+def status_of_a_skill_taken_away():
+    """Somebody deletes a copy of a skill that is updated: what status says at once is what it says after the next check, which forgets that copy."""
+    for what, gone in {'the folder': [''], 'what is in it': ['SKILL.md', 'x.sh'], 'SKILL.md': ['SKILL.md']}.items():
+        for where, row in (([CLAUDE], 'demo (Universal) ENABLED'), ([AGENTS, CLAUDE], 'demo: it is in no folder now; after a month its updates are disabled by themselves')):
+            h = Home()
+            world.repo('maker/skills', under('skills/demo', {**V1, 'x.sh': 'x'}))
+            for f in AGENTS, CLAUDE:
+                h.put(f, {**V1, 'x.sh': 'x'})
+            h.do('enable', PAGE)
+            for f in where:
+                for k in gone:
+                    p = h.path(f, 'demo', k)
+                    wipe(p) if p.is_dir() else p.unlink()
+            at_once = h.do('status')
+            h.daily(.1)
+            check(f'{what} is deleted in {len(where)} of 2 places', at_once.startswith(row + '\n') and 'missing or empty' not in at_once and at_once == h.do('status'), (at_once, h.out))
+
+
+@scenario
 def edits_in_an_ordinary_folder():
     page = PAGE.replace('github.com/maker/skills/tree', 'gitlab.com/maker/skills/-/tree'), PAGE.replace('github.com/maker/skills/tree/main', 'codeberg.org/maker/skills/src/branch/main')
     pages = {'github.com': PAGE, 'gitlab.com': page[0], 'codeberg.org': page[1]}
@@ -6320,10 +6339,23 @@ def in_one_place():
     check('the window got narrower: that question stays, the next ones are replaced', all(x.count('Installed skills found') == n for x, n in zip(out.screens, (1, 1, 2, 1))) and all(x.count('Where else to install') == n for x, n in zip(out.screens, (0, 1, 0, 0))), out.screens)
     check('and nothing of what stood there before is lost', not [w for w in terminal.wrong([([], terminal.THEIRS + x.split('\n')) for x in out.screens], True)], out.screens)
     if not WINDOWS:   # a shell in which the program is stopped, two commands, and the program goes on
-        out = h.talk(when('the number of each.\r\n> ', '\x1a'), when('of_theirs', '1\n'), ESC, cmd=['bash', '--norc', '-ic', shlex.join(h.cmd()) + '; seq 1001 1009; echo line_""of_theirs; fg'], some_stay=True)
+        # It is answered a second after it goes on: macOS breaks the reading off, and what is typed at once would hide that.
+        theirs = '; seq 1001 1009; echo line_""of_theirs; { sleep 1; echo now_""type; } & fg %1'
+        out = h.talk(when('the number of each.\r\n> ', '\x1a'), when('now_type', '1\n'), ESC, cmd=['bash', '--norc', '-ic', shlex.join(h.cmd()) + theirs], some_stay=True)
         check('Ctrl+Z, other commands, and back: what they have written stays', all(f'\n{n}\n' in x for x in out.screens for n in range(1002, 1010)) and 'line_of_theirs' in out.screens[-1] and 'Where else' in out.screens[0] and 'Where else' not in out.screens[-1], '\n~~~~\n'.join(out.screens))
     out = place(h, '1', ESC, columns=20)
     check('a window in which lines are not broken: one under the other', out.screens[-1].count('Installed') == 2, out.screens[-1])
+
+
+@scenario
+def the_picture():
+    sys.modules.setdefault('test', sys.modules[__name__])
+    import picture
+    try:
+        true, why = picture.is_true(), 'python tests/picture.py makes it anew'
+    except SystemExit as e:
+        true, why = False, str(e)
+    check("README's moving picture shows what the program says", true, why)
 
 
 @scenario
@@ -7336,6 +7368,8 @@ def both_scripts():
     check('and that check finds one', len(list(names.compared("""awk '{ print $1 == 2 ? 3 : 4 }'\nawk '{ print ($1 == 2), "a == b" > "x" }'"""))) == 1)
     check('in the .ps1 no function has a variable of its own with the name of a constant', not list(names.hidden(ps)), list(names.hidden(ps)))
     check('and that check finds one', list(names.hidden(ps.replace('\nfunction Get-Unbroken($Text)', '\nfunction Get-Unbroken($own)'))) == ['Get-Unbroken hides $own'])
+    check('no function has the name of another', not names.twice(sh) + names.twice(ps), names.twice(sh) + names.twice(ps))
+    check('and that check finds one', names.twice(f'{sh}\nstill_there() {{ :; }}') == ['still_there'] and names.twice(f'{ps}\nfunction get-outcome {{ }}') == ['get-outcome'])
     long = [*names.wide(sh), *names.wide(ps)]
     check(f'no line is longer than {names.WIDTH} letters but a text to people, and the few that nobody can break', len(long) == len(WIDE) and all(any(w in l for l in long) for w in WIDE), long)
     long = 'word ' * 40

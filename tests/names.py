@@ -161,6 +161,12 @@ WRITERS = {'say', 'show', 'ask', 'remark', 'screen_off', 'busy', 'calm', 'wipe',
            'copy_away', 'Get-Starter'}   # the words of the one are caught, the other writes a script of its own
 
 
+def twice(text):
+    """Of two functions with one name the later takes the place of the other, and nobody says so."""
+    names = re.findall(r'(?m)^ *(\w+)\(\) *[{(]', text) or [n.lower() for n in re.findall(r'(?m)^ *function ([\w-]+)', text)]   # "function" is awk's in sh
+    return sorted({n for n in names if names.count(n) > 1})
+
+
 def past(text):
     text = re.sub(r'(?m)(^|[ \t;])#(?![!}]).*', '', text)
     f = ''
