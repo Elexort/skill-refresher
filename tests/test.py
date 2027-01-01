@@ -5561,6 +5561,11 @@ def what_is_written_down_must_have_been_so():
         not_believed(h, f'{name}: it has the skill only since later', host=name)
     h = noted(); world.repo('maker/skills', under('skills/demo', V1), age=20)
     not_believed(h, 'it is younger than what is written down', 'not certain', 'Nobody has had the skill for 30 days yet.')
+    for days in AGO, 5:   # the record has no date: then that of the file
+        h = noted(); world.repo('maker/skills', under('skills/demo', V1), age=20)
+        f = h.path('.agents/.skill-lock.json'); f.write_text(re.sub(r', "(installed|updated)At": "[^"]*"', '', f.read_text()))
+        os.utime(h.path(AGENTS, 'demo/SKILL.md'), (world.now() - days * hosts.DAY,) * 2)
+        (not_believed if days == AGO else believed)(h, f'no date is written down, and the file is {days} days old')
     h = noted(); world.repo('maker/skills', under('skills/demo', V1), age=20); author(age=90, name='vendor/agent')
     picks(h, 'vendor/agent', 'then the way is that of a skill of which nothing is written down')
     h = noted(AGO + 0.02); world.repo('maker/skills', under('skills/demo', V1), age=AGO)

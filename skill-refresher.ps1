@@ -4210,9 +4210,8 @@ function Get-TextsNoted($Copy) {
 # Text: of a clone, what it had then
 function Get-NotedWhen($Copy) {
     $first = $last = 0L; $text = @()
-    if ($X.FromGh) {   # gh writes no date, but it has written the file
-        try { $first = $last = ([DateTimeOffset][IO.File]::GetLastWriteTimeUtc("$Copy\SKILL.md")).ToUnixTimeSeconds() } catch { }
-    } elseif (Test-Path -LiteralPath "$Copy\.git") {   # its journal begins with the cloning. If the remote is another one by now, nobody can tell since when
+    if (-not $X.FromGh -and (Test-Path -LiteralPath "$Copy\.git")) {
+        # its journal begins with the cloning. If the remote is another one by now, nobody can tell since when
         $line = try { @([IO.File]::ReadAllLines((Get-GitFile $Copy 'logs/HEAD')))[0] } catch { }
         if ("$line" -match '^[0-9a-f]* ([0-9a-f]*) .*> ([0-9]+) [-+][0-9]+.clone: from (.*)$') {
             $at = $Matches[1]; $when = [long]$Matches[2]; $from = $Matches[3]; $was = Get-SourceRow
@@ -4224,7 +4223,11 @@ function Get-NotedWhen($Copy) {
             }
         }
     } else {
-        $last = Get-Seconds (Get-InstallerSays 'updatedAt'); $first = Get-Seconds (Get-InstallerSays 'installedAt'); if (-not $first) { $first = $last }
+        if (-not $X.FromGh) {
+            $last = Get-Seconds (Get-InstallerSays 'updatedAt'); $first = Get-Seconds (Get-InstallerSays 'installedAt'); if (-not $first) { $first = $last }
+        }
+        # gh writes no date, but it has written the file
+        if (-not $first) { try { $first = $last = ([DateTimeOffset][IO.File]::GetLastWriteTimeUtc("$Copy\SKILL.md")).ToUnixTimeSeconds() } catch { } }
     }
     @{ First = $first; Last = $last; Text = $text }
 }

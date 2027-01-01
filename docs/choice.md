@@ -30,10 +30,10 @@ version of a source found already, in the order of the folders, each text once.
 1. **What is written down** (`from_record`): the record of `npx skills` or `gh skill`, a clone's remote. The rest is `from_search`. What is written
    down is a name, and a name may have gone over to somebody else. So two things are asked:
    - **Had the repository of this name the skill then?** (`held_then`) It may not be younger than what is written down, and by its host's log the
-     skill stood there when the copy was last fetched. The times (`noted_when`) are those of the installer's record, of the file that gh has
-     written, of the first line in a clone's journal. An hour is left for this computer's clock. If not, all goes on as if nothing were written down, and
-     the answer says so (`other_one`). What nobody can tell is no reason against it: a record without dates, a log that is silent about that time, a
-     clone to which the person has given another remote since.
+     skill stood there when the copy was last fetched. The times (`noted_when`) are those of the installer's record, of the first line in a
+     clone's journal, else of the copy's SKILL.md, for gh writes no date. An hour is left for this computer's clock. If not, all goes on as
+     if nothing were written down, and the answer says so (`other_one`). What nobody can tell is no reason against it: a log that is silent
+     about that time, a clone to which the person has given another remote since.
    - **Has it ever had this text?** (`proved`, and `other_folders`, for the skill may lie in several) gh changes the file, so its text is that
      of the tree that it has noted; that of a clone is what it has from its remote (`texts_noted`). If the author has rewritten the history since, the
      text that was cloned is not in it; then the log proves it, if the repository had just this text when it was cloned (`had_this`). If not, the copy

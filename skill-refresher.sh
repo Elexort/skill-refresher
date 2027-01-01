@@ -3985,17 +3985,18 @@ texts_noted() {
 # when was it written down where the copy is from (first_noted), and when was the skill last fetched there (last_noted)? In seconds; empty: nobody can tell
 noted_when() {
     first_noted= last_noted=
-    if [ -n "$from_gh" ]; then   # gh writes no date, but it has written the file
-        first_noted=$(stat -c %Y "$copy/SKILL.md" 2>/dev/null || stat -f %m "$copy/SKILL.md" 2>/dev/null) last_noted=$first_noted
-    elif [ -e "$copy/.git" ]; then   # its journal begins with the cloning. If the remote is another one by now, nobody can tell since when
+    if [ -z "$from_gh" ] && [ -e "$copy/.git" ]; then   # its journal begins with the cloning. If the remote is another one by now, nobody can tell since when
         k=$(sed -n '1s/^[0-9a-f]* \([0-9a-f]*\) .*> \([0-9]\{1,\}\) [-+][0-9]*.clone: from /\2 \1 /p' "$(git_file "$copy" logs/HEAD)" 2>/dev/null)
         first_noted=${k%% *}; k=${k#* }; at_first=${k%% *}
         (from="$host $repo"; understand "$(echo "${k#* }" | as_page)" >/dev/null && alike_names "$from" "$host $repo") || first_noted=
         [ -n "$first_noted" ] && clone_git "$copy" rev-parse -q --verify "$at_first:SKILL.md" >/dev/null &&
             clone_git "$copy" merge-base --is-ancestor "$at_first" refs/remotes/origin/HEAD && last_noted=$first_noted
     else
-        last_noted=$(installer_says updatedAt | awk "$SECS"'{ print secs($0) }')
-        first_noted=$(installer_says installedAt | awk "$SECS"'{ print secs($0) }'); first_noted=${first_noted:-$last_noted}
+        [ -n "$from_gh" ] || { last_noted=$(installer_says updatedAt | awk "$SECS"'{ print secs($0) }')
+            first_noted=$(installer_says installedAt | awk "$SECS"'{ print secs($0) }'); first_noted=${first_noted:-$last_noted}; }
+        # gh writes no date, but it has written the file
+        [ "${first_noted:-0}" -gt 0 ] ||
+            { first_noted=$(stat -c %Y "$copy/SKILL.md" 2>/dev/null || stat -f %m "$copy/SKILL.md" 2>/dev/null); last_noted=$first_noted; }
     fi
     [ "${first_noted:-0}" -gt 0 ] || first_noted=
     [ "${last_noted:-0}" -gt 0 ] || last_noted=
