@@ -36,6 +36,6 @@ Decided before, on 1 January: 0.9 is not begun before they say so; what is mende
 
 ## Owed
 
-- **A pause for runs on this computer**: another session of the developer measures, since 16:14 on 1 January, to about 17:20. The agents have been told: no suites, chains or containers while the file `local/quiet` exists. To do: delete it when that session says that it is done, or at 17:20 if it has not asked for more. From then on all critics together run at most 14 processes at a time, `for-all` 5 (the developer allows the whole computer; beyond that limits of time fail by chance).
+- **WSL is to be left alone** until the session `read-page` writes that its pass has ended (about 17:50 on 1 January; ask it at 18:10 if it has not written). Then delete the file `local/quiet`, for which the agents wait before they start anything in WSL. Windows is free since 16:58; the developer is at the computer with a game, so the critics together run at most 8 processes there and `for-all` 4, all below normal priority (`local/fast.py`). When the developer is away again, 14 and 5.
 - When no test is running any more: take the leftovers of broken-off tests out of the registry, the keys `HKCU\Software\sr-test-*`, each by its exact name.
 - Rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md` and `local/test-in-wsl.sh`.
