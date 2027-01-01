@@ -493,8 +493,13 @@ asked_for() {   # asked_for AT_ONCE [OPTION…]: takes them into $T
         awk -v w="$WEB" '{ printf "url = \"%s%s\"\noutput = \"%s\"\n", w, $1, $2 }' "$T/list" > "$T/config"
         (cd "$T" && fetch --max-time 300 $TOGETHER "$at_once" "$@" -w "$ANSWER%{exitcode}\n" -K config 2>/dev/null)
     else
-        (cd "$T" && while read -r ask_at ask_into <&9; do
-            said=$(fetch --max-time 300 "$@" -o "$ask_into" -w "$ANSWER" "$WEB$ask_at" 2>/dev/null); echo "$said$?"
+        # A host that has let three in a row go unmet (6, 7: not found, refused; 28: too long) is not waited for with the rest of them.
+        (cd "$T" && unmet=0 met_at= && while read -r ask_at ask_into <&9; do
+            [ "${ask_at%%/*}" = "$met_at" ] || unmet=0 met_at=${ask_at%%/*}
+            [ $unmet -lt 3 ] || { echo "000|$ask_into|||||7"; continue; }
+            said=$(fetch --max-time 300 "$@" -o "$ask_into" -w "$ANSWER" "$WEB$ask_at" 2>/dev/null); broke=$?
+            case $broke in 6|7|28) unmet=$((unmet + 1)) ;; *) unmet=0 ;; esac
+            echo "$said$broke"
         done 9< list)
     fi
 }
@@ -606,8 +611,7 @@ renamed() { was=$repo; about && [ "$repo" != "$was" ]; }
 # cut_short: GitHub had too many files to name them all, those in FILE are only a part; it returns 2 then.
 list() {   # list COMMIT FOLDER FILE
     cut_short= whole=$T/tree.$(printf %s "$host/$repo@$1" | tr / _)
-    # What has been asked for in this start is not asked for again: a list may have tens of megabytes. Of HEAD only while it is the same.
-    [ "$1" != HEAD ] || [ "$(cat "$whole.of" 2>/dev/null)" = "$commit" ] || { rm -f "${whole:?}" "${whole:?}".*; echo "$commit" > "$whole.of"; }
+    # What has been asked for in this start is not asked for again: a list may have tens of megabytes. Those of HEAD: see moment.
     list_cache=$whole; [ -z "$2" ] || list_cache=$whole.in.$(printf %s "$2" | $SHA1 | cut -c1-40)
     if [ -s "$whole" ]; then
         awk -v d="$2" '{ p = substr($0, 49) } d == "" { print; next } index(p, d "/") == 1 { print substr($0, 1, 48) substr(p, length(d) + 2) }' "$whole" > "$3"
@@ -643,15 +647,16 @@ moment() {   # moment FOLDER FILE; answers as list does
     for try in 1 2 3; do
         refs || return $?
         at=$commit tree=$T/tree.$(printf %s "$host/$repo@HEAD" | tr / _) fetched=
+        # What was listed when HEAD was another commit is thrown away.
+        [ "$(cat "$tree.of" 2>/dev/null)" = "$at" ] || { rm -f "${tree:?}" "${tree:?}".*; echo "$at" > "$tree.of"; }
         # For many skills at once the whole repository is asked for: one request serves all that it has.
-        [ -z "$patient" ] || [ "$host" != github.com ] || [ -z "$1" ] || [ -f "$tree.big" ] || [ "$(cat "$tree.of" 2>/dev/null)" = "$at" ] ||
-            list HEAD '' "$T/all" || : > "$tree.big"
+        [ -z "$patient" ] || [ "$host" != github.com ] || [ -z "$1" ] || [ -f "$tree.big" ] || [ -s "$tree" ] || list HEAD '' "$T/all" || : > "$tree.big"
         list HEAD "$1" "$2"; listed=$?
         # Was the author pushing while it was asked for?
         [ -z "$fetched" ] || { [ $listed != 2 ] && refs || return 2; }
         [ "$commit" != "$at" ] || { [ ! -s "$tree" ] || echo "$at $host $repo" > "$tree.at"; return $listed; }
     done
-    rm -f "${tree:?}"; return 2
+    rm -f "${tree:?}" "${tree:?}".*; return 2
 }
 current() {   # the same of the very repository that was chosen, whatever its name is now. 3: it is gone
     about known; case $? in 1) return 3 ;; 2) return 2 ;; esac
@@ -1076,7 +1081,7 @@ had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 2: n
             # Left out, as GitLab's search is; but not one that SKILL.md links to, or that is known to have the file.
             ! grep -qixF "$host $u" "$T/by.link" "$T/by.hand" || hush "$(grep -F " $host $u" "$T/found" | R=$u awk '$8 == ENVIRON["R"]')"; limit=
         done < "$T/refused"
-        # One that keeps its files under SHA-256 answers with nothing and cannot have the file: it is left out, like one that is not there.
+        # One that keeps its files under SHA-256 answers with nothing: it cannot be asked for a hash of ours. Left out, as one that is not there.
         grep '^001' "$T/codes" | while read -r _ _ u; do ! other_format "${u%.git/*}" || echo "${u%.git/git-upload-pack}"; done > "$T/sha256"
         awk 'FILENAME == ARGV[1] { not_ours[$0]; next }
             FILENAME == ARGV[2] { if ($1 !~ /^[24]/) { sub(/\.git\/git-upload-pack$/, "", $3); if (!($3 in not_ours)) no[$3] = 1 } next }
@@ -1758,14 +1763,19 @@ find_now() {   # where is the skill of the state at hand now? Sets there, $T/now
 }
 # It was gone at the last look and nothing new has been pushed: is its SKILL.md there after all? A look that was wrong must not stand until
 # the next push. Asking for a file's headers is not counted.
-back() { [ -n "$gone" ] && web "$T/page" "$(raw "$commit" "${there:+$there/}SKILL.md")" -I; }
+back() {   # 0: it is, 1: it is not, or there is nothing to look for, 2: no answer
+    [ -n "$gone" ] && [ -n "$commit" ] && [ "$commit" = "$head" ] || return 1
+    web "$T/page" "$(raw "$commit" "${there:+$there/}SKILL.md")" -I && return 0
+    case $code in 0*|5??|403|429) return 2 ;; *) return 1 ;; esac
+}
 learn() {   # asks what is new. 2: no answer
     error=
     refs; case $? in 1) commit= ;; 2) return 2 ;; esac
+    back; behind=$?; [ $behind != 2 ] || return 2
     entry=$touched at_first=$commit; [ "$commit" = "$head" ] || touch_of
     if [ -n "$entry" ] && [ "$entry" = "$touched" ] && ! due; then   # whatever was pushed, it was not this skill
         head=$commit; if [ -n "$waiting" ]; then waiting_at=$commit; else version_at=$commit; fi
-    elif [ -z "$commit" ] || [ "$commit" != "$head" ] || due || back; then
+    elif [ -z "$commit" ] || [ "$commit" != "$head" ] || due || [ $behind = 0 ]; then
         find_now || return 2
         head=$commit touched=
         [ -n "$gone" ] || [ "$commit" != "$at_first" ] || touched=$entry

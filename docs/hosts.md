@@ -22,8 +22,8 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
 - **One question or many** (`web`, `many`; `Send-One`, `Send-Many`). Half an answer counts as none: `many` deletes what broke off, and
   `unanswered` names whatever got neither 200 nor 404. Whoever calls `many` looks there. What got no answer, or 500 and more, is asked once
   more after two seconds, and then perhaps by a proxy (below). A refusal (403, 429) is not repeated. Only `run` begins the whole check anew,
-  and only the search repeats a question by itself: where a person has asked for many skills (`patient`), it waits 61 seconds after
-  GitHub has refused one and asks once more.
+  and only the search repeats a question by itself: where a person has asked for many skills (`patient`), it waits 61 seconds after a
+  search has been refused, that of GitLab apart, and asks once more.
 - **An answer with another thing than was asked for is no answer** (`shaped`; `Test-Shape`). A network that wants a login answers everything
   with its page, and code 200. So no 200 that is a web page counts, and each answer but a file has a form that is looked for in it: also where
   there is nothing to tell, for an empty list is a "no" only in the host's form. The code of such an answer is 001 (1 in the twin). A new
@@ -71,8 +71,8 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
   last commit that touched the folder. Only the same entry as last time ends the check; anything else, no answer too, goes the long way. The
   feed is asked at the commit, not at the branch, so it cannot lag behind.
 - **A skill that is gone** (`back`). The state's `gone` may be wrong, by a fault of the host's for a moment, and nothing would be looked at
-  until the next push. So each day its SKILL.md is asked for, by its headers, which is not counted. A repository that is gone costs one
-  counted question a day (`about`).
+  until the next push. So each day its SKILL.md is asked for, by its headers, which is not counted; no answer to that is no answer of the
+  day. A repository that is gone costs one counted question a day (`about`).
 - **Where is the skill now?** (`find_now`). For the daily check and for `install` (`deleted`) it alone says where the skill of a state is
   now, or why it is nowhere (`gone`). It asks by `current`, not by `moment`: the name may be somebody else's by now.
 - **Which folder of a repository is the skill's?** (`ranked`). One ranking of all SKILL.md of a list answers it everywhere: the folder that

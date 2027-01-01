@@ -5481,6 +5481,10 @@ def a_skill_that_is_there_after_all():
     r.push({f'skills/demo/{f}': None for f in [*V1, 'new.txt']})
     h.daily()
     check('(removed)', 'removed' in h.state()['gone'], h.state())
+    world.instead = lambda a: (503, b'') if a.startswith('raw.githubusercontent.com/maker/') else None
+    h.daily()
+    check('no answer to the look at a removed skill is said, and the day is not done', 'did not answer' in h.state()['error'], h.state())
+    world.instead = None
     world.asked.clear()
     h.daily()
     asked = [a for a in world.asked if NAME not in a]
@@ -5605,12 +5609,23 @@ def an_old_curl():
     world.names['github.com', 'maker/skills'].push(under('skills/demo', V2), ago=5)
     h.daily()
     check('and the version comes', h.has(AGENTS, LATER), (h.out, h.state()))
+    # A host that cannot be reached: with one question after another, each would wait for itself
+    h = world_of(); author().push(under('skills/demo', {f'f{i}.txt': str(i) for i in range(12)}), ago=50)
+    old = h.path('old-curl')
+    old.mkdir()
+    old_curl(old)
+    log = h.path('raw')
+    (old / 'curl').write_text((old / 'curl').read_text().replace('case " $* " in', f'case " $* " in *raw.githubusercontent.com/*/f*.txt*) echo x >> {shlex.quote(str(log))}; exit 7 ;;', 1))
+    h.also = {'PATH': f'{old}:{WORK / "bin"}:{PATH}'}
+    h.do('enable', PAGE)
+    tried = len(log.read_text().split()) if log.exists() else 0
+    check(f'a host that cannot be reached is not waited for with every question ({tried})', h.code == 1 and 'did not answer' in h.out and 0 < tried <= 6 and h.has(AGENTS, V1), h.out)
 
 
 @scenario
 def a_proxy_of_windows():
     """.NET goes by the proxy of the system's settings, so nothing of a terminal is needed. Only on GitHub's machines: it is the user's own setting that is changed."""
-    if not WINDOWS or not os.environ.get('CI'):
+    if not WINDOWS or not os.environ.get('GITHUB_ACTIONS'):
         return
     import winreg
     script = WORK / 'behind' / SCRIPT.name
@@ -6681,6 +6696,17 @@ def from_the_web():
             h.do('uninstall')
         p = subprocess.run([*POWERSHELL, f'& ([scriptblock]::Create((irm {address}))) enable no-such'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
         check('a refusal gives a code without -Command too', p.returncode == 1, p)
+        # The program is downloaded a second time, to be put into its folder: that question is asked like any other
+        for lost, what, good in (lambda n: n == 2, 'gets no answer once: asked once more, and all goes on', True), (lambda n: n > 1, 'gets none at all: it is said', False):
+            h, got = Home(), []
+            two_versions(5)
+            world.repo(f'Elexort/{NAME}', {SCRIPT.name: program().read_bytes()}, id=OWN_ID)
+            h.put(AGENTS, V1)
+            world.instead = lambda a: (503, b'') if a.endswith(f'main/{SCRIPT.name}') and (got.append(a) or lost(len(got))) else None
+            p = subprocess.run([*POWERSHELL, f'& ([scriptblock]::Create((irm {address}))) enable {PAGE}'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+            out = (p.stdout + p.stderr).decode('utf-8', 'replace')
+            check(f'the second download {what}', (h.state() is not None and p.returncode == 0) if good else (not h.state() and 'could not be downloaded once more. Nothing was installed.' in out), out)
+            world.instead = None
     else:
         text = program().read_text()
         for part in (0.3, 0.8, 0.999):

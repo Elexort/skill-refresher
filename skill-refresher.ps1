@@ -620,11 +620,7 @@ function Test-Renamed { $was = $X.repo; (Get-About) -and $X.repo -cne $was }
 function Get-List($Commit, $Folder) {
     $G.Cut = $null
     $key = "$($X.host)/$($X.repo)@$Commit"
-    # What has been asked for in this start is not asked for again: a list may have tens of megabytes. Of HEAD only while it is the same.
-    if ($Commit -eq 'HEAD' -and $G.ListsOf[$key] -ne $X.Commit) {
-        $G.ListsOf[$key] = $X.Commit; $G.Trees.Remove($key)
-        foreach ($k in @($G.Lists.Keys)) { if ($k.StartsWith("$key|", 'Ordinal')) { $G.Lists.Remove($k) } }
-    }
+    # What has been asked for in this start is not asked for again: a list may have tens of megabytes. Those of HEAD: see Get-Moment.
     if ($G.Trees.ContainsKey($key)) {
         $all = $G.Trees[$key]
         if ($Folder) {
@@ -678,6 +674,11 @@ function Get-Moment($Folder) {   # answers as Get-List does
     foreach ($i in 1..3) {
         if (-not (Get-Refs)) { if ($G.Code -in 401, 404) { return , @() } else { return $null } }
         $at = $X.Commit; $G.Fetched = $false
+        # What was listed when HEAD was another commit is thrown away.
+        if ($G.ListsOf[$key] -ne $at) {
+            $G.ListsOf[$key] = $at; $G.Trees.Remove($key)
+            foreach ($k in @($G.Lists.Keys)) { if ($k.StartsWith("$key|", 'Ordinal')) { $G.Lists.Remove($k) } }
+        }
         # For many skills at once the whole repository is asked for: one request serves all that it has.
         if ($G.Patient -and $Folder -and $X.host -eq 'github.com' -and -not $G.Big[$key] -and $null -eq (Get-List 'HEAD' '')) { $G.Big[$key] = 1 }
         $list = Get-List 'HEAD' $Folder
@@ -685,7 +686,7 @@ function Get-Moment($Folder) {   # answers as Get-List does
         if ($G.Fetched -and ($null -eq $list -or -not (Get-Refs))) { return $null }
         if ($X.Commit -eq $at) { $G.TreeAt[$key] = $at; return , $list }
     }
-    $G.Trees.Remove($key)
+    $G.Trees.Remove($key); $G.ListsOf.Remove($key)
     $null
 }
 function Get-Version($List) { Get-Sha $Utf8.GetBytes((@($List | ForEach-Object { "$($_.Mode) $($_.Hash) $($_.File)`n" }) -join '')) }
@@ -1169,7 +1170,7 @@ function Get-Holders($Found) {   # which of them have a file that is wanted? $nu
         for ($i = 0; $i -lt $a.Count; $i++) {
             $one = @($Found)[$i]; $c = $a[$i].Code; $of = "$($one.host)/$($one.repo)"
             if ($c -eq 200) { if ($Latin.GetString($a[$i].Bytes, 0, [Math]::Min(64, $a[$i].Bytes.Length)) -cmatch 'PACK') { $yes[$of] = 1 } }
-            # One that keeps its files under SHA-256 answers with nothing and cannot have the file: it is left out, like one that is not there.
+            # One that keeps its files under SHA-256 answers with nothing: it cannot be asked for a hash of ours. Left out, as one that is not there.
             elseif ($c -eq 1 -and (Test-OtherFormat $of)) { }
             elseif ($c -lt 400 -or $c -ge 500) { $still += $one }
             elseif ($c -eq 429 -or -not (Test-NoRepository $of)) {
@@ -1927,15 +1928,21 @@ function Find-Now {   # the files of the skill of the state at hand, where it is
 }
 # It was gone at the last look and nothing new has been pushed: is its SKILL.md there after all? A look that was wrong must not stand until
 # the next push. Asking for a file's headers is not counted.
-function Test-Back { $X.gone -and (Send-Many (Get-Raw $X.Commit (Get-FileIn $X.there)) -Method HEAD).Code -eq 200 }
+function Test-Back {   # $null: no answer
+    if (-not ($X.gone -and $X.Commit -and $X.Commit -ceq $X.head)) { return $false }
+    $code = (Send-Many (Get-Raw $X.Commit (Get-FileIn $X.there)) -Method HEAD).Code
+    if ($code -le 1 -or $code -ge 500 -or $code -in 403, 429) { return $null }
+    $code -eq 200
+}
 function Update-Knowledge {   # asks what is new. $false: no answer
     $X.error = ''
     if (-not (Get-Refs)) { if ($G.Code -in 401, 404) { $X.Commit = '' } else { return $false } }
+    $behind = Test-Back; if ($null -eq $behind) { return $false }
     $first = $X.Commit; $touch = if ($first -eq $X.head) { $X.touched } else { Get-Touch }
     if ($touch -and $touch -eq $X.touched -and -not (Test-Due)) {   # whatever was pushed, it was not this skill
         $X.head = $X.Commit; if ($X.waiting) { $X.waiting_at = $X.Commit } else { $X.version_at = $X.Commit }
     }
-    elseif (-not $X.Commit -or $X.Commit -ne $X.head -or (Test-Due) -or (Test-Back)) {
+    elseif (-not $X.Commit -or $X.Commit -ne $X.head -or (Test-Due) -or $behind) {
         $was = $X.there; $list = Find-Now; if ($null -eq $list) { return $false }
         $X.touched = if ($X.gone -or $X.Commit -ne $first -or $X.there -cne $was -or -not (Test-Skill $list)) { '' } else { $touch }
         $X.head = $X.Commit
