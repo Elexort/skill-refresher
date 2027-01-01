@@ -132,6 +132,8 @@ The scheduler starts `run <skill>` at login and at noon.
   answer, mostly `$null`: `-not` takes it for a no too, so ask `$null -eq`.
 - The sh of macOS is bash 3.2: in `$( )` a pattern of `case` needs its opening bracket, or its end passes for that of `$( )`
   (`tests/names.py`). `docs/testing.md` says how to try the script with that shell.
+- Behind a `|` in the sh script stands nothing that may leave before it has read all: `any_line` in place of `grep -q`, `first_line` in place of `head`. Else, where
+  SIGPIPE is ignored, the shell complains on the screen (`tests/names.py`).
 - Work on another skill begins with `take_up`: it also forgets what a person has agreed to for the one before.
 - A test compares the texts of both scripts; `ONLY_SH` and `ONLY_PS` in `tests/test.py` name those that only one has.
 - The whole script is one block, so that half a download does nothing. In `irm | iex` it runs inside the user's own session: no `exit`, no

@@ -5387,6 +5387,21 @@ def news(h, r):
 
 
 @scenario
+def nobody_complains_of_a_broken_pipe():
+    """Where SIGPIPE is ignored, as by GitHub's runner and by Python, whoever writes to one that has left is told so, and says it."""
+    if WINDOWS:
+        return
+    h, r = Home(), two_versions(None)
+    for folder in AGENTS, CLAUDE, '.trae/skills', '.qoderwork/skills', '.openclaw/skills':
+        h.put(folder, V1)
+    for args in ('enable', PAGE), ('status',), ('install', PAGE, 'universal', 'Claude', 'Code'), ('run', 'demo'), ('status',), ('enable', '--all'), ('disable', 'demo'), ('uninstall',):
+        if args[0] == 'run':
+            r.push(under('skills/demo', V2), ago=5); world.later(1); h.edit(day='2000-01-01')
+        p = subprocess.run(h.cmd(*args), env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True, text=True, start_new_session=True, restore_signals=False)
+        check(f'{args[0]} says nothing but its answer', p.returncode == 0 and p.stderr == '', p)
+
+
+@scenario
 def through_a_proxy():
     """The daily start does not have the variables of the terminal. Windows needs none: .NET goes by the system's settings."""
     if WINDOWS:
@@ -7822,6 +7837,10 @@ def both_scripts():
     here, there = names.said(sh), names.said(ps)
     check('they say the same to people, but for what is true of one system only', here - there == ONLY_SH and there - here == ONLY_PS and len(here & there) > 250,
           f'only in the sh script, or no more: {sorted((here - there) ^ ONLY_SH)}; only in the .ps1, or no more: {sorted((there - here) ^ ONLY_PS)}')
+    check('what stands behind a | in the sh script reads to the end', not list(names.leaving(sh)), list(names.leaving(sh)))
+    for line in 'x | grep -qx 1', 'x | head -n 1', 'x | cmp -s - y', "x | awk '{ print; exit }'", 'x | while read -r d; do [ -e "$d" ] || break; done':
+        check(f'and that check finds {line}', len(list(names.leaving(line + "\n"))) == 1, list(names.leaving(line + "\n")))
+    check('and nothing else', not list(names.leaving("x || grep -q 1 y\nx | grep -c 1\nhead -n 1 y\nx | awk '{ n++ } END { exit !n }'\nx | while read -r d; do echo 1; done; exit\n")))
     check('no file is given to curl to be sent: guards of a computer take that for theft', '--data-binary "$asks_git"' in sh and not re.search(r'--(data[\w-]*|form|upload-file) +"?@', re.sub(r'(?m)^ *#.*', '', sh)))
     twice = [f for s, one in ((sh, r'(?m)^(\w+)\(\)'), (ps, r'(?m)^function ([\w-]+)')) for f, n in collections.Counter(re.findall(one, s)).items() if n > 1]
     check('no function is there twice', not twice, twice)

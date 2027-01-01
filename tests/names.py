@@ -13,6 +13,9 @@ Its awk takes no comparison in a print but between brackets, for there a > is wh
 
 wide finds the lines that are too long to be read.
 
+leaving finds what stands behind a | in sh and may leave before it has read all: grep -q, head, cmp, an awk with an exit, a loop with a break or an exit.
+Whoever still writes to it complains, where SIGPIPE is ignored.
+
 past finds what writes to the screen by a way of its own: whatever the dialogue has not counted spoils the erasing of the question before. A plain
 echo in sh it cannot tell from one whose words are caught: that one spoils the screens that terminal.py looks at."""
 import re
@@ -124,6 +127,23 @@ def kept(text):
 def unopened(text):
     for at in read(text)[2]:
         yield f'line {text.count(chr(10), 0, at) + 1}: {text[text.rfind(chr(10), 0, at) + 1:at + 1].strip()}'
+
+
+def leaving(text):
+    whole = read(text)[0]
+    for m in re.finditer(r'(?<!\|)\|(?!\|)\s*(?:(grep -\w*q|head\b|cmp\b)|(?:\w+=\S+\s+)*(awk)\b|(?:\{\s*\w+=;\s*)?(while)\b)', whole):
+        at, left = m.start(), bool(m[1])
+        if m[2]:   # one at its END does no harm: by then it has read all
+            left = bool(re.search(r'\bexit\b', text[at:text.index('\n', at)].split('END')[0]))
+        elif m[3]:
+            depth = 0
+            for w in re.finditer(r'\b(while|until|for (?=\w+(?: in\b|; *do))|done)', whole[at:]):
+                depth += -1 if w[1] == 'done' else 1
+                if not depth:
+                    left = bool(re.search(r'\b(break|return|exit)\b', whole[at:at + w.start()]))
+                    break
+        if left:
+            yield f'line {text.count(chr(10), 0, at) + 1}: {text[at:text.index(chr(10), at)][:80]}'
 
 
 def compared(text):
