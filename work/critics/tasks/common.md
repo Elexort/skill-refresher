@@ -8,9 +8,9 @@ You are independent: do not read what other critics have written (`work/critics/
 
 A background helper that keeps the "skills" of AI agents (folders with a `SKILL.md`) up to date in the folders of every agent program. Two scripts that are to do the same: `skill-refresher.sh` (macOS, Linux; POSIX sh) and `skill-refresher.ps1` (Windows; PowerShell 5.1). People start it by a command from the web, choose in a dialogue or by commands; then the system's scheduler starts it once a day for each skill.
 
-- **What you look at:** version 0.8.1 as it is about to be: the worktree `~/source/repos/skr-critics` (branch `critics`). Read there, do not write there. Anything you run, you run in a copy: `python -X utf8 local/critics/tools/take.py <folder that does not exist yet>`, from the main checkout `~/source/repos/skilldir-refresh`, makes one.
-- `README.md` there is what users are promised, and the exact description of behaviour. `ARCHITECTURE.md`: the parts and the mechanisms. `CLAUDE.md`: the rules and the map of `docs/`. `docs/testing.md`: how to try things, and the traps. If you were given these files at your start, those were the versions of another branch: a few lines differ.
-- **Do not judge one place:** how PowerShell is started (`-ExecutionPolicy Bypass` or `RemoteSigned`: the task in the scheduler, the starters). Somebody is changing it at this moment.
+- **What you look at:** version 0.8.1, finished but for what the critics find: the worktree `~/source/repos/skr-critics` (branch `critics`). Read there, do not write there. Anything you run, you run in a copy: `python -X utf8 local/critics/tools/take.py <folder that does not exist yet>`, from the main checkout `~/source/repos/skilldir-refresh`, makes one.
+- `README.md` there is what users are promised, and the exact description of behaviour. `ARCHITECTURE.md`: the parts and the mechanisms. `CLAUDE.md`: the rules and the map of `docs/`. `docs/testing.md`: how to try things, and the traps.
+- Being changed elsewhere at this moment, so no findings on it: the flag for all programs in `install` becomes `--for-all` (`--all` then means all skills everywhere), and the text of `skills/skill-refresher/SKILL.md`.
 
 ## The one thing that must not happen
 
@@ -42,10 +42,11 @@ finally: t.clean()
 
 ## Limits
 
-- The computer is shared with four other critics, two or three other agents and the person who works at it. At most 4 processes of your own at a time; no long run that brings nothing. No windows on the screen, no sounds. Nothing installed on this computer (in WSL neither; `podman` is there, and images may be fetched only if your task speaks of containers).
+- The computer is shared with four other critics, two or three other agents and the person who works at it, with a program in the foreground that must not stutter. All critics together have 8 processes at a time, Windows and WSL counted together: **so one run of yours at a time, without `--together`, or two if they are short**; no whole suite unless your task says so, no long run that brings nothing. On Windows each run is started by `python -X utf8 <main checkout>/local/fast.py …` (below normal priority). If the file `local/quiet` appears in the main checkout, no runs in WSL until it is gone. Whatever fails by a limit of time on the busy computer is repeated alone before it counts. No windows on the screen, no sounds. Nothing installed on this computer (in WSL neither; `podman` is there, and images may be fetched only if your task speaks of containers).
 - Delete nothing that you have not made. Your temporary files go into a folder of your own, named in your prompt, and are deleted by their exact paths when you have finished. What the tests leave behind after a break-off is called `sr-…` in the temporary folder: others have such folders too, delete only yours.
 - **The real git hosts** (GitHub, GitLab, Codeberg, skills.sh) are not asked from this computer: their allowance belongs to the developer. What your task says otherwise goes.
 - **GitHub's machines** only if your task says so, and by `github.md` beside this file.
+- Nobody outside is written to about anything that is found (makers of other programs, hosts, rules), and no proposal to do so: the developer's word.
 - Searching the web and reading pages is allowed where your task needs it. Never put anything about this project or its people into a question.
 - In the main checkout (`~/source/repos/skilldir-refresh`) you write only the file that your prompt names, and `local/critics/` where your task says so. You do not commit: that is done for you. In the worktree nothing at all.
 - You may start agents of your own where that is the better deal, on a model not stronger than yours, two at a time at most, with the section "The one thing that must not happen" in their task word for word.
