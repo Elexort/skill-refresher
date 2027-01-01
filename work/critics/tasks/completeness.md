@@ -1,0 +1,12 @@
+# View: completeness (letter M) → `work/critics/completeness.md`
+
+What is missing in this program, and what is superfluous, for three kinds of people: somebody who has had it for a month; the author of a skill; an agent that acts for its user?
+
+1. First from the program itself: read README, `skills/skill-refresher/SKILL.md`, play through the dialogue and the commands in made-up homes (`tests/demo.py`), and think the month through: new computer, new program installed, a skill renamed, one wanted only in one program, a bad update, a skill from a colleague's private repository, several computers, a question "what has changed this week?", leaving for another tool, a machine without a person (a server, a container), an author who wants to know whether it works for their skill. What does one want to do and cannot? What is there that nobody would use?
+2. Then from comparable things: updaters of systems (unattended-upgrades, dnf-automatic, Homebrew's autoupdate, winget and its helpers, snap, flatpak), of editors and browsers (VS Code's extensions, Chrome's), of packages (Dependabot and Renovate with their cooldowns, pnpm's `minimumReleaseAge`, npm, pipx, cargo-binstall), other tools for skills and for dotfiles. What have they that is not here; and **does anybody really miss it there**: issues, questions, discussions, with the address and the number of voices? Word the searches so that they do not ask for an answer of one kind.
+   `work/release/competitors/competitors.md` in the main checkout is the state of 31 December 2026 about tools for skills; do not do it again, only look whether something in it has been overlooked.
+3. `ROADMAP.md` of the branch `next` (main checkout) says what is planned. `work/release/completeness/report.md` there is an earlier look at the same question: read it only when your own list stands, and then say what of it was not taken up and whether it should be.
+
+For each thing: who needs it and when, how you know (seen in the run / the address), what it would cost (in the program, in what people have to understand, in risk), what would happen without it, and your word: now (0.8.x), when somebody asks, never. Also what should go.
+The program is small on purpose and must never bother anyone: what is added has to earn its place. In place of the findings' "Came / Should" use these points; the weight is how much it is missed.
+Reading issues by `gh` (the developer's login): at most some 60 questions in all.
