@@ -10,7 +10,7 @@ GitHub's run 53103209068 on all systems, README's commands with Windows Defender
 - `proxy`: an agent (Opus) in charge since 1 January, 11:20, in the worktree `C:/…/source/repos/skr-proxy`, branch `proxy`. Brief: `work/proxy/brief.md`, and what was found out about asking a shell beside it. The sh script only. It pushes its own branch; merging is the lead's.
   Given to it besides at 12:47, from the report on antiviruses: the question to the git host stands in curl's command and not in a file, and no "Broken pipe" where SIGPIPE is ignored.
 
-- `critics`: an agent (Opus) in charge since 1 January, about 14:00, in the worktree `~/source/repos/skr-critics`, branch `critics` (`next` with both branches of 0.8.1 merged as they were at 13:50). Brief: `work/critics/brief.md`; it ends with `report.md` beside it. What could be used against somebody it writes into `local/critics/security.md`. When `proxy` and `after-antiviruses` are finished and merged into `next`: tell it, it takes them in.
+- `critics`: an agent (Opus) in charge since 1 January, 13:45, in the worktree `~/source/repos/skr-critics`, branch `critics` (`next` with both branches of 0.8.1 merged as they were at 13:50). Brief: `work/critics/brief.md`; it ends with `report.md` beside it. What could be used against somebody it writes into `local/critics/security.md`. When `proxy` and `after-antiviruses` are finished and merged into `next`: tell it, it takes them in.
 
 ## With the developer
 
