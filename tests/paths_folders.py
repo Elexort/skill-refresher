@@ -6,10 +6,10 @@ What can lie there is the functions of Folders beginning with lay_, with a blank
 Whatever the person had and the program replaces has to lie in the folder for temporary files, whole, and the note in the skill's folder has to say so: Case.moved, for both parts. "temp on another disk" puts that folder elsewhere, "temp refuses" forbids it, "temp cleared" empties it.
 What else has to come of a step is worked out in Folders.may from README and the decisions, not from the script.
 """
-import hashlib, json, os, random, re, shutil, signal, subprocess, threading, time
+import hashlib, json, os, pathlib, random, re, shutil, signal, subprocess, threading, time
 import paths, test
 from paths import Case, Place, called, data, is_link
-from test import AGENTS, CLAUDE, CODEX, ME, WINDOWS, WORK, link, md, world
+from test import AGENTS, CLAUDE, CODEX, ME, WINDOWS, WORK, by_gh, link, md, world
 from hosts import git as at_host, wipe
 
 NAMES = {'shared': (AGENTS, 'demo'), 'claude': (CLAUDE, 'demo'), 'codex': (CODEX, 'demo'), 'second': (AGENTS, 'second')}
@@ -191,7 +191,7 @@ class Folders(Case):
         self.h = h = Place()
         if Place.lines:
             Place.lines.write_text('')
-        self.slots, self.lies = {}, {}
+        self.slots, self.lies, self.before_gh = {}, {}, {}   # before_gh: {what `gh skill` has made of a SKILL.md: the author's}
         for part in self.kind.split(', '):
             first, _, rest = part.partition(' ')
             place, kind = (first, rest) if first in NAMES and rest else ('shared', part)
@@ -459,7 +459,9 @@ class Folders(Case):
         self.lay_old()
         p = self.at / 'SKILL.md'
         tree = at_host(self.r.dir, 'rev-parse', f'{self.pushed["ours"][0]}:{self.under.rstrip("/")}').strip()
-        p.write_bytes(p.read_bytes().replace(b'---\n', f'---\nmetadata:\n    github-path: skills/demo\n    github-ref: refs/heads/main\n    github-repo: https://github.com/maker/skills\n    github-tree-sha: {tree}\n'.encode(), 1))
+        its = by_gh(p.read_text(encoding='utf-8'), 'maker/skills', 'skills/demo', tree).encode()
+        self.before_gh[its] = p.read_bytes()
+        p.write_bytes(its)
 
     def lay_old_with_linked_part(self):
         """one of its folders is a link to a folder outside"""
@@ -909,6 +911,68 @@ class Folders(Case):
         self.write(self.versions['ours'][-2][0])
         self.beside = self.outside()
 
+    def old_put_back(self):
+        """Something else, git or a backup, puts the version before the one that lies there back, wherever the skill is updated; what the person has edited is not in its way"""
+        self.put_there(lambda n: n - 1)
+
+    def newest_from_elsewhere(self):
+        """something else, an installer or another computer, brings the author's newest version, though it still waits here"""
+        self.put_there(lambda n: len(self.versions['ours']))
+
+    def put_there(self, which):
+        done = set()
+        for place, d in self.slots.items():
+            real, here = os.path.realpath(d), self.snapshot()[place]
+            _, who, n, _ = self.told(place, here)
+            if place == 'second' or real in done or not self.h.state() or not self.is_kept(place, self.h.state(), 'ours') or who != 'ours' or b'a line of mine' in here[-1].get('SKILL.md', b'') and not (d / '.git').exists():
+                continue
+            done.add(real)
+            to = which(n)
+            if to in (0, n):
+                continue
+            if (d / '.git').exists():
+                self.git('fetch', '-q', f'{world.web}github.com/{self.r.name}.git', self.r.main, where=d, ok=False)
+                self.git('reset', '-q', '--keep', self.pushed['ours'][to - 1], where=d, ok=False)
+                continue
+            for k, v in self.versions['ours'][n - 1][0].items():
+                if (d / k).is_file() and self.before_gh.get((d / k).read_bytes(), (d / k).read_bytes()) == data(v):
+                    (d / k).unlink()
+            for k in sorted({k.rpartition('/')[0] for k in self.versions['ours'][n - 1][0]} - {''}, reverse=True):
+                if (d / k).is_dir() and not os.listdir(d / k):
+                    (d / k).rmdir()
+            self.write({k: v for k, v in self.versions['ours'][to - 1][0].items() if not os.path.lexists(d / k) and not any((d / p).is_file() for p in map(str, pathlib.PurePosixPath(k).parents))}, d)
+        self.beside = self.outside()
+        if done and not self.after_break and not self.h.no_git:
+            self.h.do('status')
+            self.stands('something else', self.snapshot(), self.clean(self.h.out), '')
+
+    def stands(self, name, after, status, said):
+        """The installed version by its own list: `status` calls nothing up to date that is not so, a check leaves nothing there as in an older version, and a later one stays until the wait is over"""
+        state = self.h.state()
+        if not state or not state['version'] or state['repo'] != self.ours_name:
+            return
+        files = {k: h for _, h, k in (x.split(' ', 2) for x in state['file'])}
+        blob = lambda v: hashlib.sha1(b'blob %d\0' % len(v) + v).hexdigest()
+        of = lambda tree: {k: blob(v) for k, v in tree.items() if isinstance(v, bytes)}
+        versions = [{k: blob(data(v)) for k, v in x[0].items()} for x in self.versions['ours']]
+        at = versions.index(files) if files in versions else None
+        for place, a in after.items():
+            here = os.path.normcase(os.path.realpath(self.slots[place]))
+            if place == 'second' or 'SKILL.md' not in a[-1] or not any(f == here and word == 'ok' for word, f in self.dirs(state)):
+                continue
+            its = of(a[-1])
+            bad = [k for k, h in files.items() if its.get(k) != h]
+            if bad and 'up to date;' in self.line(status, 'demo'):
+                self.note(f'{name}: says "up to date", but in {place} these are not as in the installed version: {bad}')
+            if at is None or self.gone or self.obstacle or self.refuses or self.muted or self.unfinished(re.sub('a new version waits until', '', status), said):
+                continue
+            n = self.told(place, a)[2]
+            if n and n - 1 > at and versions[n - 1] != files and bad:
+                if 'from a later version than the installed one' not in status:
+                    self.note(f'{name}: in {place} there is the later version {n}, and `status` does not say so')
+            elif name in ('day', 'wait', 'month') and (old := [k for k in {**files, **its} if its.get(k) != files.get(k) and k not in self.touched and any(v.get(k, 0) == its.get(k) for v in versions[:at])]) and (a[0] == 'folder' or n and n - 1 < at) and place not in self.leftover:
+                self.note(f'{name}: {place} still has these as in an older version: {old}')
+
     def puts_unknown_in_claude(self):
         self.place_name, self.at = 'claude', self.slots['claude']
         self.take_away(self.at)
@@ -994,7 +1058,7 @@ class Folders(Case):
 
     def is_theirs(self, k, v):
         known = {data(x) for files in self.all.values() for x in files.values()} | {data(x) for vs in self.versions.values() for files, _ in vs for x in files.values()} | {b'by the fork\n'}
-        return v in known or k == 'SKILL.md' and re.sub(rb'metadata:\n(    .*\n)+', b'', v) in known
+        return self.before_gh.get(v, v) in known
 
     def all_here(self):
         return {v for t in self.snapshot().values() for v in t[-1].values() if isinstance(v, bytes)} | set(self.beside.values())
@@ -1224,7 +1288,7 @@ class Folders(Case):
         """Which version of theirs is there, whole: (number, what is there besides)"""
         for i in reversed(range(len(self.versions[who]))):
             files = {k: data(v) for k, v in self.versions[who][i][0].items()}
-            tree = {k: re.sub(rb'metadata:\n(    .*\n)+', b'', v) if k == 'SKILL.md' else v for k, v in tree.items()}
+            tree = {k: self.before_gh.get(v, v) for k, v in tree.items()}
             if all(tree.get(k) == v or k in self.touched and k in tree for k, v in files.items()):
                 return i + 1, sorted(k for k in tree if k not in files or tree[k] != files[k])
         return None, []
@@ -1347,6 +1411,8 @@ class Folders(Case):
         row['said'], row['status'] = said, status
         if not broken:
             self.true(name, args, before, after, said, code, status, now, was_on['demo'])
+            if not self.after_break:
+                self.stands(name, after, status, said)
         row['lines'] = self.read_lines()
         self.seen.append(row)
 
@@ -1806,14 +1872,15 @@ class Folders(Case):
 
 
 AT_RANDOM = ['adds file', 'edits', 'adds next', 'adds folder next', 'adds extra', 'puts other there']   # not to be changed, or the chains of a seed are others
-WITH_A_SKILL = [*AT_RANDOM, 'edits in folder', 'adds in folder']
+FROM_ELSEWHERE = ['old put back', 'newest from elsewhere']
+WITH_A_SKILL = [*AT_RANDOM, 'edits in folder', 'adds in folder', *FROM_ELSEWHERE]
 
 
-def at_random(n, seed):
+def at_random(n, seed, elsewhere=False):
     """Chains that nobody has thought of: two folders, two to four steps with two sources, half of the commands broken off at a place taken at random (beyond the last one: not at all), some with a host that is silent at one question or from one on, in one chain of five the folder for temporary files on another disk; a last command; settle lets two days pass.
-    Chain i of a seed is always the same, however many are asked for."""
+    Chain i of a seed is always the same, however many are asked for. elsewhere: something else works on the folders too."""
     commands = ['on', 'on by address', 'other by address', 'install', 'install shared', 'install claude', 'install other', 'install other claude', 'off']
-    doings = ['new version', 'new other version', 'days pass', 'day', 'puts mine there', 'clones there', 'deletes folder', *AT_RANDOM]
+    doings = ['new version', 'new other version', 'days pass', 'day', 'puts mine there', 'clones there', 'deletes folder', *AT_RANDOM, *(FROM_ELSEWHERE * 4 if elsewhere else [])]
     chains = []
     for i in range(n):
         r = random.Random(f'{seed} {i}')
@@ -2143,6 +2210,26 @@ BROKEN['turns'] = begun({   # a file of the skill becomes a folder, and a folder
 BROKEN['broken-turns'] = begun({'old': ['on, turns file into folder, comes broken anywhere, day', 'on, turns file into folder, comes, adds in folder, new version, comes broken anywhere, day', 'on, turns file into folder, comes broken anywhere, edits in folder, day']})
 BROKEN['broken-turns-git'] = begun({'its clone with own': [f'git stops halfway, on, turns file into folder, comes broken anywhere, {x}' for x in ('day', 'edits in folder, day', 'adds in folder, day', 'off', 'on by address', 'edits in folder, other by address', 'edits in folder, off', 'new version, comes')]
     + ['git stops halfway, on, turns file into folder, comes, adds in folder, new version, comes broken anywhere, day']})
+PUT_BACK = [f'on, {x}' for x in (   # something else works on the folder: an older version comes back
+    'old put back, day', 'old put back, on', 'old put back, on by address', 'old put back, install', 'old put back, off', 'old put back, uninstall', 'old put back, other by address, take that back', 'old put back, off, on',
+    'edits, old put back, day', 'adds file, old put back, day', 'old put back, edits, day', 'old put back, deletes folder, day', 'old put back, puts other there, day',
+    'new version, comes, old put back, day', 'new version, comes, edits, old put back, day', 'new version, comes, old put back, day, old put back, day', 'new version, comes, old put back, old put back, day', 'changes tool, comes, old put back, day',
+    'new version, old put back, day, wait', 'new version, day, old put back, day, wait', 'new version, day, old put back, wait', 'new version, day, edits, old put back, wait', 'new version, comes, withdrawn, comes, old put back, day',
+    'old put back, removes, day', 'old put back, moves, day', 'old put back, moves and changes, comes', 'old put back, rewrites, comes', 'old put back, repository renamed, day', 'old put back, repository deleted, day', 'old put back, unfit version, day',
+    'old put back, no network, day, network, day', 'old put back, files do not come, day, files come, day', 'old put back, in use, day, set free, day', 'turns file into folder, comes, old put back, day', 'turns file into folder, comes, new version, comes, old put back, day')]
+AHEAD = [f'on, new version, day, newest from elsewhere, {x}' for x in (   # or the one that waits is there before its time
+    'day, wait', 'wait', 'edits, day, wait', 'on, wait', 'on by address, wait', 'install, wait', 'off', 'off, on, day, wait', 'uninstall', 'other by address, take that back', 'again, wait', 'adds file, day, wait', 'puts other there, day, wait',
+    'new version, day, wait', 'day, new version, day, wait', 'new version, newest from elsewhere, day, wait', 'withdrawn, day, wait', 'undone, day, wait', 'withdrawn, day, published again, day, wait', 'removes, day, wait', 'moves, day, wait', 'moves and changes, day, wait',
+    'rewrites, day, wait', 'repository renamed, day, wait', 'repository deleted, day, wait', 'unfit version, day, wait', 'day, old put back, day, wait', 'old put back, day, wait', 'no network, day, network, day, wait', 'in use, wait, set free, day')] + [
+    'on, new version, newest from elsewhere, day, wait', 'on, edits, new version, day, newest from elsewhere, day, wait', 'on, changes tool, day, newest from elsewhere, day, wait', 'on, turns file into folder, day, newest from elsewhere, day, wait',
+    'on, days pass, new version, new version, newest from elsewhere, day, wait', 'on, new version, one day, newest from elsewhere, day, wait']
+BROKEN['elsewhere'] = begun({x: PUT_BACK + AHEAD for x in ('old', 'old with own', 'old, claude old')} | {'old, claude link to shared': PUT_BACK[:10] + AHEAD[:10], 'old by gh': PUT_BACK[:10] + AHEAD[:10], 'old, second old': ['on by all, old put back, day', 'on by all, new version, new second, day, newest from elsewhere, day, wait']})
+BROKEN['elsewhere-git'] = begun({x: PUT_BACK + AHEAD + ['on, old put back, no git, day, git is back, day', 'on, new version, day, newest from elsewhere, no git, day, git is back, wait'] for x in ('its clone', 'its clone with own')}
+    | {x: PUT_BACK[:10] + AHEAD[:10] for x in ('its clone, claude old', 'link to its clone', 'its worktree')})
+BROKEN['broken-elsewhere'] = begun({'old with own': ['on, old put back, day broken anywhere, day', 'on, edits, old put back, day broken anywhere, old put back, day', 'on, new version, comes broken anywhere, old put back, day', 'on, new version, day, newest from elsewhere, wait broken anywhere, day']})
+BROKEN['broken-elsewhere-git'] = begun({'its clone with own': ['on, old put back, day broken anywhere, day', 'on, new version, comes broken anywhere, old put back, day', 'on, new version, day, newest from elsewhere, wait broken anywhere, day']})
+SILENT += begun({'old': ['on, old put back, day silent anywhere, day', 'on, edits, old put back, day silent anywhere, day', 'on, new version, day, newest from elsewhere, edits, day silent anywhere, wait', 'on, new version, day, newest from elsewhere, withdrawn, day silent anywhere, wait'],
+    'old by gh': ['on silent anywhere, again'], 'its clone with own': ['on, old put back, day silent anywhere, day', 'on, new version, day, newest from elsewhere, day silent anywhere, wait']})
 for name, chains in (('silent', SILENT), ('refused', [c.replace(' silent ', ' refused ') for c in SILENT]), ('cut-off', [c.replace(' silent ', ' cut off ') for c in SILENT])):
     BROKEN[name], BROKEN[name + '-git'] = [c for c in chains if 'clone' not in c and 'fork' not in c], [c for c in chains if 'clone' in c or 'fork' in c]
 

@@ -34,7 +34,8 @@ suite, nor does it run on GitHub: run it after a change to updates, clones, `ena
 
 - `python3 tests/paths.py --group NAME --together 4` runs one part, up to ten minutes in WSL, those that try every place or every question longer; without `--group` all of them. The head of `paths.py` names the parts, many also with `-git`
   behind, for clones; that of `paths_folders.py` tells how a chain is written. By what has been changed:
-  - what is replaced and what stays: `config`, `lies`, `sources`, `person`, `author`, `several`, `hindered`, `turns` (a file of the author's becomes a folder, and back);
+  - what is replaced and what stays: `config`, `lies`, `sources`, `person`, `author`, `several`, `hindered`, `turns` (a file of the author's becomes a folder, and back), `elsewhere` (something else puts
+    an older version back, or brings the one that waits);
   - the folder for temporary files and the note: `moved`; on another disk that is full or spoils the copy: `far`, `broken-far` (only where there is `/dev/shm`);
   - the wait: `late`, `log`, `log-refused`, `log-cut-off`. `BY_LOG` in `paths.py` holds the program to the site's own log alone;
   - a start that is killed: `broken-…`, the same chain once for each change to a file that the program makes, killed before that one. git with half of a file there: `broken-turns-git` (on Windows only the chains `wait broken off halfway`);
@@ -42,7 +43,7 @@ suite, nor does it run on GitHub: run it after a change to updates, clones, `ena
 - Windows takes about five times as long. `SR_STRIDE=3` tries only every third place of the parts "broken-…".
 - "odd" is not "failed": what is known to be odd stands in the list too, so compare with a run from before the change.
 - A word runs the chains with it, a whole chain runs that one, be it in the list or not. The steps are the functions of `Case`, or of `Folders` in `paths_folders.py`; "broken at 14" after a step kills the program before its 14th change.
-- `--random 300 --seed 7` puts 300 chains together that nobody has thought of (two folders, both sources, most commands killed somewhere) and holds them to the same conditions; run it with a new seed after every change of what replaces a folder. An odd one is run again by its text. `--turns` makes files become folders in them.
+- `--random 300 --seed 7` puts 300 chains together that nobody has thought of (two folders, both sources, most commands killed somewhere) and holds them to the same conditions; run it with a new seed after every change of what replaces a folder. An odd one is run again by its text. `--turns` makes files become folders in them, `--elsewhere` lets something else put versions there.
 - A run that was killed leaves `sr-*` in the folder for temporary files, on Windows a key `HKCU\Software\sr-test-<number>` too. `--these LIST --out FILE` with one name for both loses the list.
 - `--compare ONE OTHER` holds two result files (`--out`) against each other, step by step: two systems, or two versions of the script. A command to be copied may be spelled differently.
 - `--every --lines --out FILE` (sh only, over half an hour) runs all orders and notes the lines of the script that each goes through: do this when the script has got new

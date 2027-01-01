@@ -4,11 +4,11 @@ person's is lost, that the folder holds what it should, that nothing is left beh
     python tests/paths.py [WORD ...]     only the chains with one of the words in them, for instance "rewrites"; a whole
                                          chain, "clone: on, edit", is run even if it is not in the list
         --together 4                     so many at once
-        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, moved, broken-day, broken-own, broken-person, broken-twice, broken-again, broken-off, broken-moved, silent, refused, cut-off, late, broken-late, far, broken-far, turns, broken-turns, log, log-refused, log-cut-off, of these also NAME-git (in paths_folders.py)
+        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, moved, broken-day, broken-own, broken-person, broken-twice, broken-again, broken-off, broken-moved, silent, refused, cut-off, late, broken-late, far, broken-far, turns, broken-turns, elsewhere, broken-elsewhere, log, log-refused, log-cut-off, of these also NAME-git (in paths_folders.py)
         --these FILE                     the chains of this list, in JSON
         --list                           only name them
         --out FILE                       write down everything seen, as JSON
-        --random N [--seed S] [--turns]  N chains put together at random; an odd one is run again by its text; with --turns files become folders and back, and git stops with half a file there
+        --random N [--seed S] [--turns] [--elsewhere]  N chains put together at random; an odd one is run again by its text; with --turns files become folders and back, and git stops with half a file there; with --elsewhere something else works on the folders too
        --compare ONE OTHER              of two such files: where do the systems, or two versions of the script, differ?
 
 For measuring anew which chains there are (sh only, needs bash):
@@ -1047,7 +1047,7 @@ class Case:
     def judge(self, name, before, at, old, away, asked, after, said, code, status):
         now = self.h.state()
         row = dict(step=name, at=getattr(self, 'at', 0), said=said, code=code, status=status, copies=[])
-        fine = 'up to date' in status
+        fine = re.search('up to date|not all its files are as in the latest version', status)   # nothing is waited for; which files are another matter
         ripe = self.ripe(name)
         for c in self.copies:
             b, a, was = before[c], after[c], at[c]
@@ -1579,7 +1579,7 @@ def main():
     if part or these:
         chains = json.load(open(part or these, encoding='utf-8'))
     elif by_chance:
-        chains = (paths_folders.at_random_with_turns if '--turns' in args else paths_folders.at_random)(by_chance, seed)
+        chains = paths_folders.at_random_with_turns(by_chance, seed) if '--turns' in args else paths_folders.at_random(by_chance, seed, '--elsewhere' in args)
     else:
         chains = whole + [c for c in named(group, all_, paths_folders) if c not in whole and (not words or any(w in c for w in words if w not in whole))]
     if '--list' in args:
