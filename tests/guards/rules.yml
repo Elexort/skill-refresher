@@ -92,6 +92,7 @@ jobs:
               scene('2-uninstall-of-main', name('uninstall'))
               scene('3-command-other-ways', lambda: run('cmd', web(' enable exa-search')), [ps, '-c', web(' enable exa-search')], ['pwsh', '-c', web(' enable exa-search')], [bash, '-c', web(' enable exa-search')],
                     web(' enable exa-search'), f'cmd.exe /d /s /c "{web(" enable exa-search")}"')
+              name('uninstall')()   # that was the one on main: a copy with the same number would stay, and not this branch's be measured
               scene('4-install-from-file', [ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(HERE / 'skill-refresher.ps1'), 'install', page, '--all'])
               scene('5-enable-a-clone', ['git', 'clone', '-q', 'https://github.com/blader/humanizer', str(HOME / '.claude/skills/humanizer')], name('enable humanizer'))
               scene('6-by-the-scheduler', lambda: scheduler('exa-search'), lambda: scheduler('humanizer'))

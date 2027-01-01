@@ -57,8 +57,8 @@ jobs:
                   psh("(Get-MpComputerStatus).SmartAppControlState; (CiTool.exe --list-policies --json | ConvertFrom-Json).Policies | Where-Object IsEnforced | Format-Table FriendlyName, PolicyID")
               elif what.startswith('app-control'):   # a company's: Windows, Microsoft's programs, and what lies in folders that only an administrator can write to; here also the machine's own tools
                   rules = '; '.join(f"$r += New-CIPolicyRule -FilePathRule '{p}'" for p in (r'C:\Program Files\*', r'C:\Program Files (x86)\*', r'C:\hostedtoolcache\*', r'C:\actions*', r'C:\a*', r'D:\a*', r'C:\ProgramData\*'))
-                  refuse = '' if what.endswith('watching') else 'Set-RuleOption $env:TEMP\\p.xml 3 -Delete; '
-                  psh(f"$ErrorActionPreference = 'Stop'; $r = @(); {rules}; Copy-Item '{xml}' $env:TEMP\\m.xml; Set-ItemProperty $env:TEMP\\m.xml IsReadOnly $false; Merge-CIPolicy -OutputFilePath $env:TEMP\\p.xml -PolicyPaths $env:TEMP\\m.xml -Rules $r | Out-Null; {refuse}Set-RuleOption $env:TEMP\\p.xml 18; Set-RuleOption $env:TEMP\\p.xml 16; "
+                  mode = 'Set-RuleOption $env:TEMP\\p.xml 3' + ('; ' if what.endswith('watching') else ' -Delete; ')
+                  psh(f"$ErrorActionPreference = 'Stop'; $r = @(); {rules}; Copy-Item '{xml}' $env:TEMP\\m.xml; Set-ItemProperty $env:TEMP\\m.xml IsReadOnly $false; Merge-CIPolicy -OutputFilePath $env:TEMP\\p.xml -PolicyPaths $env:TEMP\\m.xml -Rules $r | Out-Null; {mode}Set-RuleOption $env:TEMP\\p.xml 18; Set-RuleOption $env:TEMP\\p.xml 16; "
                       "Set-CIPolicyIdInfo $env:TEMP\\p.xml -ResetPolicyID -PolicyName trial | Out-Null; $id = ([xml](Get-Content $env:TEMP\\p.xml)).SiPolicy.PolicyID; $id | Set-Content $env:TEMP\\id.txt; ConvertFrom-CIPolicy $env:TEMP\\p.xml \"$env:TEMP\\$id.cip\"; CiTool.exe --update-policy \"$env:TEMP\\$id.cip\" --json")
                   time.sleep(5)
               elif what == 'applocker':
