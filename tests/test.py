@@ -166,7 +166,7 @@ class Home:
         Home.count += 1
         self.number = Home.count
         world.fresh()
-        self.dir = WORK / f"home {Home.count} & 50% it's Дом"
+        self.dir = WORK / f"home {Home.count} [1] & 50% it's Дом"
         self.dir.mkdir()
         self.away = WORK / f'away{Home.count}'   # stands for the computer's folder for temporary files, where what is in the way is moved to
         self.away.mkdir()
