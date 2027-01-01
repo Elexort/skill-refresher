@@ -9,7 +9,12 @@ GitHub's run 53103209068 on all systems, README's commands with Windows Defender
 - **The proxy**: closed on 1 January, its lines are in README. Decided by the lead: a proxy's password may lie in the start's own temporary folder until the start ends (only the person can read it; their shell's files have it too).
 - **The whole suites** run once more, here on Windows and in WSL with both shells, on the state that is to go into `main`: when what the critics' report asks for is mended. Until now: `next` with the proxy and the guards merged has passed GitHub's run 53135344722 in all seven jobs (1 January, 17:24); with `--for-all` and the new text of our skill besides, the suites on Windows (2087), in WSL (2111, with macOS's shell and awk too) and GitHub's run 53149108894 have passed, and that is merged since 1 January, 19:39; GitHub's run of the merged state, 53160341548: six jobs of seven have passed; on `windows-11-arm` the machine fell silent, because Defender takes GitHub's own agent there for a trojan. That is mended (merged since 1 January, 22:16; 8 of 8 machines passed) and is seen with the next whole run.
 
-- `critics`: an agent (Opus) in charge since 1 January, 13:45, in the worktree `~/source/repos/skr-critics`, branch `critics`. Brief: `work/critics/brief.md`; it ends with `report.md` beside it. What could be used against somebody it writes into `local/critics/security.md`. Told that the history of `next` is another one since 16:46, so `git reset --hard next` in its worktree between two waves, no merge; the branches `try-critics-*` at GitHub are deleted before its report.
+- **`critics`**: the report is there since 2 January, 00:58 (`work/critics/report.md`; the whole of it, with what could be used against somebody, only in `local/critics/`): merged 12 findings of weight 1 and 58 of weight 2. Its coordinator still waits for `local/quiet` to go, for the last checks of what it had not
+  seen itself (33 checks for 16 findings), then it closes; what does not hold it tells the lead, who passes it on to the mender.
+- **The mending** (since 2 January, 01:20): which finding goes where stands in `work/critics/mending/plan.md`, how it is done in `common.md` beside it, what is decided about the findings with S in `local/critics/mending-security.md`. At work, each in a worktree `~/source/repos/skr-<name>` on a branch `mend-<name>`: `memory`, `drift`, `source` (Opus), `hosts` (Sonnet).
+  Each has its own reviewer and a whole run on GitHub's machines, then the lead merges. After them `tests`; `computer` after the developer's word on the scheduler; then `answers`, `documents`.
+- **What macOS shows when skills are enabled** (Sonnet, since 2 January, 01:10): `work/critics/macos-messages/`. Its answer is needed for the question about one start for all skills.
+- The week's allowance of the developer's subscription stood at 58% on 2 January, 01:07, and begins anew on 7 January, 09:00: look at it (`get_usage`) before starting more, and do what weighs most first.
 
 ## With the developer
 
@@ -34,6 +39,13 @@ Decided before, on 1 January: 0.9 is not begun before they say so; what is mende
 
 ## Owed
 
+- **One batch of questions to the developer, as soon as the trial on macOS has reported** (not asked yet):
+  1. One daily start for all skills in place of one for each. They had wanted one for each, so that a person who meets it in the system's scheduler sees the skill's name and can switch off that one. Against it: on Windows each costs a PowerShell (ten skills without a network: 552 MB for eleven minutes; with six skills PowerShell's log of the computer reaches back
+     one day), on macOS perhaps a message for each.
+  2. N-6: a skill that the person has pinned to a version in another installer: `enable --all` leaves it out and says so, `enable NAME` does it and says so.
+  3. N-5: a folder of skills that is as a whole a link into a repository of dotfiles: updated like any other, unless the repository is the skill's own source. Today it is left alone with a reason that is not true.
+  4. N-10/C-4: Hermes Agent keeps its skills one folder deeper, sorted by category: look there too, by a mark in the list of programs; or take the promise in README back.
+  To be told besides: a source is not chosen if somebody who had this version first has removed the skill (S-R1); private repositories wait until somebody asks (M-6); no command that takes a skill out of programs, `disable` names the folders (M-7); the week's allowance.
 - **The computer belongs to the session `read-page`**: since 2 January, 00:50, three passes that measure seconds, until about 02:30; it writes when they have ended. Until then nothing of ours runs here, not even single scenarios; GitHub's machines are free. The mark for the agents is `local/quiet`: to be deleted by the lead at that word. Afterwards: the critics together 8 processes while the developer is at the computer, else 14, on Windows below normal priority (`local/fast.py`).
 - When no test is running any more: take the leftovers of broken-off tests out of the registry, the keys `HKCU\Software\sr-test-*`, each by its exact name.
 - Rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md` and `local/test-in-wsl.sh`.
