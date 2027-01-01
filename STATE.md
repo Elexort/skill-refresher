@@ -28,6 +28,7 @@ Told them, no answer needed: Windows's new watch over copied commands is not jud
 
 **Their message of 1 January, about 13:35**, in short: nothing is to be handed to the session of `read-page`, they see to it themselves; the skill for agents is offered once a month and not once for all time; a whole wave of critics over 0.8.1, before another project begins to use the program; in 0.8.x mend, add what is missing, polish as far as it goes without real users; 0.9 gathers cases of real use; before 1.0 README is written anew in a session of its own, with a skill for READMEs.
 What I made of it, and told them: `ROADMAP.md`. They have confirmed that the way back to the version before and `install` from a collection move from 0.9 to 0.8.x («Переносим»).
+Asked on 1 January, about 14:05, waiting: whether both are to look as in `work/way-back-and-collections/design.md` (`rollback`, one step back, the next version comes by itself; `--skills`, `--all-skills`, nothing new comes by itself). Not urgent: it is begun after the critics' findings are mended.
 
 Decided before, on 1 January: 0.9 is not begun before they say so; what is mended goes out as 0.8.1, 0.8.2 and so on. Whether 0.8.1 goes into `main` is asked when it is ready.
 
