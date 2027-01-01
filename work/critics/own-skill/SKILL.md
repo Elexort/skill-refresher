@@ -1,6 +1,6 @@
 ---
 name: skill-refresher
-description: Turns automatic updates of installed agent skills on and off with the program skill-refresher, checks them, gets a new version now, undoes one, finds lost edits. Not for writing, finding or just installing skills.
+description: Turns automatic updates of installed agent skills on and off with the program skill-refresher, checks them, gets a new version now, takes back a wrong address, finds lost edits. Not for writing, finding or just installing skills.
 ---
 
 # skill-refresher
@@ -17,7 +17,7 @@ project or a plugin. A new version is put in when it has been out for 2 days, fo
 - `skill-refresher install <address>`: changes nothing, lists the programs on this computer.
 - `skill-refresher install <address> Universal Claude Code`: puts a skill into these programs and updates it from then on. Names as in the list, without
   quotes; `--for-all` in their place means all of the list. `Universal` is `~/.agents/skills`, which most programs read; Claude Code does not.
-  Where the skill is already, edited files give way to the author's. Without updates: `disable` it afterwards.
+  Where the skill is already, edited files give way to the author's.
 - `skill-refresher disable <skill>`, `skill-refresher disable --all`: no more updates; the skills stay.
 - `skill-refresher uninstall`: deletes the program too; the skills stay.
 

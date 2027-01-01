@@ -11,7 +11,7 @@ GitHub's run 53103209068 on all systems, README's commands with Windows Defender
   Given to it besides at 12:47, from the report on antiviruses: the question to the git host stands in curl's command and not in a file, and no "Broken pipe" where SIGPIPE is ignored.
 
 - `critics`: an agent (Opus) in charge since 1 January, 13:45, in the worktree `~/source/repos/skr-critics`, branch `critics` (`next` with both branches of 0.8.1 merged as they were at 13:50). Brief: `work/critics/brief.md`; it ends with `report.md` beside it. What could be used against somebody it writes into `local/critics/security.md`. When `proxy` and `after-antiviruses` are finished and merged into `next`: tell it, it takes them in.
-- **Our own skill for agents**: a critic of its own (Opus) since 1 January, 14:13, by the developer's word. Brief: `work/critics/own-skill/brief.md`; it ends with `report.md`, a new text `SKILL.md` and `situations.md` beside it. The text goes in with `for-all`.
+- **Our own skill for agents**: its critic has reported and is accepted (`work/critics/own-skill/report.md`): the present text is good but long; the new one, `SKILL.md` beside it, is a third shorter, as often right, and closes three gaps. The developer is asked whether to take it (1 January, 14:55). On a yes it goes in with `for-all`; then the same critic (or `trial/` beside the report) measures the final text on all situations once more.
 
 ## With the developer
 
@@ -41,5 +41,6 @@ Decided before, on 1 January: 0.9 is not begun before they say so; what is mende
 
 ## Owed
 
+- When no test is running any more: take the leftovers of broken-off tests out of the registry, the keys `HKCU\Software\sr-test-*`, each by its exact name.
 - Delete the branch `ready-for-strangers` at GitHub and here: all of it is in `main`. Not at once, a link in the conversation leads to it.
 - Rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md` and `local/test-in-wsl.sh`.

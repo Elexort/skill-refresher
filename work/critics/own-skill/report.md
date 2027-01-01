@@ -82,6 +82,8 @@ The one it is chosen for wrongly is always "Delete the exa-search skill from my 
 - **Room for what comes**: `rollback <skill>` is one more line after `--safe-days 0`; a collection one half sentence at `install <address>` ("of a collection: lists its skills; choose with `--skills pdf docx`").
 - The test that compares the commands from the web keeps passing: their spelling is untouched.
 
+**The lead's word on it (1 January 2027):** taken, with two changes in `SKILL.md`: "undoes one" in the description became "takes back a wrong address", for there is no way back to a former version until `rollback` is made; and the half sentence on installing without updates is out, for that is not what the program is for, and it would stay on the computer without a use. When the text goes in with `for-all`, it is measured once more, word for word, on all situations.
+
 ## For the developer to decide
 
 1. **The proposed text or the short one?** Both work. The short one is half as long; the proposed one helps in rarer troubles. I would take the proposed one.
