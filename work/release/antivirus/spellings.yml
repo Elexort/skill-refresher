@@ -1,0 +1,57 @@
+# A measurement, not a test: which spelling of README's command does the antivirus of Windows let start? Each on a clean machine, for its verdict comes from
+# Microsoft's cloud and wavers. What came out on 1 January 2027: docs/research.md. To repeat it: a temporary branch try-spellings that has this file as
+# its only workflow, pushed; afterwards the branch and its runs are deleted. The outcome: the lines RESULT in the logs of the jobs.
+name: spellings
+on:
+  push:
+    branches: [try-spellings]
+permissions:
+  contents: read
+jobs:
+  one:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        what: [now, block, long-words, file]
+    steps:
+      - name: the antivirus on, without the machine's exceptions
+        shell: powershell
+        run: |
+          (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
+          Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -PUAProtection Enabled
+          Start-Sleep 20
+          $s = Get-MpComputerStatus; $s | Format-List *Enabled, AntivirusSignatureLastUpdated
+          if (-not ($s.RealTimeProtectionEnabled -and $s.OnAccessProtectionEnabled -and $s.BehaviorMonitorEnabled) -or (Get-MpPreference).ExclusionPath) { throw 'it is not on' }
+      - name: the command
+        shell: python
+        env:
+          WHAT: ${{ matrix.what }}
+        run: |
+          import os, subprocess
+          raw, page = 'https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1', 'https://github.com/Elexort/skill-refresher/raw/main/skill-refresher.ps1'
+          what = os.environ['WHAT']
+          command = {
+              'now': f'powershell -NoProfile -Command "irm {raw} | iex"',
+              'block': f'powershell -NoProfile -Command "& ([scriptblock]::Create((irm {raw})))"',
+              'bypass': f'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm {raw} | iex"',
+              'iex-first': f'powershell -NoProfile -Command "iex (irm {raw})"',
+              'long-words': f'powershell -NoProfile -Command "Invoke-RestMethod {raw} | Invoke-Expression"',
+              'github-address': f'powershell -NoProfile -Command "irm {page} | iex"',
+              'github-block': f'powershell -NoProfile -Command "& ([scriptblock]::Create((irm {page})))"',
+              'file': f'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm {raw} -OutFile $env:TEMP\\skill-refresher.ps1; & $env:TEMP\\skill-refresher.ps1"',
+          }[what]
+          bash = r'C:\Program Files\Git\bin\bash.exe'
+          for how, line, given in (('cmd /c', f'cmd /c {command}', None), ('as Node starts it', f'cmd.exe /d /s /c "{command}"', None), ('typed into cmd', 'cmd', f'{command}\r\n'.encode()), ('Git Bash', [bash, '-c', command], None), ('the Run window', command, None)):
+              try:
+                  p = subprocess.run(line, capture_output=True, **({'input': given} if given else {'stdin': subprocess.DEVNULL}))
+                  out = (p.stdout + p.stderr).decode('utf-8', 'replace')
+                  end = 'passes' if 'only in a terminal' in out else f'REFUSED {out.strip()[-160:]!r}'
+              except OSError as e:
+                  end = f'REFUSED {e}'
+              print(f'RESULT\t{what}\t{how}\t{end}', flush=True)
+      - if: always()
+        shell: powershell
+        run: Get-MpThreatDetection | Format-List InitialDetectionTime, Resources; Get-MpThreat | Format-List ThreatName

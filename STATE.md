@@ -9,13 +9,13 @@ What had failed on macOS until then: first two lines of the sh script that the a
 
 **Waiting for their answer, not urgent** (asked on 31 December, before midnight), both for 0.8.0; to be asked again in full, not by a reference:
 1. The proxy on macOS and Linux. The scheduler's start does not know the shell's `https_proxy`. Proposed: enabling notes its address, as it notes the folders that a variable moves, and every start uses it; if the address holds a password it is not noted, and the program says what to do (a line in `~/.curlrc`). The other way: only the warning. The question: «Запоминать адрес прокси, если в нём нет пароля?»
-2. The Russian texts of what goes into README, and of `SECURITY.md`: `work/ready-for-strangers/readme/draft-ru.md`. The question: «Напишите, что поправить, или что всё подходит». `SECURITY.md` is on the branch already, in English; README is not touched before their word. What they change goes into `README.md` and into the whole Russian text, `work/ready-for-strangers/readme/readme-ru.md`, part by part.
+2. The Russian texts of what goes into README, and of `SECURITY.md`: `work/ready-for-strangers/readme/draft-ru.md`. The question: «Напишите, что поправить, или что всё подходит». `SECURITY.md` is on the branch already, in English; README is not touched before their word. What they change goes into `README.md` and into the whole Russian text, `work/ready-for-strangers/readme/readme-ru.md`, part by part. Since 1 January it has a point 8, the command for Windows: to be told of in words.
 
 **`D:\sr-sbml8_o9`**, four empty folders left by a broken-off test: only a person may delete it (Claude Code's own safety check). The developer has been told twice and has the command.
 
 ## Who is working
 
-Nobody but the lead. Since 5:38 on 1 January the chains that end the program at every step (`broken-…`) run on copies, on Windows and in WSL, and since 5:50 the whole suite in WSL.
+Nobody but the lead. Since 5:38 on 1 January the chains that end the program at every step (`broken-…`) run on copies, on Windows and in WSL.
 
 ## 0.8.0: what is done and what is left
 
@@ -30,7 +30,12 @@ Nobody but the lead. Since 5:38 on 1 January the chains that end the program at 
   New scenarios `a_state_in_use`, `disabled_at_a_bad_moment`, `disabled_while_it_is_enabled`, `its_own_name`, one in `tests/real.py` with the real scheduler (passed in WSL), each tried against scripts with the fault put in; 94 rounds of several
   commands at once, none odd. The places to end the program at are complete again (`killing()` in `tests/paths_folders.py`). The reviewer looked three times and has nothing of weight left.
   Checked so far: the whole suite on an earlier form of it, in WSL with macOS's shell and awk (1978) and on Windows (1967), no failure.
-  **Still to come:** the chains, both whole suites on the final form, GitHub's run on the pushed commit: `defender`, and on macOS the line "a disabling that was broken off is finished by the next start of the scheduler", which can be tried only there.
+  The whole suite in WSL with macOS's shell and awk on the final form: 1993, no failure. **Still to come:** the chains, the whole suite on Windows, GitHub's run 53072657915 on `6aee2bf`: on macOS the line "a disabling that was broken off is
+  finished by the next start of the scheduler", which can be tried only there.
+- **README's command for a person on Windows has to be spelled otherwise**, on the developer's word (point 8 of `readme/draft-ru.md`). In that run's job `defender` it was refused as a trojan, `cmd /c powershell -NoProfile -Command "irm … | iex"`; everything
+  else of the job passed, the scheduler's part too. Measured at once on 80 clean machines (`docs/research.md`; to repeat it: `work/release/antivirus/spellings.yml`): refused by `cmd /c` on 9 of 15, while the form of the commands for agents,
+  `powershell -NoProfile -Command "& ([scriptblock]::Create((irm …)))"`, passed all 75 starts. Until it is changed the job `defender` fails now and then by this alone. To be changed together, for a test compares them: README, `Get-How` in the .ps1 and
+  the answer of the sh script in Git Bash (both lose a branch), and in `docs/program.md` the first point of "Easy to break".
 - GitHub shows the picture, and it moves there (looked at in a browser without a window). Its line in README, with the texts that wait for the developer's word:
   `<p align="center"><img src=".github/interactive-mode.svg" width="731" alt="skill-refresher in a terminal: it lists the installed skills; numbers choose pdf, two more programs to install it into and a wait of 2 days; pdf is then shown as ENABLED, updated automatically."></p>`
 - Shown to the developer on 1 January, about 2:00: some screens, the command for a trial from the branch's public address, and one thing they had not decided: in the question of `install` for a skill that is enabled already "Nowhere else" stays, for there it is not the same as "back": missing files are put back, and copies that have come since are taken up.

@@ -219,13 +219,16 @@ So a single file that fits does not tell which version a copy is.
 - **Windows Defender** (30 December 2026, 0.6.0, Windows Server 2025, signatures of that day, all protection on, no exceptions, a test virus found at once). It has nothing
   against the script itself, its start by the scheduler and by its name, its removal, its folder; six rules that companies switch on besides, set to report only, reported nothing.
 - **Defender and a command from the web.** It guesses by the words of a command line, by the program that starts it and by how well it knows the address, calls the command
-  `Trojan:Win32/Commando.B!ml` and refuses to start it: "Access is denied". Tried on some forty clean machines, with our address on `raw.githubusercontent.com`:
-  - `powershell -c "irm … | iex"`: refused when typed into cmd, by `cmd /c` and from Git Bash; from PowerShell it passes. The same with `-ExecutionPolicy Bypass -c`, with `Invoke-RestMethod … | Invoke-Expression`, and with
-    `& ([scriptblock]::Create((irm …)))` without arguments. With a command behind it only `cmd /c` is refused.
-  - `powershell -NoProfile -c` is refused by `cmd /c` only. **`powershell -NoProfile -Command "…"` passes from everywhere**, with every command of README, with `-ExecutionPolicy Bypass` too; so do `irm … | iex` typed into an
-    open PowerShell, and a file that is downloaded first and started by `-File`.
+  `Trojan:Win32/Commando.B!ml` and refuses to start it: "Access is denied". The verdict comes from Microsoft's cloud: with the same signatures it differs from machine to machine and from day to day, so a spelling is good only if many clean machines
+  have let it pass. With our address on `raw.githubusercontent.com`:
+  - 30 December 2026, some forty machines. `powershell -c "irm … | iex"`: refused when typed into cmd, by `cmd /c` and from Git Bash; from PowerShell it passes. The same with `-ExecutionPolicy Bypass -c`, with `Invoke-RestMethod … | Invoke-Expression`,
+    and with `& ([scriptblock]::Create((irm …)))` without arguments. `powershell -NoProfile -c` is refused by `cmd /c` only, and so is `-c` with a command of ours behind it.
+  - 1 January 2027, 80 machines, each start tried in five ways: typed into cmd, by `cmd /c`, by `cmd /d /s /c "…"` as Node does it, from Git Bash, and without a shell. **`powershell -NoProfile -Command "& ([scriptblock]::Create((irm …)))"` passed every
+    time** (15 machines, 75 starts). `powershell -NoProfile -Command "irm … | iex"`, which had passed for two days, was refused by `cmd /c` on 9 machines of 15 and passed in the other ways; with the long names of the two words on 8 of 15, as
+    `iex (irm …)` on 3 of 5, with `-ExecutionPolicy Bypass` on 1 of 5 and the way Node does it on 3 of 5. With the address `https://github.com/…/raw/main/…` both forms fare worse.
+  - These pass too: a file that is downloaded first and started from there (15 machines), and `irm … | iex` typed into an open PowerShell.
   - Others fare alike: Bun's `powershell -c "irm bun.sh/install.ps1 | iex"` is refused by `cmd /c`; those of uv and Scoop pass, their addresses are known better.
-  - The verdict may change with every update of Defender. Other antiviruses: not tried.
+  - Other antiviruses: not tried.
 - On GitHub's machines Defender is off, with the whole disks as exceptions; `Set-MpPreference` and `Remove-MpPreference` switch it on (`.github/workflows/test.yml`).
 
 ## Terminals
