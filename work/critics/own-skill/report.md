@@ -136,7 +136,7 @@ How the column "final" came about: the text was measured whole once, 103 / 5 / 0
 
 **What still falls short**
 
-- H7, `install` into all with one folder left alone: three Haiku answers of six since the mending type the same command once more, one of four before it. It does no harm, and all of them tell the user what was left alone. With the present text one answer of three fell short here. I see nothing in the text that causes it, but the share has grown.
+- H7, `install` into all with one folder left alone: three Haiku answers of six since the mending type the same command once more, one of six before it. It does no harm, and all of them tell the user what was left alone. With the present text one answer of three fell short here. I see nothing in the text that causes it, but the share has grown.
 - S25: one Haiku of four says that programs still use the skill, but offers no way to switch it off.
 - The description is chosen for "Delete the exa-search skill from my computer" by both Haiku. Harmless.
 
