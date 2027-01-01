@@ -3214,7 +3214,7 @@ function Update-Starters {
             if (-not (Test-Starter $f) -or [IO.File]::ReadAllText($f) -ceq (Get-Starter $f)) { continue }
             # not beside it: what a start that is killed leaves there would look like somebody else's
             Write-Bytes "$Itself\starter.$PID" $Utf8.GetBytes((Get-Starter $f)); Move-Over "$Itself\starter.$PID" $f
-        } catch { } finally { [IO.File]::Delete("$Itself\starter.$PID") }
+        } catch { try { Invoke-Patiently { [IO.File]::Delete("$Itself\starter.$PID") } } catch { } }   # no fault of a starter may stop what makes the task
     }
 }
 # somebody else's of our name, which must not be touched, and may win over ours
