@@ -12,9 +12,8 @@ older than the time since when the found one has had the skill. For a source tha
 
 ## antiviruses
 
-The developer's word of 1 January 2027: «Антивирусы надо проверить повнимательнее, мы не хотим попасть под ложные срабатывания». First what the guards of a computer make of the program, and which trait of it each alarm comes from (`work/antiviruses/brief.md`); then what is changed is
-agreed with the developer and goes out as 0.8.x. With them: tell Microsoft of the false alarm about a command from the web (`docs/research.md`), have the files looked at by the many antiviruses of virustotal.com, and whether the job `defender` runs once a week, for its verdict
-changes without us (GitHub writes them a mail when it fails, and stops such jobs after 60 days without activity).
+The developer's word of 1 January 2027: «Антивирусы надо проверить повнимательнее, мы не хотим попасть под ложные срабатывания». Measured and mended what the guards of Windows and of companies minded (`work/antiviruses/report.md`; what holds for long: `docs/research.md`, "Guards"). Left: what the free antiviruses for people at home say
+(`work/antiviruses/consumer/`), and what the developer may bring from virustotal.com.
 
 ## proxy
 

@@ -79,7 +79,9 @@ The scheduler starts `run <skill>` at login and at noon.
 - **The program itself** (`bring_itself`, `in_place`, `schedule`, `renew`): how it is installed, called by its name, scheduled and renewed:
   read `docs/program.md` first. Raise `VERSION` in both scripts with every push to `main` that changes one of them, or whoever starts the
   new one from the web goes on with the old copy: the last part for a fix, the middle one for something new. A test wants a heading for the
-  present version in `CHANGELOG.md`. 1.0.0 is the first release. The name is one constant, `NAME`.
+  present version in `CHANGELOG.md`. 1.0.0 is the first release. The name is one constant, `NAME`. On Windows every
+  start of its own asks for the execution policy that `$Policy` names; whoever changes the text of the task or of a starter raises `$Task` and lets `Test-Starter`
+  know the former text.
 
 **The hosts and the source of a skill**
 
