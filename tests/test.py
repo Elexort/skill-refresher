@@ -6,7 +6,7 @@
                                          under the name test-skill
     AWK=mawk python3 tests/test.py       with another awk
 """
-import collections, concurrent.futures, contextlib, datetime, hashlib, json, os, pathlib, re, shlex, shutil, signal, subprocess, sys, tempfile, textwrap, threading, time, traceback, urllib.parse
+import collections, concurrent.futures, contextlib, ctypes, datetime, hashlib, json, os, pathlib, re, shlex, shutil, signal, subprocess, sys, tempfile, textwrap, threading, time, traceback, urllib.parse
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hosts, names, terminal
@@ -115,6 +115,9 @@ def patched(version=None, web=None, stubs=True, wait=None):
             '\n    note "$@" | show\n}': '\n    [ -z "$SR_SAID" ] || note "$@" >> "$SR_SAID"\n    note "$@" | show\n}'}
         if WINDOWS:   # and a mark for each question, for terminal.py
             was["$Host.UI.Write('> '); $G.Waiting = $true"] = "$Host.UI.Write('> '); if ($env:SR_ASKED) { [IO.File]::AppendAllText($env:SR_ASKED, '?') }; $G.Waiting = $true"
+        # and something that happens, once, between the writing of a skill's state and its putting in place
+        was.update({'    Move-Over "$file.new" $file\n': '    if ($X.Folder -ne $Itself -and (Test-Path ($once = "$env:USERPROFILE\\on-save.cmd"))) { Move-Item -Force $once "$env:USERPROFILE\\once.cmd"; & "$env:USERPROFILE\\once.cmd" | Out-Null }\n    Move-Over "$file.new" $file\n'} if WINDOWS else {
+            ' = end ] && mv -f "$S/state.new" "$S/state" ||': ' = end ] && { [ "$S" = "$ITSELF" ] || [ ! -e "$HOME/on-save" ] || { mv "$HOME/on-save" "$HOME/once"; sh "$HOME/once" > /dev/null; }; } && mv -f "$S/state.new" "$S/state" ||'})
         for k, v in was.items():
             assert t.count(k) == 1, k
             t = t.replace(k, v)
@@ -218,12 +221,30 @@ class Home:
                 check('what was said for good is still on the screen at the end', False, (line, self.out.screens[-1]))
         return self.out
 
+    def when(self, what, *args, after=0):
+        """Starts the program with these arguments whenever it pauses between two attempts ('sleep'), or once, when it has written the state of a skill and not yet put it in place ('save'):
+        the first time, or after so many"""
+        f = self.path(f'on-{what}' + '.cmd' * WINDOWS)
+        line = subprocess.list2cmdline(self.cmd(*args)).replace('%', '%%') if WINDOWS else shlex.join(self.cmd(*args))
+        for i in reversed(range(after + 1)):
+            (self.path(f'on-{what}.{i}') if i else f).write_text('@chcp 65001 >nul\n@' * WINDOWS + line + '\n', encoding='utf-8')
+            line = f'ren "%~dp0on-{what}.{i}" on-{what}.cmd' if WINDOWS else f'mv "$HOME/on-{what}.{i}" "$HOME/on-{what}"'   # what is there before it only brings it
+        return f
+
     def state(self, name='demo'):
         f = self.root / name / 'state'
         if not f.exists():
             return None
         s = {k: [] for k in ('dir', 'other', 'file', 'had')}
-        for line in f.read_text(encoding='utf-8').splitlines()[1:]:
+        for left in reversed(range(100)):
+            try:
+                text = f.read_text(encoding='utf-8')
+                break
+            except PermissionError:   # Windows: a start that is going on puts it in place at this very moment
+                if not left:
+                    raise
+                time.sleep(0.02)
+        for line in text.splitlines()[1:]:
             k, _, v = line.partition(' ')
             if k in s and isinstance(s[k], list):
                 s[k].append(v)
@@ -5705,13 +5726,12 @@ def turning_off():
     h, r = Home(), two_versions(0)
     h.put(AGENTS, V1)
     h.do('enable', PAGE)
-    remove = subprocess.list2cmdline(h.cmd('disable', 'demo')) if WINDOWS else ' '.join("'" + a.replace("'", "'\\''") + "'" for a in h.cmd('disable', 'demo'))
-    h.path('on-sleep.cmd' if WINDOWS else 'on-sleep').write_text(('@chcp 65001 >nul\n@' if WINDOWS else '') + remove.replace('%', '%%' if WINDOWS else '%') + '\n', encoding='utf-8')
+    on_sleep = h.when('sleep', 'disable', 'demo')
     world.down.add('github.com')
     h.daily()
     check('disable during the pause of a run: the run writes nothing back', not (h.root / 'demo').exists() and not h.tasks(), h.out)
     world.down.clear()
-    h.path('on-sleep.cmd' if WINDOWS else 'on-sleep').unlink()
+    on_sleep.unlink()
     h.do('enable', PAGE)
     started = []
 
@@ -6025,6 +6045,36 @@ def the_program_itself():
 
 
 @scenario
+def its_own_name():
+    """Windows: the installed copy has to know itself, by whatever name its file is called, or it hands every command over to itself without end."""
+    if not WINDOWS:
+        return
+    h, r = Home(), two_versions(5)
+    h.put(AGENTS, V1)
+    short = ctypes.create_unicode_buffer(999)
+    ctypes.WinDLL('kernel32').GetShortPathNameW(str(h.dir), short, 999)
+    if short.value in ('', str(h.dir)):
+        print('skip  this disk gives no short names')
+    else:
+        long = h.env()
+        h.env = lambda: {**long, 'USERPROFILE': short.value, 'CODEX_HOME': rf'{short.value}\.codex'}
+        h.path(CODEX).mkdir(parents=True)
+        h.do('enable', PAGE)
+        task = h.path('.tasks', h.tasks()[0]).read_text()
+        check('a home folder given by its short name: enabled, and the scheduler is told the full one', h.code == 0 and 'ENABLED' in h.do('status') and str(h.installed()) in task, (h.out, task))
+        check('a variable that says the same place by its short name has moved nothing', not (h.root / '.program/folders').exists())
+        h.daily(2.1)
+        check('and it is updated', h.code == 0 and h.has(AGENTS, LATER), h.out)
+    text = h.installed().read_text(encoding='utf-8') if h.installed().exists() else program().read_text(encoding='utf-8')
+    line = '$Me = $MyInvocation.MyCommand.ScriptBlock.File'
+    assert text.count(line) == 1
+    h.installed().parent.mkdir(parents=True, exist_ok=True)
+    h.installed().write_text(text.replace(line, "$env:SR_DEPTH = 1 + $env:SR_DEPTH; if ([int]$env:SR_DEPTH -gt 4) { exit 99 }; $Me = 'another name'"), encoding='utf-8')
+    h.do('status')
+    check('even one that gets another name for itself hands over only once', h.code == 0 and h.out.endswith(f'{NAME} {VERSION}\n'), (h.code, h.out))
+
+
+@scenario
 def from_the_web():
     h, r = Home(), two_versions(5)
     world.repo(f'Elexort/{NAME}', {SCRIPT.name: program().read_bytes()}, id=OWN_ID)
@@ -6033,8 +6083,8 @@ def from_the_web():
     if WINDOWS:
         shells = [POWERSHELL + ['-Command']] + ([[shutil.which('pwsh'), '-NoProfile', '-Command']] if shutil.which('pwsh') else [])
         for shell in shells:
-            text = (f"$before = @(Get-Variable | % Name) + @(Get-ChildItem function: | % Name); & ([scriptblock]::Create((irm {address}))) enable {PAGE} --safe-days 4; "
-                    "'after: ' + $LASTEXITCODE; 'left: ' + ((@(Get-Variable | % Name) + @(Get-ChildItem function: | % Name) | ? { $before -notcontains $_ -and $_ -notin 'before', 'LASTEXITCODE', '_', '?' }) -join ' ') + $ErrorActionPreference; "
+            text = (f"$before = @(Get-Variable | % Name) + @(Get-ChildItem function:, env: | % Name); & ([scriptblock]::Create((irm {address}))) enable {PAGE} --safe-days 4; "
+                    "'after: ' + $LASTEXITCODE; 'left: ' + ((@(Get-Variable | % Name) + @(Get-ChildItem function:, env: | % Name) | ? { $before -notcontains $_ -and $_ -notin 'before', 'LASTEXITCODE', '_', '?' }) -join ' ') + $ErrorActionPreference; "
                     f"irm {address} | iex; 'still here'")
             p = subprocess.run([*shell, text], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
             out = (p.stdout + p.stderr).decode('utf-8', 'replace')
@@ -7234,6 +7284,165 @@ def two_starts_at_once():
 
 
 @scenario
+def a_state_in_use():
+    """Another start may read a state or replace it at any moment, and a scanner may have it open."""
+    h, r = Home(), two_versions(5)
+    h.put(AGENTS, V1)
+    h.do('enable', PAGE)
+    state, new, times = h.root / 'demo/state', h.root / 'demo/state.test', collections.Counter()
+
+    def read():
+        with open(state, 'rb'):
+            time.sleep(0.05)   # mostly in use: a single attempt would hardly ever do
+
+    def replace():
+        new.write_bytes(text)
+        os.replace(new, state)
+        if WINDOWS:   # as the system itself has it open when it has just put it there
+            k = ctypes.WinDLL('kernel32')
+            k.CreateFileW.restype, k.CloseHandle.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+            held = k.CreateFileW(str(state), 0x80010000, 7, None, 3, 0, None)   # to read and to delete; it shares everything
+            time.sleep(0.01)
+            k.CloseHandle(held)
+
+    @contextlib.contextmanager
+    def all_the_while(do, pause=0.015):
+        over = threading.Event()
+
+        def again_and_again():
+            while not over.is_set():
+                with contextlib.suppress(PermissionError, FileNotFoundError):
+                    do()
+                    times[do] += 1
+                time.sleep(pause)
+        t = threading.Thread(target=again_and_again)
+        t.start()
+        try:
+            yield
+        finally:
+            over.set()
+            t.join()
+
+    def look():
+        times['there' if os.path.exists(state) else 'missing'] += 1
+    r.push({'skills/demo/new.txt': 'n'})
+    with all_the_while(look, 0):
+        h.daily()
+    check('a state is there at every moment while others are written in its place', not times['missing'] and times['there'] > 1000, times)
+    with all_the_while(read):
+        h.daily(2.1)
+    check('a state that others read all the time is written all the same', h.has(AGENTS, {**LATER, 'new.txt': 'n'}) and h.state()['day'] != '2000-01-01' and h.code == 0, (h.out, h.state()))
+    before, text = h.do('status'), state.read_bytes()
+    with all_the_while(replace):
+        said = [h.do('status') for _ in range(5)]
+    check('one that is replaced all the time is read all the same', set(said) == {before} and 'ENABLED' in before, (before, said))
+    if WINDOWS:
+        with open(state, 'rb'):
+            h.do('disable', 'demo')
+    else:
+        state.parent.chmod(0o555)
+        h.do('disable', 'demo')
+        state.parent.chmod(0o755)
+    check('where it can never be taken away they stay enabled, and it says so', h.code == 1 and 'automatic updates of demo stay enabled: ' in h.out and state.exists() and len(h.tasks()) == 1, h.out)
+    if WINDOWS:   # a disable that was killed, and what it has left is in use
+        state.rename(state.with_name('leaving'))
+        with open(state.with_name('leaving'), 'rb'):
+            began = time.time()
+            h.do('enable', PAGE)
+        check('enable says what is in its way, and soon', h.code == 1 and 'leaving is in use by another program, or may not be changed. Nothing was changed.' in h.out and time.time() - began < 30, (time.time() - began, h.out))
+        h.do('enable', PAGE)
+        check('and when nothing is, it enables', h.code == 0 and state.exists() and len(h.tasks()) == 1 and not state.with_name('leaving').exists(), h.out)
+    with all_the_while(read):
+        h.do('disable', 'demo')
+    check('else the updates can be disabled meanwhile', h.code == 0 and not state.exists() and not h.tasks(), h.out)
+    check('(it was in use)', times[read] > 3 and times[replace] > 20, times)
+
+
+@scenario
+def disabled_at_a_bad_moment():
+    """A run is going on, and holds the lock for longer than disable waits."""
+    def begin():
+        h, r = Home(), two_versions(0)
+        h.put(AGENTS, V1)
+        h.do('enable', PAGE)
+        return h, r
+
+    def left(h, when):
+        check(f'disabled {when}: nothing is installed, and nothing is left when the run is over', h.has(AGENTS, {**V1, 'tool.sh': None}) and not (h.root / 'demo').exists() and not h.tasks(),
+              (h.out, sorted(p.name for p in (h.root / 'demo').glob('*')), h.tasks()))
+        h.do('enable', PAGE)
+        check(f'(and enabled again, {when})', h.code == 0 and 'ENABLED' in h.out, h.out)
+        check('it stays enabled', 'broken off' not in h.do('status') and 'ENABLED' in h.out, h.out)
+
+    h, r = begin()
+    h.when('save', 'disable', 'demo')
+    h.daily(2.1)
+    left(h, 'after a state was written and before it was put in place')
+
+    h, r = begin()
+    said = []
+
+    def hook(what):
+        if 'raw' in what and 'tool.sh' in what and not said:
+            said.append('')
+            p = subprocess.run(h.cmd('disable', 'demo'), env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+            said[0] = (p.stdout + p.stderr).decode('utf-8', 'replace')
+    world.hook = hook
+    h.daily(2.1)
+    world.hook = None
+    check('disable does not wait for a long download to end, and says what is so', said and said[0].startswith('Automatic updates of demo are disabled.'), said)
+    left(h, 'during a long download')
+
+    h, r = begin()
+
+    def hook(what):
+        if 'raw' in what and 'tool.sh' in what and (h.root / 'demo/state').exists():
+            os.replace(h.root / 'demo/state', h.root / 'demo/leaving')
+    world.hook = hook
+    h.daily(2.1)
+    world.hook = None
+    left(h, 'by a command that was itself ended by force')
+
+    h, r = begin()
+    was = (h.root / 'demo/state').read_bytes()
+    h.do('disable', 'demo')
+
+    def hook(what):   # a run that was ended by force has left this, while another command was already on its way
+        if not said[1:]:
+            said.append('')
+            (h.root / 'demo').mkdir(exist_ok=True)
+            (h.root / 'demo/leaving').write_bytes(was)
+    world.hook = hook
+    h.do('enable', PAGE)
+    world.hook = None
+    check('what an earlier disable has not cleared away is cleared away first, and then it is enabled', len(said) == 2 and h.code == 0 and 'ENABLED' in h.out and not (h.root / 'demo/leaving').exists(), h.out)
+    check('for good', 'broken off' not in h.do('status') and 'ENABLED' in h.out and len(h.tasks()) == 1, h.out)
+
+
+@scenario
+def disabled_while_it_is_enabled():
+    """A skill that is enabled already is enabled once more, and another command disables it meanwhile, which does not wait for the end. What each of the two says is so, and nothing is left behind."""
+    for after, when in enumerate(('while what was begun before is finished', 'before anything is downloaded', 'before it is written down', 'while the files are put in place')):
+        h, r = Home(), two_versions(0)
+        h.put(AGENTS, V1)
+        h.do('enable', PAGE)
+        world.later(2.1)
+        h.when('save', 'disable', 'demo', after=after)
+        h.do('enable', PAGE)
+        refused = 'automatic updates of demo were disabled by another command meanwhile. Nothing was changed.' in h.out
+        if after in (1, 2):
+            check(f'disabled {when}: it says so, and has changed nothing', h.code == 1 and refused and h.has(AGENTS, {**V1, 'tool.sh': None}), h.out)
+        else:
+            check(f'disabled {when}: it comes to its end, and says how things are then', h.code == 0 and h.has(AGENTS, LATER) and 'Brought to the latest version' in h.out and
+                  ('Nothing is updated until it is enabled again' in h.out if after else 'ENABLED' in h.out), h.out)
+        on = after == 0   # then the other was the first of the two, else the later one
+        check(f'(and it is {"enabled" if on else "disabled"} after that, {when})', h.path('once' + '.cmd' * WINDOWS).exists() and (h.root / 'demo').exists() == on and len(h.tasks()) == on,
+              (sorted(p.name for p in h.dir.glob('on*')), sorted(p.name for p in (h.root / 'demo').glob('*')), h.tasks()))
+        h.do('enable', PAGE)
+        check(f'(and enabled again, {when})', h.code == 0 and 'ENABLED' in h.out and 'broken off' not in h.do('status') and 'ENABLED' in h.out and len(h.tasks()) == 1, h.out)
+
+
+@scenario
 def a_yes_is_kept():
     h, r = Home(), two_versions(0)
     h.put(AGENTS, V1)
@@ -7366,6 +7575,9 @@ def both_scripts():
     check('and that check finds one', list(names.unopened(sh.replace('(2) label=$elsewhere', '2) label=$elsewhere')))[0].endswith(': 2)'), list(names.unopened(sh.replace('(2) label=$elsewhere', '2) label=$elsewhere'))))
     check('in awk a print has its comparisons in brackets: the awk of macOS needs it', not list(names.compared(sh)), list(names.compared(sh)))
     check('and that check finds one', len(list(names.compared("""awk '{ print $1 == 2 ? 3 : 4 }'\nawk '{ print ($1 == 2), "a == b" > "x" }'"""))) == 1)
+    plainly = lambda t: re.findall(r'.*\[IO\.File\]::(?:ReadAll|Open|Replace|Move|WriteAll)\w*\(.*(?:\\(?:state|leaving|folders)|\$file)\b.*', t)
+    check('in the .ps1 what another start may be reading or replacing is read by Read-Lines and replaced by Move-Over, by nothing else', not plainly(ps), plainly(ps))
+    check('and that check finds one', all(plainly(line) for line in (r'[IO.File]::ReadAllLines("$Root\$($X.Skill)\state")', r'[IO.File]::WriteAllLines("$Itself\folders", $was)', '[IO.File]::Move("$file.new", $file)')))
     check('in the .ps1 no function has a variable of its own with the name of a constant', not list(names.hidden(ps)), list(names.hidden(ps)))
     check('and that check finds one', list(names.hidden(ps.replace('\nfunction Get-Unbroken($Text)', '\nfunction Get-Unbroken($own)'))) == ['Get-Unbroken hides $own'])
     check('no function has the name of another', not names.twice(sh) + names.twice(ps), names.twice(sh) + names.twice(ps))

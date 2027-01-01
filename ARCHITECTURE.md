@@ -69,7 +69,11 @@ The scheduler starts `run <skill>` at login and at noon.
   when a person agreed to that. Whoever changes one record uses `put_down`. `save` writes nothing once the skill's updates have been
   disabled, even if they were enabled anew: this is how `disable` stops a run that is going on. The formats of earlier versions are read and
   turned into the present one.
-- **Lock** (`lock`): one for each skill and one for the program. Nothing is locked while a run waits between attempts.
+- **Lock** (`lock`, `let_go`): one for each skill and one for the program. Whoever writes a state holds it, reading needs none. Nothing is locked
+  while a run waits between attempts. Work on a skill ends with `let_go`, which also does what a `disable` has left to it (`docs/folders.md`).
+- **What somebody has open** (the twin only: `Invoke-Patiently`, `Move-Over`, `Read-Lines`): a reader or a scanner keeps Windows from deleting,
+  moving or replacing a file or a folder, mostly for a moment; whoever does that waits by `Invoke-Patiently`. A file that another start may be
+  reading, a state above all, is replaced by `Move-Over`, so that it is there at every moment, and read by `Read-Lines`, which hinders nobody.
 - **What is checked first** (`able`): whatever a silent run needs is checked before anything is installed, because later nobody would see an
   error.
 - **The program itself** (`bring_itself`, `in_place`, `schedule`, `renew`): how it is installed, called by its name, scheduled and renewed:

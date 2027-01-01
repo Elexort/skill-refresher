@@ -27,7 +27,8 @@ Easy to break:
   which finds no `.cmd` by its bare name. WSL sees that one too, through Windows's PATH, and it refuses there. The `.cmd` begins
   with `(goto)`, which ends the file before the program starts; else `uninstall` makes cmd complain that the batch file cannot be
   found.
-- On macOS a run started by launchd must not load its own task anew: that ends the run. It only rewrites the file.
+- On macOS a run started by launchd must neither load its own task anew nor take it off: either ends the run. It only rewrites the file, and if the skill's
+  updates have been disabled it takes the task off as the last thing of all (`off_launchd`).
 
 ## When a bad version is in `main`
 

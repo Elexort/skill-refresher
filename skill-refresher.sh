@@ -298,7 +298,8 @@ load() {   # load FOLDER [FILE]
     S=$1
     for k in $KEYS; do eval "$k="; done
     for k in $LISTS now; do : > "$T/$k"; done
-    kept_state=$S/${2:-state}; [ -f "$kept_state" ] || return 1
+    # Read once: another start may be putting a newer one in its place, or taking it away.
+    kept_state=$T/kept; cat "$S/${2:-state}" > "$kept_state" 2>/dev/null || return 1
     form=$(head -n 1 "$kept_state"); [ "$form" = 2 ] || [ "$form" = 1 ] || return 1
     while IFS= read -r line; do
         k=${line%% *} v=${line#* }
@@ -321,17 +322,24 @@ ok_ones() { sed -n 's/^ok - //p' "$T/dir"; }
 unfinished() { grep -qv '^ok ' "$T/dir"; }
 remember() { grep -q "^$1 " "$T/had" || sed "s/^[^ ]*/$1/" "$2" >> "$T/had"; }   # remember VERSION LIST
 still_ours() { [ -f "$S/state" ] && [ "$(readlink "$S/lock")" = $$ ]; }   # or was the skill disabled meanwhile, and perhaps enabled anew?
+# If it was, a run ends. A command that enables it goes on to its end and only writes no state any more: it came first, and what it says has to be whole
+go_ahead() { still_ours || [ -n "$adding" ] || exit 0; }
 save() {
-    still_ours || [ "$1" = first ] || exit 0
+    [ "$1" = first ] || { go_ahead; still_ours || return 0; }
     { echo 2
       for k in $KEYS; do eval "printf '%s %s\n' $k \"\$$k\""; done
       for k in $LISTS; do sed "s/^/$k /" "$T/$k"; done; echo end; } > "$S/state.new" 2>/dev/null
     # The disk may be full: half a state is worse than the one there was.
     [ "$(tail -n 1 "$S/state.new" 2>/dev/null)" = end ] && mv -f "$S/state.new" "$S/state" || { rm -f "${S:?}/state.new"; die "cannot write to $S."; }
+    # If it was disabled between the two, it stays so.
+    [ ! -f "$S/leaving" ] || {
+        rm -f "${S:?}/state"; go_ahead
+        [ "$1" != first ] || die "automatic updates of $skill were disabled by another command meanwhile. Nothing was changed."
+    }
 }
 
-lock() {   # lock FOLDER; a link is made in one step together with what it says
-    ln -s $$ "$1/lock" 2>/dev/null && return 0
+lock() {   # lock FOLDER; a link is made in one step together with what it says. It may be locked by this start already
+    ln -s $$ "$1/lock" 2>/dev/null || [ "$(readlink "$1/lock")" = $$ ] && return 0
     p=$(readlink "$1/lock") || return 1
     if kill -0 "$p" 2>/dev/null; then   # after a restart the number may be another program's
         case $(ps -p "$p" -o args= 2>/dev/null) in *"$NAME"*|'') return 1 ;; esac
@@ -340,6 +348,19 @@ lock() {   # lock FOLDER; a link is made in one step together with what it says
     ln -s $$ "$1/lock" 2>/dev/null
 }
 unlock() { [ "$(readlink "$S/lock")" != $$ ] || rm -f "${S:?}/lock"; }
+# The end of a start that has worked on a skill. If that was disabled meanwhile, whoever did it may not have waited: then the rest of it is done here
+let_go() {
+    if [ "$(readlink "$S/lock")" != $$ ]; then rmdir "$S" 2>/dev/null   # another start is at work there
+    elif [ -f "$S/leaving" ]; then disable_it "$skill" begun
+    elif [ -f "$S/state" ]; then unlock
+    else clear_up; fi
+}
+# Our own folder of a skill that is not enabled, or no longer. "leaving" goes last, and only then the lock: else another start, which has just
+# enabled the skill anew, could lose its state
+clear_up() {
+    for f in "$S"/* "$S"/.[!.]*; do case ${f##*/} in lock|leaving) ;; *) rm -rf "${f:?}" ;; esac; done
+    rm -f "${S:?}/leaving"; unlock; rmdir "$S" "$ROOT" 2>/dev/null
+}
 
 # ---- The hosts ----
 fetch() {   # fetch OPTION…: what is silent for half a minute is given up
@@ -1362,6 +1383,7 @@ where_they_lie() {
     every_copy "$1" > "$T/copies_there"
     set -- "$ROOT"/${1:-*}/state; [ -f "$1" ] || set --
     asleep $(for f; do f=${f%/state}; echo "${f##*/}"; done) > "$T/asleep"
+    for f; do shift; [ ! -f "$f" ] || set -- "$@" "$f"; done   # one may have been disabled meanwhile, and awk ends at what is not there
     awk -F'\t' '
         FILENAME == ARGV[1] { sleeps[$0]; next }
         FILENAME == ARGV[2] { line[++lines] = $0; next }
@@ -1675,8 +1697,7 @@ settle() {   # brings the folders to the version whose time has come. 2: no answ
     else save; return 0; fi
     n=0; : > "$T/dir.new"
     while read -r was with d; do n=$((n + 1))
-        still_ours || exit 0
-        why= again=
+        go_ahead; why= again=
         case $was in
             ok|out) ;;
             in) ! { go_on "$d" && gives_way "$d" "$with" && [ -f "$T/plan.$n" ] && exchange "$d" "$T/plan.$n"; } || [ -z "$came" ] || was=ok ;;
@@ -2478,7 +2499,7 @@ schedule() {   # schedule [quiet]: at login and at noon
 </dict></plist>
 END
         [ -z "$1" ] || return 0   # to load it anew would end this very run; the next login does it
-        launchctl bootout "gui/$(id -u)/$unit" 2>/dev/null
+        off_launchd
         launchctl bootstrap "gui/$(id -u)" "$AGENTS/$unit.plist" 2>/dev/null || launchctl load -w "$AGENTS/$unit.plist" 2>/dev/null
         launchctl list "$unit" >/dev/null 2>&1
     else
@@ -2515,7 +2536,7 @@ unschedule() {   # unschedule SKILL
     unit=$NAME.$1
     if [ "$OS" = Darwin ]; then
         rm -f "${AGENTS:?}/${unit:?}.plist"
-        launchctl bootout "gui/$(id -u)/$unit" 2>/dev/null   # comes last: it ends this very run, if launchd started it
+        [ -n "$a_run" ] || off_launchd   # a run does it at its very end
     else
         systemctl --user disable --now "$unit.timer" 2>/dev/null
         rm -f "${UNITS:?}/${unit:?}.service" "${UNITS:?}/${unit:?}.timer" "${STAMPS:?}/stamp-${unit:?}.timer"
@@ -2523,6 +2544,7 @@ unschedule() {   # unschedule SKILL
     fi
     return 0
 }
+off_launchd() { launchctl bootout "gui/$(id -u)/$NAME.$skill" 2>/dev/null; }   # if launchd has started this very run, it ends it by that
 asleep() {   # asleep SKILL…: names those that the scheduler will not start. If it cannot be asked, as over ssh, nothing is claimed
     [ $# -gt 0 ] || return 0
     if [ "$OS" = Darwin ]; then   # one by one: its list of all of them has no form that one could rely on
@@ -2555,10 +2577,10 @@ able() {   # whatever a silent run needs is checked before anything is installed
 run() {   # what the scheduler calls
     skill=$1 S=$ROOT/$1 today=$(date +%Y-%m-%d)
     grep -qx "day $today" "$S/state" 2>/dev/null && exit 0
-    [ -f "$S/state" ] || { [ ! -f "$S/leaving" ] || disable_it "$1"; exit 0; }
+    a_run=1; trap 'let_go; leave; [ "$OS" != Darwin ] || [ -f "$AGENTS/$NAME.$skill.plist" ] || off_launchd' EXIT
+    [ -f "$S/state" ] || { [ ! -f "$S/leaving" ] || disable_it "$1" begun; exit 0; }
     PATH=$PATH:/opt/homebrew/bin:/usr/local/bin   # launchd gives a short one, and git may be there
     (renew)
-    trap 'unlock; leave' EXIT
     for pause in 0 $PAUSES; do
         # Nothing is locked while it waits: a person may disable the skill or change its settings.
         sleep "$pause"
@@ -2568,7 +2590,7 @@ run() {   # what the scheduler calls
         if [ "$task" != $TASK ]; then schedule quiet && task=$TASK; save; fi
         go_on_all; save
         if learn && { first_look; settle; } && [ -z "$unasked" ]; then
-            if [ -n "$missing" ] && [ $((host_now - missing)) -ge $MONTH ]; then mv -f "$S/state" "$S/leaving"; unschedule "$skill"; rm -rf "${S:?}"; exit 0; fi
+            [ -z "$missing" ] || [ $((host_now - missing)) -lt $MONTH ] || { mv -f "$S/state" "$S/leaving"; exit 0; }   # let_go does the rest
             day=$today; save; exit 0
         fi
         error=$(why_not); save; unlock
@@ -2623,13 +2645,15 @@ none_from_there() {   # none of the copies is from the source: says whose they a
 enable_it() {   # skill, host, repo, path, ref and id are set. In a process of its own: a refusal ends only this
     trap 'exit 1' HUP INT TERM
     adding=1; S=$ROOT/$skill; mkdir -p "$S" || die "cannot write to $S"
-    # another start may be at work there
-    trap 'if [ "$(readlink "$S/lock")" != $$ ]; then rmdir "$S" 2>/dev/null; elif [ -f "$S/state" ]; then unlock; else rm -rf "${S:?}"; fi' EXIT
-    i=0; until mkdir -p "$S" && lock "$S"; do i=$((i + 1)); [ $i -lt 15 ] || die "$skill is being updated right now. Try again in a few minutes."; sleep 1; done
+    trap let_go EXIT
+    i=0; until mkdir -p "$S" && lock "$S" && { [ ! -f "$S/leaving" ] || { (let_go); false; }; }; do   # what a disable that was killed has left
+        i=$((i + 1)); [ $i -lt 15 ] || die "$skill is being updated right now. Try again in a few minutes."; sleep 1
+    done
     new_host=$host new_repo=$repo new_path=$path new_id=$id was_enabled= was_days=$WAIT days_before= woken=; rm -f "$T/state.was"
     enabled_from_here; same=$?; [ $same != 2 ] || no_answer
     if load "$S"; then
-        days_before=$days woken=$(asleep "$skill"); go_on_all; save; cp "$S/state" "$T/state.was"
+        days_before=$days woken=$(asleep "$skill"); go_on_all; save
+        cp "$S/state" "$T/state.was" 2>/dev/null   # if it was disabled at this very moment, save first says so
         [ $same != 0 ] || was_enabled=1 was_days=$days
     fi
     installed=$version until_now=
@@ -2692,7 +2716,7 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
             cp "$T/state.was" "$S/state.was" && mv -f "$S/state.was" "$S/state"
             die "the scheduler refused the task. $skill stays as it was${until_now:+, from $until_now}.$([ -z "$(asleep "$skill")" ] || echo " Its former task is disabled in the system's scheduler, or gone, so nothing is updated.")"
         fi
-        rm -rf "${S:?}"; unschedule "$skill"; die "the scheduler refused the task. Automatic updates of $skill were not enabled."
+        rm -f "${S:?}/state"; unschedule "$skill"; die "the scheduler refused the task. Automatic updates of $skill were not enabled."
     }
     if [ -n "$until_now" ]; then   # an edited copy is known by this text; by that of the former source its copies would pass for edited ones of this one
         d=$(sed -n -e '/^[a-z]* ~/d' -e 's/^ok [^ ]* //p' -e 's/^new [^ ]* //p' -e 's/^all [^ ]* //p' "$T/dir" | head -n 1)
@@ -3001,7 +3025,9 @@ enable_one() {   # enable_one ADDRESS|NAME
             ! { [ -z "$skill" ] && is_enabled "$1"; } || ! grep -q -e '^dir add ' -e '^dir in ' "$ROOT/$1/state" || take_up "$1"
             if [ -z "$skill" ]; then
                 # so that status does not call it up to date
-                ! is_enabled "$1" || (S=$ROOT/$1; lock "$S" && load "$S" && { : > "$T/dir"; missing=${missing:-$(date +%s)}; save; unlock; })
+                ! is_enabled "$1" || (
+                    skill=$1 S=$ROOT/$1; ! lock "$S" || { trap let_go EXIT; load "$S" && : > "$T/dir" && missing=${missing:-$(date +%s)} && save; }
+                )
                 not_installed "$1" "<address of its page>"
             fi
             if [ -f "$ROOT/$skill/state" ]; then load "$ROOT/$skill"
@@ -3236,7 +3262,7 @@ moved_to_it() {   # the skill that was enabled from another folder and has been 
         enabled_from_here; case $? in 0) return 0 ;; 2) return 2 ;; esac
     done 6< "$T/its_ones"; skill=
 }
-noted() { sed -n "s/^$2 //p" "$ROOT/$1/state"; }   # noted SKILL KEY: from its state, without loading it over the skill in hand
+noted() { sed -n "s/^$2 //p" "$ROOT/$1/state" 2>/dev/null; }   # noted SKILL KEY: from its state, without loading it over the skill in hand
 # the folders of the programs of $T/meant into $T/into, "name<TAB>folder" into $T/named_for, what is to be told of them into $T/notes,
 # and into $T/copies "own|none|all<TAB>name<TAB>folder", where they have the skill beside the shared folder that they read.
 # everywhere: all programs are meant
@@ -3784,7 +3810,7 @@ status() {
     enabled_ones > "$T/names_of_all"
     [ -s "$T/names_of_all" ] || say "Automatic updates are not enabled for any skill yet. To begin: $(how)"; where_they_lie
     while read -r skill; do
-        load "$ROOT/$skill" || { say "$skill: its state cannot be read. Enable its updates again: $(how enable $skill)"; continue; }
+        load "$ROOT/$skill" || { ! is_enabled "$skill" || say "$skill: its state cannot be read. Enable its updates again: $(how enable $skill)"; continue; }
         say "$(row_of "$skill")" "    updated from $(label)${there:+, folder $(shown "$there")}"
         say "    $(row_tells || echo "$(outcome); ")the wait is $days $(day_or_days); last checked ${checked:-${day:-never}}"
         long_ago "    "
@@ -3818,12 +3844,15 @@ own_news() {   # to stand behind the version: what the daily starts have noted o
     days=$WAIT; [ -z "$refused" ] || refused="it is broken, or older than this one"
     echo ": $(what_waits). What has changed: https://github.com/$OWNER/$NAME/commits/main/$NAME.sh"
 }
-# disable_it SKILL. Whatever moment it is killed at, "leaving" is still there, the state under another name, and the next command goes on from
-# it: without it nobody would know of the task, nor of what was broken off
+# disable_it SKILL [begun]. Whatever moment it is killed at, "leaving" is still there, the state under another name, and whoever has the lock or
+# comes next goes on from it (begun): without it nobody would know of the task, nor of what was broken off
 disable_it() {
-    hold; finished=; all_told "$1"
-    skill=$1 S=$ROOT/$1; [ ! -f "$S/state" ] || mv -f "$S/state" "$S/leaving"   # a run that is going on stops when it sees this
+    hold; finished=; all_told "$1"; skill=$1 S=$ROOT/$1
+    # A run that is going on stops when it sees this. Another command may be doing the same.
+    [ -n "$2" ] || [ ! -f "$S/state" ] || mv -f "$S/state" "$S/leaving" 2>/dev/null || [ ! -f "$S/state" ] ||
+        die "automatic updates of $1 stay enabled: cannot write to $S."
     i=0 quiet=; until { lock "$S" && quiet=1; } || [ ! -d "$S" ] || [ $i -ge 15 ]; do sleep 1; i=$((i + 1)); done
+    [ -z "$quiet" ] || [ ! -f "$S/leaving" ] || [ ! -f "$S/state" ] || mv -f "$S/state" "$S/leaving"   # it was killed between the two steps of save
     load "$S" leaving; was_known=$?
     [ -z "$quiet" ] || { go_on_all; tell_later; ! was_done "$1" || finished=1; all_told "$1"
         while IFS= read -r line; do say "$1: $line"; done < "$T/stuck"   # else somebody may be putting files there
@@ -3837,21 +3866,22 @@ disable_it() {
     nowhere="It is in none of its folders any more."
     [ ! -s "$T/dir" ] || grep -qv '^add ' "$T/part" || nowhere="It had not been installed yet."; [ $was_known = 0 ] || nowhere=
     folders_of "$T/part" > "$T/names_there"; while IFS= read -r d; do [ ! -f "$d/SKILL.md" ] || nowhere=; done < "$T/names_there"
-    unschedule "$1"
-    # leaving last; and where another start is still at work the next command goes on from it.
-    [ -z "$quiet" ] || { for f in "$S"/*; do [ "$f" = "$S/leaving" ] || rm -rf "${f:?}"; done; rm -rf "${S:?}"; }
+    # Not if another start has finished this meanwhile: somebody may have enabled it anew by now.
+    [ -f "$S/state" ] || { [ -z "$quiet" ] && [ ! -f "$S/leaving" ]; } || unschedule "$1"
+    # Where another start is still at work that one does the rest.
+    [ -z "$quiet" ] || if [ -f "$S/state" ]; then unlock; else clear_up; fi
     release
 }
 bring_on() (   # bring_on SKILL: before an address is given what was broken off comes to its end. In a process of its own; no host is asked
     S=$ROOT/$1; sed -n 's/^dir //p' "$S/state" 2>/dev/null | grep -qv '^ok ' || exit 0
     i=0; until lock "$S"; do [ -d "$S" ] && [ $i -lt 15 ] || exit 0; sleep 1; i=$((i + 1)); done
     skill=$1; load "$S" && { hold; go_on_all; tell_later; (save); release; }
-    unlock; load /nowhere
+    let_go; load /nowhere
 )
 # what a disable_it that was killed has left
 finish_leaving() {
     for f in "$ROOT"/*/leaving; do [ ! -f "$f" ] || { calm; (
-        f=${f%/leaving}; disable_it "${f##*/}"
+        f=${f%/leaving}; disable_it "${f##*/}" begun
         [ -z "$quiet" ] || [ $was_known != 0 ] ||   # else another command is at it right now
             say "Automatic updates of $skill are disabled: that had been broken off before.${nowhere:+ $nowhere}"
         tell_moved | say_all

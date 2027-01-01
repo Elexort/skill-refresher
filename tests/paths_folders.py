@@ -80,6 +80,7 @@ public static class SrFile {
     public static void Delete(string a) { SrStep.Go(a); File.Delete(a); }
     public static void Move(string a, string b) { SrStep.Go(b); File.Move(a, b); }
     public static void Replace(string a, string b, string c, bool d) { SrStep.Go(b); File.Replace(a, b, string.IsNullOrEmpty(c) ? null : c, d); }
+    public static void MoveFile(string a, string b, bool c) { SrStep.Go(b); Microsoft.VisualBasic.FileIO.FileSystem.MoveFile(a, b, c); }
     public static void Copy(string a, string b) { SrStep.Go(b); File.Copy(a, b); }
     public static void Copy(string a, string b, bool c) { SrStep.Go(b); File.Copy(a, b, c); }
     public static void WriteAllText(string a, string b) { SrStep.Go(a); File.WriteAllText(a, b); }
@@ -103,14 +104,19 @@ def killing():
         return where
     where.mkdir()
     if WINDOWS:
-        t = test.patched()
-        t = re.sub(r'\[IO\.File\]::(Delete|Move|Replace|Copy|WriteAllText|WriteAllLines|WriteAllBytes|SetAttributes)\(', r'[SrFile]::\1(', t)
-        t = re.sub(r'\[IO\.Directory\]::(CreateDirectory|Delete|Move)\(', r'[SrFolder]::\1(', t)
-        t = re.sub(r'(\$(?:i|folder))\.Delete\(\)', r'[SrStep]::Go(\1.FullName); \1.Delete()', t)
-        t = t.replace('(Get-Item -LiteralPath $Path -Force).Delete()', '[SrStep]::Go($Path); (Get-Item -LiteralPath $Path -Force).Delete()')
+        def counted(t):
+            t = re.sub(r'\[(?:IO\.File|Microsoft\.VisualBasic\.FileIO\.FileSystem)\]::(Delete|Move|MoveFile|Replace|Copy|WriteAllText|WriteAllLines|WriteAllBytes|SetAttributes)\(', r'[SrFile]::\1(', t)
+            t = re.sub(r'\[IO\.Directory\]::(CreateDirectory|Delete|Move)\(', r'[SrFolder]::\1(', t)
+            t = re.sub(r'(\$(?:i|folder))\.Delete\(\)', r'[SrStep]::Go(\1.FullName); \1.Delete()', t)
+            return t.replace('(Get-Item -LiteralPath $Path -Force).Delete()', '[SrStep]::Go($Path); (Get-Item -LiteralPath $Path -Force).Delete()')
+        harmless = {'Exists', 'Open', 'GetAttributes', 'GetFiles', 'GetDirectories', 'GetFileSystemEntries', 'GetLastWriteTimeUtc', 'SetLastAccessTimeUtc', 'ReadAllLines', 'ReadAllText', 'ReadAllBytes',
+                    'Create'}   # of a file that another step puts in place
+        uncounted = set(re.findall(r'\[(?:IO\.File|IO\.Directory|Microsoft\.VisualBasic\.[\w.]+)\]::(\w+)', counted(test.SCRIPT.read_text(encoding='utf-8')))) - harmless
+        assert not uncounted, f'no chain would end the program before {uncounted}'
+        t = counted(test.patched())
         at = re.search(r"(?m)^\s*\$Web = '", t).start()
         (where / 'steps.cs').write_text(CLASS, encoding='utf-8')   # built once, beforehand: the compiler cannot do with the letters in the made-up home
-        subprocess.run(['powershell', '-NoProfile', '-Command', f"Add-Type -Path '{where}\\steps.cs' -OutputAssembly '{where}\\steps.dll'"], check=True, capture_output=True)
+        subprocess.run(['powershell', '-NoProfile', '-Command', f"Add-Type -Path '{where}\\steps.cs' -OutputAssembly '{where}\\steps.dll' -ReferencedAssemblies Microsoft.VisualBasic"], check=True, capture_output=True)
         (where / test.SCRIPT.name).write_text(t[:at] + f"Add-Type -Path '{where}\\steps.dll'\n" + t[at:], encoding='utf-8', newline='\n')
     else:
         for tool in 'mv', 'rm', 'rmdir', 'mkdir', 'ln', 'cp', 'chmod', 'git':

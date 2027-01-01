@@ -231,7 +231,18 @@ def the_scheduler(check):
             if ci:
                 r = subprocess.run([shell, '-lc' if t.MAC else '-ic', f'command -v {t.NAME}'], capture_output=True, text=True, env=h.env(), stdin=subprocess.DEVNULL)
                 check('a new window knows it', str(names / t.NAME) in r.stdout, r)
-        time.sleep(2)
+        # what a disable that was killed has left; the task that is taken off is the one that has started this very run
+        mine = h.root / SKILL
+        (mine / 'state').rename(mine / 'leaving')
+        task(start=True)
+        for _ in range(60):
+            if not mine.exists() and not task():
+                break
+            time.sleep(1)
+        check('a disabling that was broken off is finished by the next start of the scheduler', not mine.exists() and not task(), (list(mine.glob('*')), task()))
+        h.do('enable', f'https://github.com/maker/skills/tree/main/skills/{SKILL}', script=script)
+        check('after that it can be enabled anew', h.code == 0 and task(), h.out)
+        time.sleep(3)
     finally:
         h.do('uninstall')
         t.wipe(skill)

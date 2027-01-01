@@ -134,7 +134,8 @@ $Moved = 'CLAUDE_CONFIG_DIR=.claude', 'CODEX_HOME=.codex', 'XDG_CONFIG_HOME=.con
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$UserHome = $env:USERPROFILE
+# Written out in full, as PowerShell does with the name of a script: by a short name (NAME~1) the installed copy would not know itself
+$UserHome = if ($env:USERPROFILE) { [IO.Path]::GetFullPath($env:USERPROFILE) }
 $Root = Join-Path $UserHome ".$Name"
 $Itself = Join-Path $Root '.program'          # the program and its own state; no skill has a name that begins with a dot
 $Self = Join-Path $Itself "$Name.ps1"
@@ -304,7 +305,7 @@ function Read-State($Folder, $From = 'state') {   # into $X
     foreach ($k in $Lists) { $X[$k] = @() }
     $file = Join-Path $Folder $From
     if (-not (Test-File $file)) { return $false }
-    $lines = [IO.File]::ReadAllLines($file)
+    $lines = @(Read-Lines $file)
     $form = "$($lines[0])"; if ($form -cnotin '1', '2') { return $false }
     foreach ($line in $lines) {
         $k, $v = $line -split ' ', 2; $a, $b, $c = $v -split ' ', 3
@@ -329,9 +330,11 @@ function Add-Had($Id, $List) {   # remembers these files as those of a version
     if ($Id -notin '-', '~-' -and @($X.had | Where-Object { $_.Version -eq $Id })) { return }
     $X.had += @($List | Where-Object { $_ } | ForEach-Object { @{ Version = "$Id"; Hash = $_.Hash; File = $_.File } })
 }
-function Test-Gone { -not (Test-File (Join-Path $X.Folder 'state')) }   # was the skill removed meanwhile?
+function Test-Gone { -not (Test-File (Join-Path $X.Folder 'state')) }   # was the skill disabled meanwhile?
+# If it was, a run ends. A command that enables it goes on to its end and only writes no state any more: it came first, and what it says has to be whole
+function Assert-GoAhead { if (-not $X.Adding -and (Test-Gone)) { throw 'disabled' } }
 function Save-State([switch]$First) {
-    if (-not $First -and (Test-Gone)) { throw 'removed' }
+    if (-not $First) { Assert-GoAhead; if (Test-Gone) { return } }
     # A name from a repository may hold a line break: it must not become a line of its own. The mark of Get-Unbroken, 31, stays.
     $lines = @('2') + @(@($Keys | ForEach-Object { "$_ $($X[$_])" }) +
         @($X.dir | ForEach-Object { "dir $($_.Was) $($_.With) $($_.Path)" }) + @($X.other | ForEach-Object { "other $($_.Was) $($_.Path)" }) +
@@ -341,28 +344,85 @@ function Save-State([switch]$First) {
     $file = Join-Path $X.Folder 'state'
     Write-Bytes "$file.new" $Utf8.GetBytes(($lines -join "`n") + "`n")
     Move-Over "$file.new" $file
+    # If it was disabled between the two, it stays so.
+    if (Test-File (Join-Path $X.Folder 'leaving')) {
+        try { Invoke-Patiently { [IO.File]::Delete($file) } } catch { }
+        Assert-GoAhead
+        if ($First) { throw "automatic updates of $($X.Skill) were disabled by another command meanwhile. Nothing was changed." }
+    }
 }
 function Write-Bytes($File, [byte[]]$Bytes) {   # through to the disk: the power may go
     $f = [IO.File]::Create($File)
     try { $f.Write($Bytes, 0, $Bytes.Length); $f.Flush($true) } finally { $f.Dispose() }
 }
+# Somebody may have a file or a folder open, a reader or a scanner: then nobody can delete, move or replace it, mostly for a moment only.
+function Test-Held($Record) {   # by the kind of the error: PowerShell 7 does not number each. Not: to another disk, and what .NET refuses by itself
+    $e = $Record.Exception.GetBaseException()
+    $e.GetType().Name -in 'IOException', 'UnauthorizedAccessException' -and $e.HResult -notin 0x80070011, 0x800700B7, 0x80131620
+}
+function Invoke-Patiently([scriptblock]$Do, $Seconds = 5) {
+    foreach ($attempt in 1..(16 * $Seconds)) {   # one takes some 60 ms
+        try { return & $Do } catch { if ($attempt -eq 16 * $Seconds -or -not (Test-Held $_)) { throw } }
+        [Threading.Thread]::Sleep(50)
+    }
+}
+# Another start of the program may look for the file at this very moment. By MoveFile it finds the former one or the new one; by Replace there is none
+# for some milliseconds, and if the program is ended just then the file is lost.
 function Move-Over($From, $To) {
-    # some file systems cannot replace
-    if (Test-File $To) { try { [IO.File]::Replace($From, $To, [NullString]::Value, $true); return } catch { [IO.File]::Delete($To) } }
-    [IO.File]::Move($From, $To)
+    try { Invoke-Patiently { Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::MoveFile($From, $To, $true) } }
+    catch {
+        if (Test-Held $_) { throw (Get-InUse (Get-Short $To)) }
+        # PowerShell 7 finds no path of 260 letters or more by it
+        if (Test-File $To) { [IO.File]::Replace($From, $To, [NullString]::Value, $true) } else { [IO.File]::Move($From, $To) }
+    }
+}
+function Get-InUse($What) { "$What is in use by another program, or may not be changed" }
+function Read-Lines($File) {   # of a file that another start may be replacing or taking away: neither hinders the other
+    try { $f = [IO.File]::Open($File, 'Open', 'Read', 'ReadWrite, Delete') } catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return }
+    try { $r = New-Object IO.StreamReader $f; while ($null -ne ($line = $r.ReadLine())) { $line } } finally { $f.Dispose() }
 }
 
-function Lock-Folder($Folder) {   # Windows frees the lock by itself if the script dies
-    try { $G.Lock = [IO.File]::Open((Join-Path $Folder 'lock'), 'OpenOrCreate', 'ReadWrite', 'None'); $true } catch { $false }
+function Lock-Folder($Folder) {   # Windows frees the lock by itself if the script dies. It may be locked by this start already
+    if ($G.Lock -and $G.Locked -eq $Folder) { return $true }
+    try { $G.Lock = [IO.File]::Open((Join-Path $Folder 'lock'), 'OpenOrCreate', 'ReadWrite', 'None'); $G.Locked = $Folder; $true } catch { $false }
 }
 function Unlock-Folder {
     if (-not $G.Lock) { return }
     $file = $G.Lock.Name; $G.Lock.Dispose(); $G.Lock = $null
     try { [IO.File]::Delete($file) } catch { }
 }
-function Wait-Lock($Folder) {
-    foreach ($i in 1..15) { if (Lock-Folder $Folder) { return $true }; if (-not (Test-Folder $Folder)) { return $false }; Start-Sleep -Seconds 1 }
+function Wait-Lock($Folder, [switch]$ToEnable) {
+    foreach ($i in 1..15) {
+        if ($ToEnable) { [void][IO.Directory]::CreateDirectory($Folder) }
+        if (Lock-Folder $Folder) {
+            if (-not $ToEnable -or -not (Test-File "$Folder\leaving")) { return $true }
+            Exit-Skill $Folder   # what a disable that was killed has left
+            if (Test-File "$Folder\leaving") { throw "$(Get-InUse (Get-Short "$Folder\leaving")). Nothing was changed." }
+            continue
+        }
+        if (-not $ToEnable -and -not (Test-Folder $Folder)) { return $false }
+        Start-Sleep -Seconds 1
+    }
     $false
+}
+# The end of a start that has worked on a skill. If that was disabled meanwhile, whoever did it may not have waited: then the rest of it is done here
+function Exit-Skill($Folder) {
+    if (Test-File "$Folder\leaving") {
+        $before = $G.Did, $G.Finished   # a command has still to tell of that
+        try { [void](Disable-Skill ([IO.Path]::GetFileName($Folder)) -Begun) } catch { }
+        $G.Did, $G.Finished = $before; Unlock-Folder
+    } elseif (Test-File "$Folder\state") { Unlock-Folder } else { Remove-Rest $Folder }
+}
+# Our own folder of a skill that is not enabled, or no longer. "leaving" goes last, and only then the lock: else another start, which has just
+# enabled the skill anew, could lose its state
+function Remove-Rest($Folder) {
+    try { Invoke-Patiently { Remove-Folder $Folder 'lock', 'leaving'; [IO.File]::Delete("$Folder\leaving") } } catch { }
+    Unlock-Folder; Remove-Empty $Folder; Remove-Empty $Root
+}
+function Remove-Empty($Folder) {
+    try {
+        Invoke-Patiently { if ((Test-Folder $Folder) -and -not [IO.Directory]::GetFileSystemEntries($Folder)) { [IO.Directory]::Delete($Folder) } }
+    } catch { }
 }
 
 # ---- The hosts ----
@@ -1433,15 +1493,16 @@ function Save-Moved {
     $was = @(Get-Moved); $new = @()
     foreach ($m in $Moved) {
         $k, $m = $m -split '='; $v = ("$([Environment]::GetEnvironmentVariable($k))" -replace '/', '\').TrimEnd('\')
-        if ($v -notmatch '^([a-z]:\\|\\\\)[^\r\n]+$' -or $v -eq "$UserHome\$m" -or -not (Test-Folder $v)) { continue }
+        if ($v -notmatch '^([a-z]:\\|\\\\)[^\r\n]+$' -or -not (Test-Folder $v)) { continue }
+        $v = [IO.Path]::GetFullPath($v); if ($v -eq "$UserHome\$m") { continue }
         foreach ($p in @($Own | ForEach-Object { "own $_" }) + @($Also | ForEach-Object { "also $_" })) {
             $kind, $d, $null = $p -split ' ', 3; if ($d.StartsWith("$m/")) { $new += "$kind $d $v$($d.Substring($m.Length) -replace '/', '\')" }
         }
     }
     $new = @($new | Where-Object { $_ -notin $was })
-    if ($new) { [IO.File]::WriteAllLines("$Itself\folders", [string[]]($was + $new)) }
+    if ($new) { Write-Bytes "$Itself\folders.$PID" $Utf8.GetBytes((($was + $new) -join "`r`n") + "`r`n"); Move-Over "$Itself\folders.$PID" "$Itself\folders" }
 }
-function Get-Moved { try { [IO.File]::ReadAllLines("$Itself\folders") } catch { } }
+function Get-Moved { try { Read-Lines "$Itself\folders" } catch { } }
 function Get-Programs {   # every program with its folder: Kind, own or also, Name, and Folder, empty if it has none
     $names = @{}
     foreach ($p in @($Own | ForEach-Object { "own $_" }) + @($Also | ForEach-Object { "also $_" })) {
@@ -1527,7 +1588,7 @@ function Find-WhereTheyLie($Skill) {
     $G.Lie = @{}; $G.State = @{}; $G.Instead = @{}; $word = @{}; $comes = @{}
     foreach ($s in @(if (-not $Skill) { Get-Enabled } elseif (Test-Enabled $Skill) { $Skill })) {
         $sleeps = Test-Asleep $s; $G.State[$s] = if ($sleeps) { 'asleep' } else { 'enabled' }
-        $lines = @(try { [IO.File]::ReadAllLines("$Root\$s\state") } catch { })
+        $lines = @(try { Read-Lines "$Root\$s\state" } catch { })
         $form = if ($lines[0] -eq '1') { '^dir (\S+) ()(.+)$' } else { '^dir (\S+) (\S+) (.+)$' }
         $stuck = [bool]@($lines -cmatch '^error !')   # only the person can put it right
         foreach ($line in $lines) {
@@ -1684,15 +1745,16 @@ function Test-Empty($Path) {
     } catch { $false }
 }
 function Test-Filled($Path) { (Test-LinkAt $Path) -or -not (Test-Empty $Path) }
-function Remove-Folder($Path) {   # does not follow links, unlike Remove-Item in 5.1
+function Remove-Folder($Path, $But = @()) {   # does not follow links, unlike Remove-Item in 5.1. But: names of what stays there, and then the folder does too
     if (-not (Test-Folder $Path)) { return }
     $folder = [IO.DirectoryInfo]$Path; $folder.Attributes = 'Directory'
     foreach ($i in $folder.GetFileSystemInfos()) {
+        if ($i.Name -in $But) { continue }
         if (Test-Link $i) { $i.Delete() }
         elseif ($i -is [IO.DirectoryInfo]) { Remove-Folder $i.FullName }
         else { try { $i.Attributes = 'Normal' } catch { }; $i.Delete() }
     }
-    $folder.Delete()
+    if (-not $But) { $folder.Delete() }
 }
 
 # ---- An update ----
@@ -1885,7 +1947,7 @@ function Update-Copies {   # brings the folders to the version whose time has co
         $X.refused = $unfit
     } else { Save-State; return $true }
     foreach ($d in $X.dir) {
-        if (Test-Gone) { throw 'removed' }
+        Assert-GoAhead
         $done = $d.Was -eq 'ok'; $why = ''
         if ($d.Was -eq 'in') {
             $why = Resume-Switch $d.Path
@@ -2173,7 +2235,7 @@ function Set-Files($Folder, $Plan, $Got) {
         $list = @(foreach ($f in $Plan.Away) { $n++; "away - $f" }) +
             @(foreach ($e in $Plan.Drop) { $n++; "drop $($e.Hash) $($e.File)" }) +
             @(foreach ($e in $Plan.Put) { $n++; Write-Bytes "$stage\$n" $Got[$e.Hash]; "put $($e.Hash) $($e.File)" })
-        Write-Bytes "$stage\part" $Utf8.GetBytes($list -join "`n"); [IO.File]::Move("$stage\part", "$stage\plan")
+        Write-Bytes "$stage\part" $Utf8.GetBytes($list -join "`n"); Move-Over "$stage\part" "$stage\plan"
     } catch { $why = " cannot write there: $(Get-Said $_)"; try { Remove-Folder $stage } catch { }; return $why }
     Complete-Broken $Folder
 }
@@ -2239,7 +2301,7 @@ function Get-Obstacle($Folder, $File) {   # why nothing can be put there or take
         try {
             if ([IO.File]::GetAttributes($p) -band [IO.FileAttributes]::ReadOnly) { [IO.File]::SetAttributes($p, 'Normal') }
             [IO.File]::Open($p, 'Open', 'ReadWrite', 'None').Dispose()
-        } catch { return " $shown is in use by another program, or may not be changed" }
+        } catch { return " $(Get-InUse $shown)" }
     }
 }
 
@@ -2273,7 +2335,7 @@ function Send-Away($From, $To) {   # whole, or not at all: then it throws
             # To another disk: it is copied, the copy is held against what is there, and only then that is deleted.
             try { Copy-Folder $From $To; if (-not (Test-Copied $From $To)) { throw 'the copy is not the same' } }
             catch { $why = $_; Remove-Folder $To; throw $why }
-            foreach ($i in 1..5) { try { Remove-Folder $From; break } catch { if ($i -eq 5) { throw }; [Threading.Thread]::Sleep(1000) } }
+            Invoke-Patiently { Remove-Folder $From }
         }
     }
     # the system clears by the last use: what is old already would be gone tomorrow
@@ -2283,12 +2345,7 @@ function Send-Away($From, $To) {   # whole, or not at all: then it throws
         }
     } catch { }
 }
-function Move-Folder($From, $To) {   # a scanner may hold it for a moment
-    foreach ($i in 1..5) {
-        try { [IO.Directory]::Move($From, $To); return }
-        catch { if ($i -eq 5 -or $_.Exception.GetBaseException().HResult -eq 0x80070011) { throw }; [Threading.Thread]::Sleep(1000) }
-    }
-}
+function Move-Folder($From, $To) { Invoke-Patiently { [IO.Directory]::Move($From, $To) } }
 function Copy-Folder($From, $To) {
     [void][IO.Directory]::CreateDirectory($To)
     foreach ($i in ([IO.DirectoryInfo]$From).GetFileSystemInfos()) {
@@ -2540,7 +2597,7 @@ function Get-Unsent($Clone) {
 function Get-Brought {   # the versions that this program has brought
     $at = $X.version_at
     if (-not $at) {
-        $at = try { [IO.File]::ReadAllLines("$Root\$($X.Skill)\state") | Where-Object { $_ -cmatch '^version_at ' } | ForEach-Object { $_.Substring(11) } }
+        $at = try { Read-Lines "$Root\$($X.Skill)\state" | Where-Object { $_ -cmatch '^version_at ' } | ForEach-Object { $_.Substring(11) } }
         catch { }
     }
     @($at, ("$($X.changed)" -split '\.\.\.')[0]) | Where-Object { $_ -match '^[0-9a-f]{40,64}$' }
@@ -2813,8 +2870,8 @@ function Test-Machine {   # whatever a silent run needs is checked before anythi
 }
 function Invoke-Run($Skill) {   # what the scheduler calls
     $folder = Join-Path $Root $Skill; $file = Join-Path $folder 'state'; $today = Get-Today
-    if (-not (Test-File $file)) { if (Test-File "$folder\leaving") { [void](Disable-Skill $Skill) }; return }
-    if ([IO.File]::ReadAllLines($file) -ccontains "day $today") { return }
+    if (-not (Test-File $file)) { if (Test-File "$folder\leaving") { [void](Disable-Skill $Skill -Begun) }; return }
+    if (@(Read-Lines $file) -ccontains "day $today") { return }
     $G.Exit = 1
     try { Update-Self $today $file } catch { }
     foreach ($pause in @(0) + $Pauses) {
@@ -2828,21 +2885,15 @@ function Invoke-Run($Skill) {   # what the scheduler calls
             [void]@(Resume-All); Save-State
             if ((Update-Knowledge) -and (& { [void](Find-Bases); Update-Copies }) -and -not $X.Unasked) {
                 $G.Exit = 0
-                if ($X.missing -and $X.HostNow - [long]$X.missing -ge 30 * $Day) { Move-Over $file "$folder\leaving"; Unregister-Task $Skill; return }
+                if ($X.missing -and $X.HostNow - [long]$X.missing -ge 30 * $Day) { Move-Over $file "$folder\leaving"; return }   # Exit-Skill does the rest
                 $X.day = $today; Save-State; return
             }
             $X.error = Get-WhyNot; Save-State
         } catch {
             if (Test-Gone) { return }
             $X.error = Get-Said $_; Save-State
-        } finally {
-            Unlock-Folder
-            if (-not (Test-File $file)) { Remove-Rest $folder }
-        }
+        } finally { Exit-Skill $folder }
     }
-}
-function Remove-Rest($Folder) {   # of a skill that was removed while it was being updated
-    try { Remove-Folder $Folder; if ((Test-Folder $Root) -and -not [IO.Directory]::GetFileSystemEntries($Root)) { [IO.Directory]::Delete($Root) } } catch { }
 }
 # whoever enables several skills looks there
 function Stop-NoAnswer { $G.Refusal = @{ Host = $X.host; Limit = $G.Limit }; throw "$(Get-WhyNot). Nothing was changed." }
@@ -2943,14 +2994,13 @@ function Add-Superfluous($Folder) {
 function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
     $to = $X.Clone(); $folder = Join-Path $Root $to.Skill; $held = $false; $locked = $false
     try {
-        [void][IO.Directory]::CreateDirectory($folder)
-        if (-not (Wait-Lock $folder)) { throw "$($to.Skill) is being updated right now. Try again in a few minutes." }
-        $locked = $true; $wasEnabled = $false; $days = $Wait; $before = $null
+        $locked = Wait-Lock $folder -ToEnable; if (-not $locked) { throw "$($to.Skill) is being updated right now. Try again in a few minutes." }
+        $wasEnabled = $false; $days = $Wait
         $here = Test-EnabledFromHere; if ($null -eq $here) { Stop-NoAnswer }; $on = Read-State $folder
         $G.StateWas = @(); $G.DaysBefore = ''; $G.Woken = $false
         if ($on) {
-            $G.DaysBefore = "$($X.days)"; $G.Woken = Test-Asleep $to.Skill; [void]@(Resume-All); Save-State
-            $before = [IO.File]::ReadAllBytes("$folder\state"); $G.StateWas = [IO.File]::ReadAllLines("$folder\state")
+            $X.Adding = $true; $G.DaysBefore = "$($X.days)"; $G.Woken = Test-Asleep $to.Skill; [void]@(Resume-All); Save-State
+            $G.StateWas = @(Read-Lines "$folder\state")   # if it was disabled at this very moment, Save-State -First says so
         }
         if ($on -and $here) { $wasEnabled = $true; $days = $X.days }
         $had = $X.version; if (-not $wasEnabled) { Switch-Source $to $folder $days }
@@ -3014,12 +3064,12 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         Suspend-Break; $held = $true
         Save-State -First
         try { Register-Task } catch {
-            if ($before) {
-                [IO.File]::WriteAllBytes("$folder\state.was", $before); Move-Over "$folder\state.was" "$folder\state"
+            if ($on) {
+                Write-Bytes "$folder\state.was" $Utf8.GetBytes(($G.StateWas -join "`n") + "`n"); Move-Over "$folder\state.was" "$folder\state"
                 $sleeps = if (Test-Asleep $X.Skill) { " Its former task is disabled in the system's scheduler, or gone, so nothing is updated." }
                 throw "the scheduler refused the task. $($X.Skill) stays as it was$(if ($until) { ", from $until" }).$sleeps"
             }
-            [IO.File]::Delete("$folder\state"); Unregister-Task $X.Skill; throw "the scheduler refused the task. Automatic updates of $($X.Skill) were not enabled." }
+            Invoke-Patiently { [IO.File]::Delete("$folder\state") }; Unregister-Task $X.Skill; throw "the scheduler refused the task. Automatic updates of $($X.Skill) were not enabled." }
         if ($until) {   # an edited copy is known by this text; by that of the former source its copies would pass for edited ones of this one
             $copy = @($X.dir | Where-Object { $_.Was -in 'ok', 'new', 'all' -and -not "$($_.With)".StartsWith('~') })[0]
             if ($copy) { try { [IO.File]::Copy("$($copy.Path)\SKILL.md", "$folder\SKILL.md", $true) } catch { } }
@@ -3035,7 +3085,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
             $G.Odd += @(Get-Unlike $d.Path)
         }
         $G.AnyMoved = [bool]($G.Moved + @($G.ToldThen | Where-Object { $_.Skill -eq $X.Skill })); $G.Odd += @(Show-Moved)
-    } finally { if ($held) { Resume-Break }; Unlock-Folder; if ($locked -and -not (Test-File "$folder\state")) { try { Remove-Folder $folder } catch { } } }
+    } finally { if ($held) { Resume-Break }; if ($locked) { Exit-Skill $folder } }
 }
 function Get-NoneThere {   # why there is no skill at the address in hand
     if ($X.gone) { "there is no such skill at $(Get-Label)$(if ($X.path) { ", folder $(Get-Shown $X.path)" }): $($X.gone)" }
@@ -3252,14 +3302,14 @@ function Enable-One($What) {   # an address or a name
         $skill = @(Get-Skills | Where-Object { $_ -eq $What })[0]
         if (-not $skill) {   # broken off half way it has no SKILL.md
             Resume-Skill $What; $skill = @(Get-Skills | Where-Object { $_ -eq $What })[0]
-            if (-not $skill -and (Test-Enabled $What) -and [IO.File]::ReadAllText("$Root\$What\state") -cmatch '(?m)^dir (add|in) ') { $skill = $What }
+            if (-not $skill -and (Test-Enabled $What) -and @(@(Read-Lines "$Root\$What\state") -cmatch '^dir (add|in) ')) { $skill = $What }
         }
         if (-not $skill) {
             if ((Test-Enabled $What) -and (Lock-Folder "$Root\$What")) {   # so that status does not call it up to date
                 try {
                     [void](Read-State "$Root\$What"); $X.dir = @()
-                    if (-not $X.missing) { $X.missing = "$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())" }; Save-State
-                } finally { Unlock-Folder }
+                    if (-not $X.missing) { $X.missing = "$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())" }; try { Save-State } catch { }
+                } finally { Exit-Skill "$Root\$What" }
             }
             Stop-NotInstalled $What '<address of its page>' @()
         }
@@ -4037,7 +4087,9 @@ function Show-Status {
     if (-not $on) { Write-Out "Automatic updates are not enabled for any skill yet. To begin: $(Get-How)" }
     Find-WhereTheyLie
     foreach ($s in $on) {
-        if (-not (Read-State "$Root\$s")) { Write-Out "$($s): its state cannot be read. Enable its updates again: $(Get-How enable $s)"; continue }
+        if (-not (Read-State "$Root\$s")) {
+            if (Test-Enabled $s) { Write-Out "$($s): its state cannot be read. Enable its updates again: $(Get-How enable $s)" }; continue
+        }
         Write-Out (Get-Rows $s), "    updated from $(Get-Label)$(if ($X.there) { ", folder $(Get-Shown $X.there)" })",
             "    $(if (-not $G.Instead[$s]) { "$(Get-Outcome); " })the wait is $($X.days) $(Get-DayWord); last checked $(
                 if ($X.checked) { $X.checked } elseif ($X.day) { $X.day } else { 'never' })"
@@ -4074,15 +4126,18 @@ function Get-OwnNews {   # to stand behind the version: what the daily starts ha
     $X.days = $Wait; if ($X.refused) { $X.refused = 'it is broken, or older than this one' }
     ": $(Get-WhatWaits). What has changed: https://github.com/$Owner/$Name/commits/main/$Name.ps1"
 }
-# Whatever moment it is killed at, "leaving" is still there, the state under another name, and the next command goes on from it: without it nobody
-# would know of the task, nor of what was broken off. Returns what to say if the skill is in none of its folders.
-function Disable-Skill($Skill) {
+# Whatever moment it is killed at, "leaving" is still there, the state under another name, and whoever has the lock or comes next goes on from it
+# (Begun): without it nobody would know of the task, nor of what was broken off. Returns what to say if the skill is in none of its folders.
+function Disable-Skill($Skill, [switch]$Begun) {
     Suspend-Break; $keep = $X.Clone(); $G.Finished = $false; Set-AllTold $Skill
     try {
-        $folder = "$Root\$Skill"
-        if (Test-File "$folder\state") { Move-Over "$folder\state" "$folder\leaving" }   # a run that is going on stops when it sees this
-        # If it is still downloading after that, it clears the folder away itself.
+        $folder = "$Root\$Skill"; $file = "$folder\state"
+        # A run that is going on stops when it sees this. Another command may be doing the same.
+        try { if (-not $Begun -and (Test-File $file)) { Move-Over $file "$folder\leaving" } }
+        catch { if (Test-File $file) { throw "automatic updates of $Skill stay enabled: $(Get-InUse (Get-Short $file))." } }
         $quiet = Wait-Lock $folder
+        # it was killed between the two steps of Save-State
+        if ($quiet -and (Test-File "$folder\leaving") -and (Test-File $file)) { Move-Over $file "$folder\leaving" }
         $known = Read-State $folder 'leaving'; $X.Skill = $Skill; $G.Ended = $quiet -and $known
         if ($quiet) {   # else somebody may be putting files there
             $lines = @(Resume-All); Add-ToldThen; $G.Finished = Test-WasDone $Skill; Set-AllTold $Skill
@@ -4104,27 +4159,24 @@ function Disable-Skill($Skill) {
             if (-not $X.dir -or @($its | Where-Object { $_.Was -ne 'add' })) { 'It is in none of its folders any more.' }
             else { 'It had not been installed yet.' }
         }
-        Unregister-Task $Skill
-        # leaving last
-        if ($quiet) {
-            Unlock-Folder
-            try { foreach ($f in [IO.Directory]::GetFiles($folder)) { if ($f -ne "$folder\leaving") { [IO.File]::Delete($f) } }; Remove-Folder $folder }
-            catch { }
-        }
+        # Not if another start has finished this meanwhile: somebody may have enabled it anew by now.
+        if (-not (Test-File $file) -and ($quiet -or (Test-File "$folder\leaving"))) { Unregister-Task $Skill }
+        # Where another start is still at work that one does the rest.
+        if ($quiet) { if (Test-File $file) { Unlock-Folder } else { Remove-Rest $folder } }
     } finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] }; Resume-Break }
 }
 function Resume-Skill($Skill) {   # before an address is given what was broken off comes to its end. No host is asked
-    $folder = "$Root\$Skill"; if (-not (Test-File "$folder\state") -or -not @([IO.File]::ReadAllLines("$folder\state") -cmatch '^dir (?!ok )')) { return }
+    $folder = "$Root\$Skill"; if (-not (Test-File "$folder\state") -or -not @(@(Read-Lines "$folder\state") -cmatch '^dir (?!ok )')) { return }
     Suspend-Break; $keep = $X.Clone(); $quiet = $false
     try { $quiet = Wait-Lock $folder; if ($quiet -and (Read-State $folder)) { [void]@(Resume-All); Add-ToldThen; try { Save-State } catch { } } }
-    finally { if ($quiet) { Unlock-Folder }; $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] }; Resume-Break }
+    finally { if ($quiet) { Exit-Skill $folder }; $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] }; Resume-Break }
 }
 # what a Disable-Skill that was killed has left
 function Complete-Leaving {
     if (Test-Folder $Root) {
         foreach ($d in [IO.Directory]::GetDirectories($Root)) {
             if (-not (Test-File "$d\leaving")) { continue }
-            $s = [IO.Path]::GetFileName($d); $nowhere = Disable-Skill $s
+            $s = [IO.Path]::GetFileName($d); $nowhere = Disable-Skill $s -Begun
             # else another command is at it right now
             if ($G.Ended) { Write-Out "Automatic updates of $s are disabled: that had been broken off before.$(if ($nowhere) { " $nowhere" })" }
             Write-Out @(Get-ToldThen)
@@ -4154,13 +4206,13 @@ function Uninstall-Program {
     $went = @(if (@(Get-Enabled)) { "its tasks in the system's scheduler" }); Disable-All
     $old = Get-UserPath; $new = @($old -split ';' | Where-Object { $_ -ne $PathEntry }) -join ';'
     if ($new -cne $old) { Set-UserPath $new; $went += "the folder $(Get-Short $Bin) in the PATH variable of your account" }
-    foreach ($i in 1..10) { try { Remove-Folder $Itself; break } catch { Start-Sleep -Seconds 1 } }
+    try { Invoke-Patiently { Remove-Folder $Itself } 10 } catch { }
     if (Test-Folder $Itself) { throw "$(Get-Unbroken $Itself) is in use and could not be deleted. Repeat the command in a few minutes." }
     Remove-Folder $Bin
     $took = $false; foreach ($f in "$HomeBin\$Name.cmd", "$HomeBin\$Name") { if (Test-Starter $f) { [IO.File]::Delete($f); $took = $true } }
     if ($took) { $went += "its starters in $(Get-Short $HomeBin)" }
     if ($took -and -not (Test-LinkAt $HomeBin)) { try { [IO.Directory]::Delete($HomeBin) } catch { } }   # if it is empty; of a link it would delete the link
-    Remove-Rest "$Root\.none"
+    Remove-Empty $Root
     Write-Out "The program is gone$(if ($went) { ", and with it: $($went -join ', ')" }). The skills stay where they are."
 }
 
@@ -4447,7 +4499,9 @@ function Disable-Many($Skills) {
     $never = @{}; $ended = @()
     $gone = @(foreach ($s in $Skills) {
         if (-not $G.Broken -and (Test-Enabled $s)) {
-            Show-Busy "$($s): disabling automatic updates"; $nowhere = Disable-Skill $s; if ($G.Finished) { $ended += $s }
+            Show-Busy "$($s): disabling automatic updates"
+            try { $nowhere = Disable-Skill $s } catch { Write-Out "$($s): $(Get-Refusal $_)"; continue }
+            if ($G.Finished) { $ended += $s }
             if ($nowhere) { $never[$s] = $nowhere }; if (-not (Test-Enabled $s)) { $s }
         }
     })
@@ -4757,10 +4811,12 @@ try {
         if (-not $command -and $Me -eq $Self) { Write-Out "$Name $Version" }
         Show-Busy 'Getting ready'; Test-Machine; Set-Mark
     } elseif (-not (Test-File $Self)) { throw 'the program is not installed, so automatic updates are not enabled for any skill. Nothing was changed.' }
-    if ($Me -ne $Self) {
+    # The mark: whatever name PowerShell has for its file, the copy never hands over again. That would go on without end.
+    if ($Me -ne $Self -and -not $env:SKILL_REFRESHER_COPY) {
         if ($starts) { Install-Itself }
-        Stop-Screen
-        if ($G.Asking) { $G.Exit = Start-Copy $given } else { & $Shell -NoProfile -ExecutionPolicy Bypass -File $Self @given; $G.Exit = $LASTEXITCODE }
+        Stop-Screen; $env:SKILL_REFRESHER_COPY = 1
+        try { if ($G.Asking) { $G.Exit = Start-Copy $given } else { & $Shell -NoProfile -ExecutionPolicy Bypass -File $Self @given; $G.Exit = $LASTEXITCODE } }
+        finally { $env:SKILL_REFRESHER_COPY = $null }
         return
     }
     [Environment]::CurrentDirectory = $env:SystemRoot; Set-Location -LiteralPath $env:SystemRoot   # not to hold a folder that may have to go

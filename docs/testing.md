@@ -95,6 +95,9 @@ where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said
   with `\\?\` in front, which counts as one, but takes no links; nothing is written to the drives of whoever runs the tests). With `h.away = far / …` the person's things go there.
 - `with meanwhile(when, do):` somebody does something while the program is at work, as soon as `when()` holds: a file of theirs has arrived in the
   folder for temporary files, for example. Lay down some hundred files, so that there is time for it. `readable(path, False)` takes the right to read away.
+- `h.when('save', 'disable', 'demo', after=1)`: another start at the worst moment, between the writing of a state and its putting in place, or `'sleep'`, while a run waits for
+  its next attempt. For many starts at one skill in no order at all write a small trial of your own: whatever they say, in the end a state and a task are both there or neither.
+- `killing()` in `paths_folders.py` counts the changes to files by the names of the calls that make them, and refuses to work if the Windows script makes one by a call that it does not know.
 - `without_git(h)`: from then on this home has every program but git; it returns how to give it back.
 - `world.instead`: a function that answers in place of the stand-in, for a host that is silent or refuses; `the_wait_by_the_log` has one that
   knows the questions to the log. A version that is pushed and first seen a day later has lain there for a day: write `h.daily(0.1)`

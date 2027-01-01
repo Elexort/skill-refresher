@@ -152,6 +152,11 @@ finished.
   (`what_goes`), and another skill that somebody has put there is another skill.
 - `disable` first renames `state` to `leaving` and deletes that last; whoever finds it goes on from there (`finish_leaving`). Else
   nobody would know of the task and of what was begun. The command that has gone on says so, whichever it is.
+- For a start that is at work on the skill `disable` waits 15 seconds, and then leaves the rest to it: whoever ends his work on a skill looks
+  for `leaving` and does what is left to do (`let_go`). A run stops as soon as it sees that the skill was disabled. An `enable` that has not
+  written the skill down yet refuses; after that it goes on to its end, for what it says has to be whole.
+- Our own folder of a skill is cleared away while it is locked, `leaving` last and then the lock: else a start that has just enabled the skill
+  anew could lose its state.
 
 ## Folders under git
 

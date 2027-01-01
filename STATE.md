@@ -15,14 +15,22 @@ What had failed on macOS until then: first two lines of the sh script that the a
 
 ## Who is working
 
-Nobody. The scripts, tests and documents are the lead's.
+Nobody but the lead. Since 5:38 on 1 January the chains that end the program at every step (`broken-…`) run on copies, on Windows and in WSL, and since 5:50 the whole suite in WSL.
 
 ## 0.8.0: what is done and what is left
 
 - Done, accepted and pushed (`efc02f4`): `SECURITY.md`, the form for reports, `windows-2022` in the tests, the notice in `LICENSE`, what to do about a bad version (`docs/program.md`), the dialogue in one place, the picture for README, the small things (`status` on a new version of the
   program, on a last check long ago and on a skill that has been taken away; `install` of a deleted skill; "No skills were found"; the program's own renewal tried from the real repository), a Ctrl+Z on macOS that passed for "Exit", `ARCHITECTURE.md` shortened to 134 lines with `docs/hosts.md` and `docs/commands.md` beside it.
 - Checked at `efc02f4` or just before its last small change: the whole suites on Windows (1950) and in WSL with macOS's shell and awk (1961), no failure; 186 chains (`author`, `silent`, `refused`, `log`) held against the version before: no difference but the new sentence of `status`.
-- **GitHub's run on `efc02f4`: 53059864839**, begun at 04:07 on 1 January. To be read when it ends: failures, skips.
+- **GitHub's run on `efc02f4`, 53059864839:** all passed but the job `defender`: a test that read a state while the scheduler's run was writing it got "Permission denied". The cause is in the
+  Windows script: `[IO.File]::Replace` leaves no file there for 2 to 3 ms (longer with an antivirus), and whoever has it open makes the writing fail.
+- **Mended after that** (ARCHITECTURE.md, "What somebody has open" and "Lock"; docs/folders.md, "What was broken off"; docs/program.md, "Easy to break"): a file is replaced in one step and whoever holds it is waited for; whoever ends his work on
+  a skill finishes what a `disable` has left to him (`let_go`), so that a skill that is enabled and disabled by two starts at once is in the end either enabled, with its task, or gone without a trace; on macOS a run takes its own task off as the last
+  thing of all; where the state cannot be taken away `disable` says so. On Windows only: with a home folder given by its short name (`NAME~1`) the program started itself without end (older than all this; found by the reviewer).
+  New scenarios `a_state_in_use`, `disabled_at_a_bad_moment`, `disabled_while_it_is_enabled`, `its_own_name`, one in `tests/real.py` with the real scheduler (passed in WSL), each tried against scripts with the fault put in; 94 rounds of several
+  commands at once, none odd. The places to end the program at are complete again (`killing()` in `tests/paths_folders.py`). The reviewer looked three times and has nothing of weight left.
+  Checked so far: the whole suite on an earlier form of it, in WSL with macOS's shell and awk (1978) and on Windows (1967), no failure.
+  **Still to come:** the chains, both whole suites on the final form, GitHub's run on the pushed commit: `defender`, and on macOS the line "a disabling that was broken off is finished by the next start of the scheduler", which can be tried only there.
 - GitHub shows the picture, and it moves there (looked at in a browser without a window). Its line in README, with the texts that wait for the developer's word:
   `<p align="center"><img src=".github/interactive-mode.svg" width="731" alt="skill-refresher in a terminal: it lists the installed skills; numbers choose pdf, two more programs to install it into and a wait of 2 days; pdf is then shown as ENABLED, updated automatically."></p>`
 - Shown to the developer on 1 January, about 2:00: some screens, the command for a trial from the branch's public address, and one thing they had not decided: in the question of `install` for a skill that is enabled already "Nowhere else" stays, for there it is not the same as "back": missing files are put back, and copies that have come since are taken up.
