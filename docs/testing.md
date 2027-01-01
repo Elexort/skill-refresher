@@ -57,10 +57,10 @@ cancelled after 15 minutes without a line of output has got no machine: `gh run 
 
 Whether an antivirus, or what companies have besides, minds the program. What is known: `research.md`, "Guards".
 
-- **The job `defender`** in `test.yml`, also alone every Monday, for the verdict comes from Microsoft's cloud and changes without us (GitHub does that only on `main`, and stops it after 60 days without a commit); `windows-latest` and `windows-11-arm`: all 19 rules for attack surface reduction set to block, network protection on, the cloud's level High+. On ARM the signatures are those of GitHub's image, which may be old (the log tells; why: `research.md`). It fails if one of these is not on, before the trial or after it, or if a test virus is not noticed at the end, for then the trial is worth
+- **The job `defender`** in `test.yml`, also alone every Monday, for the verdict comes from Microsoft's cloud and changes without us (GitHub does that only on `main`, and stops it after 60 days without a commit); `windows-latest` and `windows-11-arm`: all 19 rules for attack surface reduction set to block, network protection on, the cloud's level High+. The one exception is for GitHub's own agent, without which the job falls silent (`research.md`, search "falls silent"). It fails if one of these is not on, or there is another exception, before the trial or after it, or if a test virus is not noticed at the end, for then the trial is worth
   nothing; and it fails if Defender has found a threat, or if its log says that a rule or the network protection has stopped something. README's commands there are answered by `main`, the rest is the script of the branch.
 - **`tests/guards/`**: what measures, by hand. Each `.yml` is a workflow that is not run where it lies: push a temporary branch of the name that stands in it, with this file as its only workflow, and delete the branch and its runs afterwards. Its head says what it tells.
-  - `defender.yml`: many starts on six machines at four levels of the cloud, when the job has failed or the command from the web is to be spelled otherwise.
+  - `defender.yml`: many starts on six machines at four levels of the cloud, when the job has failed or the command from the web is to be spelled otherwise. It takes off all exceptions and does not renew Defender on ARM: before the next use give it that part of the job `defender`, or machines fall silent.
   - `control.yml`: Smart App Control, App Control, AppLocker, the execution policies; when what the program says under a restriction is changed.
   - `rules.yml`, `unix.yml`: the program's life on a machine that logs everything. `again.sh` then holds the logs, and our files, against the public rules (Sigma, Elastic, YARA) and ClamAV, in WSL. Before a release, or when a word of the command from the web, the
     task or a starter changes: with the old and the new form beside each other. The rules change slowly: only what is new matters.
@@ -123,7 +123,7 @@ where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said
 - To try a version that is not on `main` by hand, start its file: `powershell -NoProfile -ExecutionPolicy Bypass -File …\skill-refresher.ps1`, `sh …/skill-refresher.sh`. Through a pipe, even from the branch's own address, the program
   cannot read its own file and puts in the one that is on `main`. An installed copy with the same number stays: raise `VERSION` before another trial.
 - For a question about a clean machine, push a temporary branch that holds only a workflow of its own, and delete the
-  branch and its run afterwards. On the macOS machines `sudo sfltool dumpbtm` lists the background items, and
+  branch and its run afterwards. The log of a machine that is lost is lost with it: let such a one send what it sees while it can, to a branch of its own by GitHub's contents API. On the macOS machines `sudo sfltool dumpbtm` lists the background items, and
   `screencapture` works, System Settings included.
 - A request that hangs, on macOS only: its curl (8.7.1) does so over HTTP/2 when it asks for many files at once, and on one of
   two of GitHub's machines each time. The script takes HTTP/1.1 there (`TOGETHER`).
