@@ -19,7 +19,7 @@ try { [void][IO.Path]::GetFullPath('x') } catch {
 }
 $Owner = 'Elexort'; $Number = 1513520631   # the repository the program renews itself from; the number outlives a renaming
 $Web = 'https://'
-$Task = '1'                                # the form of the scheduler's task; another number has every task made anew
+$Task = '2'                                # the form of the scheduler's task; another number has every task made anew
 $SecondTry = 2                             # seconds until a question that got no answer is asked once more
 $Pauses = 60, 600                          # seconds before the second and the third attempt of a background run
 
@@ -152,6 +152,9 @@ $UserHome = if ($env:USERPROFILE) { [IO.Path]::GetFullPath($env:USERPROFILE) }
 $Root = Join-Path $UserHome ".$Name"
 $Itself = Join-Path $Root '.program'          # the program and its own state; no skill has a name that begins with a dot
 $Self = Join-Path $Itself "$Name.ps1"
+# What every start of the installed copy asks of PowerShell, and nobody asks anywhere else. Its file never has the mark of the web, so RemoteSigned is
+# enough. But that refuses a file on a share whose name has a dot, by its address and under a drive letter, and the updates would stop in silence
+$Policy = if ($Root.StartsWith('\\') -or ([IO.DriveInfo]$Root).DriveType -eq 'Network') { 'Bypass' } else { 'RemoteSigned' }
 # goes into the user's PATH: only what the name starts. PowerShell would take a .ps1 of the name first, and its policy forbids that
 $Bin = Join-Path $Root '.bin'
 $Starter = Join-Path $Bin "$Name.cmd"
@@ -2850,7 +2853,7 @@ function Register-Task {   # at login and at noon
     $system = [Environment]::SystemDirectory
     # conhost --headless: without it a console window flashes at every start.
     $action = New-ScheduledTaskAction -Execute "$system\conhost.exe" -Argument `
-        "--headless `"$Shell`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$Self`" run $($X.Skill)"
+        "--headless `"$Shell`" -NoProfile -NonInteractive -ExecutionPolicy $Policy -File `"$Self`" run $($X.Skill)"
     $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     $logon = New-ScheduledTaskTrigger -AtLogOn -User $user
     $logon.Delay = "PT$(20 * @(Get-Enabled | Where-Object { $_ -ne $X.Skill }).Count)S"   # not all at once: each start costs a second of the processor
@@ -2860,6 +2863,7 @@ function Register-Task {   # at login and at noon
     $who = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
     [void](Register-ScheduledTask -TaskName (Get-TaskName $X.Skill) -Action $action -Trigger $logon, $daily `
         -Settings $settings -Principal $who -Description "Automatic updates of the agent skill $($X.Skill)" -Force)
+    Update-Starters   # they have the same form, and a former one gives way at the same moment
 }
 function Unregister-Task($Skill) {
     if (Get-ScheduledTask -TaskName (Get-TaskName $Skill) -ErrorAction SilentlyContinue) {
@@ -3175,19 +3179,20 @@ function Set-InPlace {   # the first skill is enabled: the program stays, and ge
     $G.NewName = "$(if ($first) { "$($G.NewName) " })$called by its name, $($Name): for that $did"
 }
 function Write-NewName { if ($G.NewName) { Write-Out $G.NewName }; $G.NewName = '' }   # said once, when the first skill has been enabled
-# the text of ours at this place; if it is ever changed, Test-Starter has to know the earlier one too. "(goto)" ends the file before the
+# the text of ours at this place; if it is ever changed, Test-Starter has to know the earlier one too, and $Task to go up. "(goto)" ends the file before the
 # program starts, so it may be deleted meanwhile
 function Get-Starter($File) {
     $atHome = [IO.Path]::GetDirectoryName($File) -eq $HomeBin
     if ($File -like '*.cmd') {
-        return "@(goto) 2>nul & `"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0..\$(if ($atHome) { "..\.$Name\" }).program\$Name.ps1`" %*`r`n"
+        return "@(goto) 2>nul & `"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy $Policy -File `"%~dp0..\$(if ($atHome) { "..\.$Name\" }).program\$Name.ps1`" %*`r`n"
     }
     (@('#!/bin/sh'
         # Windows's PATH is seen there too
         'command -v cygpath >/dev/null || { echo "NAME: this one is for Windows. In WSL install the one for Linux." >&2; exit 1; }'
-        'exec "$SYSTEMROOT/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "PLACE/.program/NAME.ps1")" "$@"'
+        'exec "$SYSTEMROOT/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy POLICY -File "$(cygpath -w "PLACE/.program/NAME.ps1")" "$@"'
         # Git Bash follows a link before it goes up: from ~/.local/bin, which may be one, the way goes by the home folder.
-        '') -join "`n").Replace('PLACE', $(if ($atHome) { '$USERPROFILE/.NAME' } else { '$(dirname "$0")/..' })).Replace('NAME', $Name)
+        '') -join "`n").Replace('PLACE', $(if ($atHome) { '$USERPROFILE/.NAME' } else { '$(dirname "$0")/..' })).
+        Replace('NAME', $Name).Replace('POLICY', $Policy)
 }
 function Write-Starters($Folder) {   # both or none; $true if there is a new one
     [void][IO.Directory]::CreateDirectory($Folder); $made = @()
@@ -3196,8 +3201,22 @@ function Write-Starters($Folder) {   # both or none; $true if there is a new one
     } catch { foreach ($f in $made) { try { [IO.File]::Delete($f) } catch { } }; throw }
     [bool]$made
 }
-# is it one of ours? One that a person has written or changed is theirs
-function Test-Starter($File) { try { [IO.File]::ReadAllText($File) -ceq (Get-Starter $File) } catch { $false } }
+# is it one of ours? One that a person has written or changed is theirs. Those up to 0.8.0 have Bypass everywhere
+function Test-Starter($File) {
+    try { $now = [IO.File]::ReadAllText($File) -creplace '(?<= -ExecutionPolicy )(Bypass|RemoteSigned) ', "$Policy " } catch { return $false }
+    $now -ceq (Get-Starter $File)
+}
+# Ours that are there get the present text. A missing one stays so: whoever has taken it away does not get it back. One that is in use stays as it
+# is: it works too
+function Update-Starters {
+    foreach ($f in $Bin, $HomeBin | ForEach-Object { "$_\$Name.cmd", "$_\$Name" }) {
+        try {
+            if (-not (Test-Starter $f) -or [IO.File]::ReadAllText($f) -ceq (Get-Starter $f)) { continue }
+            # not beside it: what a start that is killed leaves there would look like somebody else's
+            Write-Bytes "$Itself\starter.$PID" $Utf8.GetBytes((Get-Starter $f)); Move-Over "$Itself\starter.$PID" $f
+        } catch { }
+    }
+}
 # somebody else's of our name, which must not be touched, and may win over ours
 function Get-ForeignStarters {
     try {
@@ -4784,7 +4803,7 @@ $usage = "$Name $Version keeps the skills of AI agents up to date, in the backgr
 # hands the command over to the copy in its folder, and waits for its end even after a Ctrl+C: it has to clear up, and to write to this very
 # screen. Returns the exit code
 function Start-Copy($Given) {
-    $list = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Self) +
+    $list = @('-NoProfile', '-ExecutionPolicy', $Policy, '-File', $Self) +
         $Given | ForEach-Object { if ($_ -match '[\s"]|^$') { "`"$($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1')`"" } else { $_ } }
     $i = New-Object Diagnostics.ProcessStartInfo $Shell, ($list -join ' '); $i.UseShellExecute = $false
     $p = [Diagnostics.Process]::Start($i)
@@ -4827,7 +4846,7 @@ try {
     if ($Me -ne $Self -and -not $env:SKILL_REFRESHER_COPY) {
         if ($starts) { Install-Itself }
         Stop-Screen; $env:SKILL_REFRESHER_COPY = 1
-        try { if ($G.Asking) { $G.Exit = Start-Copy $given } else { & $Shell -NoProfile -ExecutionPolicy Bypass -File $Self @given; $G.Exit = $LASTEXITCODE } }
+        try { if ($G.Asking) { $G.Exit = Start-Copy $given } else { & $Shell -NoProfile -ExecutionPolicy $Policy -File $Self @given; $G.Exit = $LASTEXITCODE } }
         finally { $env:SKILL_REFRESHER_COPY = $null }
         return
     }

@@ -6023,7 +6023,7 @@ def the_program_itself():
     world.asked.clear()
     h.daily()
     check('its new version waits too, and is not downloaded', h.installed().read_bytes() == old.read_bytes() and not [a for a in world.downloads() if NAME in a])
-    check('a task of an older form is made anew', h.state()['task'] == '1' and (MAC or task.read_text() != 'old form'), h.state())
+    check('a task of an older form is made anew', h.state()['task'] == ('2' if WINDOWS else '1') and (MAC or task.read_text() != 'old form'), h.state())
     h.daily(2.1)
     check('and after two days it renews itself', h.installed().read_bytes() == new.read_bytes())
     check('the state of the skills is untouched', h.has(AGENTS, LATER) and h.code == 0 and h.state()['version'])
@@ -6042,6 +6042,71 @@ def the_program_itself():
     h.daily()
     h.daily(2.1)
     check('nor to half a file', h.installed().read_bytes() == new.read_bytes())
+
+
+@scenario
+def starters_of_before():
+    """Windows: up to 0.8.0 the task and the starters had `-ExecutionPolicy Bypass`. They give way to the present ones together, and nothing of ours is taken for somebody else's meanwhile."""
+    if not WINDOWS:
+        return
+    now, was = ' -ExecutionPolicy RemoteSigned -File ', ' -ExecutionPolicy Bypass -File '
+
+    def of_before():
+        h = Home(); two_versions(5); h.put(AGENTS, V1); set_path(r'%USERPROFILE%\.local\bin')
+        h.do('enable', PAGE)
+        files = [d / n for d in (h.root / '.bin', h.path('.local/bin')) for n in (NAME, f'{NAME}.cmd')]
+        check('the task and all four starters ask for no more than they need', all(now in f.read_text() for f in [*files, h.path('.tasks', h.tasks()[0])]), h.out)
+        for f in files:
+            f.write_bytes(f.read_bytes().replace(now.encode(), was.encode()))
+        h.path('.tasks', h.tasks()[0]).write_text('old form')
+        h.edit(task='1')
+        return h, files
+    h, files = of_before()
+    out = h.do('status', env={'PATH': f'{h.path(".local/bin")};{os.environ["PATH"]}'})
+    check('before the next run they work and are known as ours', h.code == 0 and ' ENABLED' in out and all(was in f.read_text() for f in files), out)
+    files[1].unlink()
+    files[2].write_text(files[2].read_text() + '# mine\n')
+    mine = files[2].read_bytes()
+    # one of them is at work while it is replaced: it goes on to its end
+    text = h.installed().read_text(encoding='utf-8')
+    wait = "if ($env:SR_WAIT) { [IO.File]::WriteAllText(\"$env:USERPROFILE\\waits\", ''); while (-not [IO.File]::Exists(\"$env:USERPROFILE\\go\")) { [Threading.Thread]::Sleep(50) } }"
+    h.installed().write_text(text.replace("\n$Name = 'skill-refresher'\n", f"\n$Name = 'skill-refresher'\n{wait}\n"), encoding='utf-8', newline='\n')
+    p = subprocess.Popen([str(files[3]), 'status'], env={**h.env(), 'SR_WAIT': '1'}, cwd=WORK, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    for _ in range(300):
+        if h.path('waits').exists():
+            break
+        time.sleep(0.1)
+    h.daily()
+    check('the next run makes the task anew', h.code == 0 and h.state()['task'] == '2' and now in h.path('.tasks', h.tasks()[0]).read_text(), h.state())
+    check('and the starters with it, but for one that a person has changed and one that they have taken away', [f.exists() and f.read_bytes().count(now.encode()) for f in files] == [1, False, 0, 1] and files[2].read_bytes() == mine, [f.exists() and f.read_bytes() for f in files])
+    check('nothing else is left there', len(list(files[0].parent.iterdir())) == 1 and len(list(files[2].parent.iterdir())) == 2 and not list((h.root / '.program').glob('starter*')))
+    h.path('go').write_text('')
+    out, bad = p.communicate(timeout=60)
+    check('a starter that was at work meanwhile ends as it should', p.returncode == 0 and b' ENABLED' in out and not bad, (p.returncode, out, bad))
+    h.installed().write_text(text, encoding='utf-8', newline='\n')
+    h.do('uninstall')
+    check('uninstall leaves only the one that a person has changed', h.code == 0 and not h.root.exists() and not h.tasks() and [f.name for f in files[2].parent.iterdir()] == [NAME], h.out)
+    h, files = of_before()
+    h.do('enable', 'demo')
+    check('whoever enables a skill before the next run gets them then', h.state()['task'] == '2' and all(now in f.read_text() for f in files) and NEW_NAME not in h.out, h.out)
+    h, files = of_before()
+    h.do('disable', 'demo')
+    h.do('uninstall')
+    check('whoever uninstalls before the next run keeps nothing of ours', h.code == 0 and not h.root.exists() and not h.tasks() and not files[2].parent.exists(), h.out)
+    set_path()
+    h = Home(); two_versions(5); h.put(AGENTS, V1)
+    long, there = h.env(), pathlib.Path(f'//127.0.0.1/{h.dir.drive[0]}$', *h.dir.parts[1:])
+    if not there.exists():
+        return print('skip  this computer does not show its own disk as a share: only an administrator has that')
+    h.env = lambda: {**long, 'USERPROFILE': str(there)}
+    h.do('enable', PAGE)
+    starter = h.root / f'.bin/{NAME}.cmd'
+    check('the home folder on a share: there they ask for Bypass', h.code == 0 and all(was in f.read_text() for f in [h.root / '.bin' / NAME, starter, h.path('.tasks', h.tasks()[0])]), h.out)
+    p = subprocess.run([str(there / f'.{NAME}/.bin/{NAME}.cmd'), 'status'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+    check('and work', p.returncode == 0 and b' ENABLED' in p.stdout, p)
+    starter.write_bytes(starter.read_bytes().replace(was.encode(), now.encode()))
+    p = subprocess.run([str(there / f'.{NAME}/.bin/{NAME}.cmd'), 'status'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+    check('with RemoteSigned they would not', p.returncode != 0 and b' ENABLED' not in p.stdout, p)
 
 
 @scenario
