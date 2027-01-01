@@ -52,8 +52,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: the antivirus on, at its strictest, without the machine's exceptions
         run: |
-          # It may renew the antivirus itself: its service is away meanwhile, and what is set then is lost without an error. Not on ARM: GitHub's Windows 11 falls silent for good
-          # some minutes after it, even if nothing else is done there, and the job with it. The cloud, which judges, is the same without it
+          # It may renew the antivirus itself: its service is away meanwhile, and what is set then is lost without an error. Not on ARM: GitHub's Windows 11 often falls silent
+          # some minutes after it, even if nothing else is done there, and the job with it. Defender judges there by the signatures of GitHub's image, and by the cloud
           if ($env:RUNNER_ARCH -ne 'ARM64') { try { Update-MpSignature -ErrorAction Stop } catch { "signatures: $_" } }
           Start-Sleep 30; for ($i = 0; $i -lt 30 -and -not (Get-MpComputerStatus -ErrorAction SilentlyContinue).AMServiceEnabled; $i++) { Start-Sleep 5 }
           (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }

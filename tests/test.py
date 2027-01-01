@@ -6096,13 +6096,14 @@ def starters_of_before():
     h.do('uninstall')
     check('whoever uninstalls before the next run keeps nothing of ours', h.code == 0 and not h.root.exists() and not h.tasks() and not files[2].parent.exists(), h.out)
     set_path()
-    share, letter = f'//127.0.0.1/{WORK.drive[0]}$', next(x for x in 'ZYXWVU' if not os.path.exists(f'{x}:/')) + ':'
+    share, letter = f'//127.0.0.1/{WORK.drive[0]}$', ''
     if not os.path.exists(share):
         return print('skip  this computer does not show its own disk as a share: only an administrator has that')
     for what in 'by its address', 'under a drive letter':
         if what == 'under a drive letter':
             if not os.environ.get('CI'):
                 return print('skip  a drive letter for it: that would be one for the whole session of whoever runs the tests')
+            letter = next(x for x in 'ZYXWVU' if not os.path.exists(f'{x}:/')) + ':'
             subprocess.run(['net', 'use', letter, share.replace('/', '\\'), '/persistent:no'], check=True, capture_output=True)
             share = letter
         try:

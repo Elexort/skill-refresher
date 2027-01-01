@@ -235,7 +235,7 @@ What antiviruses, and the rules that companies have besides, make of the program
   - Others fare alike: Bun's `powershell -c "irm bun.sh/install.ps1 | iex"` is refused by `cmd /c`; those of uv and Scoop pass, their addresses are known better.
 - On GitHub's machines Defender is off, with the whole disks as exceptions; `Set-MpPreference` and `Remove-MpPreference` switch it on (`.github/workflows/test.yml`). `Update-MpSignature` takes its service away for a
   moment, and rules set meanwhile are lost without an error. On GitHub's Windows 11 ARM the whole machine
-  falls silent for good some three minutes after it, also if nothing else is done there: 4 of 4 with it, none of 4 without.
+  often falls silent some three minutes after it, also if nothing else is done there: 4 of 4 with it and none of 4 without, side by side; three machines earlier that day came through. Why is not known.
 - **Others.** ClamAV 1.4.6, Apple's XProtect (v5377), YARA-Forge core and extended, signature-base and Elastic's YARA rules have nothing against our files. The antiviruses that people buy were not tried: each wants a licence accepted.
 - **Rules of companies** (Sigma by Hayabusa 4.7.0, Elastic; December 2026). None for README's command, while those of uv, Deno, pnpm and Scoop get a "high". The task, `conhost --headless` with PowerShell, gets a "high" of each and four "medium". Without conhost these
   go, a window flashes, and Elastic has another for PowerShell started by the scheduler with a file under `C:\Users`. `-WindowStyle Hidden` and a `.vbs` have rules of their own; a task "whether the user is logged on or not" is refused to an ordinary user. Elastic's guard on the computer exempts `--headless` with `-File`.
