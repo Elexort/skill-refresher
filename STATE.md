@@ -34,6 +34,6 @@ Decided before, on 1 January: 0.9 is not begun before they say so; what is mende
 
 ## Owed
 
-- **The computer belongs to the session `read-page`** since 1 January, 23:56: whole suites until about 01:00 on 2 January, then passes that measure seconds; it writes when it is done. Until then nothing of ours runs here but single scenarios, and from 01:00 on not even these: the tests run on GitHub's machines. The mark for the agents is `local/quiet` (deleted by the lead). Afterwards: the critics together 8 processes while the developer is at the computer, else 14, on Windows below normal priority (`local/fast.py`).
+- **The computer belongs to the session `read-page`** since 1 January, 23:55: whole suites until about 01:00 on 2 January, then hardly anything (ours may run), then, most likely from 01:30 to 04:30, three passes that measure seconds. It writes right before these begin and when they have ended: go by its messages, not by the times. While they go, nothing of ours runs here; until then single scenarios only. The mark for the agents is `local/quiet` (deleted by the lead). Afterwards: the critics together 8 processes while the developer is at the computer, else 14, on Windows below normal priority (`local/fast.py`).
 - When no test is running any more: take the leftovers of broken-off tests out of the registry, the keys `HKCU\Software\sr-test-*`, each by its exact name.
 - Rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md` and `local/test-in-wsl.sh`.
