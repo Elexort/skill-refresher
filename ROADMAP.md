@@ -1,6 +1,6 @@
 # Roadmap
 
-Items stand in the order in which they will be taken up.
+Items stand in the order in which they will be taken up. The developer's plan of 1 January 2027: in 0.8.x everything is mended and added that can be found without real users; 0.9 gathers cases of real use; then a new README; then 1.0.
 
 ## first-real-use
 
@@ -22,14 +22,31 @@ Version 0.8.1, macOS and Linux. Where the internet is reached only through a pro
 daily start goes directly first; if that fails, and a terminal has once had such a variable, it asks the user's own shell for the address of today, and only if that names none it goes by the last one seen. So a new address does no harm, and one with a password need not be
 kept. Windows needs nothing: .NET goes by the system's settings. `work/proxy/`.
 
+## critics
+
+0.8.x. A wave of critics over the whole program, each with a view of its own (`work/critics/brief.md`), then the mending of what they find, cut into pieces by the part of the program, each looked at once more by the critic who found it. What changes what the program does or promises is decided by the developer.
+
+## skill-offer
+
+0.8.x, together with what the critics say of the dialogue and the texts. The program offers to install the skill about itself for agents only once, in the interactive mode, after the first skill has been enabled there; a command never speaks of it. The developer's word of 1 January 2027: offer it once a month. While no program has the skill: in the interactive mode as a question after something was done, and
+to an agent as one line at the end of what `enable` and `install` answer, with the command and the request to ask the user first. The day of each of the two is written into the program's own state.
+
 ## way-back-and-collections
 
-Version 0.9.0, the last before the release. Not begun before the developer says so: 0.8 is to be tried for longer first, and what is mended meanwhile goes out as 0.8.1, 0.8.2 and so on (their word of 1 January 2027). A skill can be put back to the version before the last update, by a command and by a row in its menu: the version left is not installed again, the next one is (so does snap). `install` with the address of a
+0.8.x, when what the critics have found is mended (until 1 January 2027 it was meant for 0.9). A skill can be put back to the version before the last update, by a command and by a row in its menu: the version left is not installed again, the next one is (so does snap). `install` with the address of a
 collection lets one choose from it, or takes all.
+
+## real-use
+
+Version 0.9. Other projects and people begin to use the program: `read-page` first, which the developer sees to themselves. What comes up is gathered and mended before 1.0. What an author has to know: the program only puts files in place, a skill that needs something done after an update has to say so itself. From here on there are users besides the developer, so the name stays (their word of 31 December 2026).
+
+## readme
+
+Before 1.0, in a session of its own that the developer starts: README is written anew. First a skill for writing READMEs is looked for; the result has to attract people and use what a page at GitHub can show. What it says now is true, and stands in Russian in `work/release/readme/readme-ru.md`.
 
 ## release
 
-Version 1.0.0, after `way-back-and-collections`; the developer decides. The repository has been public since December 2026, for the free
+Version 1.0.0, after `real-use` and `readme`; the developer decides. The repository has been public since December 2026, for the free
 test runs, and README says that nothing is released yet: take that line out, put the badge of the tests in. Run `--only-real` once a week on all three systems, for the hosts' answers that we go by are described nowhere.
 From 1.0 on a tag for each version, and a test that begins with the script and the state of the one before. From then on a push
 to `main` that changes a script is an update for everybody who has the program: agree with the developer how work is kept away

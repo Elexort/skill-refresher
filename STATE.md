@@ -10,6 +10,8 @@ GitHub's run 53103209068 on all systems, README's commands with Windows Defender
 - `proxy`: an agent (Opus) in charge since 1 January, 11:20, in the worktree `C:/…/source/repos/skr-proxy`, branch `proxy`. Brief: `work/proxy/brief.md`, and what was found out about asking a shell beside it. The sh script only. It pushes its own branch; merging is the lead's.
   Given to it besides at 12:47, from the report on antiviruses: the question to the git host stands in curl's command and not in a file, and no "Broken pipe" where SIGPIPE is ignored.
 
+- `critics`: an agent (Opus) in charge since 1 January, about 14:00, in the worktree `~/source/repos/skr-critics`, branch `critics` (`next` with both branches of 0.8.1 merged as they were at 13:50). Brief: `work/critics/brief.md`; it ends with `report.md` beside it. What could be used against somebody it writes into `local/critics/security.md`. When `proxy` and `after-antiviruses` are finished and merged into `next`: tell it, it takes them in.
+
 ## With the developer
 
 Their message of 1 January, about 11:00, word for word:
@@ -24,11 +26,10 @@ Answered: yes, on macOS and Linux, and it is better than keeping the address; th
 Besides, a minute by hand, if they like: both scripts to VirusTotal (some 70 antiviruses at once), and tell me the result. **Which engine said what must not go into the repository**: VirusTotal's terms.
 Told them, no answer needed: Windows's new watch over copied commands is not judged yet (the trial proved nothing, and on their computer the guard is off); a signature and a request to the makers of the rules are left until the release, there is nothing to tell Microsoft, for our command is not refused.
 
-**read-page.** Their question of 1 January, about 13:10: is the program ready for `read-page` to take it as its means of installation and of updating, and has a copy then to be renewed there each time, or does it work by a command, with nothing built in? Answered: ready, by one command in its README, nothing is copied; tried with the real repository in made-up homes (Windows and WSL: from nothing,
-over a clone, over a plain copy two versions behind; every file as the author has it). Advised to begin after 0.8.1. What `read-page` itself has to do: say in its answer that its engines are older than its files and `--setup` is due, for we only put files there and start nothing (today it says so to nobody); keep `git clone` in its README for Linux without systemd; ask the person before it enables anything.
-What follows for us: the first users who are not the developer, so the name stays (their word of 31 December) and a push to `main` goes to people. Asked, waiting: «Передать сессии `read-page` готовые команды и это замечание, когда выйдет 0.8.1?»
+**Their message of 1 January, about 13:35**, in short: nothing is to be handed to the session of `read-page`, they see to it themselves; the skill for agents is offered once a month and not once for all time; a whole wave of critics over 0.8.1, before another project begins to use the program; in 0.8.x mend, add what is missing, polish as far as it goes without real users; 0.9 gathers cases of real use; before 1.0 README is written anew in a session of its own, with a skill for READMEs.
+What I made of it, and told them: `ROADMAP.md`. To be confirmed by them: that the way back to the version before and `install` from a collection move from 0.9 to 0.8.x.
 
-Decided on 1 January: 0.9 is not begun before they say so; what is mended goes out as 0.8.1, 0.8.2 and so on. Whether 0.8.1 goes into `main` is asked when it is ready.
+Decided before, on 1 January: 0.9 is not begun before they say so; what is mended goes out as 0.8.1, 0.8.2 and so on. Whether 0.8.1 goes into `main` is asked when it is ready.
 
 **`D:\sr-sbml8_o9`**, four empty folders left by a broken-off test: only a person may delete it (Claude Code's own safety check). The developer has been told twice and has the command.
 
