@@ -68,7 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-11-arm, windows-2025]
+        os: [windows-2025, windows-11-arm]
     steps:
       - name: the antivirus on, without the machine's exceptions
         shell: powershell

@@ -2,12 +2,9 @@
 
 Started 1 January 2027, 11:07. Result: `report.md` here. Workflows that measured: `workflows/` here. Nothing of the checkout outside this folder is changed.
 
-- Worktree for the temporary branches: the scratchpad's `av-worktree` (remove at the end: `git worktree remove`), branches `try-av-…`, each with one workflow, pushed by the scratchpad's `av/push.sh NAME`.
+- The temporary branches `try-av-…`, their runs and the worktree are deleted.
 - Raw data (logs, evtx, rule sets, scripts that look at them): the scratchpad, folder `av/`; WSL: `/tmp/av`. Not kept.
 - Limit: 8 jobs at once until 13:45, then 15.
-
-## Branches pushed, to be deleted with their runs
-try-av-rules (53109274246), try-av-control (53109413403, 53110102349 cancelled, 53110158614), try-av-defender (53109795998), try-av-unix (53110407584, 53111304148), try-av-odds (53110833639, 53111277968). Look with `gh run list` for all that begin with try-av-.
 
 ## Findings so far (the raw logs are in the scratchpad)
 - YARA (YARA-Forge 20261227 core 5086, extended 10833, full 11838 rules; signature-base 2026-12-25, 754 files; Elastic's 1076 files): silent, but one rule of the full set alone (SECUINFRA_SUSP_Scheduled_Tasks_Create_From_Susp_Dir, quality 25, its condition lacks brackets: any script with Register-ScheduledTask and -Action). ClamAV 1.4.6, daily 28228, PUA on: silent; controls found. XProtect (macOS 26.7.3, built-in 330 rules, v5377 498 rules): silent.
@@ -24,5 +21,15 @@ try-av-rules (53109274246), try-av-control (53109413403, 53110102349 cancelled, 
 - others.md, other-antiviruses.md: research by two agents, done.
 - 0.8.0 is in main since about 12:00: README's command gets it.
 
-## Left
-odds.yml again (clipboard, s4u), unix.yml again (macOS), defender.yml again (servers with the ASR rules on); which single word marks the text (log); a copy with RemoteSigned through the whole life; the renewal and a file with the mark of the web under Smart App Control; report; clean up.
+- Clipboard (windows-2025): DefenderSessionHelper.exe is there and running; README's commands copied in Edge arrive whole, Defender silent. But the control (`powershell -c "irm ... | iex"`) was silent too: proves nothing.
+- S4U task by an ordinary user: "Access is denied" (an Interactive one is registered).
+- remote.yml: RemoteSigned in all 5 places, fresh Windows 11 policy (Restricted), installed from a marked file: whole life with renewal passes; fails on \\127.0.0.1\c$ and a drive letter for it, passes on \\localhost\c$. Smart App Control on, as the program is now: whole life with renewal passes.
+- macOS (eslogger with `set -m`): only Elastic's "Potential Data Exfiltration Through Curl"; gone on Linux's log when the body stands in the command.
+- Defender again on windows-2025, 19 of 19 ASR rules on: 56 of 56 on both machines, silent, control found.
+- Jobs of 53109795998 (2022 ×2, arm 1) and 53111277968 (clipboard arm) hang for half an hour without a log, also after a cancel: machines lost by GitHub, force-cancel asked for at 12:29.
+
+- Defender on Server 2022 ×2 and Windows 11 ARM ×2 (signatures 1.469.66/.68, 19 of 19 rules on): 56 of 56 on each, silent, control found. So 7 machines with all rules on.
+- The clipboard trial on ARM hung twice: left to a person.
+
+## Done
+report.md is written; the way to hold the rules against logs and files is kept in `rules/`. What is left needs a decision or a person: report.md, points 3 and 5. Next, if asked: the changes of point 3.
