@@ -4,10 +4,10 @@
 GitHub's run 53103209068 on all systems, README's commands with Windows Defender on too. Before it everything was 0.7.0 (`9999de4`).
 
 **In progress** (0.8.1; the branch `next`, in this checkout):
-- `antiviruses`: measured, the report is accepted (`work/antiviruses/report.md`; its main claims held against the raw logs). What is changed after it: an agent (Opus) in charge since 1 January, about 13:00, in the worktree `~/source/repos/skr-after-av`, branch `after-antiviruses`. Brief: `work/antiviruses/changes/brief.md`; its point 2 and the weekly
+- `antiviruses`: measured, the report is accepted (`work/antiviruses/report.md`; its main claims held against the raw logs). What is changed after it: an agent (Opus) in charge since 1 January, 12:52, in the worktree `~/source/repos/skr-after-av`, branch `after-antiviruses`. Brief: `work/antiviruses/changes/brief.md`; its point 2 and the weekly
   run in point 3 wait for the developer's answers 1 and 3 below: send them to the agent as soon as they come. Raw data to measure again: WSL's `/tmp/av` (1.4 GB).
 - `proxy`: an agent (Opus) in charge since 1 January, 11:20, in the worktree `C:/…/source/repos/skr-proxy`, branch `proxy`. Brief: `work/proxy/brief.md`, and what was found out about asking a shell beside it. The sh script only. It pushes its own branch; merging is the lead's.
-  Given to it besides at 12:50, from the report on antiviruses: the question to the git host stands in curl's command and not in a file, and no "Broken pipe" where SIGPIPE is ignored.
+  Given to it besides at 12:47, from the report on antiviruses: the question to the git host stands in curl's command and not in a file, and no "Broken pipe" where SIGPIPE is ignored.
 
 ## With the developer
 
@@ -19,7 +19,7 @@ Their message of 1 January, about 11:00, word for word:
 
 Answered: yes, on macOS and Linux, and it is better than keeping the address; that it is a usual way and no open rule of a guard minds it, they have been told. Owed: the outcome of the piece on the proxy.
 
-**Asked on 1 January, about 13:00, after the report on antiviruses; waiting:**
+**Asked on 1 January, 12:55, after the report on antiviruses; waiting:**
 1. May the program start PowerShell with the milder key `RemoteSigned` in place of `Bypass`? It gives one suspicion less at every start; it costs that every task is made anew once, and that the old key stays where the home folder is on a network drive. Recommended: yes.
 2. May I try Avast, Malwarebytes, ESET and Huorong on GitHub's throw-away machines? They need no account, but to install them is to accept their licences, and that would be in the developer's name. It may come to nothing: some want a restart, which such a machine does not survive. Recommended: yes.
 3. May GitHub repeat the check with Windows's own antivirus once a week by itself? Free; it writes the developer a mail when something is found. Recommended: yes.
