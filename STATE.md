@@ -11,10 +11,10 @@ GitHub's run 53103209068 on all systems, README's commands with Windows Defender
 
 - **`critics`**: the report is there since 2 January, 00:58 (`work/critics/report.md`; the whole of it, with what could be used against somebody, only in `local/critics/`): merged 12 findings of weight 1 and 58 of weight 2. Its coordinator runs the last checks of what it had not
   seen itself (33 checks for 16 findings), then it closes; what does not hold it tells the lead, who passes it on to the mender.
-- **The mending** (since 2 January, 01:08): which finding goes where stands in `work/critics/mending/plan.md`, how it is done in `common.md` beside it, what is decided about the findings with S in `local/critics/mending-security.md`. At work, each in a worktree `~/source/repos/skr-<name>` on a branch `mend-<name>`: `memory`, `drift`, `source` (Opus), `hosts` (Sonnet).
-  Each has its own reviewer and a whole run on GitHub's machines, then the lead merges. After them `tests`; `computer` after the developer's word on the scheduler; then `answers`, `documents`.
+- **The mending** (since 2 January, 01:08): which finding goes where stands in `work/critics/mending/plan.md`, how it is done in `common.md` beside it, what is decided about the findings with S in `local/critics/mending-security.md`. At work, each in a worktree `~/source/repos/skr-<name>` on a branch `mend-<name>`: `memory`, `drift`, `source` (Opus), `hosts` and, since 02:34, `tests` (Sonnet).
+  Each has its own reviewer and a whole run on GitHub's machines, then the lead merges; of `tests` the first two commits (A-4, A-15) at once, for the others to use. `computer` after the developer's word on the scheduler; then `answers`, `documents`.
 - **What macOS shows when skills are enabled** (Sonnet, since 2 January, 01:04): `work/critics/macos-messages/`. Its answer is needed for the question about one start for all skills.
-- The week's allowance of the developer's subscription stood at 58% on 2 January, 01:07, and begins anew on 7 January, 09:00: look at it (`get_usage`) before starting more, and do what weighs most first.
+- The week's allowance of the developer's subscription stood at 58% on 2 January, 01:07, and at 59% at 02:32 with five agents at work; it begins anew on 7 January, 09:00: look at it (`get_usage`) before starting more, and do what weighs most first.
 
 ## With the developer
 
