@@ -11,7 +11,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hosts, names, terminal
 from hosts import wipe
-from terminal import CTRL_C, ESC, UP, narrow, when
+from terminal import CTRL_C, ESC, UP, narrow, row, when
 
 WINDOWS, MAC = os.name == 'nt', sys.platform == 'darwin'
 NAME = 'skill-refresher'
@@ -205,13 +205,16 @@ class Home:
         return self.out
 
     def talk(self, *answers, args=(), script=None, env=None, columns=300, cmd=None, some_stay=False):
-        """At a terminal; returns all that was written there, the answers included. Whatever is not answered gets Esc. TERM=dumb: on Windows only the end can
+        """At a terminal; returns all that was written there, the answers included. An answer is what is typed, or row('Choose all'), by the text of the rows.
+        Whatever is not answered gets Esc. TERM=dumb: on Windows only the end can
         be read, so nothing is replaced there but in the scenarios about that. some_stay: lines of a question may stay, of others none may go."""
         said = WORK / 'said'   # all that the program has said for good
         said.write_bytes(b'')
         self.out = terminal.play(cmd or self.cmd(*args, script=script), answers, {**self.env(), 'TERM': 'dumb' if WINDOWS else 'xterm', 'SR_SAID': str(said), **({'SR_WIDTH': str(columns)} if columns > 120 else {}), **(env or {})}, WORK, columns)
         self.code = self.out.code
         quiet(self.out)
+        for pieces, screen in self.out.unfound:
+            check(f'each of these names one row of the question: {pieces}', False, screen)
         for at, what, screen in self.out.wrong:
             if not some_stay or 'has been touched' in what:
                 check(f'the screen keeps to its rules, at question {at}: {what}', False, screen)
@@ -332,6 +335,15 @@ def two_versions(ago=0, host='github.com', folder='skills/demo', repo='maker/ski
 
 
 # ---- Scenarios ----
+@scenario
+def answers_by_the_text_of_rows():
+    """What terminal.row() types. The tests' own, no script is started."""
+    screen = ['$ skill-refresher', 'Skills:', '  -1) Back (or Esc)', '   1) demo', '   2) demo-two (Universal) ENABLED', '   3) Choose', '      all of them', 'Which?', '> ']
+    for pieces, typed in (('demo',), '1'), (('demo-two',), '2'), (('Choose all', 'Back'), '3 -1'), (('o',), None), (('not there',), None):
+        check(f'{pieces}: {typed}', terminal.numbers(pieces, screen) == typed, terminal.numbers(pieces, screen))
+    check('the rows of a question that has been answered are not counted', terminal.numbers(('demo',), screen + ['> 1', '   4) demo', '> ']) == '4')
+
+
 @scenario
 def a_version_waits():
     h, r = Home(), two_versions()
@@ -6683,7 +6695,9 @@ def dialogue_several():
     for a in ['init', '-q'], ['config', 'user.email', 'me@example.com'], ['config', 'user.name', 'me'], ['commit', '-q', '--allow-empty', '-m', 'x']:
         subprocess.run(['git', '-C', str(h.path(AGENTS, 'cloned')), *a], check=True)
     h.do('enable', 'https://github.com/maker/skills/tree/main/second', '--safe-days', '9')
-    out = SHOWN['several at once'] = h.talk('2 5 3 4', '1', '4', '1', 'https://github.com/maker/skills', '1')
+    out = SHOWN['several at once'] = h.talk(row('demo', 'second', 'lost', 'own'), '1', '4', '1', 'https://github.com/maker/skills', '1')
+    place_of = re.findall(r'(?m)^own: looking for where to update it from, (\d+) of 4', '\n'.join(out.moved))
+    check('the busy line counts the skills, whatever has been asked of the hosts for those before', place_of == ['3'], out.moved)
     check('several: the days are asked once and count for those that are enabled too', out.count('How many days') == 1 and h.state()['days'] == h.state('second')['days'] == '4', out)
     check('the question names those that are chosen, and not which of them are enabled; what stands first is -1', '\nChosen skills: demo, lost, own, second. What to do with them?\n  -1) Back (or Esc)\n   1) Enable automatic updates\n   2) Disable automatic updates\n> ' in out, out)
     check('first all that needs no question, with a row for each that is newly enabled, then the unclear ones', re.search(r'> 4\n\ndemo \(Universal\) ENABLED\n    Automatic updates are enabled now, from GitHub: maker/skills\. Brought to the latest version: Universal\.\nsecond \(Universal\) ENABLED\n    New versions wait 4 days now, until now it was 9\. [^\n]*\n\nWhere to update lost from\?', out) and out.index('Where to update lost') < out.index('Where to update own'), out)
@@ -6697,7 +6711,7 @@ def dialogue_several():
     out = h.talk('2 3 5', '1', '2', ESC, '2 5', '2')
     check('Esc at an unclear one ends it, and what is enabled stays so', 'Where to update lost' in out and '\nDone. Automatic updates are enabled: demo (Universal), second (Universal).\n' in out, out)
     check('disabling several: those that are enabled', not h.state() and not h.tasks() and '\nDone. Automatic updates are disabled: demo, second. The skills themselves stay in their places.\n' in out, out)
-    out = SHOWN['choose all'] = h.talk('7', '2', ESC)
+    out = SHOWN['choose all'] = h.talk(row('Choose all'), '2', ESC)
     check('"Choose all" takes all, a clone too, and does not ask what to do', 'Enabling automatic updates: cloned, demo, lost, own, second, zz.\n' in out and 'Left out' not in out and 'What to do' not in out and h.state(), out)
     check('those whose source was not found are named, without a question', 'Where to update' not in out and '\nIt was not found where these come from, so they were left out: cloned, lost, own, zz. To enable the updates of one, choose it by its number.\nDone. Automatic updates are enabled: demo (Universal), second (Universal).\n' in out, out)
     h.do('disable', '--all')
@@ -7973,7 +7987,15 @@ def both_scripts():
         a = re.search(rf'(?m)^{n}="\n(.*?)^"', sh, re.S)[1].splitlines()
         b = re.search(rf"(?mi)^\${n} = @'\n(.*?)^'@", ps, re.S)[1].splitlines()
         check(f'the {n} list is the same in both scripts', a == b and len(a) > 40)
-    check('in the sh script no function reads a variable that another has overwritten', not list(names.overwritten(sh)), list(names.overwritten(sh)))
+    for what, found, meant in ('variable', names.overwritten, names.NAMES), ('file of $T', names.rewritten, names.FILES):
+        odd = names.unmeant(found(sh), meant)
+        check(f'in the sh script no function reads a {what} that another has overwritten, but where that is meant (names.py)', not odd, odd)
+    spoils = 'one() {\n    count=0; echo a > "$T/list"\n    two\n    echo $count; cat "$T/list"\n}\ntwo() {\n    count=5; three "$T/list"\n}\nthree() { echo b > "$1"; }\n'
+    check('which that check finds, of a long name and of a file, also one that is named to who writes it',
+          [*names.overwritten(spoils), *names.rewritten(spoils)] == ['one, line 3: two overwrites $count', 'one, line 3: two rewrites $T/list'], [*names.overwritten(spoils), *names.rewritten(spoils)])
+    anew = spoils.replace('echo $count; cat "$T/list"', 'count=1; echo c > "$T/list"; echo $count; cat "$T/list"')
+    check('but not what is written anew before it is read', not [*names.overwritten(anew), *names.rewritten(anew)], [*names.overwritten(anew), *names.rewritten(anew)])
+    check('and a line of the list that has no place is told of', names.unmeant([], '\nenable_all one_of_many skill\n') == ['enable_all one_of_many skill: is in the list, but no longer found'])
     check('and none reads one that only its own last call can have set', not list(names.kept(sh)), list(names.kept(sh)))
     check('which that check finds', [w.split(': ')[1] for w in names.kept(sh.replace('lists=0 all_read=', 'lists=0'))] == ['$all_read is what the last call has left'])
     check('in $( ) every pattern of case has its opening bracket: the sh of macOS needs it', not list(names.unopened(sh)), list(names.unopened(sh)))

@@ -3,6 +3,8 @@
 On macOS and Linux it is a pseudo terminal. On Windows it is a real console without a window: this file is started once more inside it,
 types into it as a keyboard does and reads the screen back.
 
+An answer is what is typed (ESC, CTRL_C and UP are keys), row() by the text of the rows, when() or narrow().
+
 The program puts each question in the place of the last one. What it has written altogether is .text on macOS and Linux; a console of Windows only has what
 is left, so there TERM=dumb goes with whatever reads whole dialogues. .screens is the screen itself, each time it waits for an answer and at the end.
 """
@@ -29,6 +31,32 @@ def narrow(columns, answer):
     return {'columns': columns, 'answer': answer}
 
 
+def row(*pieces):
+    """In place of an answer: the numbers of those rows of the question that have these pieces of text, one row for each piece. So a dialogue does not
+    depend on how many rows stand before them."""
+    return {'row': pieces}
+
+
+def numbers(pieces, lines):
+    """What is typed for these rows of the question that stands at the end of these lines; None if a piece does not name just one of them."""
+    after = max((i for i, x in enumerate(lines[:-1]) if x.startswith('>')), default=-1) + 1   # behind the last answer
+    rows = []
+    for x in lines[after:]:
+        if m := re.match(r' {0,3}(-?\d+)\) (.*)', x.rstrip()):
+            rows.append([m[1], m[2]])
+        elif rows and x.startswith('      '):   # the row goes on on the next line
+            rows[-1][1] += ' ' + x.strip()
+    found = []
+    for piece in pieces:
+        for fits in (lambda t: t == piece, lambda t: t.startswith(piece + ' '), lambda t: piece in t):
+            if those := [n for n, t in rows if fits(t)]:
+                break
+        if len(those) != 1:
+            return None
+        found += those
+    return ' '.join(found)
+
+
 def come(a, text):
     return os.path.exists(a['file']) if a['file'] else text.count(a['when']) >= a['count']
 
@@ -37,7 +65,7 @@ def play(cmd, answers, env, cwd, columns=300):
     """What is left unanswered gets Esc: so every way through the dialogue comes to its end."""
     r = (console if os.name == 'nt' else pseudo)([str(c) for c in cmd], list(answers), env, str(cwd), columns)
     s = Screen(r.pop('text'))
-    r['wrong'] = [] if columns <= 20 or env.get('TERM', '') in ('dumb', *([] if os.name == 'nt' else [''])) else wrong(r['screens'], any(a == CTRL_C or isinstance(a, dict) and ('columns' in a or CTRL_C in a['keys']) for a in answers))
+    r['wrong'] = [] if columns <= 20 or env.get('TERM', '') in ('dumb', *([] if os.name == 'nt' else [''])) else wrong(r['screens'], any(a == CTRL_C or isinstance(a, dict) and ('columns' in a or CTRL_C in a.get('keys', '')) for a in answers))
     r['screens'] = ['\n'.join(above + there)[len('\n'.join(THEIRS)) + 1:] for above, there in r['screens']]
     s.__dict__.update(r)
     return s
@@ -135,6 +163,7 @@ def pseudo(cmd, answers, env, cwd, columns):
         os.chdir(cwd)
         os.execvpe(cmd[0], cmd, env)
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', ROWS, columns, 0, 0))
+    unfound = []
     before, raw, end, stops = termios.tcgetattr(fd), b'', time.time() + LIMIT, []   # stops: where it waited for an answer, and how wide the window was from then on
     after = before
     while True:
@@ -157,9 +186,14 @@ def pseudo(cmd, answers, env, cwd, columns):
             continue
         if part and re.search(r'(^|\n|\x1b\[K)> $', text):
             a, now = answers.pop(0) if answers else ESC, columns
-            if isinstance(a, dict):
+            if isinstance(a, dict) and 'columns' in a:
                 a, now = a['answer'], a['columns']
                 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', ROWS, now, 0, 0))
+            if isinstance(a, dict):   # row()
+                shown = drawn(text.replace('\r\n', '\n'))[0].split('\n')
+                if (typed := numbers(a['row'], shown)) is None:
+                    unfound.append((a['row'], '\n'.join(shown[-30:])))
+                a = ESC if typed is None else typed
             stops.append((len(raw), now))
             time.sleep(0.2 if a == CTRL_C else 0)   # a shell that is just starting `dd` would hear of it only after `dd`
             os.write(fd, a.encode() if a.startswith((ESC, CTRL_C)) else a.encode() + b'\n')
@@ -180,7 +214,7 @@ def pseudo(cmd, answers, env, cwd, columns):
         at, screen.columns = stop, now
     raw = raw.decode('utf-8', 'replace').replace('\r\n', '\n')
     text, green = drawn(raw)
-    return {'code': code, 'text': text, 'green': green, 'moved': re.findall(r'\r[-\\|/] ([^\x1b]*)', raw), 'restored': after == before, 'screens': screens}
+    return {'code': code, 'text': text, 'green': green, 'moved': re.findall(r'\r[-\\|/] ([^\x1b]*)', raw), 'restored': after == before, 'screens': screens, 'unfound': unfound}
 
 
 # ---- Windows ----
@@ -281,7 +315,7 @@ def inside():   # in the console: the program has it for its own, this process k
     width(columns)
     theirs = '\r\n'.join(THEIRS) + '\r\n'
     k.WriteConsoleW(screen, theirs, len(theirs), ctypes.byref(w.DWORD()), None)
-    before, screens = state(), []
+    before, screens, unfound = state(), [], []
     p = subprocess.Popen(order['cmd'], cwd=order['cwd'], stdin=msvcrt.open_osfhandle(keyboard, 0), stdout=msvcrt.open_osfhandle(screen, 0), stderr=msvcrt.open_osfhandle(screen, 0))
     moved, answered, end = [], 0, time.time() + order['limit']
     while p.poll() is None:
@@ -302,9 +336,14 @@ def inside():   # in the console: the program has it for its own, this process k
         if asked > answered and last.rstrip() == '>' and i.cursor.X == 2:
             a = answers.pop(0) if answers else ESC
             screens.append(look())
-            if isinstance(a, dict):
+            if isinstance(a, dict) and 'columns' in a:
                 width(a['columns'])
                 a = a['answer']
+            if isinstance(a, dict):   # row()
+                shown = [x.rstrip() for x in lines(len(THEIRS))[1]]
+                if (typed := numbers(a['row'], shown)) is None:
+                    unfound.append((a['row'], '\n'.join(shown[-30:])))
+                a = ESC if typed is None else typed
             answered = asked if a != UP else asked - 1   # it changes nothing on the screen: the next one follows
             give(a)
             time.sleep(0.1 if a == UP else 0)
@@ -315,7 +354,7 @@ def inside():   # in the console: the program has it for its own, this process k
     colours, got = (w.WORD * (width * len(all_lines)))(), w.DWORD()
     k.ReadConsoleOutputAttribute(screen, colours, len(colours), w._COORD(0, len(THEIRS)), ctypes.byref(got))
     green = [g for g in re.split('\0+', ''.join(c if colours[j] & 15 == 2 else '\0' for j, c in enumerate(''.join(all_lines)))) if g.strip()]
-    sys.stdout.buffer.write(json.dumps({'code': p.returncode, 'text': text, 'green': green, 'moved': moved, 'restored': state() == before or [before, state()], 'screens': screens}).encode())
+    sys.stdout.buffer.write(json.dumps({'code': p.returncode, 'text': text, 'green': green, 'moved': moved, 'restored': state() == before or [before, state()], 'screens': screens, 'unfound': unfound}).encode())
 
 
 if __name__ == '__main__':
