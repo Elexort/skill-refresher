@@ -6279,7 +6279,7 @@ def the_program_itself():
     world.asked.clear()
     h.daily()
     check('its new version waits too, and is not downloaded', h.installed().read_bytes() == old.read_bytes() and not [a for a in world.downloads() if NAME in a])
-    check('a task of an older form is made anew', h.state()['task'] == '1' and (MAC or task.read_text() != 'old form'), h.state())
+    check('a task of an older form is made anew', h.state()['task'] == ('2' if WINDOWS else '1') and (MAC or task.read_text() != 'old form'), h.state())
     h.daily(2.1)
     check('and after two days it renews itself', h.installed().read_bytes() == new.read_bytes())
     check('the state of the skills is untouched', h.has(AGENTS, LATER) and h.code == 0 and h.state()['version'])
@@ -6298,6 +6298,85 @@ def the_program_itself():
     h.daily()
     h.daily(2.1)
     check('nor to half a file', h.installed().read_bytes() == new.read_bytes())
+
+
+@scenario
+def starters_of_before():
+    """Windows: up to 0.8.0 the task and the starters had `-ExecutionPolicy Bypass`. They give way to the present ones together, and nothing of ours is taken for somebody else's meanwhile."""
+    if not WINDOWS:
+        return
+    now, was = ' -ExecutionPolicy RemoteSigned -File ', ' -ExecutionPolicy Bypass -File '
+
+    def of_before():
+        h = Home(); two_versions(5); h.put(AGENTS, V1); set_path(r'%USERPROFILE%\.local\bin')
+        h.do('enable', PAGE)
+        files = [d / n for d in (h.root / '.bin', h.path('.local/bin')) for n in (NAME, f'{NAME}.cmd')]
+        check('the task and all four starters ask for no more than they need', all(now in f.read_text() for f in [*files, h.path('.tasks', h.tasks()[0])]), h.out)
+        for f in files:
+            f.write_bytes(f.read_bytes().replace(now.encode(), was.encode()))
+        h.path('.tasks', h.tasks()[0]).write_text('old form')
+        h.edit(task='1')
+        return h, files
+    h, files = of_before()
+    out = h.do('status', env={'PATH': f'{h.path(".local/bin")};{os.environ["PATH"]}'})
+    check('before the next run they work and are known as ours', h.code == 0 and ' ENABLED' in out and all(was in f.read_text() for f in files), out)
+    files[1].unlink()
+    files[2].write_text(files[2].read_text() + '# mine\n')
+    mine = files[2].read_bytes()
+    # one of them is at work while it is replaced: it goes on to its end
+    text = h.installed().read_text(encoding='utf-8')
+    wait = "if ($env:SR_WAIT) { [IO.File]::WriteAllText(\"$env:USERPROFILE\\waits\", ''); while (-not [IO.File]::Exists(\"$env:USERPROFILE\\go\")) { [Threading.Thread]::Sleep(50) } }"
+    h.installed().write_text(text.replace("\n$Name = 'skill-refresher'\n", f"\n$Name = 'skill-refresher'\n{wait}\n"), encoding='utf-8', newline='\n')
+    p = subprocess.Popen([str(files[3]), 'status'], env={**h.env(), 'SR_WAIT': '1'}, cwd=WORK, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    for _ in range(300):
+        if h.path('waits').exists():
+            break
+        time.sleep(0.1)
+    h.daily()
+    check('the next run makes the task anew', h.code == 0 and h.state()['task'] == '2' and now in h.path('.tasks', h.tasks()[0]).read_text(), h.state())
+    check('and the starters with it, but for one that a person has changed and one that they have taken away', [f.exists() and f.read_bytes().count(now.encode()) for f in files] == [1, False, 0, 1] and files[2].read_bytes() == mine, [f.exists() and f.read_bytes() for f in files])
+    check('nothing else is left there', len(list(files[0].parent.iterdir())) == 1 and len(list(files[2].parent.iterdir())) == 2 and not list((h.root / '.program').glob('starter*')))
+    h.path('go').write_text('')
+    out, bad = p.communicate(timeout=60)
+    check('a starter that was at work meanwhile ends as it should', p.returncode == 0 and b' ENABLED' in out and not bad, (p.returncode, out, bad))
+    h.installed().write_text(text, encoding='utf-8', newline='\n')
+    h.do('uninstall')
+    check('uninstall leaves only the one that a person has changed', h.code == 0 and not h.root.exists() and not h.tasks() and [f.name for f in files[2].parent.iterdir()] == [NAME], h.out)
+    h, files = of_before()
+    with open(files[1]):   # in use: nobody can replace it
+        h.do('enable', 'demo')
+    check('whoever enables a skill before the next run gets them then, but for one that is in use', h.state()['task'] == '2' and [now in f.read_text() for f in files] == [True, False, True, True] and NEW_NAME not in h.out, h.out)
+    check('of that one nothing is left behind, and it works', not list((h.root / '.program').glob('starter*')) and subprocess.run([str(files[1]), 'status'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True).returncode == 0)
+    h, files = of_before()
+    h.do('disable', 'demo')
+    h.do('uninstall')
+    check('whoever uninstalls before the next run keeps nothing of ours', h.code == 0 and not h.root.exists() and not h.tasks() and not files[2].parent.exists(), h.out)
+    set_path()
+    share, letter = f'//127.0.0.1/{WORK.drive[0]}$', ''
+    if not os.path.exists(share):
+        return print('skip  this computer does not show its own disk as a share: only an administrator has that')
+    for what in 'by its address', 'under a drive letter':
+        if what == 'under a drive letter':
+            if not os.environ.get('CI'):
+                return print('skip  a drive letter for it: that would be one for the whole session of whoever runs the tests')
+            letter = next(x for x in 'ZYXWVU' if not os.path.exists(f'{x}:/')) + ':'
+            subprocess.run(['net', 'use', letter, share.replace('/', '\\'), '/persistent:no'], check=True, capture_output=True)
+            share = letter
+        try:
+            h = Home(); two_versions(5); h.put(AGENTS, V1)
+            long, there = h.env(), pathlib.Path(f'{share}/', *h.dir.parts[1:])
+            h.env = lambda: {**long, 'USERPROFILE': str(there)}
+            h.do('enable', PAGE)
+            starter = h.root / f'.bin/{NAME}.cmd'
+            check(f'the home folder on a share, {what}: there they ask for Bypass', h.code == 0 and all(was in f.read_text() for f in [h.root / '.bin' / NAME, starter, h.path('.tasks', h.tasks()[0])]), h.out)
+            p = subprocess.run([str(there / f'.{NAME}/.bin/{NAME}.cmd'), 'status'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+            check('and work', p.returncode == 0 and b' ENABLED' in p.stdout, p)
+            starter.write_bytes(starter.read_bytes().replace(was.encode(), now.encode()))
+            p = subprocess.run([str(there / f'.{NAME}/.bin/{NAME}.cmd'), 'status'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+            check('with RemoteSigned they would not', p.returncode != 0 and b' ENABLED' not in p.stdout, p)
+        finally:
+            if share == letter:
+                subprocess.run(['net', 'use', letter, '/delete', '/y'], capture_output=True)
 
 
 @scenario
@@ -6367,6 +6446,58 @@ def from_the_web():
         check('a refusal gives a code', p.returncode == 1 and b'in no folder of a known program' in p.stderr, p)
         p = subprocess.run(f'curl -fsSL "{address}" | sh', shell=True, env=h.env(), cwd=WORK, capture_output=True, stdin=subprocess.DEVNULL, start_new_session=True)
         check('through a pipe without a terminal it asks nothing', b'only in a terminal' in p.stderr and not h.root.exists(), p.stderr)
+
+
+@scenario
+def powershell_restricted():
+    """Windows: App Control and AppLocker put PowerShell into the Constrained Language. A session that is put into it by hand refuses the same things in the same words, and hands it on to a file that it starts."""
+    if not WINDOWS:
+        return
+    sentence = f'{NAME}: PowerShell is restricted on this computer, so the program cannot work here. Nothing was changed.'
+    by_hand = (f' It is installed, but it updates nothing any more and cannot uninstall itself. To delete it by hand: its tasks in Task Scheduler, {NAME}.*, the folder ~\\.{NAME}, and its entry in the PATH variable of your account or its starters in ~\\.local\\bin. '
+               'The skills stay where they are.')
+    quoted = lambda s: "'" + str(s).replace("'", "''") + "'"
+    def limited(h, shell, line):
+        p = subprocess.run([*shell, f"$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; {line}"], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+        return (p.stdout + p.stderr).decode('utf-8', 'replace').replace('\r\n', '\n')
+    everything = lambda h: {f.relative_to(h.dir).as_posix(): f.read_bytes() for f in h.dir.rglob('*') if f.is_file() and 'AppData' not in f.parts}   # PowerShell 7 itself writes there
+    commands = '', '--help', 'none-such', 'status', f'enable {PAGE}', f'install {PAGE} --all', 'disable demo', 'uninstall'
+    for shell in [POWERSHELL + ['-Command']] + ([[shutil.which('pwsh'), '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command']] if shutil.which('pwsh') else []):
+        who, h = pathlib.Path(shell[0]).stem, Home()
+        two_versions(5)
+        h.put(AGENTS, V1)
+        before = everything(h)
+        out = limited(h, shell, "[IO.Path]::GetFullPath('x')")
+        check(f'{who}: the language is restricted in this trial', 'Cannot invoke method. Method invocation is supported only on core types in this language mode.' in out, out)
+        for args in commands:
+            out = limited(h, shell, f"& {quoted(program())} {args}; \"[$LASTEXITCODE]\"")
+            check(f'{who}, from a file, "{args.split(" ")[0]}": one plain sentence and an exit code', out == f'{sentence}\n[1]\n', out)
+        out = limited(h, shell, f"Get-Content -Raw {quoted(program())} | iex; 'still here'")
+        check(f'{who}, as text from the web: the same, and the session goes on', out == f'{sentence}\nstill here\n', out)
+        check('nothing is changed', everything(h) == before and not h.tasks(), set(everything(h)) ^ set(before))
+        h.do('enable', PAGE)
+        h.edit(day='2000-01-01')
+        before, tasks = everything(h), h.tasks()
+        for args in commands:
+            out = limited(h, shell, f"& {quoted(h.installed())} {args}; \"[$LASTEXITCODE]\"")
+            check(f'{who}, it is installed already, "{args.split(" ")[0]}": how to delete it by hand, too', out == f'{sentence}{by_hand}\n[1]\n', out)
+        out = limited(h, shell, f'& {quoted(h.installed())} run demo; "[$LASTEXITCODE]"')
+        check('the daily start says nothing', out == '[1]\n', out)
+        check('and nothing is changed', everything(h) == before and h.tasks() == tasks != [], [f for f in before if everything(h).get(f) != before[f]])
+        h.do('uninstall')
+        check('where nothing is restricted any more it works again', h.code == 0 and not h.root.exists(), h.out)
+    # A process of its own does not get the language of the session that has started it: there the script is made to believe so.
+    h, text, call = Home(), program().read_text(encoding='utf-8'), "[void][IO.Path]::GetFullPath('x')"
+    two_versions(5)
+    h.put(AGENTS, V1)
+    h.do('enable', PAGE)
+    check('the script tries one call of .NET', text.count(call) == 1)
+    h.installed().write_text(text.replace(call, 'throw'), encoding='utf-8', newline='\n')
+    for what, cmd in {'by -File': h.cmd('status'), 'by the starter': [str(h.root / f'.bin/{NAME}.cmd'), 'status'], 'by the one for Git Bash': [git_bash(), str(h.root / '.bin' / NAME), 'status'],
+                      'handed over by a file that is not restricted': h.cmd('enable', 'demo', script=program())}.items():
+        p = subprocess.run(cmd, env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+        check(f'{what}: the same', p.returncode == 1 and (p.stdout + p.stderr).decode('utf-8', 'replace').replace('\r\n', '\n') == f'{sentence}{by_hand}\n', p)
+    check('the daily start says nothing there either', h.do('run', 'demo') == '' and h.code == 1, h.out)
 
 
 SHOWN = {}   # the dialogues, for the report: --show prints them
@@ -7788,7 +7919,8 @@ ONLY_SH = {'s, d) in comes', 'Or paste the address of the skill\'s page', 'Paste
            # what is done for the program's name
            'A link to', 'was put into', 'and a few lines at the end of', 'is called by its name', 'but your terminal does not look there, and that could not be changed', 'It can be called by its name',
            'once this folder is in your PATH', 'It cannot be called by its name, for no link to it could be put into', 'It cannot be called by its name, for something else is there under it'}
-ONLY_PS = {'In WSL install the one for Linux', 'Automatic updates of the agent skill', 'PowerShell is restricted on this machine', 'Repeat the command in a few minutes', 'Task Scheduler is not running',
+ONLY_PS = {'In WSL install the one for Linux', 'Automatic updates of the agent skill', 'PowerShell is restricted on this computer, so the program cannot work here', 'It is installed, but it updates nothing any more and cannot uninstall itself',
+           'To delete it by hand', 'its tasks in Task Scheduler', 'Repeat the command in a few minutes', 'Task Scheduler is not running',
            'Windows 10 version 1809 or newer is needed', 'a policy forbids scripts on this machine', 'is too long for this Windows', 'links to where somebody develops them',
            'the address of the skill\'s page', 'the path of', 'this one is for Windows',
            # what is done for the program's name

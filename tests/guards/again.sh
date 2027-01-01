@@ -17,7 +17,8 @@ get)
     for k in core extended full; do curl -sSLO https://github.com/YARAHQ/yara-forge/releases/download/20261227/yara-forge-rules-$k.zip; unzip -qo yara-forge-rules-$k.zip; done
     for r in Neo23x0/signature-base elastic/detection-rules elastic/protections-artifacts SigmaHQ/sigma; do git clone -q --depth 1 https://github.com/$r; done
     cd /tmp/av/haya && curl -sSLo h.zip https://github.com/Yamato-Security/hayabusa/releases/download/v4.7.0/hayabusa-4.7.0-lin-x64-musl.zip && unzip -qo h.zip && chmod +x hayabusa-*
-    pip install -q --target /tmp/av/pylib eql lark   # ecs.py also needs evtx_dump (omerbenamram/evtx) where it looks for it
+    pip install -q --target /tmp/av/pylib eql lark
+    curl -sSLo /tmp/av/evtx_dump https://github.com/omerbenamram/evtx/releases/download/v0.18.0/evtx_dump-v0.18.0-x86_64-unknown-linux-musl && chmod +x /tmp/av/evtx_dump
     printf 'DatabaseMirror database.clamav.net\nDatabaseDirectory /tmp/av/clamdb\nDatabaseOwner %s\nForeground yes\n' "$(id -un)" > /tmp/av/freshclam.conf; $R/usr/bin/freshclam --config-file=/tmp/av/freshclam.conf ;;
 files)
     cd /tmp/av/rules || exit

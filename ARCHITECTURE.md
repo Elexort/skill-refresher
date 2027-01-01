@@ -9,7 +9,7 @@ One program, written twice: two scripts that do the same, one for each family of
   every session of every program.
 - `tests/`: `test.py`, one suite for both; `hosts.py`, the stand-in for the hosts; `paths.py`, whole chains of events on a skill's folder;
   `terminal.py`, a person at a terminal; `real.py`, the real hosts and the real scheduler; `names.py`, faults that can be read off the
-  scripts; `demo.py`, the dialogue to try by hand; `picture.py`, README's picture.
+  scripts; `demo.py`, the dialogue to try by hand; `picture.py`, README's picture; `guards/`, what measures antiviruses, by hand.
 
 Both scripts are laid out alike: constants and folder lists, small helpers, state, the hosts, the history of a SKILL.md, the search, the
 choice, folders, an update, what is moved away, clones, the scheduler, commands, installing a new skill, the screen, the dialogue, the
@@ -112,7 +112,7 @@ The scheduler starts `run <skill>` at login and at noon.
 - **Who asks** (`asking`): only the dialogue, and in a terminal `install` when no program is named; elsewhere it lists the programs. No
   other command ever does, not in a terminal either: agents run commands in a real one and would hang.
 - **What is told** (`say`, `note`): a text for a person goes by `say`, in a question by `notice`, `remark` and `question`; nothing else
-  writes to the screen. A paragraph is one line in the code; never break a text by hand. A command to be copied comes from `how`, a path
+  writes to the screen, but for the one sentence at the top of the `.ps1`, for a restricted PowerShell (`docs/program.md`). A paragraph is one line in the code; never break a text by hand. A command to be copied comes from `how`, a path
   goes through `short` or `whole`.
 - **The end of a command** (`what_happened`, `tell_it`): one place makes the sentences about what has changed, what has not and why, for
   every command and for the dialogue. Whatever a command does besides gets its sentence there.

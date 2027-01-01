@@ -49,9 +49,21 @@ suite, nor does it run on GitHub: run it after a change to updates, clones, `ena
   branches; `--unique FILE` then prints the list for `CHAINS` in `paths.py` (the one in `paths_folders.py` is kept by hand: add the chain that reaches the new branch), `--unreached FILE FUNCTION ...` the lines that no chain comes to.
 
 A push runs everything on GitHub on the three systems (`.github/workflows/test.yml`), unless it changes only documents or its
-last commit says `[skip ci]`. macOS can be tried only there. A job of its own, `defender`, tries `--only-real`
-with the antivirus of Windows switched on. For a public repository the runs are free. A macOS job that is
+last commit says `[skip ci]`. macOS can be tried only there. A job of its own, `defender`, tries `--only-real` on Windows Server and on a
+real Windows 11 with Windows Defender at its strictest: see "Guards". For a public repository the runs are free. A macOS job that is
 cancelled after 15 minutes without a line of output has got no machine: `gh run rerun <run> --failed`.
+
+## Guards
+
+Whether an antivirus, or what companies have besides, minds the program. What is known: `research.md`, "Guards".
+
+- **The job `defender`** in `test.yml`, also alone every Monday, for the verdict comes from Microsoft's cloud and changes without us (GitHub does that only on `main`, and stops it after 60 days without a commit); `windows-latest` and `windows-11-arm`: all 19 rules for attack surface reduction set to block, network protection on, the cloud's level High+. On ARM the signatures are those of GitHub's image, which may be old (the log tells; why: `research.md`). It fails if one of these is not on, before the trial or after it, or if a test virus is not noticed at the end, for then the trial is worth
+  nothing; and it fails if Defender has found a threat, or if its log says that a rule or the network protection has stopped something. README's commands there are answered by `main`, the rest is the script of the branch.
+- **`tests/guards/`**: what measures, by hand. Each `.yml` is a workflow that is not run where it lies: push a temporary branch of the name that stands in it, with this file as its only workflow, and delete the branch and its runs afterwards. Its head says what it tells.
+  - `defender.yml`: many starts on six machines at four levels of the cloud, when the job has failed or the command from the web is to be spelled otherwise.
+  - `control.yml`: Smart App Control, App Control, AppLocker, the execution policies; when what the program says under a restriction is changed.
+  - `rules.yml`, `unix.yml`: the program's life on a machine that logs everything. `again.sh` then holds the logs, and our files, against the public rules (Sigma, Elastic, YARA) and ClamAV, in WSL. Before a release, or when a word of the command from the web, the
+    task or a starter changes: with the old and the new form beside each other. The rules change slowly: only what is new matters.
 
 ## A person at the terminal
 
@@ -121,4 +133,5 @@ where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said
 ## Not covered
 
 - Chains (`paths.py`) on GitLab and Codeberg: they all use GitHub. Windows with a full disk, or with git broken off at every place.
+- A PowerShell that App Control or AppLocker restricts: `powershell_restricted` puts a session into the same language by hand, and for a start as a process of its own makes the script believe so. The real thing only by `guards/control.yml`.
 - A real wait of days, Windows 10, macOS before 15, folders kept in OneDrive, another antivirus than Windows's own, a real power cut.

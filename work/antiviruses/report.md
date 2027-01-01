@@ -1,5 +1,7 @@
 # What the guards of a computer make of skill-refresher
 
+Since then `defender.yml`, `control.yml`, `rules.yml`, `unix.yml` and all of `rules/` lie in `tests/guards/`; `workflows/` has the two that are not needed again.
+
 Measured on 1 January 2027 with 0.7.0 and 0.8.0 (0.8.0 came into `main` meanwhile; the places that matter are the same in both). Nothing of the program was changed. What others have met: `others.md`. What can be tried with each other
 antivirus and what the websites' terms allow: `other-antiviruses.md`. What measured: `workflows/`, and `rules/again.sh` for the rules held against our files and the logs. Words: an *alarm* stops or deletes something or tells the person; a *near-alarm* is a rule that only reports, as companies have them.
 

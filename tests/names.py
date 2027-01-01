@@ -211,7 +211,7 @@ def past(text):
             f = m[1]
         if f not in WRITERS and re.search(r'(?:^|[|;&{(]|\b(?:then|do|else)\b) *show\b|> ?/dev/(?:tty|stdout|stderr)|(?:^|[|;&{(]|\b(?:then|do|else)\b) *(?:echo|cat|printf|note)\b[^|]*>&2'
                                              r'|\[Console\]::(?:Out\.|Error\.)?Write|\$Host\.UI\.Write|\bWrite-(?:Host|Screen|Warning|Output|Error)\b|\bOut-(?:Host|Default)\b|\s-OfQ', line) \
-                and not line.startswith('$Frame ='):   # what Show-Busy draws
+                and not line.startswith('$Frame =') and ': PowerShell is restricted' not in line:   # what Show-Busy draws, and what is said where nothing else of the script can be used
             yield f'{f}, line {n}: {line.strip()[:120]}'
         if re.match(r'[})]', line) or re.search(r'[})] *$', line) and not line.startswith(' '):
             f = ''
