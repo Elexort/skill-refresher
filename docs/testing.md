@@ -81,6 +81,8 @@ where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said
   printed as `skip`, not as a failure: look for that word.
 - In WSL copy the repository into Linux's own temporary folder and start with `wsl --cd '~'`. Run from a folder on a
   Windows drive, WSL shows the user a pop-up.
+- To try a version that is not on `main` by hand, start its file: `powershell -NoProfile -ExecutionPolicy Bypass -File …\skill-refresher.ps1`, `sh …/skill-refresher.sh`. Through a pipe, even from the branch's own address, the program
+  cannot read its own file and puts in the one that is on `main`. An installed copy with the same number stays: raise `VERSION` before another trial.
 - For a question about a clean machine, push a temporary branch that holds only a workflow of its own, and delete the
   branch and its run afterwards. On the macOS machines `sudo sfltool dumpbtm` lists the background items, and
   `screencapture` works, System Settings included.
