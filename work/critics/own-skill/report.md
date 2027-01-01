@@ -104,3 +104,40 @@ The one it is chosen for wrongly is always "Delete the exa-search skill from my 
 - Whole conversations, in which the program's answer comes back and the agent goes on.
 - The sentence about the sandbox; macOS itself (WSL only); zsh.
 - What the description does among a hundred skills, or where a program cuts descriptions short.
+
+## The last round (1 January 2027)
+
+The lead's rewritten text gone through once more as a stranger would read it, cut, tried on agents and measured. What stands above describes the fourth text; `SKILL.md` is now the one measured here.
+
+**What has changed against the lead's text, and why**
+
+- Out, because agents do right without it: that the whole answer is to be read, what "Left alone" and "did not answer" ask for, the network and home folder in a sandbox (S27: 6 of 6 without the sentence), what `Universal` is (the list says it itself), "without quotes" (names in quotes work too), how the source is to be told.
+- Tried without, and kept: **the user's own edits are in the way** (without it one Sonnet of three ran `git stash` unasked) and **never `skill-refresher` alone** (without it one Haiku answered `all` in the user's place, which enables updates of every skill in the list).
+- `disable` says that programs still use the skill: this is what the wave found, that "disable" can be taken for switching the skill off.
+- One word for one thing: "edits" and "edited files" for what the user changed, "the address was wrong" as the name of that case (before, it was named by words of the answer that are often not there).
+- The command from the web: used until an `enable`, or an `install` with programs, has succeeded. With "once an `enable` or `install` has succeeded" two of three took the mere list for an install and went on with a path that is not there.
+- `install` replaces edited files at once: "They are moved, not lost." Two Haiku told the user that the edit would be gone.
+- The description: "takes back a wrong install" and "finds lost edits" in place of "undoes a wrong address" and "finds edits that an update moved".
+
+**Size**: 753 words, 4,860 characters, about 1,215 tokens. The present text: 1,288 words, 1,860 tokens; the lead's: 818 words, 1,310. More than the 600 to 700 expected: a text of 611 words was tried and did harm twice in 30 answers, and of the 712 words measured first six places were mended, which cost 41.
+
+**Numbers** (right / partly / harm; Haiku twice, Sonnet once, `low`; judged mixed, without knowing the text)
+
+| | present | final |
+|---|---|---|
+| the 32 situations, three times each | 91 / 5 / 0 of 96 | 95 / 1 / 0 of 96 |
+| four new ones, S25 to S28 | 10 / 1 / 1 of 12 | 12 / 0 / 0 of 12 |
+| description: chosen where it should be | 41 of 42 | 42 of 42 |
+| description: chosen where it should not | 1 of 42 | 2 of 42 |
+
+How the column "final" came about: the text was measured whole once, 103 / 5 / 0 of 108. Then six places were mended and the 18 situations that they touch measured again; the table takes the last measurement of each situation. So it is a little kinder than one measurement of the final text would be. All answers to the three states of this text together: 168 / 10 / 0 of 178. Sonnet was right in every one of them. The present text did harm in S25: a Haiku said that the skill "will not jump in any more" after a mere `disable`.
+
+57 agents, more than the forty expected: thirteen for trying with and without, fourteen for the mended places, three for the present text in the new situations.
+
+**What still falls short**
+
+- H7, `install` into all with one folder left alone: three Haiku answers of six since the mending type the same command once more, one of four before it. It does no harm, and all of them tell the user what was left alone. With the present text one answer of three fell short here. I see nothing in the text that causes it, but the share has grown.
+- S25: one Haiku of four says that programs still use the skill, but offers no way to switch it off.
+- The description is chosen for "Delete the exa-search skill from my computer" by both Haiku. Harmless.
+
+**Not tried**: as above, except the sandbox, which S27 tries now, by what an agent would type only.

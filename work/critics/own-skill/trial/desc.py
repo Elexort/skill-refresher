@@ -2,11 +2,8 @@
 import pathlib, random, json
 h = pathlib.Path(__file__).parent
 D = {
-'final': "Turns automatic updates of installed agent skills on and off with the program skill-refresher, checks them, gets a new version now, undoes one, finds lost edits. Not for writing, finding or just installing skills.",
-'tiny': "Automatic updates of installed agent skills (program skill-refresher): on, off, check, new version now, undo, lost edits. Not for writing, finding or just installing skills.",
+'final': "Enables, disables and checks automatic updates of installed agent skills with the program skill-refresher. Also gets a new version now, takes back a wrong install, finds lost edits. Not for writing, finding or just installing skills.",
 'present': "Enables and disables automatic updates of installed agent skills, shows what is updated, in which programs and from where, and installs a skill that is to update itself. Use only when the user asks for skills to update themselves, or about the program skill-refresher. Not for writing, editing or finding skills, nor for installing one without updates.",
-'long': "Keeps installed agent skills up to date automatically, with the program skill-refresher. Use when the user wants skills to update themselves, asks why a skill is old or whether it is updated, wants its new version now, wants to change, stop or take back its updates, or misses an edit in an updated skill. Not for writing, editing or finding skills, nor for installing one without updates.",
-'brief': "Automatic updates of installed agent skills, by the program skill-refresher: turn them on or off, check them, get a new version now, undo one, find a lost edit. Use when a skill is to stay up to date or seems outdated. Not for writing, finding or just installing skills.",
 }
 OTHERS = {
 'browser-use': "Direct browser control via CDP for web interaction: automation, scraping, testing, screenshots, and site/app work.",

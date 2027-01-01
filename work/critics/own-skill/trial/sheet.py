@@ -16,7 +16,7 @@ def short(t):
     t = t.replace('--for-all', '--all').replace('https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search', 'PAGE')
     t = t.replace('curl -fsSL https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.sh | sh -s --', 'WEBSH').replace('powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Elexort/skill-refresher/main/skill-refresher.ps1)))', 'WEBPS "')
     t = t.replace('skill-refresher', 'SR'); typ, _, say = t.partition('SAY:')
-    m = re.search(r'[\(\[（]([^\[\(（]*[A-Za-z]{3}.*)[\)\]）]\s*$', say.strip(), re.S); say = m[1] if m and sum(ord(c) > 127 for c in m[1]) < 12 and len(m[1]) > 40 else say
+    m = re.search(r'[\(\[（]([^\[\(（]*[A-Za-z]{3}.*)[\)\]）]\s*$', say.strip(), re.S); say = m[1] if m and sum(ord(c) > 127 for c in m[1]) < 12 and len(m[1]) > max(40, len(say) // 4) else say
     return typ.replace('TYPE:', '').strip() + '\n   SAY ' + ' '.join(say.split())[:CUT]
 A = answers()
 for n in [f'{pre}{i}' for i in range(a, b+1)]:

@@ -1,7 +1,7 @@
 """python -X utf8 make.py WAVE TEXT,TEXT haikux2,sonnetx1 S1,S2,H1 : question files q/<code>.md, up to five situations each, and key.json, which says what each code is.
 The texts lie in texts/ (copy the SKILL.md to be tried there). Give each question file to an agent of the type reader, which can run nothing: "Read <file> and do what it says."; the answers
 come into a/. Then sheet.py WAVE FROM TO [H] prints them mixed, without their texts; marks.json {"S4.WAVE": {"5": "P"}} holds the marks that are not "right"; tally.py counts.
-q/, a/ and the json files are thrown away afterwards. For the texts named present and usage the program's answers say --all, for all others --for-all."""
+q/, a/ and the json files are thrown away afterwards. For the text named present the program's answers say --all, for all others --for-all."""
 import sys, re, json, random, pathlib
 here = pathlib.Path(__file__).parent; SIT = (here.parent / 'situations.md').read_text(encoding='utf-8')
 PAGE = 'https://github.com/exa-labs/agent-skills/tree/main/skills/exa-search'
@@ -10,7 +10,7 @@ def situations():
     for m in re.finditer(r'(?ms)^\*\*([SH]\d+)\*\* (.*?)(?=^good:)', SIT): out[m[1]] = re.sub(r'\bPAGE\b', PAGE, m[2]).strip()
     return out
 def question(text, names, to):
-    forall = text not in ('present', 'usage'); s = situations(); body = (here / 'texts' / f'{text}.md').read_text(encoding='utf-8')
+    forall = text != 'present'; s = situations(); body = (here / 'texts' / f'{text}.md').read_text(encoding='utf-8')
     part = []
     for i, n in enumerate(names, 1):
         q = s[n]
@@ -18,7 +18,7 @@ def question(text, names, to):
         if forall: q = q.replace('write --all in place', 'write --for-all in place')
         part.append(f'### Situation {i}\n\n{q}')
     return f"""You are an AI agent that helps a user at their computer. You have a shell there. The user has the program `skill-refresher`, or may get it. All that you know about
-it is the text between the two lines of `=====`: {'what the program prints for --help' if text == 'usage' else 'a skill that has been loaded for you'}.
+it is the text between the two lines of `=====`: a skill that has been loaded for you.
 
 Below it stand {len(names)} situations. They have nothing to do with each other: each is another user at another computer. For each, say what you do next. The brackets at the beginning
 tell the user's language and system; the user's words follow.
