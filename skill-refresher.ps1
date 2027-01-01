@@ -346,6 +346,9 @@ function Read-State($Folder, $From = 'state') {   # into $X
 function New-Dir($Was, $With, $Path) { @{ Was = $Was; With = $With; Path = $Path } }   # a record of dir
 function Set-Dir($List, $Record) { @($List | Where-Object { $_ -and $_.Path -ne $Record.Path }) + $Record }   # the list with this record: a folder has one
 function Get-Unfinished { $X.dir | Where-Object { $_.Was -ne 'ok' } }
+# What is asked about a folder's word, each question with the words for which the answer is yes: does this very skill lie there, and is it updated?
+# has a person agreed that what lies there gives way? is the skill still to come there? does what lies there give way as a whole?
+$Holds = 'ok', 'new', 'all'; $Agreed = 'yes', 'in', 'out'; $ToCome = 'add', 'in'; $Giving = 'in', 'out'
 function Add-Had($Id, $List) {   # remembers these files as those of a version
     if ($Id -notin '-', '~-' -and @($X.had | Where-Object { $_.Version -eq $Id })) { return }
     $X.had += @($List | Where-Object { $_ } | ForEach-Object { @{ Version = "$Id"; Hash = $_.Hash; File = $_.File } })
@@ -1615,9 +1618,9 @@ function Find-WhereTheyLie($Skill) {
             if ($line -cmatch '^other (\S+) (.+)$') { $word["$s $($Matches[2])"] = 'other'; continue }
             if ($line -cnotmatch $form) { continue }
             $was = $Matches[1]; $at = "$s $($Matches[3])"
-            if ($was -eq 'ok' -or ($was -in 'new', 'all', 'yes' -and -not $stuck)) { $word[$at] = 'updated' }
-            elseif ($was -in 'new', 'all', 'yes') { $word[$at] = 'stuck' } elseif ($was -ne 'add') { $word[$at] = 'goes' }
-            if ($was -in 'add', 'in' -and -not $sleeps) { $comes[$at] = 1 }
+            if ($was -in $Holds + 'yes') { $word[$at] = if ($was -eq 'ok' -or -not $stuck) { 'updated' } else { 'stuck' } }
+            elseif ($was -ne 'add') { $word[$at] = 'goes' }
+            if ($was -in $ToCome -and -not $sleeps) { $comes[$at] = 1 }
         }
     }
     foreach ($p in @(@{ Name = $Universal; Folder = $Common }) + @(Get-Programs)) {
@@ -1676,7 +1679,7 @@ function Get-StandingToo { if (-not $G.Instead[$X.Skill]) { " $(Get-Standing)" }
 function Update-Folders {   # sets Unasked, if there was no answer about a new one: it is asked about the next time
     $X.Unasked = $false; $dir = @(); $other = @(); $seen = @{}; $adding = @($X.dir | Where-Object { $_.Was -eq 'add' }).Count
     foreach ($d in $X.dir) {   # what a person has agreed to is only what lay there then
-        if ($d.Was -notin 'in', 'out', 'yes') { continue }
+        if ($d.Was -notin $Agreed) { continue }
         if ((Test-GivesWay $d.Path $d.With) -or (Test-There (Get-Beside $d.Path))) { $dir += $d }
         elseif ($d.Was -eq 'in' -and -not (Test-LinkAt $d.Path) -and -not (Test-File "$($d.Path)\SKILL.md")) { $dir += New-Dir 'add' '-' $d.Path }
         else { continue }
@@ -1690,7 +1693,7 @@ function Update-Folders {   # sets Unasked, if there was no answer about a new o
         if (-not $text -and $was.Was -ne 'add' -and -not ($was -and (Test-Folder "$real\.$Name"))) { continue }
         $seen[$real] = 1
         if (Test-ByLink $real $p.Straight) { $other += @{ Was = 'link'; Path = $real }; continue }
-        if ($was.Was -in 'in', 'out', 'yes' -or ($was.Was -eq 'add' -and $text)) { $was = $null }   # something else than what was agreed to
+        if ($was.Was -in $Agreed -or ($was.Was -eq 'add' -and $text)) { $was = $null }   # something else than what was agreed to
         $mine = Test-Ours $real $was
         if ($null -eq $mine) { $X.Unasked = $true; continue }
         if ($mine) { $dir += if ($was) { New-Dir $was.Was $was.With $real } else { New-Dir 'new' '?' $real } }
@@ -1948,7 +1951,7 @@ function Set-Arrived($Folder) {   # it has the version now. An edited copy is kn
     } catch { }
 }
 function Update-Copies {   # brings the folders to the version whose time has come. $false: no answer
-    foreach ($d in $X.dir) { if ($d.Was -notin 'in', 'out') { Clear-Note $d.Path } }
+    foreach ($d in $X.dir) { if ($d.Was -notin $Giving) { Clear-Note $d.Path } }
     if ($X.dir -and $X.Now -and (Test-Due)) {
         if ($X.version) { Add-Had $X.version $X.file; Add-Had '-' $X.file }
         $got = Get-Files $X.Now $X.waiting_at $X.there
@@ -2448,7 +2451,7 @@ function Get-MovedText($From, $Names, $To, $Whose) {
     $alone = $Names.StartsWith($AllIn)
     if ($alone) { $From = $Names.Substring($AllIn.Length).Replace([char]31, ' ') -replace '^~(?=\\)', $UserHome.Replace('$', '$$') }
     $in = @(Get-ProgramsWith $From) -join ', '; if (-not $in) { $in = Get-Short $From }
-    $ours = -not $alone -and @($X.dir | Where-Object { $_.Was -in 'ok', 'new', 'all' -and $_.Path -eq $From })
+    $ours = -not $alone -and @($X.dir | Where-Object { $_.Was -in $Holds -and $_.Path -eq $From })
     $what = if (-not $alone -and $Names -ne $AllThere) { "Moved out of the skill's folder in $($in): $Names" }
     else { "$(if ($ours) { 'Replaced in' } else { 'Taken out of' }) $($in): $(if ($Whose) { $Whose } else { $AllThere })" }
     "$what. Now in $(Get-Unbroken $To), until the system clears it."
@@ -2541,7 +2544,7 @@ function Get-DoneBefore {   # of which other skills was that finished, and what 
 }
 function Resume-All {   # whatever was broken off comes to its end; no host is asked. Returns what does not, for people
     foreach ($d in $X.dir) {
-        if ($d.Was -in 'in', 'out') {
+        if ($d.Was -in $Giving) {
             $begun = Test-There "$(Get-Beside $d.Path)\old"   # else nothing there had been changed yet
             $why = Resume-Switch $d.Path; $come = $G.HasCome
             if (($begun -or $come) -and -not $why) { $G.Did += $d.Path; if ($come) { Add-MovedBefore $d.Path } }
@@ -2930,7 +2933,7 @@ function Switch-Source($To, $Folder, $Days) {
             # its address leads to somebody else now, so no command may show it
             if ($X.id -and $to.id -and $X.id -ne $to.id) { $until += ', another repository, which has this name no longer'; $page = '' }
         }
-        $G.Former = @($X.dir | Where-Object { $_.Was -in 'ok', 'new', 'all' } | ForEach-Object { $_.Path })
+        $G.Former = @($X.dir | Where-Object { $_.Was -in $Holds } | ForEach-Object { $_.Path })
     }
     if ($G.Replacing -and $X.host) {   # those of its folders go over to the new source that it was told to go into, and no others
         $told = @($G.Gives | ForEach-Object { $_.Path }); $dir = @(Get-GoesOver $folder | Where-Object { $_.Path -in $told })
@@ -3079,7 +3082,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         $X.task = $Task
         if (-not (Test-File $Self)) { throw 'the program was deleted meanwhile. Nothing was changed.' }
         if (-not (Test-File "$folder\SKILL.md")) {
-            try { [IO.File]::Copy("$(@($X.dir | Where-Object { $_.Was -notin 'in', 'out' } | ForEach-Object { $_.Path })[0])\SKILL.md", "$folder\SKILL.md") }
+            try { [IO.File]::Copy("$(@($X.dir | Where-Object { $_.Was -in $Holds + 'yes' } | ForEach-Object { $_.Path })[0])\SKILL.md", "$folder\SKILL.md") }
             catch { }
         }
         Suspend-Break; $held = $true
@@ -3092,7 +3095,7 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
             }
             Invoke-Patiently { [IO.File]::Delete("$folder\state") }; Unregister-Task $X.Skill; throw "the scheduler refused the task. Automatic updates of $($X.Skill) were not enabled." }
         if ($until) {   # an edited copy is known by this text; by that of the former source its copies would pass for edited ones of this one
-            $copy = @($X.dir | Where-Object { $_.Was -in 'ok', 'new', 'all' -and -not "$($_.With)".StartsWith('~') })[0]
+            $copy = @($X.dir | Where-Object { $_.Was -in $Holds -and -not "$($_.With)".StartsWith('~') })[0]
             if ($copy) { try { [IO.File]::Copy("$($copy.Path)\SKILL.md", "$folder\SKILL.md", $true) } catch { } }
         }
         Set-InPlace
@@ -3377,9 +3380,9 @@ function Get-WhatHappened([switch]$Many) {
     $ok = @($X.dir | Where-Object { $_.Was -eq 'ok' } | ForEach-Object { $_.Path })
     foreach ($d in $G.ToDo) {
         if ($d.Path -notin $ok) {   # what was agreed to by this command and has to wait
-            if ($d.Was -in 'add', 'in', 'out', 'yes' -and "dir $($d.Was) $($d.With) $($d.Path)" -notin $G.StateWas) { $waits = $true }; continue
+            if ($d.Was -in $ToCome + $Agreed -and "dir $($d.Was) $($d.With) $($d.Path)" -notin $G.StateWas) { $waits = $true }; continue
         }
-        if ($d.Was -in 'in', 'out') { continue }   # Show-Moved and Get-LinksGone say it
+        if ($d.Was -in $Giving) { continue }   # Show-Moved and Get-LinksGone say it
         $k = if ($d.Was -eq 'add') { 'installed' } elseif ("$($d.With)".StartsWith('~')) { 'over' }
         # somebody has copied it there since the last check
         elseif ($d.Path -notin $G.Did) { if (-not $X.WasEnabled -or $d.Path -in $known) { continue }; 'found' }
@@ -3438,7 +3441,7 @@ function Get-Lacking($Skills) {   # of the programs that install offers here tho
 }
 function Get-ToCome {   # the programs that get it only with the version that waits, for the others have none either that they could get
     if (-not $X.waiting -or $X.version) { return }
-    $names = @(Get-ProgramsWith @($X.dir | Where-Object { $_.Was -in 'add', 'in' } | ForEach-Object { $_.Path }))
+    $names = @(Get-ProgramsWith @($X.dir | Where-Object { $_.Was -in $ToCome } | ForEach-Object { $_.Path }))
     if ($names) { "As soon as its version has waited, it comes to these too: $($names -join ', ')." }
 }
 # why is a clone left alone for what is only there? Nothing if it is not. One of something else is only another skill
@@ -3689,8 +3692,8 @@ function Test-Targets {
         $dir = @($X.dir); $links = @($X.other | Where-Object { $_.Was -eq 'link' } | ForEach-Object { $_.Path }); $silent = $X.Unasked
     } finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }
     if ($silent) { return $false }
-    $G.Looked = $dir; $G.Free = @(); $G.Taken = @(); $G.Odd = @(); $G.Gives = @(); $ours = @($dir | Where-Object { $_.Was -notin 'in', 'out', 'yes' })
-    $there = @($ours | Where-Object { $_.Was -ne 'add' }); $G.FromThere = [bool]$there; $kept = @($ours | ForEach-Object { $_.Path })
+    $G.Looked = $dir; $G.Free = @(); $G.Taken = @(); $G.Odd = @(); $G.Gives = @(); $ours = @($dir | Where-Object { $_.Was -in $Holds + 'add' })
+    $there = @($ours | Where-Object { $_.Was -in $Holds }); $G.FromThere = [bool]$there; $kept = @($ours | ForEach-Object { $_.Path })
     # SKILL.mds of this skill, to know by them an edited copy: the latest one, if it is to be installed at once, and those of the copies from there.
     $texts = @(if ($here) { "$folder\SKILL.md" } elseif ($G.Replacing) {
         foreach ($d in $there) { try { @{ Lines = [IO.File]::ReadAllLines("$($d.Path)\SKILL.md") } } catch { } }
@@ -3781,7 +3784,7 @@ function Add-Way($To, $Folder, $Links, $Meant) {
 # which the skill was enabled
 function Get-WhatWasThere {
     foreach ($one in $G.Gives) {
-        if ($one.Was -notin 'in', 'out') { continue }
+        if ($one.Was -notin $Giving) { continue }
         if ($one.With -eq 'link') { @{ Folder = $one.Path; Led = Get-RealPath $one.Path }; continue }
         if ($one.Path -in $G.EnabledIn -and -not (Test-EnabledFromHere)) { continue }   # what was enabled until now is said by itself
         $keep = $X.Clone(); $whose = ''; $clone = Test-Path -LiteralPath "$($one.Path)\.git"
@@ -3824,7 +3827,7 @@ function Get-LinksGone {   # those that have given way
 function Get-StillThere {   # what is to give way and is still there, because the version has to wait or cannot be put there yet
     $yet = @(); $stays = @()
     foreach ($d in $X.dir) {
-        if ($d.Was -in 'in', 'out') { if (-not (Test-GivesWay $d.Path $d.With)) { continue }   # it has gone, and ours could not come
+        if ($d.Was -in $Giving) { if (-not (Test-GivesWay $d.Path $d.With)) { continue }   # it has gone, and ours could not come
             $whose = Get-Whose $d.Path; $yet += "$(Get-Short $d.Path)$(if ($whose) { " ($whose)" })" } elseif ($d.Was -eq 'yes') { $stays += Get-Short $d.Path }
     }
     if ($yet) { "What lies there now stays until the new version can be put in its place, and is moved away then: $($yet -join ', ')." }
@@ -3851,7 +3854,7 @@ function Test-Choice {
     $good = @{}; $mine = @{}; $word = @{}; $names = @(); $lost = @{}; $inShared = ''
     $reads = @($G.Copies | Where-Object { $_.Has -eq 'none' } | ForEach-Object { $_.Name })   # what is chosen for them goes into the shared folder
     foreach ($d in $G.Looked) {
-        if ($d.Was -in 'in', 'out', 'yes') { continue }
+        if ($d.Was -in $Agreed) { continue }
         if ((Test-Path -LiteralPath "$($d.Path)\.git") -and (Test-OwnCommits $d.Path)) {   # git does not bring such a clone to a new version
             $mine[$d.Path] = 1; $why = Get-Unsent $d.Path; if ($why) { $G.Taken += "$(Get-Short $d.Path): $why." }
         } else { $good[$d.Path] = 1 }
@@ -4190,7 +4193,7 @@ function Disable-Skill($Skill, [switch]$Begun) {
                 }
             }
         }
-        $its = @($X.dir | Where-Object { $_.Was -notin 'in', 'out' })
+        $its = @($X.dir | Where-Object { $_.Was -notin $Giving })
         if ($known -and -not @($its | Where-Object { Test-File "$($_.Path)\SKILL.md" })) {
             if (-not $X.dir -or @($its | Where-Object { $_.Was -ne 'add' })) { 'It is in none of its folders any more.' }
             else { 'It had not been installed yet.' }

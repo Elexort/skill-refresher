@@ -327,7 +327,12 @@ record_of() { D=$2 awk '{ p = $0; sub(/^[^ ]* [^ ]* /, "", p) } p == ENVIRON["D"
 put_down() {   # put_down FILE WORD WITH FOLDER: a folder has one record
     D=$4 awk '{ p = $0; sub(/^[^ ]* [^ ]* /, "", p) } p != ENVIRON["D"]' "$1" > "$T/part"; echo "$2 $3 $4" >> "$T/part"; mv "$T/part" "$1"
 }
-folders_of() { sed 's/^[^ ]* [^ ]* //' "$1"; }   # folders_of FILE of records
+folders_of() { sed 's/^[^ ]* [^ ]* //' ${1+"$1"}; }   # folders_of [FILE of records]
+# What is asked about a folder's word, each question with the words for which the answer is yes: does this very skill lie there, and is it updated?
+# has a person agreed that what lies there gives way? is the skill still to come there? does what lies there give way as a whole?
+HOLDS="ok new all" AGREED="yes in out" TO_COME="add in" GIVING="in out"
+is() { case " $2 " in *" $1 "*) ;; *) return 1 ;; esac; }   # is WORD WORDS: one of them
+those() { W=$1 awk 'index(" " ENVIRON["W"] " ", " " $1 " ")' "$2"; }   # those WORDS FILE: the records with one of them
 ok_ones() { sed -n 's/^ok - //p' "$T/dir"; }
 unfinished() { grep -qv '^ok ' "$T/dir"; }
 remember() { grep -q "^$1 " "$T/had" || sed "s/^[^ ]*/$1/" "$2" >> "$T/had"; }   # remember VERSION LIST
@@ -1466,7 +1471,8 @@ where_they_lie() {
     set -- "$ROOT"/${1:-*}/state; [ -f "$1" ] || set --
     asleep $(for f; do f=${f%/state}; echo "${f##*/}"; done) > "$T/asleep"
     for f; do shift; [ ! -f "$f" ] || set -- "$@" "$f"; done   # one may have been disabled meanwhile, and awk ends at what is not there
-    awk -F'\t' '
+    awk -F'\t' -v holds="$HOLDS" -v to_come="$TO_COME" '
+        function is(w, words) { return index(" " words " ", " " w " ") }
         FILENAME == ARGV[1] { sleeps[$0]; next }
         FILENAME == ARGV[2] { line[++lines] = $0; next }
         FNR == 1 { form = $0; bad = 0; s = FILENAME; sub(/\/state$/, "", s); sub(/.*\//, "", s); on[s] }
@@ -1474,10 +1480,9 @@ where_they_lie() {
         /^other / { d = $0; sub(/^other [^ ]* /, "", d); word[s, d] = "other" }
         /^dir / {
             split($0, w, " "); d = $0; if (form == 1) sub(/^dir [^ ]* /, "", d); else sub(/^dir [^ ]* [^ ]* /, "", d)
-            if (w[2] == "ok" || (w[2] ~ /^(new|all|yes)$/ && !bad)) word[s, d] = "updated"
-            else if (w[2] ~ /^(new|all|yes)$/) word[s, d] = "stuck"
+            if (is(w[2], holds " yes")) word[s, d] = w[2] == "ok" || !bad ? "updated" : "stuck"
             else if (w[2] != "add") word[s, d] = "goes"
-            if (w[2] == "add" || w[2] == "in") comes[s, d]
+            if (is(w[2], to_come)) comes[s, d]
         }
         END {
             for (i = 1; i <= lines; i++) {
@@ -1544,7 +1549,7 @@ lies_apart() {
 look() {   # sets unasked, if there was no answer about a new one: it is asked about the next time
     unasked=; : > "$T/other.new"; folders > "$T/folders"
     while read -r was with d; do   # what a person has agreed to is only what lay there then
-        case $was in in|out|yes) ;; *) continue ;; esac
+        is "$was" "$AGREED" || continue
         if gives_way "$d" "$with" || there "$(beside "$d")"; then echo "$was $with $d"
         elif [ $was = in ] && [ ! -L "$d" ] && [ ! -f "$d/SKILL.md" ]; then echo "add - $d"; fi
     done < "$T/dir" > "$T/dir.new"
@@ -1558,7 +1563,7 @@ $(record_of "$T/dir" "$real")
 END
         [ -f "$t/SKILL.md" ] || [ "$was" = add ] || { [ -n "$was" ] && [ -d "$real/.$NAME" ]; } || continue
         if by_link "$real" "$(straight "$d")/$skill"; then echo "link $real" >> "$T/other.new"; continue; fi
-        case $was in in|out|yes) was= ;; add) [ ! -f "$t/SKILL.md" ] || was= ;; esac   # something else than what was agreed to
+        ! is "$was" "$AGREED" && { [ "$was" != add ] || [ ! -f "$t/SKILL.md" ]; } || was=   # something else than what was agreed to
         [ -n "$was" ] || with=
         ours "$real"; case $? in
             0) echo "${was:-new} ${with:-?} $real" >> "$T/dir.new" ;;
@@ -1762,7 +1767,7 @@ arrived() {   # arrived FOLDER: it has the version now. An edited copy is known 
     } || cp "$1/SKILL.md" "$S/SKILL.md" 2>/dev/null
 }
 settle() {   # brings the folders to the version whose time has come. 2: no answer
-    while read -r was _ d; do case $was in in|out) ;; *) note_over "$d" ;; esac; done < "$T/dir"
+    while read -r was _ d; do is "$was" "$GIVING" || note_over "$d"; done < "$T/dir"
     [ -s "$T/dir" ] || { save; return 0; }
     if due && [ -s "$T/now" ]; then
         [ -z "$version" ] || { remember "$version" "$T/file"; sed 's/^[^ ]*/-/' "$T/file" >> "$T/had"; }
@@ -2214,7 +2219,7 @@ moved_away() {   # moved_away FOLDER NAMES PLACE [WHOSE], for people
     in_these=$(echo "$out_of" | programs_with | listed_in -); in_these=${in_these:-$(short "$out_of")}
     case $2 in
         "$ALL_THERE") k=$(record_of "$T/dir" "$out_of")
-            case $k in ok*|new*|all*) k="Replaced in" ;; *) k="Taken out of" ;; esac; k="$k $in_these: ${4:-$ALL_THERE}" ;;
+            is "${k%% *}" "$HOLDS" && k="Replaced in" || k="Taken out of"; k="$k $in_these: ${4:-$ALL_THERE}" ;;
         "$ALL_IN"*) k="Taken out of $in_these: ${4:-$ALL_THERE}" ;;
         *) k="Moved out of the skill's folder in $in_these: $2" ;;
     esac
@@ -2692,7 +2697,7 @@ change_source() {
             # its address leads to somebody else now, so no command may show it
             [ -z "$id" ] || [ -z "$new_id" ] || [ "$id" = "$new_id" ] || until_now="$until_now, another repository, which has this name no longer" until_page=
         fi
-        sed -n -e 's/^ok [^ ]* //p' -e 's/^new [^ ]* //p' -e 's/^all [^ ]* //p' "$T/dir" > "$T/former"
+        those "$HOLDS" "$T/dir" | folders_of > "$T/former"
     fi
     if [ -n "$replacing" ] && [ -n "$host" ]; then   # those of its folders go over to the new source that it was told to go into, and no others
         goes_over
@@ -2788,7 +2793,7 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
     refused=$unfit   # of the version that waits
     busy "$skill: enabling automatic updates"
     task=$TASK
-    [ -f "$S/SKILL.md" ] || cp "$(sed -n -e '/^in /d' -e '/^out /d' -e 's/^[^ ]* [^ ]* //p' "$T/dir" | first_line)/SKILL.md" "$S/SKILL.md" 2>/dev/null
+    [ -f "$S/SKILL.md" ] || cp "$(those "$HOLDS yes" "$T/dir" | folders_of | first_line)/SKILL.md" "$S/SKILL.md" 2>/dev/null
     [ -f "$SELF" ] || die "the program was deleted meanwhile. Nothing was changed."
     hold
     save first
@@ -2800,7 +2805,7 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
         rm -f "${S:?}/state"; unschedule "$skill"; die "the scheduler refused the task. Automatic updates of $skill were not enabled."
     }
     if [ -n "$until_now" ]; then   # an edited copy is known by this text; by that of the former source its copies would pass for edited ones of this one
-        d=$(sed -n -e '/^[a-z]* ~/d' -e 's/^ok [^ ]* //p' -e 's/^new [^ ]* //p' -e 's/^all [^ ]* //p' "$T/dir" | first_line)
+        d=$(those "$HOLDS" "$T/dir" | grep -v '^[a-z]* ~' | folders_of | first_line)
         [ -z "$d" ] || cp "$d/SKILL.md" "$S/SKILL.md" 2>/dev/null
     fi
     in_place
@@ -3105,7 +3110,7 @@ enable_one() {   # enable_one ADDRESS|NAME
         *)  named "$1" || die "$1 is neither the name of a skill nor an address, which begins with https://. Nothing was changed."
             take_up "$(skills | grep -ixF "$1" | first_line)"
             [ -n "$skill" ] || { bring_on "$1"; take_up "$(skills | grep -ixF "$1" | first_line)"; }   # broken off half way it has no SKILL.md
-            ! { [ -z "$skill" ] && is_enabled "$1"; } || ! grep -q -e '^dir add ' -e '^dir in ' "$ROOT/$1/state" || take_up "$1"
+            ! { [ -z "$skill" ] && is_enabled "$1" && sed -n 's/^dir //p' "$ROOT/$1/state" > "$T/part" && [ -n "$(those "$TO_COME" "$T/part")" ]; } || take_up "$1"
             if [ -z "$skill" ]; then
                 # so that status does not call it up to date
                 ! is_enabled "$1" || (
@@ -3127,7 +3132,7 @@ what_happened() {
     waits_now= state_here=$T/state.was; [ -z "$until_now" ] || state_here=/dev/null   # what was written down of this very source
     while read -r was with d <&4; do
         grep -qxF "ok - $d" "$T/dir" || {   # what was agreed to by this command and has to wait
-            case $was in add|in|out|yes) grep -qxF "dir $was $with $d" "$T/state.was" 2>/dev/null || waits_now=1 ;; esac; continue; }
+            ! is "$was" "$TO_COME $AGREED" || grep -qxF "dir $was $with $d" "$T/state.was" 2>/dev/null || waits_now=1; continue; }
         case $was/$with in
             add/*) k=installed ;;
             out/*|in/*) continue ;;   # tell_moved and tell_links say it
@@ -3193,7 +3198,7 @@ lacking() {   # of the programs that install offers here those that do not have 
 # to_come INDENT: the programs that get it only with the version that waits, for the others have none either that they could get
 to_come() {
     [ -n "$waiting" ] && [ -z "$version" ] || return 0
-    sed -n -e 's/^add [^ ]* //p' -e 's/^in [^ ]* //p' "$T/dir" | programs_with > "$T/names"
+    those "$TO_COME" "$T/dir" | folders_of | programs_with > "$T/names"
     [ ! -s "$T/names" ] || say "$1As soon as its version has waited, it comes to these too: $(listed_in "$T/names")."
 }
 # held_by_git FOLDER: a clone that is left alone for what is only there; says in why. One of something else is only another skill
@@ -3400,7 +3405,7 @@ survey() {
         [ -z "$unasked" ] || { echo "$host:$limit" > "$T/refusal"; exit 1; }
     ) || { IFS=: read -r _ limit < "$T/refusal"; return 2; }
     for k in free taken odd gives outs; do : > "$T/$k"; done
-    from_there=; ! grep -q -e '^ok ' -e '^new ' -e '^all ' "$T/dir" || from_there=1
+    from_there=; [ -z "$(those "$HOLDS" "$T/dir")" ] || from_there=1
     texts_of_it || return 2
     folders | while IFS= read -r d; do echo "$(real_path "$d")/$skill"; done > "$T/known"
     while IFS='	' read -r has name place <&4; do
@@ -3443,7 +3448,7 @@ survey() {
     placing=; [ ! -s "$T/gives" ] || placing=1
     what_was_there
 }
-in_dir() { record_of "$T/dir" "$1" | any_line -E '^(ok|new|all|add) '; }   # in_dir FOLDER: is it one of ours?
+in_dir() { its_record=$(record_of "$T/dir" "$1"); is "${its_record%% *}" "$HOLDS add"; }   # in_dir FOLDER: is it one of ours?
 # leads_out PLACE REAL: is it a link that has to go, so that the skill can be updated there? One to a copy in a known folder stays,
 # if there is one, and one to a clone of this very repository, which git updates
 leads_out() {
@@ -3457,7 +3462,7 @@ texts_of_it() {
     rm -f "$T"/skill.md.*; [ -n "$replacing" ] && ! enabled_from_here || return 0
     text_no=0
     while read -r was _ d; do
-        case $was in ok|new|all) ! cp "$d/SKILL.md" "$T/skill.md.$text_no" 2>/dev/null || text_no=$((text_no + 1)) ;; esac
+        ! is "$was" "$HOLDS" || ! cp "$d/SKILL.md" "$T/skill.md.$text_no" 2>/dev/null || text_no=$((text_no + 1))
     done < "$T/dir"
     # with a copy from there the latest one may have to wait
     [ $text_no -gt 0 ] || [ -s "$T/skill.md" ] || web "$T/skill.md" "$(raw "$commit" "${path:+$path/}SKILL.md")" || return 2
@@ -3609,7 +3614,7 @@ to_choose_from() {
         { cut -f1 "$T/offers"; N=$skill awk -F'\t' '$1 == ENVIRON["N"] && $2 != "." && $3 != "comes" { print $2 }' "$T/lie"; } > "$T/meant"
         targets; survey || return 2
         while read -r was _ d; do
-            case $was in ok|new|all|add) ;; *) continue ;; esac
+            is "$was" "$HOLDS add" || continue
             # git does not bring such a clone to a new version
             if [ -e "$d/.git" ] && own_commits "$d"; then ! unsent "$d" || note "$(short "$d"): $why." >> "$T/taken"; echo "own$TAB$d"
             else echo "ours$TAB$d"; fi
@@ -3948,7 +3953,7 @@ disable_it() {
     [ -z "$quiet" ] || folders_of "$T/dir" | while IFS= read -r d; do
         [ -e "$d/.git" ] || { rm -rf "${d:?}/.${NAME:?}" 2>/dev/null; rmdir "$d" 2>/dev/null; }
     done
-    grep -v -e '^in ' -e '^out ' "$T/dir" > "$T/part"
+    those "$HOLDS yes add" "$T/dir" > "$T/part"
     nowhere="It is in none of its folders any more."
     [ ! -s "$T/dir" ] || grep -qv '^add ' "$T/part" || nowhere="It had not been installed yet."; [ $was_known = 0 ] || nowhere=
     folders_of "$T/part" > "$T/names_there"; while IFS= read -r d; do [ ! -f "$d/SKILL.md" ] || nowhere=; done < "$T/names_there"
