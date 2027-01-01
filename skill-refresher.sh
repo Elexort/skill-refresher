@@ -1506,7 +1506,7 @@ where_they_lie() {
     ! grep -q -e "${TAB}unseen$TAB" -e "$TAB?$" "$T/lie" || {
         mkdir -p "$T/aside"
         while IFS='	' read -r s name word place real <&6; do
-            if [ "$name$place" = ".?" ]; then place=$(T=$T/aside skill=$s; load "$ROOT/$s"; outcome)
+            if [ "$name$place" = ".?" ]; then place=$(T=$T/aside skill=$s; load "$ROOT/$s"; all_unlike > "$T/odd"; outcome)
             elif [ "$word" = unseen ] && ! lies_apart "$real" "$s"; then
                 N=$s awk -F'\t' '$1 == ENVIRON["N"] && $3 == "updated" { print $5 }' "$T/lie" > "$T/aside/like"
                 while IFS= read -r k; do ! cmp -s "$k/SKILL.md" "$real/SKILL.md" || word=updated; done < "$T/aside/like"
@@ -1566,7 +1566,7 @@ look() {   # sets unasked, if there was no answer about a new one: it is asked a
         read -r was with <<END
 $(record_of "$T/dir" "$real")
 END
-        [ -f "$t/SKILL.md" ] || [ "$was" = add ] || { [ -n "$was" ] && [ -d "$real/.$NAME" ]; } || continue
+        [ -f "$t/SKILL.md" ] || [ "$was" = add ] || { [ -n "$was" ] && is_a_copy "$real"; } || continue
         if by_link "$real" "$(straight "$d")/$skill"; then echo "link $real" >> "$T/other.new"; continue; fi
         ! is "$was" "$AGREED" && { [ "$was" != add ] || [ ! -f "$t/SKILL.md" ]; } || was=   # something else than what was agreed to
         [ -n "$was" ] || with=
@@ -1885,6 +1885,7 @@ spoilt() {   # spoilt FILE HASH: is it empty, or nothing but zero bytes, as a su
 }
 # what_lies FOLDER [quick]: what lies there is held against the versions that are known here; no host is asked. Into $T/lies a line for each thing:
 #   fit VERSION        which of them has most files in common with the folder; of equals one of which nothing is missing, then the installed one
+#   same NUMBER        how many those are
 #   bad - FILE         a file of the installed version is missing or empty, or nothing but zeros. The others are not as in it:
 #   old HASH FILE      as the author once had it there
 #   later HASH FILE    as in a version that came after the installed one. The names of all those have a + here, that of the one that waits too
@@ -1918,7 +1919,7 @@ what_lies() {
         }
         END {
             fit = v; for (i = 1; i <= lists; i++) { l = list[i]; if (same[l] > same[fit] || (same[l] == same[fit] && lost[l] < lost[fit])) fit = l }
-            print "fit " fit
+            print "fit " fit; print "same " same[fit] + 0
             for (i = 1; i <= names; i++) {
                 f = name[i]
                 if (!(f in is) || is[f] == "bad") print "bad - " f
@@ -2992,11 +2993,11 @@ none_there() {   # why there is no skill at the address in hand
 unlike() {
     is_a_copy "$1" || return 0
     what_lies "$1"; where=$(short "$1") behind=; [ ! -e "$1/.git" ] || ! git_works || has_version "$1" || behind=1
-    [ "$(cat "$T/lies")$behind" != "fit $version" ] || return 0
+    [ "$(grep -v '^same ' "$T/lies")$behind" != "fit $version" ] || return 0
     : > "$T/not_as"
     if [ -z "$waiting" ]; then sed 's/^later /old /' "$T/lies"   # it was withdrawn
     elif lying fit | any_line '^[+]'; then grep -v -e '^bad ' -e '^old ' "$T/lies"   # what that version does not have is not missing
-    else cat "$T/lies"; fi | grep -v '^fit ' > "$T/part"; mv "$T/part" "$T/lies"
+    else cat "$T/lies"; fi | grep -v -e '^fit ' -e '^same ' > "$T/part"; mv "$T/part" "$T/lies"
     lying later | cut -d' ' -f2- > "$T/names"
     [ ! -s "$T/names" ] || note "In $where these files are from a later version than the installed one, for something else has put them there: $(ten_of "$T/names"). They stay as they are until the wait is over."
     if [ -n "$behind" ]; then
@@ -3093,9 +3094,10 @@ outcome() {   # what a person wants to know about a skill, in a line
     else echo "up to date"; fi
 }
 # Is a copy in the state still one? Somebody may have taken the skill away since the last check: the next one forgets it. Without a SKILL.md it is none,
-# unless an update was broken off there
-is_a_copy() { [ -f "$1/SKILL.md" ] || [ -d "$1/.$NAME" ]; }
-none_left() { [ -s "$T/dir" ] && ! unfinished && ! ok_ones | while IFS= read -r d; do ! is_a_copy "$d" || echo 1; done | any_line 1; }
+# unless an update was broken off there, or another file of the author's is left: then SKILL.md is only missing, as any other may be
+is_a_copy() { [ -f "$1/SKILL.md" ] || [ -d "$1/.$NAME" ] || { [ -n "$version" ] && [ ! -e "$1/.git" ] && what_lies "$1" quick && [ "$(lying same)" != 0 ]; }; }
+some_left() { those "$HOLDS" "$T/dir" | folders_of | while IFS= read -r d; do ! is_a_copy "$d" || echo 1; done | any_line 1; }
+none_left() { [ -s "$T/dir" ] && ! unfinished && ! some_left; }
 what_waits() {   # how it stands with the version that waits, be it of a skill or of the program itself
     if [ -n "$refused" ]; then echo "the latest version cannot be installed: $refused; waiting for the next one"
     elif [ "$(date +%s)" -ge "$(wait_ends)" ]; then echo "a new version has waited long enough and comes at the next check"
@@ -3292,8 +3294,7 @@ enable_one() {   # enable_one ADDRESS|NAME
         *)  named "$1" || die "$1 is neither the name of a skill nor an address, which begins with https://. Nothing was changed."
             take_up "$(skills | grep -ixF "$1" | first_line)"
             [ -n "$skill" ] || { bring_on "$1"; take_up "$(skills | grep -ixF "$1" | first_line)"; }   # broken off half way it has no SKILL.md
-            ! { [ -z "$skill" ] && is_enabled "$1" && sed -n 's/^dir //p' "$ROOT/$1/state" > "$T/part" &&
-                [ -n "$(those "$TO_COME" "$T/part")" ]; } || take_up "$1"
+            [ -n "$skill" ] || ! is_enabled "$1" || ! (load "$ROOT/$1" && { [ -n "$(those "$TO_COME" "$T/dir")" ] || some_left; }) || take_up "$1"
             if [ -z "$skill" ]; then
                 # so that status does not call it up to date
                 ! is_enabled "$1" || (

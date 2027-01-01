@@ -1654,7 +1654,7 @@ function Find-WhereTheyLie($Skill) {
         }
         if ($good -or $G.State[$s] -eq 'asleep') { continue }
         $keep = $X.Clone()   # what is wrong with one that is updated nowhere?
-        try { [void](Read-State "$Root\$s"); $X.Skill = $s; $G.Instead[$s] = Get-Outcome }
+        try { [void](Read-State "$Root\$s"); $X.Skill = $s; [void]@(Get-AllUnlike); $G.Instead[$s] = Get-Outcome }
         finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }
     }
 }
@@ -1695,7 +1695,7 @@ function Update-Folders {   # sets Unasked, if there was no answer about a new o
         $real = Get-RealPath $p.At
         if (-not $real -or $seen[$real] -or $seen["$(Get-RealPath ([IO.Path]::GetDirectoryName($p.At)))\$($X.Skill)"]) { continue }
         $was = @($X.dir | Where-Object { $_.Path -eq $real })[0]; $text = Test-File "$real\SKILL.md"
-        if (-not $text -and $was.Was -ne 'add' -and -not ($was -and (Test-Folder "$real\.$Name"))) { continue }
+        if (-not $text -and $was.Was -ne 'add' -and -not ($was -and (Test-IsCopy $real))) { continue }
         $seen[$real] = 1
         if (Test-ByLink $real $p.Straight) { $other += @{ Was = 'link'; Path = $real }; continue }
         if ($was.Was -in $Agreed -or ($was.Was -eq 'add' -and $text)) { $was = $null }   # something else than what was agreed to
@@ -2062,7 +2062,7 @@ function Test-Spoilt($File, $Hash) {   # is it empty, or nothing but zero bytes,
     finally { $f.Dispose() }
 }
 # What lies there is held against the versions that are known here; no host is asked. Returns Fit, the one of them that has most files in common with
-# the folder, of equals one of which nothing is missing, then the installed one; and Rows, for each thing Hash, File and Kind:
+# the folder, of equals one of which nothing is missing, then the installed one; Same, how many those are; and Rows, for each thing Hash, File and Kind:
 #   bad       a file of the installed version is missing or empty, or nothing but zeros. The others are not as in it:
 #   old       as the author once had it there
 #   later     as in a version that came after the installed one. The names of all those have a + here, that of the one that waits too
@@ -2099,7 +2099,7 @@ function Get-WhatLies($Folder, [switch]$Quick) {
             elseif ($asked["$hash $file"]) { $asked["$hash $file"] } else { 'strange' }
         if ($its[$file] -or $kind -in 'old', 'later') { @{ Kind = $kind; Hash = $hash; File = $file } }
     })
-    @{ Fit = $fit; Rows = $rows }
+    @{ Fit = $fit; Same = $same[$fit]; Rows = $rows }
 }
 function Get-Lying($Lies, $Kinds) { @($Lies.Rows | Where-Object { $_.Kind -in $Kinds }) }
 # A folder that has the version: is it not as it was left? Something else works on the same folders: git, a backup, an installer, a second computer.
@@ -3334,9 +3334,13 @@ function Get-Outcome {   # what a person wants to know about a skill, in a line
     else { 'up to date' }
 }
 # Is a copy in the state still one? Somebody may have taken the skill away since the last check: the next one forgets it. Without a SKILL.md it is none,
-# unless an update was broken off there
-function Test-IsCopy($Folder) { (Test-File "$Folder\SKILL.md") -or (Test-Folder "$Folder\.$Name") }
-function Test-NoneLeft { $X.dir -and -not (Get-Unfinished) -and -not @($X.dir | Where-Object { Test-IsCopy $_.Path }) }
+# unless an update was broken off there, or another file of the author's is left: then SKILL.md is only missing, as any other may be
+function Test-IsCopy($Folder) {
+    (Test-File "$Folder\SKILL.md") -or (Test-Folder "$Folder\.$Name") -or
+        ($X.version -and -not (Test-Path -LiteralPath "$Folder\.git") -and (Get-WhatLies $Folder -Quick).Same)
+}
+function Test-SomeLeft { [bool]@($X.dir | Where-Object { $_.Was -in $Holds -and (Test-IsCopy $_.Path) }) }
+function Test-NoneLeft { $X.dir -and -not (Get-Unfinished) -and -not (Test-SomeLeft) }
 function Get-WhatWaits {   # how it stands with the version that waits, be it of a skill or of the program itself
     if ($X.refused) { "the latest version cannot be installed: $($X.refused); waiting for the next one" }
     elseif ((Get-Now) -ge (Get-WaitEnd)) { 'a new version has waited long enough and comes at the next check' }
@@ -3523,7 +3527,8 @@ function Enable-One($What) {   # an address or a name
         $skill = @(Get-Skills | Where-Object { $_ -eq $What })[0]
         if (-not $skill) {   # broken off half way it has no SKILL.md
             Resume-Skill $What; $skill = @(Get-Skills | Where-Object { $_ -eq $What })[0]
-            if (-not $skill -and (Test-Enabled $What) -and @(@(Read-Lines "$Root\$What\state") -cmatch '^dir (add|in) ')) { $skill = $What }
+            if (-not $skill -and (Test-Enabled $What) -and (Read-State "$Root\$What") -and
+                (@($X.dir | Where-Object { $_.Was -in $ToCome }) -or (Test-SomeLeft))) { $skill = $What }
         }
         if (-not $skill) {
             if ((Test-Enabled $What) -and (Lock-Folder "$Root\$What")) {   # so that status does not call it up to date

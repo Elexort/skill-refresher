@@ -1676,20 +1676,31 @@ def which_version_a_copy_is():
 @scenario
 def status_of_a_skill_taken_away():
     """Somebody deletes a copy of a skill that is updated: what status says at once is what it says after the next check, which forgets that copy."""
-    for what, gone in {'the folder': [''], 'what is in it': ['SKILL.md', 'x.sh'], 'SKILL.md': ['SKILL.md']}.items():
+    V = {k: v for k, v in V1.items() if k == 'SKILL.md'}
+    for what, gone in {'the folder': [''], 'what is in it': ['SKILL.md', 'x.sh'], 'SKILL.md, and the rest is edited': ['SKILL.md', 'edit x.sh']}.items():
         for where, row in (([CLAUDE], 'demo (Universal) ENABLED'), ([AGENTS, CLAUDE], 'demo: it is in no folder now; after a month its updates are disabled by themselves')):
             h = Home()
-            world.repo('maker/skills', under('skills/demo', {**V1, 'x.sh': 'x'}))
+            world.repo('maker/skills', under('skills/demo', {**V, 'x.sh': 'x'}))
             for f in AGENTS, CLAUDE:
-                h.put(f, {**V1, 'x.sh': 'x'})
+                h.put(f, {**V, 'x.sh': 'x'})
             h.do('enable', PAGE)
             for f in where:
                 for k in gone:
-                    p = h.path(f, 'demo', k)
-                    wipe(p) if p.is_dir() else p.unlink()
+                    p = h.path(f, 'demo', k.removeprefix('edit '))
+                    p.write_text('mine') if k.startswith('edit ') else wipe(p) if p.is_dir() else p.unlink()
             at_once = h.do('status')
             h.daily(.1)
             check(f'{what} is deleted in {len(where)} of 2 places', at_once.startswith(row + '\n') and 'missing or empty' not in at_once and at_once == h.do('status'), (at_once, h.out))
+    # Only SKILL.md is missing, and the author's other files are there: it comes again, as any other missing file does.
+    for how in 'day', 'enable':
+        h = Home()
+        world.repo('maker/skills', under('skills/demo', V1))
+        h.put(AGENTS, V1)
+        h.do('enable', PAGE)
+        h.path(AGENTS, 'demo/SKILL.md').unlink()
+        out = h.do('status')
+        h.daily(.1) if how == 'day' else h.do('enable', 'demo')
+        check(f'SKILL.md is deleted alone: status names it, {how} brings it', out.startswith('demo: not all its files are as in the latest version\n') and 'missing or empty: SKILL.md. To have them again' in out and h.has(AGENTS, V1) and 'up to date;' in h.do('status'), (out, h.out))
 
 
 @scenario
