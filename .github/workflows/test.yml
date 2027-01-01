@@ -52,11 +52,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: the antivirus on, at its strictest, without the machine's exceptions
         run: |
-          # It may renew the antivirus itself: its service is away meanwhile, and what is set then is lost without an error. Not on ARM: GitHub's Windows 11 often falls silent
-          # some minutes after it, even if nothing else is done there, and the job with it. Defender judges there by the signatures of GitHub's image, and by the cloud
-          if ($env:RUNNER_ARCH -ne 'ARM64') { try { Update-MpSignature -ErrorAction Stop } catch { "signatures: $_" } }
+          # It may renew the antivirus itself: its service is away meanwhile, and what is set then is lost without an error
+          try { Update-MpSignature -ErrorAction Stop } catch { "signatures: $_" }
           Start-Sleep 30; for ($i = 0; $i -lt 30 -and -not (Get-MpComputerStatus -ErrorAction SilentlyContinue).AMServiceEnabled; $i++) { Start-Sleep 5 }
-          (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
+          # GitHub's own agent on the machine, without which the runner is gone, is Trojan:Win32/Gracing.I to Defender, and the image hides it by excepting the whole disks. Without an
+          # exception Defender takes it away when it comes to look at it, and the job falls silent: no log, cancelled by its limit. So one exception, put on before the others go. By a
+          # pattern: Defender knows the running agent by its short path (RUNNER~1), a read of the file by the long one, and an exception by the long one alone has not held
+          $env:AGENT = "$env:SystemDrive\Users\*\AppData\Local\Temp\provjobd.exe*"
+          if (-not (Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like $env:AGENT })) { throw "GitHub's agent provjobd is not there: find out what Defender says of the one that is, or the job may fall silent" }
+          "AGENT=$env:AGENT" | Add-Content $env:GITHUB_ENV; Add-MpPreference -ExclusionPath $env:AGENT
+          (Get-MpPreference).ExclusionPath | Where-Object { $_ -and $_ -ne $env:AGENT } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
           Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -PUAProtection Enabled
           Set-MpPreference -CloudBlockLevel HighPlus -CloudExtendedTimeout 50 -EnableNetworkProtection Enabled; Set-MpPreference -AllowNetworkProtectionOnWinServer $true
           # all the rules for attack surface reduction that there are
@@ -69,7 +74,7 @@ jobs:
           $s = Get-MpComputerStatus; $p = Get-MpPreference; $n = @($p.AttackSurfaceReductionRules_Actions | Where-Object { $_ -eq 1 }).Count
           $s | Format-List *Enabled, AMProductVersion, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
           "rules that block: $n; cloud level $($p.CloudBlockLevel), asked: $($p.MAPSReporting); network protection $($p.EnableNetworkProtection), on a server: $($p.AllowNetworkProtectionOnWinServer); exceptions: $($p.ExclusionPath)"
-          if (-not ($s.RealTimeProtectionEnabled -and $s.OnAccessProtectionEnabled -and $s.BehaviorMonitorEnabled) -or $p.ExclusionPath -or $n -ne 19 -or $p.CloudBlockLevel -ne 4 -or $p.MAPSReporting -ne 2 -or $p.EnableNetworkProtection -ne 1 -or -not $p.AllowNetworkProtectionOnWinServer) { throw 'it is not on as it should be' }
+          if (-not ($s.RealTimeProtectionEnabled -and $s.OnAccessProtectionEnabled -and $s.BehaviorMonitorEnabled) -or "$($p.ExclusionPath)" -ne $env:AGENT -or $n -ne 19 -or $p.CloudBlockLevel -ne 4 -or $p.MAPSReporting -ne 2 -or $p.EnableNetworkProtection -ne 1 -or -not $p.AllowNetworkProtectionOnWinServer) { throw 'it is not on as it should be' }
           '@ | Set-Content "$env:RUNNER_TEMP\on.ps1"
           & "$env:RUNNER_TEMP\on.ps1"; "SINCE=$([DateTime]::Now.ToString('s'))" | Add-Content $env:GITHUB_ENV
       - run: python -u -X utf8 tests/test.py --only-real

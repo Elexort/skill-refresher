@@ -22,11 +22,12 @@ jobs:
       - name: the antivirus on, without the machine's exceptions
         shell: powershell
         run: |
-          # It may renew the antivirus itself: its service is away meanwhile, and what is set then is lost without an error. Not on ARM: GitHub's Windows 11 often falls silent
-          # some minutes after it, even if nothing else is done there, and the job with it. Defender judges there by the signatures of GitHub's image, and by the cloud
-          if ($env:RUNNER_ARCH -ne 'ARM64') { try { Update-MpSignature -ErrorAction Stop } catch { "signatures: $_" } }
+          # It may renew the antivirus itself: its service is away meanwhile, and what is set then is lost without an error
+          try { Update-MpSignature -ErrorAction Stop } catch { "signatures: $_" }
           Start-Sleep 30; for ($i = 0; $i -lt 30 -and -not (Get-MpComputerStatus -ErrorAction SilentlyContinue).AMServiceEnabled; $i++) { Start-Sleep 5 }
-          (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
+          # but for GitHub's own agent on the machine, which Defender takes for a trojan: without this exception the job falls silent (as in the job `defender` of test.yml)
+          $agent = "$env:SystemDrive\Users\*\AppData\Local\Temp\provjobd.exe*"; Add-MpPreference -ExclusionPath $agent
+          (Get-MpPreference).ExclusionPath | Where-Object { $_ -and $_ -ne $agent } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
           Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -PUAProtection Enabled
           $rules = '56a863a9-875e-4185-98a7-b882c64b5ce5', '7674ba52-37eb-4a4f-a9a1-f0f9a1619a2c', 'd4f940ab-401b-4efc-aadc-ad5f3c50688a', '9e6c4e1f-7d60-472f-ba1a-a39ef669e4b2', 'be9ba2d9-53ea-4cdc-84e5-9b1eeee46550', '01443614-cd74-433a-b99e-2ecdc07bfc25',
               '5beb7efe-fd9a-4556-801d-275e5ffc04cc', 'd3e037e1-3eb8-44c8-a917-57927947596d', '3b576869-a4ec-4529-8536-b80a7769e899', '75668c1f-73b5-4cf0-bb93-3ecf5cb7cc84', '26190899-1602-49e8-8b27-eb1d0a1ce869', 'e6db77e5-3df2-4cf1-b95a-636979351e5b',
@@ -36,7 +37,7 @@ jobs:
           Start-Sleep 30
           $s = Get-MpComputerStatus; $s | Format-List *Enabled, AMProductVersion, AMEngineVersion, AntivirusSignatureVersion, AntivirusSignatureLastUpdated, IsTamperProtected
           $p = Get-MpPreference; "rules that block: $(@($p.AttackSurfaceReductionRules_Actions | Where-Object { $_ -eq 1 }).Count) of $($rules.Count); exceptions: $($p.ExclusionPath)"
-          if (-not ($s.RealTimeProtectionEnabled -and $s.OnAccessProtectionEnabled -and $s.BehaviorMonitorEnabled) -or $p.ExclusionPath -or @($p.AttackSurfaceReductionRules_Actions | Where-Object { $_ -eq 1 }).Count -lt 15) { throw 'it is not on' }
+          if (-not ($s.RealTimeProtectionEnabled -and $s.OnAccessProtectionEnabled -and $s.BehaviorMonitorEnabled) -or "$($p.ExclusionPath)" -ne $agent -or @($p.AttackSurfaceReductionRules_Actions | Where-Object { $_ -eq 1 }).Count -lt 15) { throw 'it is not on' }
       - name: play
         shell: python
         env:
