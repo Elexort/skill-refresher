@@ -460,6 +460,7 @@ class Folders(Case):
         p = self.at / 'SKILL.md'
         tree = at_host(self.r.dir, 'rev-parse', f'{self.pushed["ours"][0]}:{self.under.rstrip("/")}').strip()
         p.write_bytes(p.read_bytes().replace(b'---\n', f'---\nmetadata:\n    github-path: skills/demo\n    github-ref: refs/heads/main\n    github-repo: https://github.com/maker/skills\n    github-tree-sha: {tree}\n'.encode(), 1))
+        os.utime(p, (world.now(),) * 2)
 
     def lay_old_with_linked_part(self):
         """one of its folders is a link to a folder outside"""
@@ -553,7 +554,7 @@ class Folders(Case):
     def clone(self, who, at=None, back=0, more=()):
         at, r = at or self.at, self.repos[who]
         at.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(['git', 'clone', '-q', '-c', 'core.autocrlf=false', *more, f'{world.web}github.com/{r.name}.git', str(at)], check=True)
+        world.clone('-c', 'core.autocrlf=false', *more, f'{world.web}github.com/{r.name}.git', str(at))
         g = lambda *a: self.git(*a, where=at)
         g('remote', 'set-url', 'origin', f'https://github.com/{r.name}.git')
         if back:

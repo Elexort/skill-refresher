@@ -129,7 +129,9 @@ where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said
   two of GitHub's machines each time. The script takes HTTP/1.1 there (`TOGETHER`).
 - Whatever a scenario prints is also searched for complaints of the shell itself ("Illegal number", "No such file"): then the
   script has tripped over its own text, even if it did the right thing. A new scenario gets this by calling `do` and `talk`.
-- A clone of a stand-in's repository needs the address of the real host as its remote afterwards (`clone_on`), or its source is not known.
+- A clone of a stand-in's repository is made by `world.clone`, for its journal has to go by the clock of the hosts: a remote is believed only if the
+  repository of this name is not younger than that. The same for the time of a file that gh has written (`Home.put`). Afterwards it needs the address of
+  the real host as its remote (`clone_on`), or its source is not known.
 - Some of git's answers differ by system, so a scenario about clones must run on both: a file that is open in another program cannot be replaced on
   Windows, elsewhere one in a folder that may not be written to; git reports success in both cases.
 - `with another_disk() as far:` a folder on another disk (`/dev/shm`; on macOS a small image; on Windows at GitHub drive D:, elsewhere a path

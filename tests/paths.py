@@ -201,7 +201,7 @@ class Case:
         else:
             where = h.path('src/demo') if self.kind == 'linked clone' else a
             more = {'windows clone': ['-c', 'core.autocrlf=true'], 'short clone': ['--depth', '1']}.get(self.kind, ['-c', 'core.autocrlf=false'])
-            subprocess.run(['git', 'clone', '-q', *more, f'{world.web}github.com/maker/demo.git', str(where)], check=True)
+            world.clone(*more, f'{world.web}github.com/maker/demo.git', str(where))
             self.copies[where] = 'clone'
             self.main = where
             self.git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')

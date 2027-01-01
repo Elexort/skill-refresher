@@ -214,6 +214,10 @@ class World:
         self.names = {k: v for k, v in self.names.items() if v is not repo}
         self.ids = {k: v for k, v in self.ids.items() if v is not repo}
 
+    def clone(self, *args, ago=0):
+        """git clone, so many days ago by the clock of the hosts: git writes down when it was made, and the program holds that against what they say."""
+        subprocess.run(['git', 'clone', '-q', *args], check=True, env={**os.environ, 'GIT_COMMITTER_DATE': f'{int(self.now() - ago * DAY)} +0000'})
+
     def downloads(self):
         """What was taken of the files themselves since the last call of asked.clear()"""
         return [a for a in self.asked if re.search(r'raw|git-upload-pack fetch|/archive', a) and not a.endswith(' HEAD')]

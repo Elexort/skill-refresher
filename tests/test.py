@@ -175,6 +175,7 @@ class Home:
             v = v[1] if run else v
             (d / f).parent.mkdir(parents=True, exist_ok=True)
             (d / f).write_bytes(v if isinstance(v, bytes) else (v.replace('\n', eol) if eol else v).encode())
+            os.utime(d / f, (world.now(),) * 2)   # by the clock of the hosts
             if run:
                 (d / f).chmod(0o755)
         return d
@@ -833,7 +834,7 @@ ME = ['-c', 'user.name=Me', '-c', 'user.email=me@example.com']
 def clone_on(*more, files=V1):   # a clone that is on, and up to date
     h, r = Home(), world.repo('maker/demo', files)
     clone = h.path(AGENTS, 'demo')
-    subprocess.run(['git', 'clone', '-q', *more, f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    world.clone(*more, f'{world.web}github.com/maker/demo.git', str(clone))
     git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
     git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
     h.do('enable', 'demo')
@@ -996,7 +997,7 @@ def clones_with_commits_of_the_person():
     # On top of the latest version, and the skill is only enabled now, with a version that waits.
     h, r = Home(), world.repo('maker/demo', V1)
     clone = h.path(AGENTS, 'demo')
-    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    world.clone(f'{world.web}github.com/maker/demo.git', str(clone))
     git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
     git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
     (clone / 'SKILL.md').write_text(md('demo', 'quite', 'another', 'text'))
@@ -1008,7 +1009,7 @@ def clones_with_commits_of_the_person():
     for more in False, 'pushed', 'not pushed', 'another text':
         h, r = Home(), world.repo('maker/demo', V1)
         clone = h.path(AGENTS, 'demo')
-        subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+        world.clone(f'{world.web}github.com/maker/demo.git', str(clone))
         git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
         git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
         git(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')
@@ -1056,7 +1057,7 @@ def clones_with_commits_of_the_person():
     f = world.repo('fake/demo', {'SKILL.md': md('demo', 'foreign')})
     hosts.git(f.dir, 'tag', 'v1', f.head)
     clone = h.path(CLAUDE, 'demo')
-    subprocess.run(['git', 'clone', '-q', '--depth', '1', '--branch', 'v1', f'{world.web}github.com/fake/demo.git', str(clone)], check=True)
+    world.clone('--depth', '1', '--branch', 'v1', f'{world.web}github.com/fake/demo.git', str(clone))
     h.do('install', PAGE, 'claude-code')
     check('a clone of one commit at a tag is replaced', h.code == 0 and h.has(CLAUDE, LATER) and not (clone / '.git').exists(), h.out)
 
@@ -1064,7 +1065,7 @@ def clones_with_commits_of_the_person():
     h, r = Home(), world.repo('maker/demo', V1)
     hosts.git(r.dir, 'tag', 'v1', r.head)
     clone = h.path(AGENTS, 'demo')
-    subprocess.run(['git', 'clone', '-q', '--depth', '1', '--branch', 'v1', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    world.clone('--depth', '1', '--branch', 'v1', f'{world.web}github.com/maker/demo.git', str(clone))
     git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
     git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
     world.later(1)
@@ -1080,7 +1081,7 @@ def clones_with_commits_of_the_person():
     two_versions(5)
     world.repo('fake/demo', {'SKILL.md': md('demo', 'foreign')})
     clone = h.path(CLAUDE, 'demo')
-    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/fake/demo.git', str(clone)], check=True)
+    world.clone(f'{world.web}github.com/fake/demo.git', str(clone))
     git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
     git(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')
     git('tag', 'mine')
@@ -2317,7 +2318,7 @@ def turned_off_after_a_break():
     r = world.repo('maker/skills', under('skills/demo', now), age=50)
     world.repo('other/demo', {'SKILL.md': md('demo', 'foreign'), 'x': 'x'})
     clone = h.path(CODEX, 'demo')
-    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/other/demo.git', str(clone)], check=True)
+    world.clone(f'{world.web}github.com/other/demo.git', str(clone))
     subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/other/demo.git'], check=True)
     h.put(CODEX, {'mine.txt': 'mine'})
     h.do('install', PAGE, 'codex')
@@ -2331,7 +2332,7 @@ def turned_off_after_a_break():
     world.repo('maker/skills', under('skills/demo', {**now, 'lib/table.txt': 'theirs'}), age=50)
     world.repo('other/demo', {'SKILL.md': md('demo', 'foreign'), 'x': 'x'})
     clone = h.path(CLAUDE, 'demo')
-    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/other/demo.git', str(clone)], check=True)
+    world.clone(f'{world.web}github.com/other/demo.git', str(clone))
     subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/other/demo.git'], check=True)
     h.do('enable', 'https://github.com/other/demo')
     h.put(CLAUDE, {'lib/table.txt': 'mine', 'x': 'edited'})
@@ -2547,7 +2548,7 @@ def clones_and_files_of_the_person():
     r = world.repo('maker/demo', V1)
     r.push({'x': '1'}, ago=8); r.push({'x': '2'}, ago=7)
     clone = h.path(AGENTS, 'demo')
-    subprocess.run(['git', 'clone', '-q', '--depth', '1', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    world.clone('--depth', '1', f'{world.web}github.com/maker/demo.git', str(clone))
     git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
     git('remote', 'set-url', 'origin', 'git@github.com:maker/demo.git')
     h.do('enable', 'demo')
@@ -2693,7 +2694,7 @@ def clones_that_git_cannot_bring_on():
     for how in ['enable', 'demo'], ['enable', 'https://github.com/maker/demo'], ['enable', '--all']:
         h, r = Home(), world.repo('maker/demo', V1)
         clone = h.path(AGENTS, 'demo')
-        subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+        world.clone(f'{world.web}github.com/maker/demo.git', str(clone))
         subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/maker/demo.git'], check=True)
         world.later(1)
         r.push({**V2, 'SKILL.md': md('demo', 'a new text')}, new=True)
@@ -2898,7 +2899,7 @@ def links_and_clones():
     h = Home()
     r = world.repo('maker/demo', V1)
     clone = h.path(AGENTS, 'demo')
-    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    world.clone(f'{world.web}github.com/maker/demo.git', str(clone))
     git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
     git('remote', 'set-url', 'origin', 'git@github.com:maker/demo.git')
     r.push(V2)
@@ -5583,7 +5584,7 @@ def through_a_proxy():
     h.path('.profile').write_text(TRACE)
     for name, host in ('berg', 'codeberg.org'), ('hub', 'github.com'):   # git names the source, so nothing else is asked before
         world.repo(f'{name}/skill', {'SKILL.md': md(name, 'x')}, host=host)
-        subprocess.run(['git', 'clone', '-q', f'{world.web}{host}/{name}/skill.git', str(h.path(AGENTS, name))], check=True)
+        world.clone(f'{world.web}{host}/{name}/skill.git', str(h.path(AGENTS, name)))
         subprocess.run(['git', '-C', str(h.path(AGENTS, name)), 'remote', 'set-url', 'origin', f'https://{host}/{name}/skill.git'], check=True)
     world.instead = lambda what: 'silent' if what.startswith('codeberg.org') else None
     h.do('enable', '--all')
@@ -5593,7 +5594,7 @@ def through_a_proxy():
     # git
     h, r, proxy = behind_a_proxy()
     demo = world.repo('maker/demo', V1); clone = h.path(AGENTS, 'demo'); wipe(clone)
-    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    world.clone(f'{world.web}github.com/maker/demo.git', str(clone))
     subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/maker/demo.git'], check=True)
     h.do('disable', 'demo'); h.do('enable', 'demo')
     demo.push(V2, ago=5); proxy.through.clear()
@@ -7093,7 +7094,7 @@ def breaking_off():
 def breaking_off_git():
     h, r = Home(), world.repo('maker/demo', V1)
     clone, mark = h.path(AGENTS, 'demo'), h.path('now')
-    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    world.clone(f'{world.web}github.com/maker/demo.git', str(clone))
     subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/maker/demo.git'], check=True)
     r.push(V2, ago=5)
 
@@ -7425,7 +7426,7 @@ def install_over_another_skill():
     def cloned(h, at, *new):   # a clone of a fake, with files that are nowhere else
         world.repo('fake/demo', foreign)
         clone = at if isinstance(at, pathlib.Path) else h.path(at, 'demo')
-        subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/fake/demo.git', str(clone)], check=True)
+        world.clone(f'{world.web}github.com/fake/demo.git', str(clone))
         for f in new:
             (clone / f).parent.mkdir(exist_ok=True)
             (clone / f).write_text('mine')
@@ -7561,7 +7562,7 @@ def install_over_clones_with_more():
 
     def cloned(h, at=None):
         clone = at or h.path(CLAUDE, 'demo')
-        subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/fake/demo.git', str(clone)], check=True)
+        world.clone(f'{world.web}github.com/fake/demo.git', str(clone))
         return clone, lambda *a, at=clone: subprocess.run(['git', '-C', str(at), *ME, *allow, *a], capture_output=True, text=True, check=True).stdout.strip()
     whole = lambda clone: (clone / '.git').exists() and 'foreign' in (clone / 'SKILL.md').read_text()
 
@@ -7649,7 +7650,7 @@ def install_over_clones_with_more():
     for inside in False, True:   # with the address of the skill: a clone of the very repository stays behind its link, a bigger checkout cannot be updated
         h, r = Home(), world.repo('maker/demo', under('skills/demo', V1) if inside else V1)
         clone = h.path('dev')
-        subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+        world.clone(f'{world.web}github.com/maker/demo.git', str(clone))
         subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/maker/demo.git'], check=True)
         h.path(CLAUDE).mkdir(parents=True)
         at = clone / 'skills/demo' if inside else clone
