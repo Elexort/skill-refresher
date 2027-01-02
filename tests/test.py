@@ -1879,17 +1879,29 @@ def a_skill_switched_off_by_another_name():
         h.daily(.1)
         check(f'a SKILL.md of {len(what)} zeros is mended', h.has(AGENTS, V1) and 'up to date;' in h.do('status'), h.out)
     # A clone in which git was killed between taking the old SKILL.md away and writing the new one.
-    h, r, clone, git = clone_on()
-    r.push(V2)
-    git('fetch', '-q', f'{world.web}github.com/maker/demo.git', r.head)
-    git('update-ref', f'refs/skill-refresher/{r.head}', r.head)
-    (clone / 'SKILL.md').unlink()
-    (clone / '.git/index.lock').write_text('')
+    def killed(lock=True):
+        h, r, clone, git = clone_on()
+        r.push(V2)
+        git('fetch', '-q', f'{world.web}github.com/maker/demo.git', r.head)
+        git('update-ref', f'refs/skill-refresher/{r.head}', r.head)
+        (clone / 'SKILL.md').unlink()
+        if lock:
+            (clone / '.git/index.lock').write_text('')
+        return h, r, clone, git
+
+    h, r, clone, git = killed()
     h.daily(2.1)
     check('killed just at the SKILL.md of a clone: the lock that git has left is named', 'index.lock' in h.do('status'), (h.out, h.state()))
     (clone / '.git/index.lock').unlink()
     h.daily()
     check('and without it the clone becomes whole', fine(h, r, git), (h.out, git('status', '--porcelain')))
+    h, r, clone, git = killed()
+    h.do('disable', 'demo')
+    check('disabled then: it is said that the clone is there without its SKILL.md, and who knows more', 'its SKILL.md is not there, so no program sees the skill. git status tells there' in h.out and 'What is there of it is not whole.' in h.out and
+          'in none of its folders' not in h.out and 'enable the updates once more' not in h.out and not h.state(), h.out)
+    h, r, clone, git = killed(lock=False)
+    h.do('disable', 'demo')
+    check('disabled without a lock: the clone is whole again, and nothing else is said', (clone / 'SKILL.md').is_file() and git('status', '--porcelain') == '' and 'broken off' not in h.out and 'not whole' not in h.out and not h.state(), h.out)
 
 
 @scenario

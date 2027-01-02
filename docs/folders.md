@@ -31,7 +31,7 @@ Above all else:
   the one to come is not read, for the latest version may still have to wait. `enable` does not ask this: such a copy is left alone. It is not held against other older
   versions, by the developer's word: an old copy that somebody has edited is moved as a whole then, a login beside it too; so
   is one with an empty SKILL.md, if the folder is not updated already.
-- A clone, while git is missing: nobody can tell. One that is updated stays in the list; another is written down without a hash (`-`),
+- A clone, while git is missing: nobody can tell. One that is updated stays in the list if its SKILL.md is there; another is written down without a hash (`-`),
   so that it is asked about again and does not pass for another skill for good.
 - A folder without a SKILL.md of its own is not touched, for other skills may lie in it. One that is updated drops out of the list then, whatever else
   is left there: somebody may have deleted the skill, or switched it off by renaming its SKILL.md. When that is there again, the next check finds the

@@ -3177,6 +3177,8 @@ $Cannot = ' some of its files could not be replaced: another program is using th
 # the versions that it was being brought to and has not come to. The clone itself remembers them: by then the
 # state may know of a later one only
 function Get-BegunAt($Clone) { Get-GitLines $Clone "for-each-ref --format=%(objectname) refs/$Name" }
+# is there such a version, in a folder that may be no clone?
+function Test-Begun($Clone) { (Test-Path -LiteralPath "$Clone\.git") -and (Test-Git) -and [bool]@(Get-BegunAt $Clone) }
 function Clear-Begun($Clone) {
     foreach ($r in @(Get-GitLines $Clone "for-each-ref --format=%(refname) refs/$Name")) { [void](Invoke-Git $Clone "update-ref -d $r") }
 }
@@ -3743,8 +3745,7 @@ function Get-Outcome {   # what a person wants to know about a skill, in a line
 # Is a copy in the state still one? Somebody may have taken the skill away since the last check: the next one forgets it. Without a SKILL.md it is none,
 # unless an update was broken off there: our list tells that, in a clone git does
 function Test-IsCopy($Folder) {
-    (Test-File "$Folder\SKILL.md") -or (& { try { [bool](Get-Planned $Folder) } catch { $true } }) -or
-        ((Test-Path -LiteralPath "$Folder\.git") -and (Test-Git) -and [bool]@(Get-BegunAt $Folder))
+    (Test-File "$Folder\SKILL.md") -or (& { try { [bool](Get-Planned $Folder) } catch { $true } }) -or (Test-Begun $Folder)
 }
 function Test-NoneLeft { $X.dir -and -not (Get-Unfinished) -and -not @($X.dir | Where-Object { Test-IsCopy $_.Path }) }
 function Get-WhatWaits {   # how it stands with the version that waits, be it of a skill or of the program itself
@@ -4797,7 +4798,11 @@ function Disable-Skill($Skill, [switch]$Begun) {
                 Write-Out "$($Skill): an update was broken off in $(Get-Short $d), so some of its files may be of another version, or not there. To have all of one version, enable its updates once more, or install it anew."
             }
             foreach ($d in $X.dir) {
-                if ((Test-Path -LiteralPath "$($d.Path)\.git") -and @(Get-BegunAt $d.Path)) {
+                if (-not (Test-Begun $d.Path)) { continue }
+                if (-not (Test-File "$($d.Path)\SKILL.md")) {
+                    $G.Mixed += $d.Path
+                    Write-Out "$($Skill): an update was broken off in $(Get-Short $d.Path), and its SKILL.md is not there, so no program sees the skill. git status tells there how to bring it back."
+                } else {
                     Write-Out "$($Skill): some of the files in $(Get-Short $d.Path) may be of the new version already. To have all of one version, enable the updates once more when nothing is in the way any longer, or see what git status says there."
                 }
             }

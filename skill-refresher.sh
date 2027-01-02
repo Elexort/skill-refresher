@@ -2961,6 +2961,8 @@ CANNOT="some of its files could not be replaced: another program is using them, 
 # begun_at CLONE: the versions that it was being brought to and has not come to. The clone itself remembers them: by then the
 # state may know of a later one only
 begun_at() { clone_git "$1" for-each-ref --format='%(objectname)' "refs/$NAME"; }
+# is there such a version, in a folder that may be no clone?
+is_begun() { [ -e "$1/.git" ] && git_works && [ -n "$(begun_at "$1")" ]; }
 forget_begun() { clone_git "$1" for-each-ref --format='%(refname)' "refs/$NAME" | while read -r r; do clone_git "$1" update-ref -d "$r"; done; }
 # mend CLONE: an update of it that was broken off is taken back, so that it can begin anew: the files between the two versions are again as
 # in HEAD. What is neither's is moved away. 1: not all of them are, says in why
@@ -3547,7 +3549,7 @@ outcome() {   # what a person wants to know about a skill, in a line
 }
 # Is a copy in the state still one? Somebody may have taken the skill away since the last check: the next one forgets it. Without a SKILL.md it is none,
 # unless an update was broken off there: our list tells that, in a clone git does
-is_a_copy() { [ -f "$1/SKILL.md" ] || planned "$1" || { [ -e "$1/.git" ] && git_works && [ -n "$(begun_at "$1")" ]; }; }
+is_a_copy() { [ -f "$1/SKILL.md" ] || planned "$1" || is_begun "$1"; }
 none_left() { [ -s "$T/dir" ] && ! unfinished && ! ok_ones | while IFS= read -r d; do ! is_a_copy "$d" || echo 1; done | any_line 1; }
 what_waits() {   # how it stands with the version that waits, be it of a skill or of the program itself
     if [ -n "$refused" ]; then echo "the latest version cannot be installed: $refused; waiting for the next one"
@@ -4601,8 +4603,10 @@ disable_it() {
             if [ -f "$d/SKILL.md" ]; then say "$1: an update was broken off in $(short "$d"), so some of its files may be of another version, or not there. To have all of one version, enable its updates once more, or install it anew."
             else say "$1: what was being done in $(short "$d") was broken off, and its SKILL.md is not there, so no program sees the skill. To have it there, look whether anything of yours is in that folder, delete it, and install the skill anew."; fi
         done < "$T/mixed"
-        folders_of "$T/dir" | while IFS= read -r d; do [ ! -e "$d/.git" ] || [ -z "$(begun_at "$d")" ] ||
-            say "$1: some of the files in $(short "$d") may be of the new version already. To have all of one version, enable the updates once more when nothing is in the way any longer, or see what git status says there."
+        folders_of "$T/dir" | while IFS= read -r d; do ! is_begun "$d" || if [ ! -f "$d/SKILL.md" ]; then
+            echo "$d" >> "$T/mixed"
+            say "$1: an update was broken off in $(short "$d"), and its SKILL.md is not there, so no program sees the skill. git status tells there how to bring it back."
+            else say "$1: some of the files in $(short "$d") may be of the new version already. To have all of one version, enable the updates once more when nothing is in the way any longer, or see what git status says there."; fi
             done; }
     [ -z "$quiet" ] || { drop_plans; folders_of "$T/dir" | while IFS= read -r d; do [ -e "$d/.git" ] || { clear_stages "$d"; rmdir "$d" 2>/dev/null; }; done; }
     those "$HOLDS yes add" "$T/dir" > "$T/part"

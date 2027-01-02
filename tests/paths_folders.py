@@ -1367,11 +1367,15 @@ class Folders(Case):
             row['places'][place] = dict(was=list(tb), now=list(ta), changed=a != b, files=sorted(a[-1]) if ta[1] is None else [], sums=[digest(b), digest(a)],
                                         only_more=a != b and a[0] == b[0] == 'folder' and all(a[-1].get(k) == v for k, v in b[-1].items()))
             if broken:
+                if 'SKILL.md.disabled' in b[-1] and 'SKILL.md' not in b[-1] and not self.after_break and {k: v for k, v in a[-1].items() if not k.startswith('.skill-refresher')} != b[-1]:
+                    self.note(f'{name}: the skill in {place} was switched off, and something was begun there')
                 self.half_way(name, args, place, b, a, tb, ta, was_on)
                 self.at_kill[place] = a
                 continue
             real = os.path.realpath(self.slots[place])
-            off = 'SKILL.md.disabled' in a[-1] and 'SKILL.md' not in a[-1] and 'it is in no folder now' in status   # switched off, and that is said
+            off = False   # switched off, and that is said, and but for the name it is one version
+            if 'SKILL.md.disabled' in a[-1] and 'SKILL.md' not in a[-1] and f'{skill}: it is in no folder now' in status:
+                off = a[0] == 'git' or bool(self.told(place, (*a[:-1], {k.removesuffix('.disabled'): v for k, v in a[-1].items()}))[1])
             if (a != b or self.after_break) and a[0] in ('git', 'link') and ta[1] in self.versions and not self.muted:   # a clone is told by its commit, and has to have the files too
                 files = {k: data(v) for k, v in self.versions[ta[1]][ta[2] - 1][0].items()}
                 half = [k for k, v in files.items() if a[-1].get(k) != v and k not in self.touched and a[-1].get(k) not in self.precious and (k in a[-1] or k in b[-1] or self.after_break and k in self.whole_before[place][-1]) and b'a line of mine' not in (a[-1].get(k) or b'')]
