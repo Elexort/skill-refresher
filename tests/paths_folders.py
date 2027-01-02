@@ -469,7 +469,8 @@ class Folders(Case):
         its = by_gh(p.read_text(encoding='utf-8'), 'maker/skills', 'skills/demo', tree).encode()
         self.before_gh[its] = p.read_bytes()
         p.write_bytes(its)
-        os.utime(p, (world.now(),) * 2)
+        for f in self.at.rglob('*'):   # the oldest of its files says when gh has put it there
+            os.utime(f, (world.now(),) * 2)
 
     def lay_old_with_linked_part(self):
         """one of its folders is a link to a folder outside"""
