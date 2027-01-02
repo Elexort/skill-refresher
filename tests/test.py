@@ -8319,7 +8319,7 @@ def breaking_off():
     h.do('enable', PAGE)
     mark.unlink()
     out = h.talk('1', '2', when(mark, CTRL_C), env=tmp)
-    check('Ctrl+C while updates are disabled: nothing of them is left', out.code and re.search(r'\nDone\. Automatic updates are disabled: demo\.[^\n]*\n*$', out) and mark.exists() and not h.state() and not h.tasks() and out.restored is True, (out, h.tasks()))
+    check('Ctrl+C while updates are disabled: nothing of them is left', out.code and re.search(r'\nDone\. Automatic updates are disabled: demo\.[^\n]*\n' + re.escape(STILL_HERE) + r'[^\n]*\n*$', out) and mark.exists() and not h.state() and not h.tasks() and out.restored is True, (out, h.tasks()))
     h.path('slow-tasks').unlink()
     h.do('enable', PAGE)
     if WINDOWS:
@@ -8964,7 +8964,7 @@ def install_over_clones_with_more():
     link(h.path(CLAUDE), dots / 'skills')
     h.put('.trae/skills', foreign)
     h.do('install', PAGE, 'trae', 'claude-code')
-    check('a folder of skills that leads into a checkout: a link in there stays too', h.code == 0 and h.has('.trae/skills', now) and (dots / 'skills/demo').resolve() == h.path('dev/demo').resolve() and 'Left alone: ~' in h.out, h.out)
+    check('a folder of skills that leads into it is like any other: the link in there goes, and what it leads to stays', h.code == 0 and h.has('.trae/skills', now) and not (dots / 'skills/demo').is_symlink() and h.has(CLAUDE, now) and h.has('dev', foreign) and 'What it led to stays as it is.' in h.out, h.out)
 
 
 @scenario
@@ -9542,7 +9542,7 @@ def only_what_we_have_written_ourselves():
         h.put(AGENTS, {f'.{NAME}/{NUMBER[AGENTS]}/4': ''})
         {'run': h.daily, 'install': lambda: h.do('install', PAGE, 'universal'), 'disable': lambda: h.do('disable', 'demo')}[how]()
         if how == 'disable':
-            check('an installation without its SKILL.md: disable says what to do', 'demo: what was being done in ~' in h.out and h.out.endswith('are disabled. What is there of it is not whole.\n'), h.out)
+            check('an installation without its SKILL.md: disable says what to do', 'demo: what was being done in ~' in h.out and f'are disabled. What is there of it is not whole.\n{STILL_HERE}' in h.out, h.out)
             shutil.rmtree(h.path(AGENTS, 'demo'))
             h.do('install', PAGE, 'universal')
         check(f'and it is made whole, {how}', h.has(AGENTS, {**now, 'gone.txt': None, f'.{NAME}': None}) and 'up to date' in h.do('status') and not h.moved(), (h.out, h.moved(), h.state()))
