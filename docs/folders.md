@@ -33,8 +33,8 @@ Above all else:
   is one with an empty SKILL.md, if the folder is not updated already.
 - A clone, while git is missing: nobody can tell. One that is updated stays in the list; another is written down without a hash (`-`),
   so that it is asked about again and does not pass for another skill for good.
-- A folder without a SKILL.md of its own is not touched, for other skills may lie in it. It drops out of the list of those that are
-  updated: whoever has deleted SKILL.md has deleted the skill.
+- A folder without a SKILL.md of its own is not touched, for other skills may lie in it. One that is updated drops out of the list then, unless another file
+  lies there as the author has it (`is_a_copy`): then SKILL.md comes again, as any missing file does. If nothing of the author's is left, the person has deleted the skill.
 - Behind a link into a checkout (`by_link`) somebody develops skills. A skill's own link goes when `install` is to put the skill
   there (`leads_out`); if the whole folder of skills leads into a checkout, it is left alone then too.
 
@@ -72,13 +72,46 @@ is one that the author never had there):
   - A copy with the text of the version that waits is left until the wait is over: to look at its files would mean to download
     what waits.
   - Of a file at GitHub the size is asked for before it is downloaded (`by_size`): only a version of the same size can be the one.
+  - `gh skill` writes its lines into SKILL.md, and not only these: it makes the whole head anew, sorted and with other quotes. So the text is in no history.
+    What it has noted tells the version, and both heads are brought into a form of our own (`from_gh`, `plain_head`): if nothing but gh's work is
+    different, the text counts as the author's. It leaves the author's comments out, so a comment in its text is the person's. A head written in a way that `plain_head` does not know differs, and then it is an edit, the safe side.
 - Of a file that the author keeps by Git LFS the source's list and `raw` have only the pointer. One that the folder's version had
   already is left out of the plan (`no_pointer`): the real file lies there, or the person has deleted it. If it is new in any of
   the folders, the version is refused.
 - Compare with the source's hashes by `hashes` or `same`, not `blob`: a clone made on Windows has other line ends.
-- `status` names what is not as the author has it, without asking anybody; whether it was edited or damaged nobody can tell.
-  Zero-filled files come again with the next version or `enable`, missing and empty ones at the next check: to look into every file
-  every day costs more than it gives.
+
+## When something else has worked on the folder
+
+Git, a tool for dotfiles, a backup, another installer, a second computer work on the same folders. So the folder tells what lies there, and the
+state only what was put there: a folder that is `ok` is held at every check against all versions that are known here (`strayed`), with what is on
+the disk alone. Files over 1 MB are not read for that, only by `enable` and `status`. `what_lies` finds the version that the folder fits best, and that is its
+base from then on. Only names that the installed version has too are counted, and of equals it is the installed one, unless another is there exactly: neither a file
+that is missing nor one that the author has dropped and somebody has put back is a sign of another version, and with a wrong base an edit of the person's would give
+way. But while a version waits, a file that only a later one has is a sign of that one, if it has been read: an edit beside it counts as made on the later version, and
+stays when that is installed.
+
+| The folder fits best | What is done |
+|---|---|
+| the installed version, and all is as in it, or edited | nothing |
+| the installed version, but a file is missing, empty or full of zeros, or as in an earlier one | that file is brought at this check |
+| an earlier version | it is brought up at this check, as at an update: what was edited stays by the table above, what only the earlier one had goes |
+| the version that waits, or while one waits another that came after the installed one | it is ahead, and left alone until the next version is installed. Then it is the base |
+| a later version, and none waits any more: the author has taken that version back, not the skill | it is brought to the installed version at this check, as at an update: what only the later one had goes |
+| the installed version, but a file is as in a later one | while a version waits it stays, else it goes, or the installed one's takes its place |
+
+- A text that is not known here is asked about (`whose`), and only such a text: as long as nothing differs the check costs no question. What the author never had is
+  an edit, and stands in the state (`edit`), so that an edited file costs one question for each version that is installed and not one a day. Why asked again with the
+  next one: where a later version waits the host's history has it too, and nobody can tell then.
+- Without an answer nothing is taken down of what was half told, the check does not count as made, and what is as in another version stays too: both may be of the
+  same one, and a new SKILL.md beside old scripts is worse than an old skill for some hours more. What is missing is brought if nothing there
+  is known to be of another version. A version that is due is installed.
+- `had` keeps the version before the installed one for good (`former`), or what a copy had when the skill was enabled: it is what is put back most often, and then
+  nobody has to be asked. Of any other the host tells, in the folder where the skill is now and in the one where it was before its author moved it (`moved_from`).
+- Whatever the person has agreed to, and a folder on its way to the version, is not looked at: that goes on as it was begun.
+- Nobody can tell whether the one who put an older version back wanted it so. A person who wants to stay with a version disables the updates.
+- `status` and the answers name what is not as in the installed version, without asking anybody (`unlike`): what is missing, what the host has called an
+  edit, what is of a later version, and what the next check will see to. Of a clone git itself is asked (`diff` against the version, or against HEAD where that is
+  ahead): a file may lie there in another form than in the list, by Git LFS for example. What the person has added is not named. Only where git is missing, gives no answer or may not be asked the list has to do.
 
 ## What is moved away
 
@@ -155,9 +188,12 @@ update git takes back, to be made anew (`mend`, below): what was begun is finish
   the skill is still to be put (`add`), or it would pass for one whose owner has deleted the skill.
 - A file may also go from the working folder while we are at it: a program against viruses takes it away. Then the rest comes all the same, the reason names the
   file, and the next check tries it again. Where a folder gives way as a whole, the former one stays until ours is whole.
-- After a state was lost a folder with an edited SKILL.md has as its base the version of then (`?BASE`). If that is an older one than the folder's, the next version
-  may move a file away that nobody has edited: it is the author's, of a version that nobody remembers.
 - `disable` asks no host, so there a folder may stay with files of two versions in these two cases (`mixed`): it says so, and how to have it whole.
+- After a state was lost nobody has looked yet which version a folder has: the record says `?BASE`, by the state of before. Where SKILL.md is edited, all the
+  files tell (`what_lies`): the version of then, unless the folder fits another one better that is known here. What waited then is among those (`had +…`), for
+  the state of before is mostly that of just before an update. Nothing of what is known is dropped until each folder has been looked at (`some_unlooked`).
+  What was noted of the folders' own files (`edit`, `former`) is not taken over. A version that nobody remembers can still be the one that lies there; then
+  the next one may move a file away that nobody has edited.
 - **Whether a name may be used is said by `odd_names` alone** (`Test-OddName`), for a version's list and for whatever is read back from the
   disk: it leads out of the folder, or means our working folder, our note or `.git`, in whatever spelling the system takes for the same. Which spellings
   those are a list cannot tell for macOS (`ſ` is an `s` there): a name with other than plain letters is tried on the disk (`means_ours`).
@@ -202,7 +238,11 @@ version.
   So whatever stands there and is of neither version is moved away first, like anything else in the way: a folder in the place of a
   file, a file in the place of a folder (`in_way`, `of_either`). What is in the way of the new version only stays: `git checkout`
   refuses to touch it, and says what it is.
-- It never goes back: the person may have pulled a later version.
+- It never goes back: the person may have pulled a later version. Where the one does not stand on the other, after a rewritten history, the dates tell
+  (`is_later`).
+- At every check it is asked whether the clone still has the version (`has_version`), of `HEAD` alone and without the network: a tool may have put it back. Then it is
+  brought on as at an update, and by the same rules: one that the person has put on an older commit, or on a branch without commits of
+  their own, too. What is only in the files and not in `HEAD` is git's and the person's business; `status` names it. Where git gives no answer or may not be asked (below) the clone stays as it stands in the state.
 - Git is called through `clone_git` only, which writes nothing into the index while it only looks, and for the network through
   `from_remote`: no question, no window for a login.
 - **Git starts nothing there that the clone or a version of it names**, for a folder of skills may have come from anywhere, with its
@@ -226,6 +266,8 @@ Found when every chain of events was tried. Nothing is lost in any of them.
   is needed.
 - **A clone whose skill is the whole repository** is not led on when the author moves the skill into a folder of it: `status` says that the latest version has no
   `SKILL.md`, and the one that is there stays.
+- **A later version that another computer has put there, while on this one it was never seen waiting** (the wait there is shorter, and two versions have come
+  between two checks) counts as edited until the next version is installed here, now and then until the day after. Nothing in it is touched until then.
 - **Another skill put by hand into a folder that is updated** is noticed at the next daily check. Until then `status` calls the skill enabled.
 - **After a start that was killed the answer may say less than usual.** If the same command with the address of another source is given again, not where the skill was
   updated from until then, for the state has the new source already; and `disable` and `uninstall` do not name a former skill that was moved away before the

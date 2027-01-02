@@ -4,11 +4,11 @@ person's is lost, that the folder holds what it should, that nothing is left beh
     python tests/paths.py [WORD ...]     only the chains with one of the words in them, for instance "rewrites"; a whole
                                          chain, "clone: on, edit", is run even if it is not in the list
         --together 4                     so many at once
-        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, moved, broken-day, broken-own, broken-person, broken-twice, broken-again, broken-off, broken-moved, silent, refused, cut-off, late, broken-late, far, broken-far, turns, broken-turns, log, log-refused, log-cut-off, of these also NAME-git (in paths_folders.py)
+        --group NAME                     one part: config (an edited file, here), or lies, lies-git, sources, person, author, several, hindered, moved, broken-day, broken-own, broken-person, broken-twice, broken-again, broken-off, broken-moved, silent, refused, cut-off, late, broken-late, far, broken-far, turns, broken-turns, elsewhere, broken-elsewhere, log, log-refused, log-cut-off, of these also NAME-git (in paths_folders.py)
         --these FILE                     the chains of this list, in JSON
         --list                           only name them
         --out FILE                       write down everything seen, as JSON
-        --random N [--seed S] [--turns]  N chains put together at random; an odd one is run again by its text; with --turns files become folders and back, and git stops with half a file there
+        --random N [--seed S] [--turns] [--elsewhere]  N chains put together at random; an odd one is run again by its text; with --turns files become folders and back, and git stops with half a file there; with --elsewhere something else works on the folders too
        --compare ONE OTHER              of two such files: where do the systems, or two versions of the script, differ?
 
 For measuring anew which chains there are (sh only, needs bash):
@@ -112,10 +112,23 @@ class Place(Home):
                 for d in reversed(os.environ['PATH'].split(':')):
                     if d.startswith(('/usr', '/bin')) and os.path.isdir(d):
                         for f in os.listdir(d):
-                            if not f.startswith('git') and not (bare / f).exists():
+                            if not f.startswith('git') and not os.path.lexists(bare / f):   # a link may lead nowhere
                                 (bare / f).symlink_to(os.path.join(d, f))
             e['PATH'] = f'{WORK / "bin"}:{bare}'
         return e
+
+
+def still_true(said, then):
+    """Does status say the same, or only more exactly now whose a file is? One of the person's own, whose name the author has brought, or an edit beside a new version: the
+    host is asked about it by the next check, and until then it is only said that it is not as in the version."""
+    unasked, edited = (rf'In [^|]*? these files are not as {x}: (.*?)\. {y}[^|]*' for x, y in (('in the installed version', 'The next check brings'), ('the author has them, edited or damaged', 'They stay')))
+    if said == then or not re.search(unasked, said):
+        return said == then
+    named = lambda x, t: {(m[0].split(' these files')[0].strip(), f) for m in re.finditer(x, t) for f in m[1].split(', ')}
+    if not named(edited, said) <= named(edited, then) or named(unasked, said) | named(edited, said) != named(unasked, then) | named(edited, then):
+        return False
+    plain = lambda t: [x.strip() for x in re.sub(f'{unasked}|{edited}', '', t).split('|') if x.strip()]
+    return plain(said) == plain(then)
 
 
 def measured():
@@ -306,6 +319,7 @@ class Case:
     def withdrawn(self):
         """main is set back by force to the commit before"""
         self.back = self.versions.pop()
+        self.taken_back = getattr(self, 'taken_back', set()) | {self.back[0]}
         c, files, _ = self.versions[-1]
         self.versions[-1] = c, files, world.now()   # it is there anew, and waits anew
         self.noted.pop(c, None)
@@ -690,13 +704,13 @@ class Case:
 
     def killed_in_git(self, at=None):
         """git comes to the tool, the last of the files, and stops at a filter; then the program is killed with all that it has started. at: to this file, and half of it is written"""
-        here, attributes = WORK / f'here{Home.count}', self.main / '.git/info/attributes'
-        self.git('config', 'filter.stop.smudge', f"sh -c 'touch {here.as_posix()}; sleep 20'")
+        here, attributes, persons = WORK / f'here{Home.count}', self.main / '.git/info/attributes', WORK / f'gitconfig{Home.count}'
+        persons.write_text(f'[filter "stop"]\n\tsmudge = "sh -c \'touch {here.as_posix()}; sleep 20\'"\n', newline='\n')   # one of the clone's own the program does not start
         attributes.parent.mkdir(exist_ok=True)
         attributes.write_text(f'{at or "tool.sh"} filter=stop\n')
         world.later(2.1)
         self.h.edit(day='2000-01-01')
-        p = subprocess.Popen(self.h.cmd('run', 'demo'), env=self.h.env(), cwd=WORK, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **({} if WINDOWS else {'start_new_session': True}))
+        p = subprocess.Popen(self.h.cmd('run', 'demo'), env={**self.h.env(), 'GIT_CONFIG_GLOBAL': str(persons)}, cwd=WORK, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **({} if WINDOWS else {'start_new_session': True}))
         while not here.exists() and p.poll() is None:
             time.sleep(.1)
         if p.poll() is not None:
@@ -707,7 +721,7 @@ class Case:
             os.killpg(p.pid, signal.SIGKILL)
         p.wait()
         time.sleep(.5)
-        self.git('config', '--remove-section', 'filter.stop')
+        persons.unlink()
         if at and here.exists():   # git asks the filter first and opens the file then
             text = data(self.versions[-1][1][at])
             (self.main / at).parent.mkdir(exist_ok=True)
@@ -963,6 +977,7 @@ class Case:
             self.unnoted |= nowhere
         new = set(there) - self.seen_away
         for d in gone:
+            last = [where for _, where in self.note_in(d) if where.exists()][-1:]
             for names, where in self.note_in(d):
                 if not where.exists() and not (asked_for and self.cleared):   # the daily run takes such an entry out
                     self.note(f'{name}: the note names what is not there: {names}')
@@ -977,7 +992,8 @@ class Case:
                         self.note(f'{name}: was moved away without need: {needless}')
                 if asked_for and any(p.is_relative_to(where) for p in new) and str(where) not in raw.replace('\\\\?\\', ''):
                     self.note(f'{name}: the answer does not say where to what was there has been moved')
-                if told and status is not None and where.exists() and self.h.state() and str(where) not in status.replace('\\\\?\\', ''):
+                if (told and status is not None and where.exists() and self.h.state() and str(where) not in status.replace('\\\\?\\', '')
+                        and not (where not in last and 'What was moved before that: ' in status)):   # of several it tells the last one, and where the others stand
                     self.note(f'{name}: `status` does not say where the files are that were moved')
             if (d / NOTE).is_file() and not self.note_in(d):
                 self.note(f'{name}: there is a note, and it names nothing')
@@ -1047,7 +1063,7 @@ class Case:
     def judge(self, name, before, at, old, away, asked, after, said, code, status):
         now = self.h.state()
         row = dict(step=name, at=getattr(self, 'at', 0), said=said, code=code, status=status, copies=[])
-        fine = 'up to date' in status
+        fine = re.search('up to date;|not all its files are as in the latest version', status)   # nothing is waited for; which files are another matter
         ripe = self.ripe(name)
         for c in self.copies:
             b, a, was = before[c], after[c], at[c]
@@ -1189,7 +1205,7 @@ class Case:
         self.h.do('status')
         if before != {c: self.tree(c) for c in self.copies}:
             self.note('the next day changes the folder although nothing has happened')
-        elif same(self.clean(self.h.out)) != same(said):
+        elif not still_true(same(said), same(self.clean(self.h.out))):
             self.note(f'the next day says something else: {said} >> {self.clean(self.h.out)}')
         for c, kind in self.copies.items():
             if kind == 'clone' and c.exists():
@@ -1214,7 +1230,9 @@ class Case:
                 b, newest = self.base(c), self.versions[-1]
                 left = list(self.edits(c, self.tree(c), self.had(c, b) if b == newest[0] else {k: data(v) for k, v in self.all[b].items()})) if b else ['all']
                 extra = [k for k in self.tree(c) if b and k not in self.all[b]]
-                if self.all.get(b) != newest[1] or left or 'up to date' not in out:
+                if kind == 'clone' and b in getattr(self, 'taken_back', ()) and not left and 'git has a later version than the installed one' in out:   # a clone never goes back, and that is said
+                    continue
+                if self.all.get(b) != newest[1] or left or 'up to date;' not in out:
                     self.note(f'once all is taken back, the next day should have brought version {self.number(newest[0])} but it is {self.number(b)}, {left}; {out}')
                 elif extra:
                     self.leftover = extra
@@ -1579,7 +1597,7 @@ def main():
     if part or these:
         chains = json.load(open(part or these, encoding='utf-8'))
     elif by_chance:
-        chains = (paths_folders.at_random_with_turns if '--turns' in args else paths_folders.at_random)(by_chance, seed)
+        chains = paths_folders.at_random_with_turns(by_chance, seed) if '--turns' in args else paths_folders.at_random(by_chance, seed, '--elsewhere' in args)
     else:
         chains = whole + [c for c in named(group, all_, paths_folders) if c not in whole and (not words or any(w in c for w in words if w not in whole))]
     if '--list' in args:
@@ -1600,6 +1618,8 @@ def main():
             print(('odd   ' if r['odd'] else 'ok    ') + r['chain'] + (f' ({r["changes"]} places)' if 'changes' in r else '') + ''.join('\n      ' + o for o in r['odd']) + (f'\n      (always answered: {r["never"]})' if r.get('never') else ''))
         print(f'chains: {len(rows)} of {len(chains)}, odd: {sum(bool(r["odd"]) for r in rows)}, {time.time() - began:.0f} s')
     test.clean()
+    if len(rows) < len(chains):   # a part of them broke off: what it said stands above
+        sys.exit(1)
 
 
 def run_all(chains, n, lines):

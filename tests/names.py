@@ -14,6 +14,7 @@ takes an apostrophe inside double quotes for the beginning of a string, so what 
 
 The sh of macOS, bash 3.2, takes the ) of a pattern of case for the end of $( ), unless the pattern has its opening bracket too. unopened finds those.
 Its awk takes no comparison in a print but between brackets, for there a > is where to print to. compared finds those.
+And every awk takes a ++ between two names for the first one's: print n ++i is n++ i. joined finds those.
 
 wide finds the lines that are too long to be read.
 
@@ -89,6 +90,7 @@ talk name_left left_out
 talk one_enabled skill
 what_it_has author_ever from in
 what_it_has fits_better best
+what_it_has from_gh its_base
 what_it_has proved from
 what_it_has try best lists
 """
@@ -102,6 +104,8 @@ enable_it first_look dir not_sure
 enable_it learn dir
 enable_it settle dir
 find_given moved ranked
+first_look strayed edit in_use
+first_look what_it_has edit
 go_on_all finish did mixed
 go_on_all mend did mixed
 goes_over lets_go over
@@ -118,13 +122,15 @@ search read_ahead maybe
 set_source row rows
 settle prepare had
 several_picked where_else wanted
+strayed never_had edits_here
 survey yields gives
 talk everyone picked
 targets copies_beside copies notes
 to_choose_from enabled_from_here names
-what_it_has fits_better fits
+what_it_has fits_better fits its
+what_it_has names_of its
 what_it_has spans spans
-what_it_has try fits try
+what_it_has try fits its try
 """
 # A fault that has not been mended yet (the critics' A-3): may be found or not, and goes from here with its mend.
 KNOWN = 'set_source find_sources found', 'sort_unclear look_again found'
@@ -360,6 +366,14 @@ def compared(text):
                     break
 
 
+def joined(text):
+    for start, end in read(text)[3]:
+        awk = re.sub(r'"(?:[^"\\]|\\.)*"', lambda m: '"' * len(m[0]), text[start:end])
+        for m in re.finditer(r'[\w\])] +\+\+[A-Za-z_]', awk):
+            n = text.count('\n', 0, start + m.start()) + 1
+            yield f'line {n}: {text.split(chr(10))[n - 1].strip()[:120]}'
+
+
 def wide(text):
     """Lines of more letters than that. A text to people is one line, however long: it is known by four plain words in a row. A comment is none, it
     belongs above the line."""
@@ -439,5 +453,5 @@ if __name__ == '__main__':
     import sys
     for script in sys.argv[1:]:
         text = open(script, encoding='utf-8').read()
-        sh = [] if script.endswith('.ps1') else [*unmeant(overwritten(text), NAMES), *unmeant(rewritten(text), FILES), *kept(text), *unopened(text), *compared(text)]
+        sh = [] if script.endswith('.ps1') else [*unmeant(overwritten(text), NAMES), *unmeant(rewritten(text), FILES), *kept(text), *unopened(text), *compared(text), *joined(text)]
         print('\n'.join([*(hidden(text) if script.endswith('.ps1') else sh), *wide(text), *past(text)]))
