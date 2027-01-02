@@ -1416,6 +1416,29 @@ def to_another_disk():
             h.daily()
             check('killed when all has gone: ours comes, and the note names one place', h.has(AGENTS, ours) and h.note(AGENTS).count('is now in') == 1 and h.noted(AGENTS, *files) and [x.name for x in d.parent.iterdir()] == ['demo'], (h.do('status'), h.note(AGENTS)))
 
+        # What has been copied cannot be deleted.
+        h, d = laid()
+        by, stays = d.parent / f'.{NAME}.demo', [('many/5', '(DE)'), ('many', '(DC)')] if WINDOWS else []
+        for f, right in stays:
+            subprocess.run(['icacls', str(d / f), '/deny', f'*S-1-1-0:{right}'], check=True, capture_output=True)
+        if not WINDOWS:
+            bare = h.path('an-rm-that-cannot')
+            bare.mkdir()
+            (bare / 'rm').write_text('#!/bin/sh\nfor x; do case $x in */gone) exit 1 ;; esac; done\nexec /bin/rm "$@"\n')
+            (bare / 'rm').chmod(0o755)
+            h.also = {'PATH': f'{bare}:{WORK / "bin"}:{PATH}'}
+        h.do('install', PAGE, 'universal')
+        cannot = f'.{NAME}.demo cannot be deleted; nothing in it is needed any more'
+        check('what has been copied cannot be deleted: ours comes all the same, and it is said what is left and where the copy is', h.code == 1 and h.has(AGENTS, {**ours, 'login.txt': None}) and (by / 'gone').is_dir()
+              and cannot in h.out and f'Now in {copy_of(h)}' in h.out and 'What lies there now stays' not in h.out, (h.out, list(by.iterdir())))
+        h.daily()
+        check('the next start tries it again and copies nothing anew', h.has(AGENTS, ours) and cannot in h.do('status') and len(list(h.away.glob('*/agents-skills-demo'))) == 1 and h.note(AGENTS).count('is now in') == 1, (h.out, h.note(AGENTS)))
+        for f, _ in reversed(stays):
+            subprocess.run(['icacls', str(by / 'gone' / f), '/remove:d', '*S-1-1-0'], check=True, capture_output=True)
+        h.also = {}
+        h.daily()
+        check('and when it can be deleted, nothing of it is left', h.has(AGENTS, ours) and [x.name for x in d.parent.iterdir()] == ['demo'] and 'up to date' in h.do('status') and 'cannot be deleted' not in h.out, (h.out, list(d.parent.iterdir())))
+
         # Nothing can be written beside the place any more.
         if not WINDOWS and os.geteuid():
             h, d = laid()

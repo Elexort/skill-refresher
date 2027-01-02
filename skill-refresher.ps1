@@ -2771,14 +2771,14 @@ function Send-Away($From, $To) {   # whole, or not at all: then it throws
         try { Move-Folder $From $To } catch {
             if ([IO.Path]::GetPathRoot($From) -eq [IO.Path]::GetPathRoot($To) -and $_.Exception.GetBaseException().HResult -ne 0x80070011) { throw }
             # To another disk: it is copied, the copy is held against what is there, and only then that is deleted. A folder that goes as a whole
-            # first gets another name: if this start is killed while it is being deleted, the half of it must not pass for what was there.
-            $gone = if ($From -like "*\.$Name.*\old") { $From -replace 'old$', 'gone' } else { $From }
+            # only gets another name here, and Resume-Switch deletes it: if that is broken off or cannot be done, the half of it must not pass for
+            # what was there.
+            $whole = $From -like "*\.$Name.*\old"
             try {
                 Copy-Folder $From $To; if (-not (Test-Copied $From $To)) { throw 'the copy is not the same' }
-                if ($gone -ne $From) { Move-Folder $From $gone }
+                if ($whole) { Move-Folder $From ($From -replace 'old$', 'gone') }
             } catch { $why = $_; Remove-Folder $To; throw $why }
-            try { Invoke-Patiently { Remove-Folder $gone } }
-            catch { $why = $_; if ($gone -ne $From) { Move-Folder $gone $From }; throw $why }   # said, as of what cannot be moved
+            if (-not $whole) { Invoke-Patiently { Remove-Folder $From } }
         }
     }
     # the system clears by the last use: what is old already would be gone tomorrow
@@ -2928,7 +2928,7 @@ function Resume-Switch($Folder) {   # what is left of that; no host is asked. Se
     $G.HasCome = $false; $by = Get-Beside $Folder; if (-not (Test-There $by)) { return '' }
     Suspend-Break
     try {
-        Remove-Plans "$by\part"; Remove-Folder "$by\part"; try { Remove-Folder "$by\gone" } catch { }
+        Remove-Plans "$by\part"; Remove-Folder "$by\part"
         $new = Test-Folder "$by\new"; $full = Test-Filled $Folder
         # where the note goes: into what is or will be in the place, else beside ours in another program
         $at = "$(@($X.dir | Where-Object { $_.Was -eq 'ok' } | ForEach-Object { $_.Path })[0])"
@@ -2946,11 +2946,13 @@ function Resume-Switch($Folder) {   # what is left of that; no host is asked. Se
                 return "$why$(if ($kept) { "; $kept" })"
             }
         }
+        try { Invoke-Patiently { Remove-Folder "$by\gone" } } catch { }
         if ($new -and -not $full) {   # else somebody has put something there since, and it is theirs
             if (Test-Folder $Folder) { Write-Note "$by\new" '' '' $by $Folder; [IO.File]::Delete("$Folder\$NoteName"); [IO.Directory]::Delete($Folder) }
             Move-Folder "$by\new" $Folder; $G.HasCome = $true
         }
-        $kept = Clear-Beside $by $at; if ($kept) { " $kept" } else { '' }
+        $kept = Clear-Beside $by $at; if ($kept) { return " $kept" }
+        if (Test-There "$by\gone") { " $(Get-Short $by) cannot be deleted; nothing in it is needed any more" } else { '' }
     } catch { " cannot write there: $(Get-Said $_)" } finally { Resume-Break }
 }
 # ours is not needed any more, and nothing else goes. A start that was killed may have moved a part already, and the note in ours alone says

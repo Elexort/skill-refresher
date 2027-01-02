@@ -2614,15 +2614,13 @@ send_away() {   # send_away THING PLACE: whole, or not at all. far: to another d
     fi 2> "$T/said"
     said=$(head -n 1 "$T/said"); said=${said##*: }; return 1   # what lies there now stays: nobody can tell whether mv has copied after all, and begun to delete
 }
-# copy_away THING PLACE: it is copied, the copy is held against what is there, and only then that is deleted. A folder that goes as a whole first gets another
-# name: if this start is killed while it is being deleted, the half of it must not pass for what was there
+# copy_away THING PLACE: it is copied, the copy is held against what is there, and only then that is deleted. A folder that goes as a whole only gets another
+# name here, and go_on deletes it: if that is broken off or cannot be done, the half of it must not pass for what was there
 copy_away() {
     cp -RPp "$1" "$2"
     if copied "$1" "$2"; then
-        going=$1
-        case $1 in */".$NAME."*/old) going=${1%old}gone; mv "$1" "$going" || { clear_away "$2" 2>/dev/null; return 1; } ;; esac
-        clear_away "$going"; there "$going" || return 0
-        [ "$going" = "$1" ] || mv "$going" "$1"; return 1   # not all of it can be deleted: that is said, as of what cannot be moved
+        case $1 in */".$NAME."*/old) mv "$1" "${1%old}gone" && return 0; clear_away "$2" 2>/dev/null; return 1 ;; esac
+        clear_away "$1"; ! there "$1"; return $?
     fi
     echo "the copy is not the same" >&2; clear_away "$2" 2>/dev/null; return 1
 }
@@ -2754,7 +2752,7 @@ exchange() {   # exchange FOLDER [PLAN]: ours comes in the place of what is ther
 }
 go_on() {   # go_on FOLDER: what is left of an exchange; no host is asked. Sets came, if ours has come there. 1: says why not
     by=$(beside "$1") why= again= came=; there "$by" || return 0
-    hold; drop_plans "$by/part"; rm -rf "${by:?}/part" 2>/dev/null; [ ! -d "$by/gone" ] || clear_away "$by/gone" 2>/dev/null
+    hold; drop_plans "$by/part"; rm -rf "${by:?}/part" 2>/dev/null
     was_full=; ! filled "$1" || was_full=1   # looked at once: if somebody fills the place while the former folder is on its way, ours waits, and the note in it
     at=$(ok_ones | first_line)   # where the note goes: into what is or will be in the place, else beside ours in another program
     if [ -n "$was_full" ] && [ -d "$1" ] && [ ! -L "$1" ]; then at=$1; elif [ -d "$by/new" ] && [ -z "$was_full" ]; then at=$by/new; fi
@@ -2769,6 +2767,7 @@ go_on() {   # go_on FOLDER: what is left of an exchange; no host is asked. Sets 
             clear_beside "$back"; release; return 1
         fi
     fi
+    ! there "$by/gone" || clear_away "$by/gone" 2>/dev/null
     if [ -d "$by/new" ] && [ -z "$was_full" ]; then   # else somebody has put something there since, and it is theirs
         [ ! -d "$1" ] || { write_note "$by/new" "" "$by" "$1" && rm -f "${1:?}/${NOTE:?}" && rmdir "$1"; } 2>/dev/null
         { ! there "$1" && mv "$by/new" "$1"; } 2>/dev/null || { why="cannot write there" again=" "; release; return 1; }
@@ -2776,6 +2775,7 @@ go_on() {   # go_on FOLDER: what is left of an exchange; no host is asked. Sets 
     fi
     clear_beside "$at" || { release; return 1; }
     release
+    ! there "$by/gone" || { why="$(short "$by") cannot be deleted; nothing in it is needed any more" again=" "; return 1; }
 }
 # clear_beside FOLDER: ours in $by is not needed any more. A start that was killed may have moved a part already, and the note in ours alone
 # says to where: FOLDER has to say it before ours goes. 1: it cannot, so ours stays; says so in why
@@ -4118,13 +4118,12 @@ texts_of_it() {
         [ ! -f "$ROOT/$skill/SKILL.md" ] || return 0
         text_at=$(noted "$skill" version_at) text_in=$(noted "$skill" path)
         [ -n "$text_at" ] || [ "$(noted "$skill" seen)" != 0 ] || text_at=$(noted "$skill" waiting_at) text_in=$(noted "$skill" there)
-        [ -n "$text_at" ] || return 0
     fi
     while read -r was _ d; do
         ! is "$was" "$HOLDS" || ! cp "$d/SKILL.md" "$T/skill.md.$text_no" 2>/dev/null || text_no=$((text_no + 1))
     done < "$T/dir"
     # with a copy from there the latest one may have to wait
-    [ $text_no -gt 0 ] || [ -s "$T/skill.md" ] || web "$T/skill.md" "$(raw "$text_at" "${text_in:+$text_in/}SKILL.md")" ||
+    [ $text_no -gt 0 ] || [ -s "$T/skill.md" ] || [ -z "$text_at" ] || web "$T/skill.md" "$(raw "$text_at" "${text_in:+$text_in/}SKILL.md")" ||
         { [ "$code" = 404 ] && : > "$T/skill.md"; } || return 2
 }
 # for the answer: whose are the copies that give way, as far as it is written down here? Into $T/before "whose<TAB>folder<TAB>words", and of
