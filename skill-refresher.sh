@@ -2270,7 +2270,7 @@ place() {
     done < "$2" 2>/dev/null
     [ -z "$full" ] && { cat "$2" && echo end; } >> "$todo" 2>/dev/null && [ "$(tail -n 1 "$todo")" = end ] ||
         { plan_over "$1" "${todo##*.}"; rmdir "$1" 2>/dev/null; return 1; }
-    : > "$T/damaged"; carry_out "$1"
+    carry_out "$1"
 }
 drop_plans() {   # drop_plans [FOLDER]: what is to be done there, or anywhere, is not to be done any more
     for one_plan in "$S"/plan.*; do
@@ -2301,12 +2301,12 @@ can() {   # can FOLDER FILE: may anything be put there, or taken away? Says why 
     [ -w "$q" ] || chmod u+w "$q" 2>/dev/null
     [ -w "$q" ] || { why="cannot write to $(short "$q")"; return 1; }
 }
-# finish FOLDER: does what our list for it says, as far as it is not done; no host is asked. Without the last line nothing had begun. Sets incomplete, if that
-# could not be all: a file had been damaged on its way. none: so nothing at all was done
+# finish FOLDER: does what our list for it says, as far as it is not done; no host is asked. Without the last line nothing had begun. Sets incomplete, if a file
+# had been damaged on its way: some, if the rest was done, none, if nothing was
 finish() {
     why= incomplete=
     if ! planned "$1"; then [ -d "$1/.$NAME" ] || return 0
-    elif begun_there; then only_ours; carry_out "$1"; return
+    elif begun_there; then only_ours; carry_out "$1" later; return
     else plan_over "$1" "${todo##*.}"; fi
     clear_stages "$1"; rmdir "${1:?}" 2>/dev/null; return 0
 }
@@ -2327,14 +2327,16 @@ only_ours() {
         [ ! -L "$stage/$k" ] && grep -qxF "$k $hash" "$T/is" || { ! there "$stage/$k" || echo "$k" >> "$T/damaged"; rm -rf "${stage:?}/$k"; }
     done < "$T/pieces" 2>/dev/null
 }
-carry_out() {   # carry_out FOLDER: what the list in $todo says. What is not in $stage any more is in its place already, or was not whole. 1: says why not
+# carry_out FOLDER [later]: what the list in $todo says. later: at a later start than the one that made it, so what is not in $stage any more is in its place
+# already, or was not whole. Else something has taken it away. 1: says why not
+carry_out() {
     hold   # these are moments: let them pass even if the machine is shutting down
     # the number of its line goes before each: one with a name that may not be used does not count
     sed '1d; $d' "$todo" | awk '{ print NR, $0 }' | only_fit 3 > "$T/to_place"
-    known_files; some_in= incomplete=; while read -r k what hash file; do case $what in
+    known_files; some_in= incomplete= taken=; [ -z "$2" ] || while read -r k what hash file; do case $what in
         put*) [ -f "$stage/$k" ] || if same "$1/$file" $hash; then some_in=1
             # What is in its place may have been edited since; nothing, what the author had before, or nothing but zeros, is not the new one.
-            elif grep -qx "$k" "$T/damaged" || ! there "$1/$file" || authors "$1" "$file"; then incomplete=1; else some_in=1; fi ;;
+            elif grep -qx "$k" "$T/damaged" || ! there "$1/$file" || authors "$1" "$file"; then incomplete=some; else some_in=1; fi ;;
         drop|away) there "$1/$file" || some_in=1 ;;
     esac; done < "$T/to_place" 2>/dev/null
     # As long as nothing is in its place the folder is as it was, and stays so. Else the rest comes too, and what is lacking once a host answers.
@@ -2348,7 +2350,7 @@ carry_out() {   # carry_out FOLDER: what the list in $todo says. What is not in 
             run) chmod +x "$q" ;;
             drop|away) [ $what = away ] || { same "$q" $hash && rm -f "${q:?}"; } || continue   # it may have been edited since
                 while [ "$file" != "${file%/*}" ]; do file=${file%/*}; rmdir "${1:?}/${file:?}" 2>/dev/null || break; done ;;
-            put*) [ -f "$stage/$k" ] || continue
+            put*) [ -f "$stage/$k" ] || { [ -n "$2" ] || taken=$file; continue; }
                 why="cannot replace $(shown "$file")" again=" "
                 [ -z "$(theirs "$1" "$file")" ] || break   # it has been edited while others were on their way: it moves at the next start
                 # What still stands in the way is the author's.
@@ -2358,6 +2360,8 @@ carry_out() {   # carry_out FOLDER: what the list in $todo says. What is not in 
                 why= again= ;;
         esac
     done < "$T/to_place" 2>/dev/null
+    [ -n "$why" ] || [ -z "$taken" ] ||
+        why="something took $(shown "$taken") away while it was being put there, perhaps a program against viruses" again=" "
     [ -n "$why" ] || plan_over "$1" "${todo##*.}"
     release
     [ -z "$why" ]
@@ -2524,7 +2528,8 @@ exchange() {   # exchange FOLDER [PLAN]: ours comes in the place of what is ther
     if [ ! -L "$1" ] && [ -e "$1/.git" ]; then ! unsent "$1" || return 1; fi
     why="cannot write there" again=" "
     mkdir "$by" 2>/dev/null || return 1
-    if [ -n "$2" ]; then { place "$by/part" "$2" && mv "$by/part" "$by/new"; } 2>/dev/null || { rm -rf "${by:?}" 2>/dev/null; return 1; }; fi
+    if [ -n "$2" ]; then { place "$by/part" "$2" && mv "$by/part" "$by/new"; } 2>/dev/null || {
+        drop_plans "$by/part"; rm -rf "${by:?}" 2>/dev/null; return 1; }; fi
     hold
     if mv "$1" "$by/old" 2>/dev/null; then go_on "$1"
     else
@@ -2594,7 +2599,9 @@ go_on_all() {   # whatever was broken off comes to its end; no host is asked. Wh
                     former=; [ ! -f "$d/.$NAME/plan" ] || former=1   # what version 0.8.1 or one before it has left is not gone on with, but begun anew
                     finish "$d" && {
                         [ "$incomplete" != none ] || came=
-                        [ -z "$former" ] || { echo "$d" >> "$T/mixed"; [ -f "$d/SKILL.md" ] || was=add with=-; }
+                        [ -z "$former" ] || echo "$d" >> "$T/mixed"
+                        # Without its SKILL.md it would pass for one whose owner has deleted the skill: it is still to be put there.
+                        [ -z "$former" ] && [ "$incomplete" != some ] || [ -f "$d/SKILL.md" ] || was=add with=- came=
                     }
                 fi ;;
         esac || { came=; note "$(echo "$d" | whole): $why." >> "$T/stuck"; }
@@ -2667,11 +2674,23 @@ what_it_starts() {
     stopped_by=$(sed -n 's/^=//p' "$T/starts.off" | first_line)
     [ -z "$stopped_by" ] || stopped_by="its own git settings name a program that git could not be kept from starting, $(shown "$stopped_by"), so it is left as it is; without that setting it would be updated"
     # A file of the skill among its settings: what a version brings there would hold in the middle of the checkout already.
-    [ -n "$stopped_by" ] || {
-        sed -n -e 's/^local include//p' -e 's/^worktree include//p' "$T/starts.set" | tr '\001' '\t' | cut -f2 | while IFS= read -r taken_in; do
-            case $taken_in in "~/"*) taken_in=$HOME/${taken_in#"~/"} ;; /*) ;; "~"*|*..*) echo "$taken_in"; continue ;; *) continue ;; esac
-            case $(real_path "$taken_in") in "$(real_path "$in")"/.git/*) ;; "$(real_path "$in")"/*) echo "$taken_in" ;; esac
-        done > "$T/starts.may"
+    [ -n "$stopped_by" ] || ! grep -q -i -e '^local include' -e '^worktree include' "$T/starts.set" || {
+        for whose in local worktree; do just_git config --$whose --includes --show-origin -z --get-regexp '^include(if\..*)?\.path$'; done |
+            tr '\n\0' '\001\n' > "$T/starts.from"
+        [ -s "$T/starts.from" ] || printf 'file:/\n\001%s\n' "$in/include.path" > "$T/starts.from"   # a git before 2.8 does not say where it stands
+        while IFS= read -r its_origin && IFS= read -r taken_in; do
+            taken_in=${taken_in#*"$(printf '\001')"} its_origin=${its_origin#file:}
+            case $its_origin in /*) ;; *) its_origin=$in/$its_origin ;; esac
+            case $taken_in in
+                "~/"*) leads_to=$HOME/${taken_in#"~/"} ;;
+                "~"*) leads_to= ;;   # the home folder of somebody else
+                /*) leads_to=$taken_in ;;
+                *) leads_to=$(dirname "$its_origin")/$taken_in ;;   # it counts from the file that says it
+            esac
+            [ -z "$leads_to" ] || leads_to=$(real_path "$leads_to")
+            case $leads_to in ''|*/../*) ;; "$(real_path "$in")"/.git/*) continue ;; "$(real_path "$in")"/*) ;; *) continue ;; esac
+            echo "$taken_in"
+        done < "$T/starts.from" > "$T/starts.may"
         stopped_by=$(first_line < "$T/starts.may")
         [ -z "$stopped_by" ] || stopped_by="its own git settings take in a file that a new version may change, $(shown "$stopped_by"), so it is left as it is; without that setting it would be updated"
     }
@@ -4336,7 +4355,8 @@ disable_it() {
     [ -z "$quiet" ] || { go_on_all; tell_later; ! was_done "$1" || finished=1; all_told "$1"
         while IFS= read -r line; do say "$1: $line"; done < "$T/stuck"   # else somebody may be putting files there
         while IFS= read -r d; do
-            say "$1: an update was broken off in $(short "$d"), so some of its files may be of another version, or not there. To have all of one version, enable its updates once more, or install it anew."
+            if [ -f "$d/SKILL.md" ]; then say "$1: an update was broken off in $(short "$d"), so some of its files may be of another version, or not there. To have all of one version, enable its updates once more, or install it anew."
+            else say "$1: what was being done in $(short "$d") was broken off, and its SKILL.md is not there, so no program sees the skill. To have it there, look whether anything of yours is in that folder, delete it, and install the skill anew."; fi
         done < "$T/mixed"
         folders_of "$T/dir" | while IFS= read -r d; do [ ! -e "$d/.git" ] || [ -z "$(begun_at "$d")" ] ||
             say "$1: some of the files in $(short "$d") may be of the new version already. To have all of one version, enable the updates once more when nothing is in the way any longer, or see what git status says there."
@@ -4346,7 +4366,7 @@ disable_it() {
     nowhere="It is in none of its folders any more."
     [ ! -s "$T/dir" ] || grep -qv '^add ' "$T/part" || nowhere="It had not been installed yet."; [ $was_known = 0 ] || nowhere=
     folders_of "$T/part" > "$T/names_there"; while IFS= read -r d; do [ ! -f "$d/SKILL.md" ] || nowhere=; done < "$T/names_there"
-    [ -z "$quiet" ] || [ ! -s "$T/mixed" ] || nowhere=
+    [ -z "$quiet" ] || [ ! -s "$T/mixed" ] || [ -z "$nowhere" ] || nowhere="What is there of it is not whole."
     # Not if another start has finished this meanwhile: somebody may have enabled it anew by now.
     [ -f "$S/state" ] || { [ -z "$quiet" ] && [ ! -f "$S/leaving" ]; } || unschedule "$1"
     # Where another start is still at work that one does the rest.

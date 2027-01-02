@@ -8346,6 +8346,20 @@ def only_what_we_have_written_ourselves():
                 h.daily()
                 check('as soon as a host answers it is whole', h.has(AGENTS, {**now, 'gone.txt': None}) and 'up to date' in h.do('status') and not h.moved(), (h.out, h.moved()))
 
+    # SKILL.md comes last, so it is the likeliest to be lacking.
+    for how in 'run', 'install', 'disable':
+        h = Home()
+        world.repo('maker/skills', under('skills/demo', now), age=50)
+        h.do('install', PAGE, 'universal')
+        broken_off(h, AGENTS, {}, now, ['a.txt'], installing=True)
+        h.put(AGENTS, {f'.{NAME}/{NUMBER[AGENTS]}/4': ''})
+        {'run': h.daily, 'install': lambda: h.do('install', PAGE, 'universal'), 'disable': lambda: h.do('disable', 'demo')}[how]()
+        if how == 'disable':
+            check('an installation without its SKILL.md: disable says what to do', 'demo: what was being done in ~' in h.out and h.out.endswith('are disabled. What is there of it is not whole.\n'), h.out)
+            shutil.rmtree(h.path(AGENTS, 'demo'))
+            h.do('install', PAGE, 'universal')
+        check(f'and it is made whole, {how}', h.has(AGENTS, {**now, 'gone.txt': None, f'.{NAME}': None}) and 'up to date' in h.do('status') and not h.moved(), (h.out, h.moved(), h.state()))
+
     h = on()
     h.do('enable', PAGE)
     broken_off(h, AGENTS, before, now, ['gone.txt', 'a.txt'])
@@ -8364,6 +8378,62 @@ def only_what_we_have_written_ourselves():
     h.put(AGENTS, {NOTE: 'mine'})
     h.daily()
     check('a name that leads out of the folder, or is ours, is not used from there either', h.path(AGENTS, 'kept.txt').read_text() == 'mine' and h.state()['dir'][0].startswith('ok '), (h.out, h.state()))
+
+
+class Guard(threading.Thread):
+    """As a program against viruses does: a file of this text that lies in the working folder of the skill is taken away at once."""
+    def __init__(self, folder, text):
+        super().__init__(daemon=True)
+        self.folder, self.text, self.took, self.on = folder, text.encode(), 0, True
+        self.start()
+
+    def run(self):
+        while self.on:
+            try:
+                for f in self.folder.glob(f'.{NAME}/*/*'):
+                    if f.stat().st_size == len(self.text) and f.read_bytes() == self.text:
+                        f.unlink()
+                        self.took += 1
+            except OSError:
+                pass
+            time.sleep(0.001)
+
+    def leave(self):
+        self.on = False
+        self.join()
+        return self.took
+
+
+@scenario
+def something_takes_a_file_away():
+    bad = 'it looks like a bad one'
+    now = {'SKILL.md': md('demo', 'one', 'two'), 'a-tool.py': bad, **{f'd/{i:03}.txt': f'{i}' for i in range(100)}}
+    rest = {k: v for k, v in now.items() if v != bad}
+    said = 'something took a-tool.py away while it was being put there, perhaps a program against viruses'
+    for was in None, 'a former one':   # of that file: nothing, or the author's former one
+        h = Home()
+        if was is None:
+            world.repo('maker/skills', under('skills/demo', now), age=50)
+            guard = Guard(h.path(AGENTS, 'demo'), bad)
+            h.do('install', PAGE, 'universal')
+        else:
+            old = {**{k: f'{v}, formerly' for k, v in now.items()}, 'SKILL.md': md('demo', 'one'), 'a-tool.py': was}
+            r = world.repo('maker/skills', under('skills/demo', old), age=90)
+            h.put(AGENTS, old)
+            h.do('enable', PAGE)
+            r.push(under('skills/demo', now))
+            h.daily()
+            guard = Guard(h.path(AGENTS, 'demo'), bad)
+            h.daily(2.1)
+        took, out = guard.leave(), h.out
+        check(f'one file is taken away each time, in its place is {was}: the rest comes, and it is said', took and h.has(AGENTS, {**rest, 'a-tool.py': was}) and said in (out if was is None else h.do('status')), (took, out, h.do('status'), h.state()))
+        guard = Guard(h.path(AGENTS, 'demo'), bad)
+        h.daily()
+        h.daily()
+        took = guard.leave()
+        check('it is tried again each day, and the rest stays', took and h.has(AGENTS, rest) and said in h.do('status'), (took, h.do('status'), h.state()))
+        h.daily()
+        check('and when nothing takes it away any more it is whole', h.has(AGENTS, now) and 'up to date' in h.do('status') and not h.moved(), (h.do('status'), h.moved(), h.state()))
 
 
 @scenario
@@ -8398,7 +8468,7 @@ def left_by_an_earlier_version():
             if gone:
                 h.path(AGENTS, 'demo/SKILL.md').unlink()
             h.do(*how)
-            check(f'{how[0]} as the first command after that{", without a SKILL.md" if gone else ""}: it says that the skill may not be whole, and how to get it so', h.code == 0 and 'demo: an update was broken off in ~' in h.out
+            check(f'{how[0]} as the first command after that{", without a SKILL.md" if gone else ""}: it says that the skill may not be whole, and how to get it so', h.code == 0 and ('demo: what was being done in ~' if gone else 'demo: an update was broken off in ~') in h.out
                   and 'had not been installed yet' not in h.out and 'was finished' not in h.out and h.has(AGENTS, {f'.{NAME}': None, 'a.txt': 'a 2'}), (h.out, list(h.path(AGENTS).rglob('*'))))
     h, r = with_programs()
     h.do('enable', PAGE)
@@ -8500,7 +8570,9 @@ def git_starts_nothing_of_the_clones_own():
     h.also = {'GIT_CONFIG_GLOBAL': str(h.dir / '.gitconfig')}
     git('config', 'lfs.storage', h.dir.as_posix())
     git('config', 'include.path', 'more')   # a file of the clone's own, which no version can change
+    git('config', '--add', 'include.path', '../../shared')   # nor one beside it
     (clone / '.git/more').write_text('[filter "up"]\n\tclean = cat\n', newline='\n')
+    (clone.parent / 'shared').write_text('[filter "up"]\n\tclean = cat\n', newline='\n')
     r.push({'a.up': 'text 2\n'})
     later(h)
     check('nor does the clone say where such a filter writes', sees.is_file() and not sees.read_text().strip() and (clone / 'a.up').read_text() == 'text 2\n' and 'up to date' in h.do('status'), (sees.is_file() and sees.read_text(), (clone / 'a.up').read_text(), h.out, h.state()))
@@ -8529,6 +8601,7 @@ def git_starts_nothing_of_the_clones_own():
             'its own git settings name a program that git could not be kept from starting, "hook.a=b.command", so it is left as it is; without that setting it would be updated': lambda clone, git, kept: (clone / '.git/config').open('a', newline='\n').write('[hook "a=b"]\n\tcommand = true\n\tevent = post-checkout\n'),
             'its own git settings take in a file that a new version may change, ../.gitconfig, so it is left as it is; without that setting it would be updated': lambda clone, git, kept: git('config', 'include.path', '../.gitconfig')}
     if not WINDOWS:   # there a link needs a right that nobody has by default
+        sets['its own git settings take in a file that a new version may change, hooks/conf, so it is left as it is; without that setting it would be updated'] = lambda clone, git, kept: ((clone / '.git/hooks').mkdir(exist_ok=True), (clone / '.git/hooks/conf').symlink_to('../../.gitconfig'), git('config', 'include.path', 'hooks/conf'))
         sets['there is a link within its .git, FETCH_HEAD, and git would write into what it leads to, so it is left as it is; a new clone in its place would be updated'] = lambda clone, git, kept: ((clone / '.git/FETCH_HEAD').unlink(missing_ok=True), (clone / '.git/FETCH_HEAD').symlink_to(kept))
     for why, lay in sets.items():
         h, r, clone, git = clone_on(files={**V1, '.gitattributes': '* filter=lfs\n'} if 'lfs' in why else V1)

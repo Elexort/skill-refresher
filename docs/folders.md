@@ -153,6 +153,10 @@ update git takes back, to be made anew (`mend`, below): what was begun is finish
   lost, and goes after a day; what lies there without a number 0.8.1 or an earlier version has left, and goes at once (`clear_stages`).
   The state says that the folder is not finished, so its version is downloaded anew; if SKILL.md was on its way just then, the folder becomes one where
   the skill is still to be put (`add`), or it would pass for one whose owner has deleted the skill.
+- A file may also go from the working folder while we are at it: a program against viruses takes it away. Then the rest comes all the same, the reason names the
+  file, and the next check tries it again. Where a folder gives way as a whole, the former one stays until ours is whole.
+- After a state was lost a folder with an edited SKILL.md has as its base the version of then (`?BASE`). If that is an older one than the folder's, the next version
+  may move a file away that nobody has edited: it is the author's, of a version that nobody remembers.
 - `disable` asks no host, so there a folder may stay with files of two versions in these two cases (`mixed`): it says so, and how to have it whole.
 - **Whether a name may be used is said by `odd_names` alone** (`Test-OddName`), for a version's list and for whatever is read back from the
   disk: it leads out of the folder, or means our working folder, our note or `.git`, in whatever spelling the system takes for the same. Which spellings
@@ -207,7 +211,7 @@ version.
   `what_it_starts` asks which the clone's settings have. What the person has in their own settings for all repositories, Git LFS above all, goes on. A new call
   of git: see whether the command can start anything else (`diff` without `--name-only` starts `textconv` and `diff.external`; a merge its driver).
 - Some of it cannot be turned off: a name with a `=`; what the clone tells the person's Git LFS to start; a file of the skill that is among the clone's
-  settings (`include.path`), for what a version brings there holds in the middle of the checkout already; and a link within `.git`, for git writes through
+  settings (`include.path`, which counts from the file that says it), for what a version brings there holds in the middle of the checkout already; and a link within `.git`, for git writes through
   it. Then nothing is asked of that clone but its addresses, it is left as it is, and the reason says what it is (`starts.why`).
 - So a clone with a filter of its own, such as git-crypt, looks edited to the program wherever git has to compare: it is left as it is, and the reason
   names the filter (`by_filter`).

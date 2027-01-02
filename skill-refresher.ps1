@@ -2467,23 +2467,24 @@ function Complete-Broken($Folder) {
     $G.Incomplete = ''
     try {
         $planned = Get-Planned $Folder
-        if ($planned.Begun) { return Invoke-Plan $Folder $planned }
+        if ($planned.Begun) { return Invoke-Plan $Folder $planned -Later }
         if ($planned) { Remove-Plan $Folder $planned.Number } elseif (-not (Test-Folder "$Folder\.$Name")) { return '' }
         Clear-Stages $Folder; Remove-Empty $Folder; ''
     } catch { " cannot write there: $(Get-Said $_)" }
 }
-# What that list says. What is not in the working folder any more is in its place already, or was not whole: then $G.Incomplete is set, for that was not all.
-# none: so nothing at all was done. Returns why not
-function Invoke-Plan($Folder, $Planned) {
+# What that list says. Later: at a later start than the one that made it, so what is not in the working folder any more is in its place already, or was not
+# whole. Then $G.Incomplete is set: some, if the rest was done, none, if nothing was. Else something has taken it away. Returns why not
+function Invoke-Plan($Folder, $Planned, [switch]$Later) {
     $stage = "$Folder\.$Name\$($Planned.Number)"
     Suspend-Break
     try {
-        $n = 0; $someIn = $false; $G.Incomplete = ''; $known = Get-AuthorsFiles
+        $n = 0; $someIn = $false; $G.Incomplete = ''; $taken = ''; $known = Get-AuthorsFiles
         $todo = @(foreach ($line in $Planned.Lines) {
             $n++; $what, $hash, $file = $line -split ' ', 3; $from = "$stage\$n"; if (Test-OddName $file) { continue }; $to = Join-File $Folder $file
             if ($what -in 'drop', 'away') { if (-not (Test-There $to)) { $someIn = $true } }
             # one that is not what the list says is another one, or was not on the disk yet when the power went
             elseif (-not (Test-File $from) -or (Test-LinkAt $from) -or (Get-FileBlob $from) -ne $hash) {
+                if (-not $Later) { $taken = $file; continue }
                 # What is in its place may have been edited since; nothing, what the author had before, or nothing but zeros, is not the new one.
                 $isNot = (Test-There $from) -or -not (Test-There $to) -or (Test-Authors $Folder $file $known)
                 if ($isNot -and -not (Test-Same $to $hash)) { $G.Incomplete = 'some' } else { $someIn = $true }
@@ -2500,6 +2501,7 @@ function Invoke-Plan($Folder, $Planned) {
         if ($G.Incomplete) { $G.Mixed += $Folder } elseif ($Planned.Lines) { $G.Did += $Folder }
         foreach ($t in $todo) {
             $p = $t.To
+            if ($t.What -cmatch '^put' -and -not $Later -and -not (Test-File $t.From)) { $taken = $t.File; continue }
             if ($t.What -in 'drop', 'away') {
                 if ($t.What -eq 'drop') { if (-not (Test-Same $p $t.Hash)) { continue }; [IO.File]::Delete($p) }   # it may have been edited since
                 while (($p = [IO.Path]::GetDirectoryName($p)) -ne $Folder -and (Test-Folder $p) -and
@@ -2513,6 +2515,7 @@ function Invoke-Plan($Folder, $Planned) {
             [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($t.To))
             Remove-Folder $t.To; Move-Over $t.From $t.To
         }
+        if ($taken) { return " something took $(Get-Shown $taken) away while it was being put there, perhaps a program against viruses" }
         Remove-Plan $Folder $Planned.Number; ''
     } catch { " cannot write there: $(Get-Said $_)" } finally { Resume-Break }
 }
@@ -2710,7 +2713,9 @@ function Switch-Skill($Folder, $Plan, $Got) {   # ours comes in the place of wha
     if (Test-There $by) { return " cannot write there: $(Get-Short $by) is in the way" }
     try {
         [void][IO.Directory]::CreateDirectory($by)
-        if ($Plan) { $why = Set-Files "$by\part" $Plan $Got; if ($why) { Remove-Folder $by; return $why }; Move-Folder "$by\part" "$by\new" }
+        if ($Plan) {
+            $why = Set-Files "$by\part" $Plan $Got; if ($why) { Remove-Plans "$by\part"; Remove-Folder $by; return $why }; Move-Folder "$by\part" "$by\new"
+        }
     } catch { $why = " cannot write there: $(Get-Said $_)"; try { Remove-Folder $by } catch { }; return $why }
     Suspend-Break
     try {
@@ -2787,7 +2792,11 @@ function Resume-All {   # whatever was broken off comes to its end; no host is a
             $former = Test-File "$($d.Path)\.$Name\plan"   # what version 0.8.1 or one before it has left is not gone on with, but begun anew
             $why = Complete-Broken $d.Path
             if ($G.Incomplete -eq 'none') { $come = $false }
-            if ($former -and -not $why) { $G.Mixed += $d.Path; if (-not (Test-File "$($d.Path)\SKILL.md")) { $d.Was = 'add'; $d.With = '-' } }
+            if ($former -and -not $why) { $G.Mixed += $d.Path }
+            # Without its SKILL.md it would pass for one whose owner has deleted the skill: it is still to be put there.
+            if (-not $why -and ($former -or $G.Incomplete -eq 'some') -and -not (Test-File "$($d.Path)\SKILL.md")) {
+                $d.Was = 'add'; $d.With = '-'; $come = $false
+            }
         }
         # What a person changes there from now on is an edit of this version. If the state was lost nobody knows which it is.
         if ($why) { "$(Get-Unbroken $d.Path): $($why.TrimStart())." }
@@ -2827,7 +2836,7 @@ function Invoke-Git($Folder, $Arguments, [switch]$Breakable) {
 # is
 function Set-Starts($Clone) {
     if ($G.Starts -and $G.Starts.In -eq $Clone) { return }
-    $persons = @{}; $off = @{}; $filters = @(); $why = ''; $takesIn = @()
+    $persons = @{}; $off = @{}; $filters = @(); $why = ''; $takesIn = $false
     $asked = 'filter\..*\.(clean|smudge|process)|hook\..*|http\..*\.savecookies|include(if\..*)?\.path'
     $asked = "^($asked|lfs\.(storage|(extension|customtransfer)\..*|(.*\.)?standalonetransferagent))$"
     foreach ($whose in 'system', 'global', 'local', 'worktree') {
@@ -2836,7 +2845,7 @@ function Set-Starts($Clone) {
             $key, $value = $one -split "`n", 2; if (-not $key) { continue }; if ($whose -in 'system', 'global') { $persons["=$key"] = $value; continue }
             # With a = in the name git takes no setting from the command line, and Git LFS, which the person may have for all repositories, takes none as
             # empty.
-            if ($key -match '^include') { $takesIn += "$value"; continue }
+            if ($key -match '^include') { $takesIn = $true; continue }
             if ($key -eq 'lfs.storage') { $off[$key] = $persons["=$key"]; continue }
             if ($key -match '=|^lfs') {
                 if (-not $why) {
@@ -2850,15 +2859,19 @@ function Set-Starts($Clone) {
         }
     }
     # A file of the skill among its settings: what a version brings there would hold in the middle of the checkout already.
-    foreach ($one in $takesIn) {
-        if ($why) { break }
-        $to = $one -replace '^~(?=[/\\])', $UserHome.Replace('$', '$$') -replace '/', '\'; $inside = $to -match '^~|\.\.'
-        if ([IO.Path]::IsPathRooted($to)) {
-            try {
-                $to = Get-RealPath ([IO.Path]::GetFullPath($to)); $here = "$(Get-RealPath $Clone)\"
-                $inside = $to.StartsWith($here, 'OrdinalIgnoreCase') -and -not $to.StartsWith("$here.git\", 'OrdinalIgnoreCase')
-            } catch { $inside = $true }
+    $rows = if ($takesIn -and -not $why) {
+        foreach ($whose in 'local', 'worktree') {
+            (Start-Git $Clone "config --$whose --includes --show-origin -z --get-regexp `"^include(if\..*)?\.path$`"").Out.TrimEnd([char]0) -split "`0"
         }
+    }
+    for ($i = 0; $i + 1 -lt @($rows).Count -and -not $why; $i += 2) {
+        $one = "$(($rows[$i + 1] -split "`n", 2)[1])"
+        try {
+            $from = [IO.Path]::Combine($Clone, ($rows[$i] -replace '^file:'))   # a path counts from the file that says it
+            $to = [IO.Path]::Combine([IO.Path]::GetDirectoryName($from), ($one -replace '^~(?=[/\\])', $UserHome.Replace('$', '$$')))
+            $to = Get-RealPath ([IO.Path]::GetFullPath($to)); $here = "$(Get-RealPath $Clone)\"
+            $inside = $one -match '^~[^/\\]' -or ($to.StartsWith($here, 'OrdinalIgnoreCase') -and -not $to.StartsWith("$here.git\", 'OrdinalIgnoreCase'))
+        } catch { $inside = $true }
         if ($inside) {
             $why = "its own git settings take in a file that a new version may change, $(Get-Shown $one), so it is left as it is; without that setting it would be updated"
         }
@@ -4540,6 +4553,10 @@ function Disable-Skill($Skill, [switch]$Begun) {
             $lines = @(Resume-All); Add-ToldThen; $G.Finished = Test-WasDone $Skill; Set-AllTold $Skill
             foreach ($line in $lines) { Write-Out "$($Skill): $line" }
             foreach ($d in $G.Mixed) {
+                if (-not (Test-File "$d\SKILL.md")) {
+                    Write-Out "$($Skill): what was being done in $(Get-Short $d) was broken off, and its SKILL.md is not there, so no program sees the skill. To have it there, look whether anything of yours is in that folder, delete it, and install the skill anew."
+                    continue
+                }
                 Write-Out "$($Skill): an update was broken off in $(Get-Short $d), so some of its files may be of another version, or not there. To have all of one version, enable its updates once more, or install it anew."
             }
             foreach ($d in $X.dir) {
@@ -4551,8 +4568,9 @@ function Disable-Skill($Skill, [switch]$Begun) {
             foreach ($d in $X.dir) { if (-not (Test-Path -LiteralPath "$($d.Path)\.git")) { try { Clear-Stages $d.Path; Remove-Empty $d.Path } catch { } } }
         }
         $its = @($X.dir | Where-Object { $_.Was -notin 'in', 'out' })
-        if ($known -and -not ($quiet -and $G.Mixed) -and -not @($its | Where-Object { Test-File "$($_.Path)\SKILL.md" })) {
-            if (-not $X.dir -or @($its | Where-Object { $_.Was -ne 'add' })) { 'It is in none of its folders any more.' }
+        if ($known -and -not @($its | Where-Object { Test-File "$($_.Path)\SKILL.md" })) {
+            if ($quiet -and $G.Mixed) { 'What is there of it is not whole.' }
+            elseif (-not $X.dir -or @($its | Where-Object { $_.Was -ne 'add' })) { 'It is in none of its folders any more.' }
             else { 'It had not been installed yet.' }
         }
         # Not if another start has finished this meanwhile: somebody may have enabled it anew by now.
