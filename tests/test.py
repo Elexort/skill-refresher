@@ -2186,12 +2186,13 @@ def what_lies_there_is_of_which_version():
             h.put(AGENTS, oldest)
             silent = []
             world.instead = lambda q: silent.append(q) or 'silent' if part in q and not re.search('/HEAD:', q) else None   # the list of the latest version comes
+            h.edit(day='2000-01-01')
             h.daily() if how == 'day' else h.do('enable', 'demo')
             world.instead = None
             out, then, day = h.out, h.has(AGENTS, oldest), h.state()['day']
             tried = h.do('status')
             h.daily()
-            check(f'the version before the former one was put back, no word {what}, {how}: it stays whole, the check does not count, and a day later all is new', silent and then and h.has(AGENTS, newest) and not h.moved()
+            check(f'the version before the former one was put back, no word {what}, {how}: it stays whole, the check does not count, and a day later all is new', silent and then and day == '2000-01-01' and h.has(AGENTS, newest) and not h.moved()
                   and 'did not answer' in tried and (how == 'day' or 'did not answer' in out), (then, day, silent, out, tried, h.moved(), h.state()))
 
     # An edit that was made on the version that waits, and no answer about it at the very check at which its time has come.
@@ -2270,13 +2271,13 @@ def what_lies_there_is_of_which_version():
     out = h.do('status')
     check('files of a version that cannot be installed', 'cannot be installed' in out and 'there: a.py. They stay as they are until the next version is installed.' in out and 'wait is over' not in out, out)
 
-    # Only the case of a name has changed, where a system does not tell the two apart. A hard link stands for that.
+    # Only the case of a name has changed, where a system does not tell the two apart. Elsewhere a hard link stands for that.
     if not WINDOWS:
         h, r = on({**first, 'Readme.md': 'read\n'})
         r.push(under('skills/demo', {'Readme.md': None, 'README.md': 'read\n'}))
         later(h)
-        h.path(AGENTS, 'demo/Readme.md').unlink(missing_ok=True)
-        os.link(h.path(AGENTS, 'demo/README.md'), h.path(AGENTS, 'demo/Readme.md'))
+        if not h.path(AGENTS, 'demo/Readme.md').exists():
+            os.link(h.path(AGENTS, 'demo/README.md'), h.path(AGENTS, 'demo/Readme.md'))
         check('a file under its former name in another case is the same file', 'up to date;' in h.do('status') and 'Readme.md' not in h.out, h.out)
 
     # SKILL.md is missing, and the updates are disabled.
