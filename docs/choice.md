@@ -134,7 +134,8 @@ for 180 days; a contributor who had this version a day before the author merged 
 | the oldest version by the log | 195 / 2 / 5 | 0 | 110 |
 | both by the log | 195 / 2 / 5 | 0 | 17 |
 
-- The finished scripts, with all the rules above, on the same cases: 191 right, 2 wrong, 9 to a person.
+- The finished scripts, with all the rules above, on the same cases (2 January 2027): 188 right, 2 wrong, 12 to a person; 5.2 counted questions for a
+  skill. In three of the twelve the author would be right, but the copy has a file of another one of the proved.
 - 196 is the most that any choice can reach: in the other six the right source is not among the found. Any weight on what can be bought lets
   copies in.
 - On honest sources the two signs never named different owners (182 cases), so the second one costs no question more.

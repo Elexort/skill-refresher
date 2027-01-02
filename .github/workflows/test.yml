@@ -27,6 +27,16 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get install -y -q zsh fish
       - run: python3 tests/test.py --real --together 3
+  old-curl:   # a curl that cannot tell which of several questions broke off, so they go one after another: 7.61 here. Only what asks the hosts
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    container: almalinux:8
+    timeout-minutes: 30
+    steps:
+      - run: dnf install -y -q git-core python3.11 procps-ng findutils diffutils && curl --version
+      - uses: actions/checkout@v4
+      - name: as somebody who is not root, who can be refused a folder
+        run: useradd -m tester && chown -R tester . && runuser -u tester -- env HOME=/home/tester python3.11 tests/test.py --together 4 answer refus choice proxy compressed sha_256 file_that wait old_curl curl_is first_update codeberg host which_version nobody_asks broken_pipe addresses where_from page there_after
   windows:
     if: github.event_name != 'schedule'
     strategy:

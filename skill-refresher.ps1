@@ -179,7 +179,7 @@ $AwayTo = "$([Environment]::GetFolderPath('LocalApplicationData'))\Temp"
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Latin = [Text.Encoding]::GetEncoding(28591)  # a letter for a byte
 $Me = $MyInvocation.MyCommand.ScriptBlock.File # empty when it came from the web
-$G = @{ Limit = $null; Code = 0; Lock = $null; Exit = 0; Asking = $false; Days = $null; Into = @(); Broken = $false
+$G = @{ Limit = $null; Code = 0; Cannot = ''; Lock = $null; Exit = 0; Asking = $false; Days = $null; Into = @(); Broken = $false
     Found = @{}; Held = 0; Moving = $null; Waiting = $false; Asked = @{}; ToAsk = @(); Nowhere = @(); NewName = ''
     ToldThen = @(); MovedHere = @{}; NowCut = $false; Ended = $false
     Did = @(); ToDo = @(); Former = @(); GaveWay = @(); Finished = $false; AnyMoved = $false; Something = $false
@@ -187,7 +187,8 @@ $G = @{ Limit = $null; Code = 0; Lock = $null; Exit = 0; Asking = $false; Days =
     Odd = @(); Moved = @(); Away = $null; FromThere = $false; Placing = $false; HasCome = $false; Latest = $null
     Drawn = @(); Notices = @(); BlankFirst = $false; FromMenu = $false
     Untold = ''; Repos = @{}; BranchBorn = @{}; Trees = @{}; TreeAt = @{}; Past = @{}; Before = @{}
-    Big = @{}; Main = @{}; Pushes = @{}; Now = 0L; Silent = $null }
+    Big = @{}; Main = @{}; Pushes = @{}; Now = 0L; Silent = $null
+    Lists = (New-Object Collections.Hashtable ([StringComparer]::Ordinal)); ListsOf = @{}; Fetched = $false }
 $X = @{}                                      # the skill in hand: see "State"
 
 # Whatever is told is written as whole paragraphs: only Get-Broken breaks a line, and only on a screen, between words, where the window ends.
@@ -454,19 +455,48 @@ function Remove-Empty($Folder) {
 
 # ---- The hosts ----
 # an answer for each: Code, Bytes, Headers, and Path, from where it came in the end
-function Send-Many($Addresses, $AtOnce = 20, $Seconds = 300, $Method = 'GET', [byte[]]$Body, [switch]$Git) {
-    $all = @($Addresses); $more = @{ AtOnce = $AtOnce; Seconds = $Seconds; Method = $Method; Body = $Body; Git = $Git }
+function Send-Many($Addresses, $AtOnce = 20, $Seconds = 300, $Method = 'GET', [byte[]]$Body, [switch]$Git, [switch]$Plain) {
+    $all = @($Addresses); $more = @{ AtOnce = $AtOnce; Seconds = $Seconds; Method = $Method; Body = $Body; Git = $Git; Plain = $Plain }
     $answers = @(Send-Once $all @more)
     # No answer, or an error of the host's: once more.
-    $open = @(for ($i = 0; $i -lt $answers.Count; $i++) { if ($answers[$i].Code -eq 0 -or $answers[$i].Code -ge 500) { $i } })
+    $open = @(for ($i = 0; $i -lt $answers.Count; $i++) { if ($answers[$i].Code -le 1 -or $answers[$i].Code -ge 500) { $i } })
     if ($open.Count) {
         Start-Sleep -Seconds $SecondTry
         $second = @(Send-Once $all[$open] @more)
         for ($i = 0; $i -lt $open.Count; $i++) { $answers[$open[$i]] = $second[$i] }
     }
+    if ($all.Count) {   # the one place that notes a refusal
+        $refused = @($answers | Where-Object { $_.Code -in 403, 429 })[0]; $G.Limit = if ($refused) { Get-Limit $refused }; $G.Cannot = ''
+    }
     $answers
 }
-function Send-Once($Addresses, $AtOnce, $Seconds, $Method, [byte[]]$Body, [switch]$Git) {
+# A 200 that holds another thing than was asked for is no answer: the login page of a network, say. No host gives a file or an answer as a
+# web page, and each answer but a file has a form of its own, also where there is nothing to tell.
+function Test-Shape($Address, $Type, $Method, $Bytes) {   # is this what was asked for?
+    if ($Type -like 'text/html*') { return $false }
+    if ($Method -eq 'HEAD') { return $true }
+    $form = switch -Wildcard ($Address) {
+        '*.git/git-upload-pack' { 'PACK| HEAD|not our ref|^0000'; break }
+        'skills.sh/*' { '"skills" *:'; break }
+        'api.github.com/search/*' { '"items" *:'; break }
+        'api.github.com/*/git/trees/*' { '"truncated" *:'; break }
+        'codeberg.org/api/*/git/trees/*' { '"truncated" *:'; break }
+        'api.github.com/*[?]*' { '^\['; break }
+        'gitlab.com/api/v4/*[?]*' { '^\['; break }
+        'codeberg.org/api/*[?]*' { '^\['; break }
+        'api.github.com/*' { '"full_name" *:'; break }
+        'gitlab.com/api/v4/*' { '"path_with_namespace" *:'; break }
+        'codeberg.org/api/*' { '"full_name" *:'; break }
+        'github.com/*.atom' { '<feed'; break }
+    }
+    -not $form -or $Latin.GetString($Bytes) -cmatch $form
+}
+function Expand-Gzip([byte[]]$Bytes) {
+    $out = New-Object IO.MemoryStream
+    (New-Object IO.Compression.GZipStream ((New-Object IO.MemoryStream (, $Bytes)), [IO.Compression.CompressionMode]::Decompress)).CopyTo($out)
+    , $out.ToArray()
+}
+function Send-Once($Addresses, $AtOnce, $Seconds, $Method, [byte[]]$Body, [switch]$Git, [switch]$Plain) {
     if (-not $G.Client) {
         Add-Type -AssemblyName System.Net.Http, System.Web.Extensions
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -480,9 +510,12 @@ function Send-Once($Addresses, $AtOnce, $Seconds, $Method, [byte[]]$Body, [switc
     $all = @($Addresses)
     for ($i = 0; $i -lt $all.Count; $i += $AtOnce) {
         $stop = New-Object Threading.CancellationTokenSource ([int]($Seconds * 1000))
-        $tasks = @(foreach ($a in $all[$i..([Math]::Min($i + $AtOnce, $all.Count) - 1)]) {
+        $batch = @($all[$i..([Math]::Min($i + $AtOnce, $all.Count) - 1)]); $nth = 0
+        $tasks = @(foreach ($a in $batch) {
             $q = New-Object Net.Http.HttpRequestMessage ([Net.Http.HttpMethod]$Method), "$Web$a"
             if ($Body -or $Git) { [void]$q.Headers.TryAddWithoutValidation('Git-Protocol', 'version=2') }
+            # what is asked for comes compressed where the host can; without the file, the headers say its size and hash as it lies there
+            if ($Method -ne 'HEAD' -and -not $Plain) { [void]$q.Headers.TryAddWithoutValidation('Accept-Encoding', 'gzip') }
             if ($Body) {
                 $q.Method = [Net.Http.HttpMethod]::Post
                 $q.Content = New-Object Net.Http.ByteArrayContent (, $Body)
@@ -494,13 +527,17 @@ function Send-Once($Addresses, $AtOnce, $Seconds, $Method, [byte[]]$Body, [switc
         })
         foreach ($t in $tasks) { while (-not $t.IsCompleted) { [void]$t.AsyncWaitHandle.WaitOne(200) } }   # in small steps: a Ctrl+C is heard only between them
         foreach ($t in $tasks) {
-            if ($t.Status -ne 'RanToCompletion') { @{ Code = 0; Bytes = [byte[]]@(); Headers = @{} }; continue }
+            $address = $batch[$nth++]
+            if ($t.Status -ne 'RanToCompletion') {   # the number is the buffer's size above, in every language of Windows
+                @{ Code = $(if ("$($t.Exception)" -match '100000000') { 413 } else { 0 }); Bytes = [byte[]]@(); Headers = @{} }; continue
+            }
             $h = @{}
             foreach ($e in @($t.Result.Headers) + @($t.Result.Content.Headers)) { $h[$e.Key] = @($e.Value)[0] }
-            @{
-                Code = [int]$t.Result.StatusCode; Bytes = $(if ($Method -ne 'HEAD') { , $t.Result.Content.ReadAsByteArrayAsync().Result })
-                Headers = $h; Path = $t.Result.RequestMessage.RequestUri.AbsolutePath
-            }
+            $code = [int]$t.Result.StatusCode; $bytes = $null
+            if ($Method -ne 'HEAD') { $bytes = $t.Result.Content.ReadAsByteArrayAsync().Result }
+            if ($bytes -and $h['Content-Encoding'] -eq 'gzip') { try { $bytes = Expand-Gzip $bytes } catch { $code = 0 } }
+            if ($code -eq 200 -and -not (Test-Shape $address $h['Content-Type'] $Method $bytes)) { $code = 1 }
+            @{ Code = $code; Bytes = $bytes; Headers = $h; Path = $t.Result.RequestMessage.RequestUri.AbsolutePath }
             $t.Result.Dispose()
         }
         $stop.Dispose()
@@ -510,12 +547,13 @@ function Send-Once($Addresses, $AtOnce, $Seconds, $Method, [byte[]]$Body, [switc
 # looks at that one, right or wrong
 function Get-Limit($Answer) {
     if ($Answer.Code -notin 403, 429) { return }
+    if ($Answer.Headers['Retry-After'] -match '^\d+$') { return (Get-Now) + [long]$Answer.Headers['Retry-After'] }
     $until = [long]"0$($Answer.Headers['x-ratelimit-reset'])"; $answered = Get-Seconds $Answer.Headers['Date']
     if ($until -and $answered) { $until - $answered + (Get-Now) } else { $until }
 }
 function Send-One($Address, [byte[]]$Body) {   # the answer if it is 200, else nothing; $G.Code tells
     $r = Send-Many $Address -Seconds 120 -Body $Body
-    $G.Code = $r.Code; $G.Limit = Get-Limit $r
+    $G.Code = $r.Code
     if ($r.Code -eq 200) { $r }
 }
 function Get-Json($Answer) {
@@ -525,8 +563,9 @@ function Get-Json($Answer) {
 }
 function Get-Site($Of) { switch ($Of) { 'github.com' { 'GitHub' } 'gitlab.com' { 'GitLab' } 'codeberg.org' { 'Codeberg' } default { $Of } } }
 function Get-Label($Of = $X) { "$(Get-Site $Of.host): $($Of.repo)" }   # GitHub: exa-labs/agent-skills
-function Get-WhyNot {   # why did the host not answer?
-    if ($null -eq $G.Limit) { "$(Get-Site $X.host) did not answer, or there is no network" }
+function Get-WhyNot {   # why did the host not answer? Or Cannot, if it did and that is of no use: a sentence
+    if ($G.Cannot) { $G.Cannot }
+    elseif ($null -eq $G.Limit) { "$(Get-Site $X.host) did not answer, or there is no network" }
     elseif (-not $G.Limit) { "$(Get-Site $X.host) asks to wait: too many requests from this internet address; try again in an hour" }
     else { "$(Get-Site $X.host) asks to wait until $(Get-Text $G.Limit 'HH:mm'): too many requests from this internet address" }
 }
@@ -534,7 +573,7 @@ function Get-Api {   # by the repository's number where the host can: a renamed 
     switch ($X.host) {
         'github.com' { if ($X.id) { "api.github.com/repositories/$($X.id)" } else { "api.github.com/repos/$($X.repo)" } }
         'gitlab.com' { if ($X.id) { "gitlab.com/api/v4/projects/$($X.id)" } else { "gitlab.com/api/v4/projects/$($X.repo -replace '/', '%2F')" } }
-        default { "codeberg.org/api/v1/repos/$($X.repo)" }
+        default { "$($X.host)/api/v1/repos/$($X.repo)" }
     }
 }
 function Get-Raw($Commit, $File) {   # the address of one file
@@ -542,18 +581,24 @@ function Get-Raw($Commit, $File) {   # the address of one file
     switch ($X.host) {
         'github.com' { "raw.githubusercontent.com/$($X.repo)/$Commit/$f" }
         'gitlab.com' { "gitlab.com/$($X.repo)/-/raw/$Commit/$f" }
-        default { "codeberg.org/$($X.repo)/raw/commit/$Commit/$f" }
+        default { "$($X.host)/$($X.repo)/raw/commit/$Commit/$f" }
     }
 }
 function Test-NoRepository($Repository) {   # is it so? After too many questions GitHub says 401 to all of them, but not to this one
     $r = Send-Many "$Repository.git/info/refs?service=git-upload-pack" -Seconds 60 -Git
     $r.Code -in 401, 404, 451 -or ($r.Code -eq 403 -and $Latin.GetString($r.Bytes) -match 'disabled')   # any other 403 is a refusal
 }
+function Test-OtherFormat($Repository) {   # does it keep its files under SHA-256? git says so itself
+    $r = Send-Many "$Repository.git/info/refs?service=git-upload-pack" -Seconds 60 -Git
+    $r.Code -eq 200 -and $Latin.GetString($r.Bytes).Contains('object-format=sha256')
+}
 function Get-Refs {   # sets Commit, the latest one, Branch, the main one, and HostNow; not limited
     $r = Send-Many "$($X.host)/$($X.repo).git/git-upload-pack" -Seconds 120 -Body (
         [Text.Encoding]::ASCII.GetBytes("0014command=ls-refs`n00010009peel`n000csymrefs`n0014ref-prefix HEAD`n0000"))
     if ($r.Code -in 401, 404 -and -not (Test-NoRepository "$($X.host)/$($X.repo)")) { $r.Code = 429 }
     $G.Code = $r.Code; $G.Limit = Get-Limit $r
+    # such a repository answers with nothing
+    $G.Cannot = if ($r.Code -eq 1 -and (Test-OtherFormat "$($X.host)/$($X.repo)")) { "$(Get-Label) is a SHA-256 repository, and those are not supported" }
     if ($r.Headers['Date']) { $X.HostNow = [DateTimeOffset]::Parse($r.Headers['Date'], [Globalization.CultureInfo]::InvariantCulture).ToUnixTimeSeconds() }
     if ($r.Code -ne 200 -or $Latin.GetString($r.Bytes) -cnotmatch '(?m)^....([0-9a-f]{40}) HEAD(?: symref-target:refs/heads/(\S+))?' -or
         -not $r.Headers['Date']) { return $false }
@@ -582,6 +627,7 @@ function Test-Renamed { $was = $X.repo; (Get-About) -and $X.repo -cne $was }
 function Get-List($Commit, $Folder) {
     $G.Cut = $null
     $key = "$($X.host)/$($X.repo)@$Commit"
+    # What has been asked for in this start is not asked for again: a list may have tens of megabytes. Those of HEAD: see Get-Moment.
     if ($G.Trees.ContainsKey($key)) {
         $all = $G.Trees[$key]
         if ($Folder) {
@@ -591,16 +637,23 @@ function Get-List($Commit, $Folder) {
         }
         return , @($all)
     }
+    $kept = "$key|$Folder"; $was = $G.Lists[$kept]
+    if ($was) { if ($was.Cut) { $G.Cut = $was.Rows; return $null }; return , @($was.Rows) }
+    $G.Fetched = $true
     $f = ConvertTo-Address $Folder; $rows = New-Object Collections.ArrayList
     $of = if ($Folder) { ":$f" } else { '' }
     for ($page = 1; $page -lt 40; $page++) {
         $url, $hash, $per = switch ($X.host) {
             'github.com' { "git/trees/$Commit$($of)?recursive=1", 'sha', 0 }
             'gitlab.com' { "repository/tree?path=$f&ref=$Commit&recursive=true&per_page=100&page=$page", 'id', 100 }
-            default { "git/trees/$Commit$($of)?recursive=true&per_page=1000&page=$page", 'sha', 1000 }
+            # Codeberg takes a folder below the first level only with its slashes escaped, and says 400 of one that is not there.
+            default { "git/trees/$Commit$($of -replace '/', '%2F')?recursive=true&per_page=1000&page=$page", 'sha', 1000 }
         }
         $r = Send-One "$(Get-Api)/$url"
-        if (-not $r) { if ($G.Code -in 404, 422) { return , @() } else { return $null } }
+        if (-not $r) {
+            if ($G.Code -in 404, 422 -or ($G.Code -eq 400 -and $X.host -eq 'codeberg.org')) { $G.Lists[$kept] = @{ Rows = @() }; return , @() }
+            return $null
+        }
         $j = Get-Json $r
         $part = @(if ($X.host -eq 'gitlab.com') { $j } else { $j['tree'] })
         foreach ($e in $part) {
@@ -608,12 +661,14 @@ function Get-List($Commit, $Folder) {
             $file = $e['path']; if ($Folder -and $X.host -eq 'gitlab.com') { $file = $file.Substring($Folder.Length + 1) }
             [void]$rows.Add(@{ Mode = $e['mode']; Hash = $e[$hash]; File = $file })
         }
-        if (-not $per) { if ($j['truncated']) { $G.Cut = @($rows); return $null }; break }
+        if (-not $per) { if ($j['truncated']) { $G.Cut = @($rows); $G.Lists[$kept] = @{ Rows = $G.Cut; Cut = $true }; return $null }; break }
         if ($part.Count -lt $per) { break }
     }
     if ($page -ge 40) { return $null }
     $rows = Get-Ordered $rows ($rows | ForEach-Object { $_.File })
+    if ($Folder -and -not $rows.Count) { return $null }   # a folder that is there has files, and of one that is not the host says so
     if (-not $Folder -and $rows.Count) { $G.Trees[$key] = $rows }
+    $G.Lists[$kept] = @{ Rows = $rows }
     , $rows
 }
 # What the main branch has now, as one moment: the author may push between two requests. Sets Commit and HostNow.
@@ -624,16 +679,20 @@ function Get-Moment($Folder) {   # answers as Get-List does
     $key = "$($X.host)/$($X.repo)@HEAD"
     foreach ($i in 1..3) {
         if (-not (Get-Refs)) { if ($G.Code -in 401, 404) { return , @() } else { return $null } }
-        $at = $X.Commit
-        if ($G.Trees.ContainsKey($key) -and $G.TreeAt[$key] -eq $at) { return , (Get-List 'HEAD' $Folder) }
-        $G.Trees.Remove($key)
+        $at = $X.Commit; $G.Fetched = $false
+        # What was listed when HEAD was another commit is thrown away.
+        if ($G.ListsOf[$key] -ne $at) {
+            $G.ListsOf[$key] = $at; $G.Trees.Remove($key)
+            foreach ($k in @($G.Lists.Keys)) { if ($k.StartsWith("$key|", 'Ordinal')) { $G.Lists.Remove($k) } }
+        }
         # For many skills at once the whole repository is asked for: one request serves all that it has.
         if ($G.Patient -and $Folder -and $X.host -eq 'github.com' -and -not $G.Big[$key] -and $null -eq (Get-List 'HEAD' '')) { $G.Big[$key] = 1 }
         $list = Get-List 'HEAD' $Folder
-        if ($null -eq $list -or -not (Get-Refs)) { return $null }
+        # Was the author pushing while it was asked for?
+        if ($G.Fetched -and ($null -eq $list -or -not (Get-Refs))) { return $null }
         if ($X.Commit -eq $at) { $G.TreeAt[$key] = $at; return , $list }
     }
-    $G.Trees.Remove($key)
+    $G.Trees.Remove($key); $G.ListsOf.Remove($key)
     $null
 }
 function Get-Version($List) { Get-Sha $Utf8.GetBytes((@($List | ForEach-Object { "$($_.Mode) $($_.Hash) $($_.File)`n" }) -join '')) }
@@ -667,8 +726,11 @@ function Get-History($Commit, $File, [switch]$More) {
             'gitlab.com' { "repository/commits?ref_name=$Commit&path=$f&per_page=100&page=$page", 'id', 100 }
             default { "commits?sha=$Commit&path=$f&limit=50&page=$page&stat=false&files=false&verification=false", 'sha', 50 }
         }
-        $r = Send-One "$(Get-Api)/$url"
-        if (-not $r) { return $null }
+        $r = Send-Many "$(Get-Api)/$url" -Seconds 120; $G.Code = $r.Code
+        if ($r.Code -ne 200) {   # of a file that has no commits Codeberg says 404, and says why: that is an empty history
+            if ($X.host -eq 'codeberg.org' -and $r.Code -eq 404 -and $Latin.GetString($r.Bytes).Contains('FileCommitsCount')) { break }
+            return $null
+        }
         $part = @(Get-Json $r | ForEach-Object {
             @{ Commit = $_[$hash]; At = Get-Seconds $(if ($X.host -eq 'gitlab.com') { $_['committed_date'] } else { $_['commit']['committer']['date'] }) }
         })
@@ -914,7 +976,7 @@ function Find-ByName($List, [switch]$Free) {   # the folders whose SKILL.md had 
     if ($null -eq $old) { return $null } elseif (-not $old) { return , @() }
     $files = @($List | Where-Object { $_.File -cmatch '(^|/)SKILL\.md$' } | ForEach-Object { $_.File })
     $answers = @(Send-Many @($files | ForEach-Object { Get-Raw $old $_ }))
-    if (@($answers | Where-Object { $_.Code -notin 200, 404 })) { $G.Limit = $null; return $null }
+    if (@($answers | Where-Object { $_.Code -notin 200, 404 })) { return $null }
     , @(for ($i = 0; $i -lt $files.Count; $i++) {
         if ($answers[$i].Code -eq 200 -and (Get-InnerName $answers[$i].Bytes) -eq $X.Skill) { $files[$i] -replace '/?SKILL\.md$' }
     })
@@ -1040,6 +1102,7 @@ function Get-Candidates($File) {   # whoever may have it: three searches by name
         if ($try -eq 2 -or -not $G.Patient -or -not @($a[0, 1] | Where-Object { $_.Code -in 403, 429 })) { break }
         Start-Sleep -Seconds 61
     }
+    $G.Limit = $null   # whose refusal counts is said below: that of GitLab, which is left out, does not
     $hand = @(Get-AtHand); if (-not $known) { $known = $G.Asked[$n] = @{ Answers = $a; Hand = @{}; Asks = ''; More = @() } }; $known.Hand[$G.Wanted[0]] = $hand
     $j = @($a | ForEach-Object { if ($_.Code -eq 200) { try { , (Get-Json $_) } catch { , $null } } else { , $null } })
     foreach ($m in [regex]::Matches($Latin.GetString([IO.File]::ReadAllBytes($File)),
@@ -1121,11 +1184,15 @@ function Get-Holders($Found) {   # which of them have a file that is wanted? $nu
         for ($i = 0; $i -lt $a.Count; $i++) {
             $one = @($Found)[$i]; $c = $a[$i].Code; $of = "$($one.host)/$($one.repo)"
             if ($c -eq 200) { if ($Latin.GetString($a[$i].Bytes, 0, [Math]::Min(64, $a[$i].Bytes.Length)) -cmatch 'PACK') { $yes[$of] = 1 } }
+            # One that keeps its files under SHA-256 answers with nothing: it cannot be asked for a hash of ours. Left out, as one that is not there.
+            elseif ($c -eq 1 -and (Test-OtherFormat $of)) { }
             elseif ($c -lt 400 -or $c -ge 500) { $still += $one }
             elseif ($c -eq 429 -or -not (Test-NoRepository $of)) {
-                if ($one.host -eq 'github.com') { $X.host = 'github.com'; $G.Limit = 0L; return $null }
+                $told = Get-Limit $a[$i]; if ($null -eq $told) { $told = 0L }
+                if ($one.host -eq 'github.com') { $X.host = 'github.com'; $G.Limit = $told; return $null }
                 # Left out, as GitLab's search is; but not one that SKILL.md links to, or that is known to have the file.
-                if ($one.Link -or $one.Hand) { Add-Muted $one 0L }
+                if ($one.Link -or $one.Hand) { Add-Muted $one $told }
+                $G.Limit = $null
             }
         }
         foreach ($c in $still) { Add-Muted $c $null }
@@ -1176,6 +1243,7 @@ function Read-Ahead($Maybe) {   # $false: nobody tells the time, so none of them
             }
         }
     }
+    $G.Limit = $null   # whoever was refused here is asked again one by one
     $true
 }
 # finds out which of them had the file, and proves them. $false: GitHub's limit of requests stopped it; that of another host
@@ -1532,7 +1600,6 @@ function Get-Then($Pool, $Questions) {
         if ($c -eq 200) { $q.State = [Math]::Max($q.State, $(if ((Get-Blob $a[$i].Bytes) -in $G.Wanted) { 2 } else { 1 })) }
         elseif ($c -ne 404) {
             $X.host = $wish[$i].host; $G.Shy = if ($X.host -ne 'github.com') { $Pool[$q.Of] }
-            $G.Limit = if ($c -ge 400 -and $c -lt 500) { 0L }
             return $null
         }
     }
@@ -1950,7 +2017,7 @@ function Select-Newcomer($Folders) {
     }
     $was = if ($X.waiting_at) { $X.there } else { $X.path }
     $answers = @(Send-Many @(@($was) + $Folders | ForEach-Object { Get-Raw $at (Get-FileIn $_) }) -Method HEAD)
-    if (@($answers | Where-Object { $_.Code -notin 200, 404 })) { $G.Limit = $null; return $null }
+    if (@($answers | Where-Object { $_.Code -notin 200, 404 })) { return $null }
     if ($answers[0].Code -ne 200) { return , @() }   # a host that has dropped the commit says 404 to everything
     , @(for ($i = 1; $i -lt $answers.Count; $i++) { if ($answers[$i].Code -eq 404) { @($Folders)[$i - 1] } })
 }
@@ -1992,14 +2059,23 @@ function Find-Now {   # the files of the skill of the state at hand, where it is
     }
     $X.gone = $why; , $list
 }
+# It was gone at the last look and nothing new has been pushed: is its SKILL.md there after all? A look that was wrong must not stand until
+# the next push. Asking for a file's headers is not counted.
+function Test-Back {   # $null: no answer
+    if (-not ($X.gone -and $X.Commit -and $X.Commit -ceq $X.head)) { return $false }
+    $code = (Send-Many (Get-Raw $X.Commit (Get-FileIn $X.there)) -Method HEAD).Code
+    if ($code -le 1 -or $code -ge 500 -or $code -in 403, 429) { return $null }
+    $code -eq 200
+}
 function Update-Knowledge {   # asks what is new. $false: no answer
     $X.error = ''
     if (-not (Get-Refs)) { if ($G.Code -in 401, 404) { $X.Commit = '' } else { return $false } }
+    $behind = Test-Back; if ($null -eq $behind) { return $false }
     $first = $X.Commit; $touch = if ($first -eq $X.head) { $X.touched } else { Get-Touch }
     if ($touch -and $touch -eq $X.touched -and -not (Test-Due)) {   # whatever was pushed, it was not this skill
         $X.head = $X.Commit; if ($X.waiting) { $X.waiting_at = $X.Commit } else { $X.version_at = $X.Commit }
     }
-    elseif (-not $X.Commit -or $X.Commit -ne $X.head -or (Test-Due)) {
+    elseif (-not $X.Commit -or $X.Commit -ne $X.head -or (Test-Due) -or $behind) {
         $was = $X.there; $list = Find-Now; if ($null -eq $list) { return $false }
         $X.touched = if ($X.gone -or $X.Commit -ne $first -or $X.there -cne $was -or -not (Test-Skill $list)) { '' } else { $touch }
         $X.head = $X.Commit
@@ -2121,8 +2197,9 @@ function Update-Copies {   # brings the folders to the version whose time has co
 # At: the folder at the host. Compares the folders with the list and downloads what differs: the bytes by hash
 function Get-Files($List, $Commit, $At, [switch]$New) {
     $got = Get-Ready $List $Commit $At -New:$New
-    # Not what the list says: perhaps the repository has another name now, and a stranger has taken the old one.
-    if ($null -eq $got) { $G.Limit = $null; if (Test-Renamed) { $X.head = ''; Save-State } }
+    # Not what the list says: perhaps the repository has another name now, and a stranger has taken the old one. What is wrong with the
+    # download is still to be told after that question.
+    if ($null -eq $got) { $then = $G.Limit, $G.Cannot; if (Test-Renamed) { $X.head = ''; Save-State }; $G.Limit, $G.Cannot = $then }
     $got
 }
 # a Git LFS pointer that the folder's version had already does not come: the real file lies there, or the person has deleted it. $false: it
@@ -2151,10 +2228,15 @@ function Get-Ready($List, $Commit, $At, [switch]$New) {   # the same without wri
         foreach ($p in $d.Plan.Put) { if (-not $X.Got.ContainsKey($p.Hash)) { $need[$p.Hash] = $p.File } }
     }
     $hashes = @($need.Keys)
-    $answers = @(Send-Many @($hashes | ForEach-Object { Get-Raw $Commit $(if ($At) { "$At/$($need[$_])" } else { $need[$_] }) }))
+    # as they lie there: one that is too large is known by its size before it comes
+    $answers = @(Send-Many @($hashes | ForEach-Object { Get-Raw $Commit $(if ($At) { "$At/$($need[$_])" } else { $need[$_] }) }) -Plain)
     for ($i = 0; $i -lt $hashes.Count; $i++) {
-        if ($answers[$i].Code -ne 200 -or (Get-Blob $answers[$i].Bytes) -ne $hashes[$i]) { return $null }
+        if ($answers[$i].Code -eq 413) { $X.refused = "it has a file of more than 100 MB, $(Get-Shown $need[$hashes[$i]])"; return $X.Got }
+        if ($answers[$i].Code -ne 200) { return $null }
         $b = $answers[$i].Bytes
+        if ((Get-Blob $b) -ne $hashes[$i]) {
+            $G.Cannot = "a file that came from $(Get-Site $X.host) is not what its checksum says, $(Get-Shown $need[$hashes[$i]])"; return $null
+        }
         if ($Latin.GetString($b, 0, [Math]::Min(42, $b.Length)) -like 'version https://git-lfs*') {
             if (Test-NoPointer $hashes[$i]) { continue }
             $X.refused = "it has a Git LFS pointer in place of a file, $(Get-Shown $need[$hashes[$i]])"; return $X.Got
@@ -3038,7 +3120,8 @@ function Invoke-Run($Skill) {   # what the scheduler calls
         try {
             if (-not (Read-State $folder) -or $X.day -eq $today) { $G.Exit = 0; return }
             if ($X.task -ne $Task) { Register-Task; $X.task = $Task; Save-State }
-            foreach ($k in 'Trees', 'Past', 'Before', 'Pushes', 'Main', 'Repos', 'BranchBorn') { $G[$k].Clear() }   # what was read a while ago
+            # what was read a while ago
+            foreach ($k in 'Trees', 'Lists', 'ListsOf', 'Past', 'Before', 'Pushes', 'Main', 'Repos', 'BranchBorn') { $G[$k].Clear() }
             [void]@(Resume-All); Save-State
             if ((Update-Knowledge) -and (& { [void](Find-Bases); Update-Copies }) -and -not $X.Unasked) {
                 $G.Exit = 0
@@ -3394,7 +3477,7 @@ function Set-PathOfRef {   # the folder that the address names, into path. $fals
     $X.path = ($r.TrimEnd('/') -creplace '/SKILL\.md$').Trim('/')
     $true
 }
-function Set-Wrongness($Kind, $Why) { $G.Kind = $Kind; $G.Wrong = $Why; $false }
+function Set-Wrongness($Kind, $Why) { $G.Kind = if ($Kind -eq 'later' -and $G.Cannot) { 'other' } else { $Kind }; $G.Wrong = $Why; $false }   # later: no help
 function Get-TooMany { "$(Get-Label) has too many files to look through: give the address of the skill's own folder" }
 function Get-FoldersIn($List) { @($List | Where-Object { $_.File -cmatch '^(?:(.*)/)?SKILL\.md$' } | ForEach-Object { "$($Matches[1])" }) }   # those of skills
 function Stop-Unchanged($Why) { throw "$Why. Nothing was changed." }
@@ -3491,7 +3574,10 @@ function Enable-One($What) {   # an address or a name
         if (Test-Enabled $skill) { [void](Read-State "$Root\$skill") }
         else {
             $found = Find-Source
-            if ($null -eq $found) { Stop-Unchanged (Get-WhyNot) }
+            if ($null -eq $found) {
+                $more = @(Get-ProvedAnyway); if ($more) { throw "$(Get-WhyNot).`r`n$($more -join "`r`n")`r`nNothing was changed." }
+                Stop-Unchanged (Get-WhyNot)
+            }
             if (-not $found) {
                 $left = Get-WhyLeft $false; throw "$(if ($left) { "$left " } else { "$((Get-Unknown) -join "`r`n")`r`n" })Nothing was changed."
             }
@@ -4074,11 +4160,19 @@ function Get-Placed {   # the programs of $G.NamedFor that have the skill now
 
 # ---- Several at once, and where a skill is from ----
 function Get-Foreign { "it was installed from $($X.Elsewhere), which is not on GitHub, GitLab or Codeberg" }
-function Get-Unknown {   # why no source was chosen, and what to do: all that a person in the dialogue is told (Save-Offers)
-    $before = -join @(@(if ($G.GoneFrom) { Get-HadItOnce }; if ($G.OtherOne) { Get-NotThen }; $G.Doubt) | Where-Object { $_ } | ForEach-Object { " $_" })
+# Why no source was chosen, and what to do: all that a person in the dialogue is told (Save-Offers). Partly: some host could not be asked.
+function Get-Unknown([switch]$Partly) {
+    # $G.Doubt is a reason found among those that could be asked.
+    $before = @(if ($G.GoneFrom) { Get-HadItOnce }; if ($G.OtherOne) { Get-NotThen }; if (-not $Partly) { $G.Doubt })
+    $before = -join @($before | Where-Object { $_ } | ForEach-Object { " $_" })
     $nowhere = "$(if (-not $G.GoneFrom) { 'not found where it is from.' })$before".TrimStart()
     if ($G.Conflict) {
         'different skills lie under this name, and only one of them can be updated. Look which one is meant:'
+        Get-RowsToEnable
+    } elseif ($Partly -and $G.Proved) {
+        $k = if (@($G.Proved).Count -gt 1) { "These have published this very version, but not all could be asked, so the author's may not be among them:" }
+            else { "This one has published this very version, but not all could be asked, so it may not be the author's:" }
+        "$before $k".TrimStart()
         Get-RowsToEnable
     } elseif (@($G.Proved).Count -gt 1) {
         "not certain where it is from.$before These have published this very version; look which one is the author's:"
@@ -4148,7 +4242,7 @@ function Find-Source([switch]$Asked) {
     # these are asked about first.
     $G.OthersKnown = @(); $say = @($copies | Where-Object { (Test-Path -LiteralPath "$_\.git") -or (Get-Record $_ 'github-repo') })
     if ($say.Count -and $say.Count -lt $copies.Count) {
-        foreach ($c in $say) { if ((Find-Recorded $c) -eq 'silent' -and -not $silent) { $silent = @{ Host = $X.host; Limit = $G.Limit } } }
+        foreach ($c in $say) { if ((Find-Recorded $c) -eq 'silent' -and -not $silent) { $silent = Get-Silence } }
     }
     $differ = @($texts.Values | Select-Object -Unique).Count -gt 1
     foreach ($copy in $copies) {
@@ -4159,7 +4253,7 @@ function Find-Source([switch]$Asked) {
         switch (Find-Recorded $copy) {
             'yes' { $found = $noted = $true }
             'silent' {
-                $found = $null; if (-not $silent) { $silent = @{ Host = $X.host; Limit = $G.Limit } }
+                $found = $null; if (-not $silent) { $silent = Get-Silence }
                 if ($Asked -and -not (Test-Hourly $X.host $G.Limit)) { $found = Find-Searched $copy $same }
             }
             'unlike' {
@@ -4168,14 +4262,14 @@ function Find-Source([switch]$Asked) {
             }
             default { $found = Find-Searched $copy $same }
         }
-        if ($null -eq $found -and -not $silent) { $silent = @{ Host = $X.host; Limit = $G.Limit } }
+        if ($null -eq $found -and -not $silent) { $silent = Get-Silence }
         if ($found) {
             $row = @(@(if (-not $noted) { $G.Proved | Where-Object { "$($_.host) $($_.repo)" -eq "$($X.host) $($X.repo)" } }) + @(Get-SourceRow))[0]
             $rows += $row
             $last = @{ Row = $row; Written = $noted; Reason = $G.Reason; Gone = $G.GoneFrom; Other = $G.OtherOne; Proved = $G.Proved }
             if (-not $one) { $one = $last }
             if ($differ) {
-                if ((Test-Copies) -eq 'silent' -and -not $silent) { $silent = @{ Host = $X.host; Limit = $G.Limit } }
+                if ((Test-Copies) -eq 'silent' -and -not $silent) { $silent = Get-Silence }
                 $same = @(@($copy) + @($X.dir | ForEach-Object { $_.Path }) | Select-Object -Unique); foreach ($s in $same) { $settled[$s] = 1 }
             }
             foreach ($s in $same) { $from += @{ Sure = $true; Folder = $s; Key = Get-SourceKey $row } }
@@ -4205,13 +4299,14 @@ function Find-Source([switch]$Asked) {
     $G.GoneFrom = if (-not $G.Conflict) { $gone } else { '' }; $X.Elsewhere = if ($none) { $elsewhere } else { '' }
     $G.OtherOne = if (-not $G.Conflict -and -not $sure.Count) { $other } else { '' }; $G.Doubt = if (-not $G.Conflict -and $left.Count) { $doubt } else { '' }
     if (-not $none) { $G.AsWritten = $null } elseif ($G.AsWritten -and $Asked) { Use-Source $G.AsWritten; return 'unlike' }
-    if ($silent) { $X.host = $silent.Host; $G.Limit = $silent.Limit; return $null }
+    if ($silent) { $X.host = $silent.Host; $G.Limit = $silent.Limit; $G.Cannot = $silent.Cannot; return $null }
     if ($sure.Count -ne 1 -or $left.Count) { return $false }
     if (-not $last -or -not [object]::ReferenceEquals($last, $one)) { Use-Source $one.Row }
     $G.Reason = $one.Reason; $G.GoneFrom = $one.Gone; $G.OtherOne = $one.Other; $G.Written = $one.Written
     if (-not $one.Written) { $G.Proved = $one.Proved }
     $true
 }
+function Get-Silence { @{ Host = $X.host; Limit = $G.Limit; Cannot = $G.Cannot } }   # of Find-Source: the first that did not answer
 function Get-SourceKey($C) { "$($C.host) $($C.repo) $($C.path)".TrimEnd() }
 function Get-SourceRow { $c = New-Candidate $X.host $X.repo; $c.path = "$($X.path)"; $c }   # the source in hand as one of the candidates
 function Get-LiesIn($C) {   # the programs in which the copies lie that are from this source
@@ -4406,8 +4501,13 @@ function Search-Again {
 }
 function Get-WhyLeft($Result) {   # Result of Find-Source: why one without a proved source cannot be updated; nothing if it was only not found
     if ($X.Elsewhere) { "$(Get-Foreign), so it cannot be updated." }
-    elseif ($null -eq $Result -or $null -ne $G.Limit) { "$(Get-WhyNot).$(if ($null -eq $G.Limit) { ' Try again later.' })" }
+    elseif ($null -eq $Result -or $null -ne $G.Limit) {
+        "$(Get-WhyNot).$(if ($null -eq $G.Limit -and -not $G.Cannot) { ' Try again later.' })"
+        if ($null -eq $Result) { Get-ProvedAnyway }
+    }
 }
+# Where a host's silence keeps the program from choosing, those that are proved are shown all the same, with their commands.
+function Get-ProvedAnyway { if ($G.Proved) { $text = @(Get-Unknown -Partly); $text[0] = Get-Capital $text[0]; $text } }
 # one of many: what is written down of it if it is enabled, else its source. 'yes'; 'no': none, $G.Source has what Find-Source said; 'link': left
 # out, which has been said; 'limit': GitHub's limit has come
 function Start-OneOf($Skill, $Nth) {
@@ -5118,9 +5218,9 @@ function Install-Itself {   # the program goes into its folder, if there is none
     if ($have -ge $Version) { Set-Mark; return }
     if ($Me) { $b = [IO.File]::ReadAllBytes($Me) }
     else {   # it came through a pipe: there is no file to copy
-        $r = Invoke-WebRequest "${Web}raw.githubusercontent.com/$Owner/$Name/main/$Name.ps1" -UseBasicParsing
-        $b = if ($r.Content -is [byte[]]) { $r.Content } else { $Utf8.GetBytes($r.Content) }
-        if (-not (Get-Number $b)) { throw 'the program could not be downloaded once more. Nothing was installed.' }
+        $r = Send-One "raw.githubusercontent.com/$Owner/$Name/main/$Name.ps1"
+        if (-not $r -or -not (Get-Number $r.Bytes)) { throw 'the program could not be downloaded once more. Nothing was installed.' }
+        $b = $r.Bytes
     }
     if (-not (Test-File $Self)) { [void][IO.Directory]::CreateDirectory("$Itself\fresh") }
     Set-Mark
