@@ -75,7 +75,7 @@ The scheduler starts `run <skill>` at login and at noon.
 - **A state that is not whole** (`whole_state`, `restore`): a power cut may leave one empty or cut short. `whole_state` alone says whether it is, and
   before anybody reads it `restore` takes from `state.before` what a person has decided (source, folders, days) and what the author had before. Which version is
   there and which is the latest it forgets, and the next check asks anew, for an older state knows only an older version (it is the base only
-  where nobody can tell a folder's version, because the person has edited `SKILL.md`). `save` makes `state.before`
+  where the person has edited `SKILL.md` and the folder fits no other one better). `save` makes `state.before`
   from what a start has found, and at once anew when a command has changed what was decided (`decided`). If there is none either, the skill counts as not enabled
   everywhere, `status` says so, and `enable` begins anew.
 - **Lock** (`lock`, `let_go`): one for each skill and one for the program. Whoever writes a state holds it, reading needs none. It names the
