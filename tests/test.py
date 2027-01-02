@@ -3501,17 +3501,19 @@ def clones_that_git_cannot_bring_on():
         h.daily(2.1)
         check(f'killed in the middle, with a program and a file of another name{", and another version since" if further else ""}: it comes', git('rev-parse', 'HEAD') == r.head and git('-c', 'core.fileMode=false', 'status', '--porcelain') == 'M config.json' and not (clone / 'long.txt').exists() and not git('for-each-ref', 'refs/skill-refresher'), (h.do('status'), git('status', '--porcelain')))
 
-    # Disabled while the lock is there: nobody will mend it, so it is said how it stands.
-    for off in ['disable', 'demo'], ['uninstall']:
+    # Disabled while something is in the way: nobody will mend it, so it is said how it stands.
+    for off, setting in (['disable', 'demo'], ''), (['uninstall'], ''), (['disable', 'demo'], 'lfs.extension.x.clean'):
         h, r, clone, git = clone_on()
         r.push({'same.txt': 'theirs', 'more.txt': 'a'})
         git('fetch', '-q', f'{world.web}github.com/maker/demo.git', r.head)
         git('update-ref', f'refs/skill-refresher/{r.head}', r.head)
         (clone / 'same.txt').write_text('theirs')
-        (clone / '.git/index.lock').write_text('')
+        if setting: git('config', setting, 'cat')
+        else: (clone / '.git/index.lock').write_text('')
         out = h.do(*off)
-        check(f'{off[0]} with the lock of git there: it is said that the files may be of two versions', 'index.lock' in out and 'may be of the new version already. To have all of one version, enable the updates once more' in out and not h.state(), out)
-        (clone / '.git/index.lock').unlink()
+        check(f'{off[0]} with {"a setting for which git may not be asked" if setting else "the lock of git"} there: it is said that the files may be of two versions', (setting or 'index.lock') in out and 'may be of the new version already. To have all of one version, enable the updates once more' in out and not h.state(), out)
+        if setting: git('config', '--unset', setting)
+        else: (clone / '.git/index.lock').unlink()
         h.do('enable', 'https://github.com/maker/demo')
         later(h)
         check('enabled once more it is whole', fine(h, r, git) and (clone / 'more.txt').exists() and not git('for-each-ref', 'refs/skill-refresher'), (h.out, git('status', '--porcelain')))

@@ -3398,8 +3398,8 @@ function Get-Journal($Clone, $Branch) {   # which commits this branch of a remot
 function Test-Ancestor($Clone, $First, $Then) { (Invoke-Git $Clone "merge-base --is-ancestor $First $Then").Code -eq 0 }
 $Cannot = ' some of its files could not be replaced: another program is using them, or they may not be changed'
 # the versions that it was being brought to and has not come to. The clone itself remembers them: by then the
-# state may know of a later one only
-function Get-BegunAt($Clone) { Get-GitLines $Clone "for-each-ref --format=%(objectname) refs/$Name" }
+# state may know of a later one only. It is asked even where nothing else may be: no answer would pass for "nothing was begun"
+function Get-BegunAt($Clone) { (Start-Git $Clone "for-each-ref --format=%(objectname) refs/$Name").Out -split '\n' | Where-Object { $_ } }
 # is there such a version, in a folder that may be no clone?
 function Test-Begun($Clone) { (Test-Path -LiteralPath "$Clone\.git") -and (Test-Git) -and [bool]@(Get-BegunAt $Clone) }
 function Clear-Begun($Clone) {
@@ -3410,6 +3410,7 @@ function Clear-Begun($Clone) {
 function Restore-Clone($Clone) {
     try { Remove-Plans $Clone; Clear-Stages $Clone } catch { return " cannot write there: $(Get-Said $_)" }
     foreach ($c in @(Get-BegunAt $Clone)) {
+        Set-Starts $Clone; if ($G.Starts.Why) { return $G.Starts.Why }
         $why = Get-Stuck $Clone; if ($why) { return $why }
         $came = @(Get-GitLines $Clone "diff --name-only --diff-filter=A HEAD $c"); $leaves = @(Get-GitLines $Clone "diff --name-only --diff-filter=D HEAD $c")
         $theirs = @(); $back = @(foreach ($f in @(Get-GitLines $Clone "diff --name-only HEAD $c")) {

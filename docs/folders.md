@@ -243,7 +243,8 @@ version.
   brought.
 - The clone itself remembers what it was being brought to (`refs/skill-refresher/…`, `begun_at`), or files of a broken off
   checkout would pass for edits. `mend` takes such an update back by git's own means before anything else is asked of the clone,
-  so that it can begin anew. Git deletes without a word what stands where it puts a file back, a folder with all that is in it too.
+  so that it can begin anew; where git may not be asked (below) this one question is asked all the same, and `mend` says why it
+  leaves the update as it is. Git deletes without a word what stands where it puts a file back, a folder with all that is in it too.
   So whatever stands there and is of neither version is moved away first, like anything else in the way: a folder in the place of a
   file, a file in the place of a folder (`in_way`, `of_either`). What is in the way of the new version only stays: `git checkout`
   refuses to touch it, and says what it is.

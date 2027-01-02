@@ -3170,8 +3170,8 @@ brought() { printf '%s\n' "${version_at:-$(noted "$skill" version_at 2>/dev/null
 journal() { j=$(git_file "$1" "logs/refs/remotes/$2") && cut -d' ' -f1,2 "$j" 2>/dev/null | tr ' ' '\n' | grep -v '^0*$' | tail -n 300; }
 CANNOT="some of its files could not be replaced: another program is using them, or they may not be changed"
 # begun_at CLONE: the versions that it was being brought to and has not come to. The clone itself remembers them: by then the
-# state may know of a later one only
-begun_at() { clone_git "$1" for-each-ref --format='%(objectname)' "refs/$NAME"; }
+# state may know of a later one only. It is asked even where nothing else may be: no answer would pass for "nothing was begun"
+begun_at() ( in=$1; just_git for-each-ref --format='%(objectname)' "refs/$NAME" )
 # is there such a version, in a folder that may be no clone?
 is_begun() { [ -e "$1/.git" ] && git_works && [ -n "$(begun_at "$1")" ]; }
 forget_begun() { clone_git "$1" for-each-ref --format='%(refname)' "refs/$NAME" | while read -r r; do clone_git "$1" update-ref -d "$r"; done; }
@@ -3180,6 +3180,7 @@ forget_begun() { clone_git "$1" for-each-ref --format='%(refname)' "refs/$NAME" 
 mend() {
     drop_plans "$1"; clear_stages "$1"; git_works || return 0
     for at_last in $(begun_at "$1"); do
+        in=$1; what_it_starts || { why=$(cat "$T/starts.why"); return 1; }
         ! stuck "$1" || return 1
         names_by "$1" diff -z --name-only HEAD "$at_last" > "$T/between"
         names_by "$1" diff -z --name-only --diff-filter=A HEAD "$at_last" > "$T/came"
