@@ -1762,7 +1762,7 @@ class Folders(Case):
         for d in re.findall(r'\d{4}-\d\d-\d\d', self.h.out):
             if 'waits until ' + d in self.h.out and not self.muted and not (code and 'Nothing was changed' in said) and time.mktime(time.strptime(d, '%Y-%m-%d')) + 86400 < world.now():
                 self.note(f'{name}: "waits until" a day that has passed')
-        if self.after_break and 'is in no folder of a known program' in said and any(after[p][-1] and not self.told(p, after[p])[1] for p in self.slots):
+        if self.after_break and 'is in no folder of a known program' in said and any(after[p][-1] != self.whole_before[p][-1] and after[p][-1] and not self.told(p, after[p])[1] for p in self.slots):
             self.note(f'{name}: "in no folder", and it is half done')
         if 'Nothing was changed: automatic updates had been enabled' in said and 'it was broken off' in status:
             self.note(f'{name}: "nothing was changed", and it is half done')

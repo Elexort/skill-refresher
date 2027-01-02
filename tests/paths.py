@@ -251,7 +251,8 @@ class Case:
 
     def git(self, *a, where=None, ok=True):
         t = f'{int(world.now())} +0000'
-        r = subprocess.run(['git', '-C', str(where or self.main), '-c', 'core.fileMode=false', '-c', f'url.{world.web}github.com/.insteadOf=https://github.com/', *a], capture_output=True, text=True, encoding='utf-8',
+        # without its maintenance in the background, whose lock would come and go while the folders are compared
+        r = subprocess.run(['git', '-C', str(where or self.main), '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', '-c', 'core.fileMode=false', '-c', f'url.{world.web}github.com/.insteadOf=https://github.com/', *a], capture_output=True, text=True, encoding='utf-8',
                            env={**os.environ, 'GIT_AUTHOR_DATE': t, 'GIT_COMMITTER_DATE': t, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_EDITOR': 'true', 'GIT_OPTIONAL_LOCKS': '0'})
         if ok and r.returncode:
             raise RuntimeError(f'git {a}: {r.stderr}')
