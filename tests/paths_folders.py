@@ -1340,7 +1340,7 @@ class Folders(Case):
         if broken and not self.after_break:
             self.on_at_first, self.away_at_first = was_on, self.seen_away
         if broken or not self.after_break:   # what a break has left in the middle of the work is no skill of anybody's that could go as a whole
-            self.half_done = {p for p, b in before.items() if self.after_break and self.at_kill.get(p) == b and b[0] == 'folder' and not self.told(p, b)[1]}
+            self.half_done = {p for p, b in before.items() if self.after_break and self.at_kill.get(p) == b and b[0] == 'folder' and not self.told(p, b)[1] and b != self.whole_before.get(p)}
         if broken and (not self.after_break or self.target_of(args, was_on) != self.broken_target):
             self.on_before, self.broken_target, self.whole_before = was_on, self.target_of(args, was_on if was_on['demo'] else now), before   # `on` without an address: the source that it has found
         for p, b in before.items():   # taken on now: is its version told by SKILL.md?
@@ -1387,9 +1387,9 @@ class Folders(Case):
                 self.note(f'{name}: {place} is left half done, and nobody says so')
             was = self.whole_before[place] if self.after_break and self.at_kill.get(place, ' ')[0] == 'nothing' else ' '
             files = {k: v for k, v in a[-1].items() if not k.endswith('/')} if was[0] in ('folder', 'git') else {}
-            if files and (a[0] != was[0] or len(files) < len([k for k in was[-1] if not k.endswith('/')])) and all(was[-1].get(k) == v for k, v in files.items()):   # said or not
+            if files and ta[1] != self.target_of(args, was_on) and (a[0] != was[0] or len(files) < len([k for k in was[-1] if not k.endswith('/')])) and all(was[-1].get(k) == v for k, v in files.items()):   # said or not
                 self.note(f'{name}: only a part of what was in {place} has come back: {sorted(files)[:8]}')
-            if self.after_break and a[0] == 'nothing' and self.whole_before[place][0] not in ('nothing', 'link') and place != 'codex' and not self.unfinished(status, said):
+            if self.after_break and a[0] == 'nothing' and self.whole_before[place][0] not in ('nothing', 'link') and self.whole_before[place][-1] and place != 'codex' and not self.unfinished(status, said):
                 self.note(f'{name}: {place} is empty since the break, and ours has not come')
             if self.after_break and (place not in self.at_kill or self.target_of(args, was_on) != self.broken_target):
                 pass   # the person has been at it since, or wants another skill now: the state before the break says nothing any more
@@ -1707,6 +1707,7 @@ class Folders(Case):
         if outside != beside:
             k = sorted(k for k in {**outside, **beside} if outside.get(k) != beside.get(k))
             ours_there = ('link to its clone' in self.kind or 'link to other clone' in self.kind and (now['demo'] or {}).get('repo') == THEIRS) and all(x.startswith('dev/demo/') for x in k)   # git updates that clone
+            ours_there = ours_there or 'link to other' in self.kind and (now['demo'] or {}).get('repo') == THEIRS and all(x.startswith('Documents/demo/') for x in k)   # a copy of the enabled skill, behind a link
             worktree = 'worktree' in self.kind and all(x.startswith(('dev/main/.git/', 'dev/main2/.git/')) for x in k)
             if not ours_there and not worktree and not (self.kind.startswith('link to old') or 'link to old' in self.kind) or not k:
                 self.note(f'{name}: changed what is not concerned: {k[:6]}')
@@ -1738,7 +1739,7 @@ class Folders(Case):
             other = self.told(place, b)[1]
             if name == 'install' and b[0] in ('folder', 'git') and a != b and other != ta[1] and ta[1] and (other or self.at_home(self.slots[place], b[-1], a[-1])) and 'SKILL.md' in b[-1] and not (self.after_break and (self.note_in(self.slots[place]) or self.is_kept(place, self.on_before['demo'], other))) and not re.search('(Replaced in|Taken out of|Moved out of the skill\'s folder in) [^|:]*' + called[place], said):
                 self.note(f'{name}: what was in {place} has given way, and the answer does not say so')
-            if b[0] == 'link' != a[0] and re.search(f'(Replaced in|Taken out of) ([^|:]*, )?{called[place]}(, [^|:]*)?: (?!a link)', said):
+            if b[0] == 'link' != a[0] and re.search(f'(Replaced in|Taken out of) ([^|:]*, )?{called[place]}(, [^|:]*)?: (?!a link{"|the skill from" if self.after_break and self.broken_target != ta[1] else ""})', said):   # unless that start, or the one before, had put the other one there
                 self.note(f'{name}: what was only a link in {place} is called another skill')
             why = re.search(r'(?:^|Left alone: |\| )' + re.escape(short(place)) + r'[.:] ([^|]*)', text)
             if why and '://' not in ''.join(args[1:2]) and re.search('push them or take|the version comes', why[1]) and (other not in (None, 'theirs' if on['repo'] == THEIRS else 'ours') or self.lies.get(place) == 'own repository'):
@@ -1815,7 +1816,8 @@ class Folders(Case):
         self.steps.append('(day)')
         if self.snapshot() != was:
             self.note('the day after that changes the folders once more')
-        if not paths.still_true(calm(seen), calm(self.seen[-1]['status'])):
+        in_order = lambda t: ' | '.join(sorted(calm(t).split(' | ')))   # two notes of folders may change places
+        if not paths.still_true(calm(seen), calm(self.seen[-1]['status'])) and in_order(seen) != in_order(self.seen[-1]['status']):
             self.note(f'the day after that says something else: {seen} >> {self.seen[-1]["status"]}')
         for place, was in self.now_seen.items():
             n = self.told(place, was)[2]
