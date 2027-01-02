@@ -10,8 +10,9 @@ the hosts, `tests/hosts.py`: real git repositories, answers in the hosts' own fo
 after the command runs only the scenarios with it in their names; a whole name runs that one alone; a word or a flag that
 there is not ends the run with an error and the names that there are.
 
-- `--together 8`: so many scenarios at once; the whole suite then takes a quarter of an hour on Windows, on GitHub up to 50 minutes. While a change is being made run only
-  the scenarios concerned, and the whole suite once at the end.
+- `--together 8`: so many scenarios at once. While a change is being made run only the scenarios concerned, and the whole suite once at the end.
+- `--part 2/3`: every third scenario, from the second on. On GitHub's machines the whole suite takes up to two hours in one job, so there each system has it in parts, on several machines at once; a check sees to it
+  that `test.yml` names every part.
 - `--real`: also `tests/real.py`: the commands of README from the public address (what is on `main` answers them), a few cases
   on the real hosts, the program's own renewal from the real `main`, and the real scheduler with the real home folder, for one skill, `test-skill`; it cleans up after itself.
   The user's real PATH and the files of the user's shell are touched only where `CI` is set. Run it in WSL before the push of a change to the state's keys or to

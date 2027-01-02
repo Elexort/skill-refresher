@@ -38,7 +38,7 @@ asks, unless your brief says so: ask. A narrow sign by which the program would d
 
 - **While the file `local/quiet` exists in the main checkout nothing at all runs on this computer** but git, `gh`, reading and writing: somebody measures seconds here (until about 02:30 on 2 January; it can come again). Look before each run.
 - On this computer: single scenarios and small trials, at most three processes of tests at a time on Windows, always by `python -X utf8 local/fast.py …`, and at most two in WSL. No windows, no sound. Whatever fails by a limit of time is repeated alone before it counts.
-- **Whole suites run on GitHub's machines**: push your own branch `mend-<name>` (this alone; never `next`, `main` or a tag). A push whose last commit has `[skip ci]` in its first line starts nothing; without it seven jobs start and take up to 90 minutes. At most five macOS
+- **Whole suites run on GitHub's machines**: push your own branch `mend-<name>` (this alone; never `next`, `main` or a tag). A push whose last commit has `[skip ci]` in its first line starts nothing; without it some twenty jobs start (the suite is cut into parts, `--part`) and take about an hour. At most five macOS
   machines work at once for all of us: one whole run when your part is finished, another after the review's mends, not one for each commit. `gh run view <id> -R Elexort/skill-refresher --json status,conclusion,jobs`; a job's log by
   `gh api --allow-escape-sequences "repos/Elexort/skill-refresher/actions/jobs/<id>/logs"`. Look how many checks passed (`ok`), failed (`FAIL`) and were left out (`skip`), not only at the colour.
 - With the sh script also once with the shell and the awk of macOS (`local/bash-3.2`, `local/original-awk`; `CLAUDE.local.md` has the command).
@@ -54,7 +54,7 @@ asks, unless your brief says so: ask. A narrow sign by which the program would d
 
 1. A separate agent reviews the whole change (`general-purpose`, your own model, `effort` high): it gets this file, your brief, the findings and the diff, not your opinion of it. It judges whether each finding is really gone (by its own trial), what else the
    change breaks, whether it goes by the mechanisms, whether there was a plainly simpler way. What it finds is mended and looked at once more by the same one.
-2. `next` is merged into your branch, the conflicts are solved, and then comes the last whole run. All seven jobs pass, or the report says why one did not and that it has nothing to do with you.
+2. `next` is merged into your branch, the conflicts are solved, and then comes the last whole run. All jobs pass, or the report says why one did not and that it has nothing to do with you.
 3. `work/critics/mending/<name>/report.md` in the main checkout: for each finding in one or two lines: mended how, seen how (what was run, where), or why not. Then whatever `CLAUDE.md` of this computer asks of a worker's report: above all changed texts for people, sentences of README
    and SECURITY.md that are no longer true, lines for `ARCHITECTURE.md`, what the review found and was not accepted, what you are not sure of. Keep it short. Do not merge into `next`: the lead does.
 4. Your last message: the path of the report and, in at most ten lines, what the lead has to know or decide.

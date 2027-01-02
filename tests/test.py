@@ -2,6 +2,7 @@
 
     python tests/test.py [WORD ...]      only the scenarios whose name has one of the words
     python tests/test.py --together 4    in so many processes at once
+    python tests/test.py --part 2/3      the second third of them, every third one: for GitHub, where each part has a machine
     python tests/test.py --real          also a few against the real hosts, and the real scheduler in the real home,
                                          under the name test-skill
     AWK=mawk python3 tests/test.py       with another awk
@@ -11147,6 +11148,8 @@ def both_scripts():
     check('what an answer must not have is still said by a script', not gone and len(absent) > 100, (gone, len(absent)))
     check('so is the version', f"\n$Version = '{VERSION}'\n" in ps)
     check('the changelog tells of this version', f'\n## {VERSION}\n' in (HERE / 'CHANGELOG.md').read_text(encoding='utf-8'))
+    jobs = re.findall(r'--part (\d)/(\d)', (HERE / '.github/workflows/test.yml').read_text(encoding='utf-8'))
+    check('GitHub runs every part of the suite, or some scenarios would be tried nowhere', jobs and all(jobs.count((str(k + 1), n)) == jobs.count(('1', n)) for _, n in jobs for k in range(int(n))), jobs)
     check('the .ps1 is ASCII', ps.isascii())
     skill = (HERE / f'skills/{NAME}/SKILL.md').read_text(encoding='utf-8')
     # Automatic updates are enabled or disabled, and the program enables and disables them: one thing has one name. And into all programs is --for-all: --all is all skills.
@@ -11190,15 +11193,17 @@ def clean():
         subprocess.run(['reg', 'delete', rf'HKCU\Software\{KEY}', '/f'], capture_output=True)
 
 
-FLAGS = '--together', '--real', '--only-real', '--show', '--keep'
+VALUES = {'--together': (r'[1-9]\d*', 'a number'), '--part': (r'1/1|[12]/2|[1-3]/3|[1-4]/4', 'two numbers, 2/3 for the second of three')}
+FLAGS = *VALUES, '--real', '--only-real', '--show', '--keep'
 
 
 def unknown(args, names):
     """What of these words and flags there is not: a mistyped one would run nothing and say that nothing has failed."""
-    i = args.index('--together') + 1 if '--together' in args else len(args)
-    if '--together' in args and not (args[i:i + 1] and args[i].isdigit()):
-        return ['--together takes a number']
-    return [f'there is no {"flag" if a.startswith("--") else "scenario with"} {a}' for j, a in enumerate(args) if j != i
+    values = {args.index(f) + 1: f for f in VALUES if f in args}
+    for i, f in values.items():
+        if not re.fullmatch(VALUES[f][0], ''.join(args[i:i + 1])):
+            return [f'{f} takes {VALUES[f][1]}']
+    return [f'there is no {"flag" if a.startswith("--") else "scenario with"} {a}' for j, a in enumerate(args) if j not in values
             and not (a in FLAGS if a.startswith('--') else any(a in name for name in names))]
 
 
@@ -11210,10 +11215,11 @@ def main():
         print('\n'.join(odd), f'The flags: {", ".join(FLAGS)}. The scenarios:', *textwrap.wrap(' '.join(names), 150, break_on_hyphens=False), sep='\n')
         sys.exit(2)
     n = int(args.pop(args.index('--together') + 1)) if '--together' in args else 0
+    part, of = map(int, args.pop(args.index('--part') + 1).split('/')) if '--part' in args else (1, 1)
     words = [a for a in args if not a.startswith('--')]
     try:
         chosen = [f for f in scenarios if not words or any(w == f.__name__ if w in names else w in f.__name__ for w in words)]
-        chosen = [] if '--only-real' in args else chosen
+        chosen = [] if '--only-real' in args else chosen[part - 1::of]
         if n:
             together(n, chosen)
         for f in [] if n else chosen:
