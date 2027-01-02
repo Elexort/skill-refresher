@@ -5955,6 +5955,17 @@ def what_is_written_down_must_have_been_so():
     picks(h, None, 'the same, but the repository of this name is another one', 'nobody can tell where it is from. ' + other('GitHub: maker/demo') + ' To install it anew: ')
     h, r, git = cloned({'SKILL.md': ''})
     picks(h, None, 'a clone of a skill without a text', 'its SKILL.md has no text of its own')
+    # Where git could not be kept from something that the clone names nothing is asked of it: then what lies there counts.
+    for what, age, left, name in ('it has the text of the remote', 100, None, 'maker/demo'), ('the repository of this name is younger', 20, None, None), \
+            ('its SKILL.md has no text', 100, '\0' * 200, None), ('its text was never there', 100, md('demo', 'mine'), None):
+        h, r, git = cloned(); git('config', 'lfs.extension.x.clean', 'cat')
+        world.delete(r); world.repo('maker/demo', V1, age=age)
+        if left: h.put(AGENTS, {'SKILL.md': left})
+        says = 'its own git settings name a program' if name else other('GitHub: maker/demo') if age == 20 else 'its SKILL.md has no text of its own' if '\0' in left else UNLIKE
+        picks(h, name, f'a clone of which nothing may be asked: {what}', says)
+    h, r, git = cloned(); git('config', 'remote.origin.url', 'https://x.dev/a\x1b[31m b. All is well')
+    h.do('enable', 'demo')
+    check('an address from the settings of a clone stays one that somebody else has written', 'it was installed from "https://x.dev/a?[31m b. All is well", which is not on GitHub' in h.out and '\x1b' not in h.out and not h.state(), h.out)
     h = world_of(); r = world.repo('maker/demo', V1, age=100); r.push({'SKILL.md': md('demo', 'of', 'the', 'branch')}, ago=80, to='dev')
     clone = h.path(AGENTS, 'demo'); wipe(clone)
     world.clone('-b', 'dev', '--single-branch', f'{world.web}github.com/maker/demo.git', str(clone), ago=AGO)

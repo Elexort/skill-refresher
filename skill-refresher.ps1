@@ -4442,7 +4442,10 @@ function Get-Placed {   # the programs of $G.NamedFor that have the skill now
 }
 
 # ---- Several at once, and where a skill is from ----
-function Get-Foreign { "it was installed from $($X.Elsewhere), which is not on GitHub, GitLab or Codeberg" }
+function Get-Foreign {   # somebody else may have written the address; one that is a single word needs no quotes
+    $k = Get-Shown $X.Elsewhere; if ($X.Elsewhere -cmatch '^[!-~]+$') { $k = $k.Trim('"') }
+    "it was installed from $k, which is not on GitHub, GitLab or Codeberg"
+}
 # Why no source was chosen, and what to do: all that a person in the dialogue is told (Save-Offers). Partly: some host could not be asked.
 function Get-Unknown([switch]$Partly) {
     # $G.Doubt is a reason found among those that could be asked.
@@ -4610,7 +4613,10 @@ function Get-LiesIn($C) {   # the programs in which the copies lie that are from
 function Find-Recorded($Copy) {
     $G.GoneFrom = ''; $clone = Test-Path -LiteralPath "$Copy\.git"; $G.ByRemote = $false
     if (-not (Get-Recorded $Copy)) { return 'no' }
-    if ($clone) { $G.ByRemote = $true; $r = Invoke-Git $Copy 'cat-file blob HEAD:SKILL.md'; if (-not $r.Code -and (Test-Textless '' $r.Out)) { return 'no' } }
+    if ($clone) {
+        $G.ByRemote = $true; if (-not (Test-MayAsk $Copy)) { if (Test-Textless "$Copy\SKILL.md") { return 'no' } }
+        else { $r = Invoke-Git $Copy 'cat-file blob HEAD:SKILL.md'; if (-not $r.Code -and (Test-Textless '' $r.Out)) { return 'no' } }
+    }
     elseif (Test-Textless "$Copy\SKILL.md") {   # whether the repository had the skill then the log can tell all the same
         $G.NoTextOf = Get-Label; $G.ItsFiles = @('SKILL.md'); if (-not $X.path) { return 'no' }
         $held = Test-HeldThen $Copy "$($X.path)"
@@ -4633,6 +4639,9 @@ function Find-Recorded($Copy) {
     if ($null -eq $held) { return 'silent' } elseif (-not $held) { Set-AnotherOne; return 'no' }
     if ($proof -or $G.HadThis) { 'yes' } else { if (-not $all.Count) { $G.Unshown = $true }; 'unlike' }
 }
+# May git be asked about this clone (Set-Starts)? If not, what lies there tells where it is from: its SKILL.md, and when .git was written
+function Test-MayAsk($Clone) { Set-Starts $Clone; -not $G.Starts.Why }
+function Get-ItsGitFile($Clone, $Kept) { $f = Get-GitFile $Clone $Kept; if ($f) { $f } else { "$Clone\.git\$($Kept -replace '/', '\')" } }
 function Set-AnotherOne { $G.OtherOne = Get-Label; $G.OthersKnown += $G.OtherIs }   # the repository in hand is not the one that was written down
 # The texts by which the copy shows that it is from the source in hand, as Find-Proof takes them. gh has written into the file, so its text is
 # asked for in the folder that its lines name; of a clone it is what git knows from there, and its latest commit. $null: no answer
@@ -4643,7 +4652,7 @@ function Get-TextsNoted($Copy) {
         if ($then) { $G.ItsFiles = @($then | ForEach-Object { $_.File } | Select-Object -First 50) }
         return , @($then | Where-Object { $_.File -ceq 'SKILL.md' } | ForEach-Object { $_.Hash })
     }
-    if (Test-Path -LiteralPath "$Copy\.git") {
+    if ((Test-Path -LiteralPath "$Copy\.git") -and (Test-MayAsk $Copy)) {
         $at = @('HEAD') + @(Get-GitLines $Copy 'for-each-ref --count=20 --format=%(refname) refs/remotes/origin')
         return , @($at | ForEach-Object {
             $r = Invoke-Git $Copy "rev-parse -q --verify `"${_}:SKILL.md`""; if (-not $r.Code) { $r.Out.Trim() }
@@ -4659,7 +4668,7 @@ function Get-NotedWhen($Copy) {
         $first = $last = [long]($G.ItsFiles | ForEach-Object { Get-TimeOf (Join-File $Copy $_) } | Where-Object { $_ } | Measure-Object -Minimum).Minimum
     } elseif (Test-Path -LiteralPath "$Copy\.git") {
         # its journal begins with the cloning. If the remote is another one by now, nobody can tell since when
-        $line = try { @([IO.File]::ReadAllLines((Get-GitFile $Copy 'logs/HEAD')))[0] } catch { }
+        $line = try { @([IO.File]::ReadAllLines((Get-ItsGitFile $Copy 'logs/HEAD')))[0] } catch { }
         if ("$line" -match '^[0-9a-f]* ([0-9a-f]*) .*> ([0-9]+) [-+][0-9]+.clone: from (.*)$') {
             $at = $Matches[1]; $when = [long]$Matches[2]; $from = $Matches[3]; $was = Get-SourceRow
             try { Read-Address (Get-AsPage $from); if ("$($X.host) $($X.repo)" -eq "$($was.host) $($was.repo)") { $first = $when } } catch { }
@@ -4669,7 +4678,7 @@ function Get-NotedWhen($Copy) {
                 $last = $first; $text = @(Get-GitLines $Copy "rev-parse -q --verify ${at}:SKILL.md")
             }
         } elseif ("$line" -notmatch '^0000000') {   # git clears it in time; then a file tells that it writes at the beginning and never again
-            $first = Get-TimeOf (Get-GitFile $Copy 'description')   # what was begun here is no clone
+            $first = Get-TimeOf (Get-ItsGitFile $Copy 'description')   # what was begun here is no clone
         }
     } else {
         $last = Get-Seconds (Get-InstallerSays 'updatedAt'); $first = Get-Seconds (Get-InstallerSays 'installedAt'); if (-not $first) { $first = $last }

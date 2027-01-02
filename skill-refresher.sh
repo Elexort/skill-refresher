@@ -4249,7 +4249,10 @@ placed() {   # the programs of $T/named_for that have the skill now, into $T/nam
     done < "$T/named_for" | awk '!was[$0]++' > "$T/names"
     [ -s "$T/names" ]
 }
-foreign() { echo "it was installed from $elsewhere, which is not on GitHub, GitLab or Codeberg"; }
+foreign() {   # somebody else may have written the address; one that is a single word needs no quotes
+    k=$(shown "$elsewhere"); case $elsewhere in *[!!-~]*) ;; *) k=${k#\"} k=${k%\"} ;; esac
+    echo "it was installed from $k, which is not on GitHub, GitLab or Codeberg"
+}
 # unknown [partly]: why no source was chosen, and what to do: all that a person in the dialogue is told (offers). partly: some host could not be
 # asked
 unknown() {
@@ -4430,7 +4433,8 @@ lies_in() {   # the programs in which the copies lie that are from the source in
 # is there, but it never had this very text
 from_record() {
     by_remote=; recorded "$copy" || return 1
-    if [ -e "$copy/.git" ]; then by_remote=1; clone_git "$copy" cat-file blob HEAD:SKILL.md > "$T/its_text" && textless "$T/its_text" && return 1
+    if [ -e "$copy/.git" ]; then by_remote=1
+        if may_ask; then clone_git "$copy" cat-file blob HEAD:SKILL.md; else cat "$copy/SKILL.md"; fi > "$T/its_text" && textless "$T/its_text" && return 1
     elif textless "$copy/SKILL.md"; then   # whether the repository had the skill then the log can tell all the same
         no_text_of=$(label) hint=$path; echo SKILL.md > "$T/its_files"; [ -n "$path" ] || return 1
         held_then; case $? in 0) no_text_at=$(address) ;; 1) another_one; no_text_of= ;; esac
@@ -4452,6 +4456,9 @@ from_record() {
     held_then; case $? in 1) another_one; return 1 ;; 2) return 2 ;; esac
     [ $proof_is = 0 ] || [ -n "$had_this" ] || return 5
 }
+# May git be asked about the clone $copy (what_it_starts)? If not, what lies there tells where it is from: its SKILL.md, and when .git was written
+may_ask() ( in=$copy; what_it_starts; )
+its_git_file() { git_file "$copy" "$1" || echo "$copy/.git/$1"; }
 another_one() { other_one=$(label); echo "$other_is" >> "$T/others_known"; }   # the repository in hand is not the one that was written down
 # Sets all, the texts by which the copy shows that it is from the source in hand, as proved takes them. gh has written into the file, so its text is
 # asked for in the folder that its lines name; of a clone it is what git knows from there, and its latest commit. 2: no answer
@@ -4462,7 +4469,7 @@ texts_noted() {
         list "$gh_tree" '' "$T/then"; case $? in 1) return 0 ;; 2) return 2 ;; esac
         cut -c49- "$T/then" > "$T/its_files"
         all=$(awk 'substr($0, 49) == "SKILL.md" { print $2 }' "$T/then")
-    elif [ -e "$copy/.git" ]; then
+    elif [ -e "$copy/.git" ] && may_ask; then
         all=$({ echo HEAD; clone_git "$copy" for-each-ref --count=20 '--format=%(refname)' refs/remotes/origin; } |
             while read -r r; do clone_git "$copy" rev-parse -q --verify "$r:SKILL.md"; done | awk '!was[$0]++' | paste -sd'|' -)
     else all=$(hashes "$copy/SKILL.md" | paste -sd'|' -); fi
@@ -4474,9 +4481,9 @@ noted_when() {
     if [ -n "$from_gh" ]; then   # gh writes no date, but it has written the files, and a person may have changed one since
         first_noted=$(first_line 50 < "$T/its_files" | while IFS= read -r f; do time_of "$copy/$f"; done | sort -n | first_line) last_noted=$first_noted
     elif [ -e "$copy/.git" ]; then   # its journal begins with the cloning. If the remote is another one by now, nobody can tell since when
-        k=$(sed -n '1s/^[0-9a-f]* \([0-9a-f]*\) .*> \([0-9]\{1,\}\) [-+][0-9]*.clone: from /\2 \1 /p' "$(git_file "$copy" logs/HEAD)" 2>/dev/null)
+        k=$(sed -n '1s/^[0-9a-f]* \([0-9a-f]*\) .*> \([0-9]\{1,\}\) [-+][0-9]*.clone: from /\2 \1 /p' "$(its_git_file logs/HEAD)" 2>/dev/null)
         if [ -z "$k" ]; then   # git clears it in time; then a file tells that it writes at the beginning and never again. What was begun here is no clone
-            sed -n 1p "$(git_file "$copy" logs/HEAD)" 2>/dev/null | any_line '^0000000' || first_noted=$(time_of "$(git_file "$copy" description)")
+            sed -n 1p "$(its_git_file logs/HEAD)" 2>/dev/null | any_line '^0000000' || first_noted=$(time_of "$(its_git_file description)")
             return
         fi
         first_noted=${k%% *}; k=${k#* }; at_first=${k%% *}
