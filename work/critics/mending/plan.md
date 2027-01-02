@@ -1,0 +1,16 @@
+# The mending, cut into pieces
+
+By the lead, 2 January 2027. Every finding of the critics stands in one line here. How it is done: `common.md`; each piece has its folder with a brief. A piece that is accepted is merged into `next` by the lead and struck out here.
+
+| Piece | Findings | When |
+|---|---|---|
+| `memory` | T-1, T-2 (S-T1), T-5, T-6, T-10, O-1, O-3, O-6, O-7, W-3, A-2, A-9, A-12, D-2, D-5, N-2, N-3, L-5, L-6, S-1, S-2, S-3, S-5, C-12 | begun |
+| `drift` | N-1, N-4, N-9, F-3, C-16, A-7 | begun |
+| `source` | S-4, O-12 (S-O1), R-1, R-2 (S-R1), R-7, R-8, R-9, H-11, G-1, A-1, A-3, W-1, W-2, W-4, C-3, C-6, C-7, C-8, N-12; N-6 after the developer's word | begun |
+| `hosts` | O-2, O-8, H-3, H-8, R-3, R-4, R-5, R-6, R-10, E-2, E-8, C-14, A-5, D-3, D-11 | begun |
+| `tests` | H-2, H-4, H-5, H-6, H-7, H-9, H-10, H-12, H-13, A-4, A-14, A-15, D-9 | begun |
+| `computer` | O-4, O-9, N-7, N-8, E-1, E-3, E-4, E-5, E-6, E-7, C-10, C-11, L-1, L-2, L-3, L-4, M-10, M-15, F-9, H-1, D-7 | after the developer's word on one start for all skills |
+| `answers` | A-6, A-8, A-10, A-11, D-4, F-1, F-2, F-4 to F-8, F-10 to F-13, G-2 to G-5, G-8, G-9, M-1 to M-4, M-7 (the folders named by `disable`), M-8, M-9, M-11, M-12, M-16, N-5 (the small part), O-5, O-10, O-11, T-3, T-4, T-7, T-8, T-9, W-5, W-6, W-7, E-9; with it the roadmap's `skill-offer` (M-14) | after `memory`, `drift` and `source` |
+| `documents` | C-1, C-2, C-4, C-5, C-9, C-13, C-15, C-17 to C-23, D-1, D-6, D-8, D-10, D-12 to D-15, A-13, G-7, G-10, N-10, N-11, the remarks of our own skill's critic on README | last; README's sentences go to the developer first |
+
+Not mended: M-5 (the way back is an item of its own), M-6 (private repositories: when somebody asks, by the person's own git; the developer is told), M-13 (the program's own renewal is not held: what is wrong in it has to reach everybody), G-6 (done already).
