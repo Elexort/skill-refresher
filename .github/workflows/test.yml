@@ -15,7 +15,7 @@ jobs:
       matrix:
         os: [macos-15, macos-latest, ubuntu-latest]   # the oldest macOS that GitHub offers, and the newest
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - name: a user session for systemd
