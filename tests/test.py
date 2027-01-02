@@ -10687,6 +10687,14 @@ def git_starts_nothing_of_the_clones_own():
     h.do('enable', 'demo')
     check('a clone is updated, and nothing that its own settings or files name is started for that', not mark.exists() and (clone / 'new.txt').is_file() and 'up to date' in h.do('status'), (mark.exists() and mark.read_text(), h.out))
     check('the settings are as they were', git('config', 'core.fsmonitor') and git('config', 'filter.own.smudge').endswith('cat') and (hooks / 'post-checkout').is_file())
+    # At a terminal git shows what it has to say by a pager, one for each of its commands if somebody names them.
+    for command in 'update-ref', 'reset', 'checkout', 'merge-base', 'for-each-ref', 'rev-parse', 'symbolic-ref', 'fetch', 'config', 'status', 'diff':
+        git('config', f'pager.{command}', f'{does}; cat')
+    mark.unlink(missing_ok=True)
+    r.push({'next.txt': 'n'})
+    world.later(2.1)
+    h.talk(args=('enable', 'demo'))
+    check('nor at a terminal', not mark.exists() and (clone / 'next.txt').is_file() and h.code == 0, (mark.exists() and mark.read_text(), h.out))
     mark.unlink(missing_ok=True)
     world.repo('maker/other', {'SKILL.md': md('demo', 'quite', 'another'), 'x': 'x'}, age=50)
     (clone / 'new.txt').write_text('mine')
