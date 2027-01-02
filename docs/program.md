@@ -31,9 +31,25 @@ PATH: `research.md`.
   file that `shell_file` could have named, the entry in PATH. So it works when `~/.skill-refresher` was deleted by hand before, or the copy there is damaged; then the script that was started does it, also through a pipe. If nothing at all is there, it says so.
   Those files are the person's: exactly our lines are taken out. Our own skill goes too where its files are still as we have put them there (`take_own_skill`); `disable` leaves a note for that in `.program/own_skill`, for afterwards nothing else would know it. Where it was edited, or nothing is written down of it any more, its folder is named. Our note in it is no edit; it stays, alone, while files of the person's are where it says. Every other skill stays.
 - **Its own renewal** (`renew`): by the steps of a skill's update, with the hash of its one file for the version; the new script
-  has to be sound and not older (`sound`) before it takes the place of the old one.
+  has to be sound and not older (`sound`) before it takes the place of the old one. Once a day for the computer, by whichever skill's run comes first, always after `WAIT` days. What was not sound is not tried again (`refused`).
+  The copies that people have can take a new version only if it keeps three things: its name at the root of the repository; `VERSION=x.y.z` within the first nine lines of the sh script, `$Version = 'x.y.z'` as a line of its own in the twin; and that the
+  system's own shell can read it. Without one of them everybody stays with the old version until they start the new one from the web. Only `status` says so, and of a file that is gone not even that.
 
-Easy to break:
+## State and lock
+
+What the keys of a state mean stands above `load`, which folder holds it in `ARCHITECTURE.md`.
+
+- `save` writes nothing once the skill's updates have been disabled, even if they were enabled anew: this is how `disable` stops a run that is going on.
+- The first line of a state is its form, `2`; there is no other yet. Whoever changes it first teaches `whole_state`, `restore` and `load` to take the former one and turn it into the new, or every skill of everybody counts as not enabled. A new key needs no new
+  form: it goes into `KEYS` (`$Keys`), a list into `LISTS`, in the twin into `$Lists` and with a line of its own into `Read-State` and `Save-State`. One that says which version is there has to be among what `restore` leaves out, for that keeps every line that it does not know.
+- **A state that is not whole** (`whole_state`, `restore`): a power cut may leave one empty or cut short. `whole_state` alone says whether it is, and before anybody reads it `restore` takes from `state.before` what a
+  person has decided (source, folders, days) and what the author had before. Which version is there and which is the latest it forgets, and the next check asks anew, for an older state knows only an older version. What then counts for
+  the folders: `folders.md`, "What was broken off". `save` keeps as `state.before` the state as it was when the start came, and makes it at once anew when a command has changed what was decided (`decided`). If there is none either, the skill counts as
+  not enabled everywhere, `status` says so, and `enable` begins anew.
+- **The lock** is on Windows a file that is held open: it is free as soon as its start has ended. In the sh script it is a link that names the process, the computer and, on Linux, the space of process numbers that is meant, for the home folder may be on
+  several computers or in a sandbox. Whether a start of elsewhere still lives nobody can ask, so such a lock holds for an hour. What `let_go` does for a `disable` that could not wait any longer: `folders.md`.
+
+## Easy to break
 
 - The command from the web is `powershell -NoProfile -Command "& ([scriptblock]::Create((irm …)))"` on Windows, with or without words after the brackets, in README, in the skill and wherever the program shows it. Do not shorten
   it, neither to `-c` nor to `irm … | iex`: Windows Defender takes those for a trojan, above all where another program starts them by `cmd /c` (`research.md`). The job `defender` at GitHub starts README's commands with Defender on; if it

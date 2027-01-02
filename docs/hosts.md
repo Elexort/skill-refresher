@@ -57,7 +57,7 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
   that are there too. So a 401 or 404 to a POST counts only if a GET says the same; else it is a refusal, like 429.
 - **One moment** (`moment`). The latest commit and the list of files come from different requests, and the author may push between them.
   Asked for one by one, a version could pass for as old as the commit before it. `moment` goes by the repository's name; `current` asks for
-  the number first, and says if the repository is gone.
+  the number first, and says if the repository is gone. `name_new` alone asks for the two one by one: `enable_it` asks anew for whatever it then goes by.
 - **A list cut short** (`cut_short`). GitHub does not name all files of a very large repository. What it names is searched, the recorded
   folder is asked for by itself. That a file is missing from such a list does not mean that it is gone.
 - **A folder that is not there.** GitHub and GitLab say 404, Codeberg 400. So a list of a folder with nothing in it is no answer. Codeberg takes a folder below the first level only with its

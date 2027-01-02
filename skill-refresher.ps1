@@ -775,9 +775,9 @@ function Get-List($Commit, $Folder) {
     $G.Lists[$kept] = @{ Rows = $rows }
     , $rows
 }
-# What the main branch has now, as one moment: the author may push between two requests. Sets Commit and HostNow.
 # of a list that was cut short the part that came
 function Get-Whole($Commit) { $list = Get-List $Commit ''; if ($null -eq $list) { $list = $G.Cut }; , $list }
+# What the main branch has now, as one moment: the author may push between two requests. Sets Commit and HostNow.
 function Get-Moment($Folder) {   # answers as Get-List does
     $G.Cut = $null   # it may be left from another repository
     $key = "$($X.host)/$($X.repo)@HEAD"

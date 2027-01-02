@@ -52,17 +52,18 @@ clone, a file with gh's lines) are asked whether that is so: a repository that o
    A person is asked then, once: `enable <address>` takes it. A clone whose remote is not
    public goes on to `enable_it`, which says so.
 2. **Candidates** (`candidates`): the first five of the catalogue by installs, by stars and by the repository's birthday, the first
-   five of each host's search, the links in SKILL.md, the repositories already read for another skill. By installs alone, five
+   five of GitHub's search and of GitLab's (that of Codeberg never answered), the links in SKILL.md, the repositories already read for another skill. By installs alone, five
    copies with bought installs would push the author out before any comparison; by stars or by birthday he was among the first five
    for all of 116 skills. The rest are asked only if none of these is proved, because the quick question has a limit too; of those
    that have the file, again the first five by each sign.
 3. **The quick question** (`had_it`): "do you have this file?" The no is certain, the yes is not: GitHub answers yes for forks as
    well. So it only drops candidates.
-4. **Reading ahead** (`read_ahead`): the first part of the history of all candidates at once, from addresses that are not counted
-   among GitHub's 60 requests an hour. It only fills what `locate` and `proved` would read one by one; without it the result is the
+4. **Reading ahead** (`read_ahead`): the first part of the history of all candidates at GitHub that are older than the wait, at once and from addresses
+   that are not counted among its 60 requests an hour. It only fills what `locate` and `proved` would read one by one; without it the result is the
    same, but slower and dearer. A repository may keep the skill in several folders, each with its own text: all folders of its
    name are looked at (`other_folders` does it for the unusual ones).
-5. **Proof** (`sift`, `proved`): is this SKILL.md a version that the source ever had? Which SKILL.md of a repository is meant is said
+5. **Proof** (`sift`, `proved`): is this SKILL.md a version that the source ever had? A repository younger than 30 days that SKILL.md links to, or that has the
+   file now, stays among the proved ones without that question, for it cannot be chosen anyway. Which SKILL.md of a repository is meant is said
    by `ranked` (`hosts.md`). What was read of a history stays (`$T/past.*`)
    and is read on from there (`further`). Before its first change in this folder the skill may have been in another one; that is followed only to a
    folder that had the same text, or that has no skill now (`given_up`). One that lives on beside it with another text is another skill,

@@ -216,8 +216,8 @@ how() {   # how [ARGUMENTS]: the command to be typed here. It is the one from th
 how_again() { how "$@" ${want_days:+--safe-days $want_days}; }   # how_again enable|install …: a command to be given in place of this one, with the same wait
 short() { case $1 in "$HOME"/*) echo "~${1#"$HOME"}" ;; *) echo "$1" ;; esac | whole; }   # a path as people write it
 # What must not stop halfway: a Ctrl+C is passed over, and so is the end of the session. They may stand one in the other.
-hold() { held=$((${held:-0} + 1)); trap '' HUP INT TERM; }
-release() { held=$((held - 1)); [ $held -gt 0 ] || trap 'exit 1' HUP INT TERM; }
+hold() { holds=$((${holds:-0} + 1)); trap '' HUP INT TERM; }
+release() { holds=$((holds - 1)); [ $holds -gt 0 ] || trap 'exit 1' HUP INT TERM; }
 date_of() {   # date_of SECONDS FORMAT
     if [ "$OS" = Darwin ]; then date $3 -r "$1" "$2"; else date $3 -d "@$1" "$2"; fi
 }

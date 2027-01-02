@@ -20,6 +20,15 @@ Above all else:
   damaged in one does not spread. No hard links between them: a file is replaced as a whole, by agents' tools too, and that breaks
   the link, so the folders would drift apart unseen. No links to folders either: some programs do not see a skill behind one.
 
+## The programs' folders
+
+The lists are in the script, each with what belongs there above it (`SHARED`, `OWN`, `ALSO`). People type the names without quotes: nothing but letters, digits, blanks, dots and hyphens.
+
+- `OWN` is not known to read the shared folder, so `install` offers it by its own name. `ALSO` reads it, or is an older place of a program, so a second copy there would show twice: such a program is given the shared folder. The shared
+  folder itself counts as a program, `UNIVERSAL`.
+- A program is here if the folder that holds its `skills` exists (`is_here`). Do not look for the program itself: one that was never started has left nothing yet, of a deleted one the settings stay, and each has another installer on
+  every system.
+
 ## Is it this skill?
 
 - **`ours`**, at every look over the folders (`look`). Yes, if SKILL.md is that of a version the source ever had, or `gh skill`
@@ -288,3 +297,11 @@ Found when every chain of events was tried. Nothing is lost in any of them.
 - **A clone that its owner has left in the middle of a merge or a rebase** is called up to date while its commit is the latest one. Nothing in it is touched.
 - **An unedited old copy that a program has only through a link into a checkout** does not vouch for an edited copy of the same old version in another folder:
   `install` moves that one as a whole.
+- **The host has dropped the commit of the installed version, and another one waits.** Nothing can be asked about its files then: a file of an earlier version that lies beside an edit stays old,
+  and `status` says that the host did not answer, until the next version is installed.
+- **A file of the version that waits lies there beside an edit, and the next version takes that change back before the first one was due.** The edit is moved away: by the text nobody can tell on which
+  version it was made.
+- **The power goes right after an update that has changed `SKILL.md` alone, the state is lost, and the person has edited that file meanwhile.** The version before passes for the base.
+- **Two homes on one computer with one folder of skills.** The note names the computer, not the home, so the check of the one takes out what the other has written.
+- **Two worktrees of one repository, both with the skill,** share the mark of an update that git has begun (`refs/skill-refresher/…`). If git's lock was left in the one, the other may be mended at the wrong moment.
+  `refs/worktree/…` would part them.
