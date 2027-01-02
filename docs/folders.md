@@ -148,7 +148,7 @@ update git takes back, to be made anew (`mend`, below): what was begun is finish
   be replaced (`can`), or nothing is touched there. Right before a file is written over it is looked at once more (`theirs`): it may
   have been edited while others were being moved. Then it stops there, and the next start moves that one too.
 - A file in a working folder counts only if it is what the list says, by its hash (`only_ours`). If one is lacking and is not in its place either, the
-  list is dropped as long as nothing of it is done; else the rest is done (`lacking`), the folder stays one that is not finished, and nobody is told that it
+  list is dropped as long as nothing of it is done; else the rest is done (`incomplete`), the folder stays one that is not finished, and nobody is told that it
   is. A working folder that no list of ours names is never acted on: one with a number may be that of another computer at work, or ours from before the state was
   lost, and goes after a day; what lies there without a number 0.8.1 or an earlier version has left, and goes at once (`clear_stages`).
   The state says that the folder is not finished, so its version is downloaded anew; if SKILL.md was on its way just then, the folder becomes one where
@@ -206,8 +206,9 @@ version.
   it write where the clone says. Most of it is turned off by name in `clone_git`; filters, hooks and settings for one address have names of their own, so
   `what_it_starts` asks which the clone's settings have. What the person has in their own settings for all repositories, Git LFS above all, goes on. A new call
   of git: see whether the command can start anything else (`diff` without `--name-only` starts `textconv` and `diff.external`; a merge its driver).
-- Some of it cannot be turned off: a name with a `=`, what the clone tells the person's Git LFS to start, and a link within `.git`, for git writes
-  through it. Then nothing is asked of that clone but its addresses, it is left as it is, and the reason says what it is (`starts.why`).
+- Some of it cannot be turned off: a name with a `=`; what the clone tells the person's Git LFS to start; a file of the skill that is among the clone's
+  settings (`include.path`), for what a version brings there holds in the middle of the checkout already; and a link within `.git`, for git writes through
+  it. Then nothing is asked of that clone but its addresses, it is left as it is, and the reason says what it is (`starts.why`).
 - So a clone with a filter of its own, such as git-crypt, looks edited to the program wherever git has to compare: it is left as it is, and the reason
   names the filter (`by_filter`).
 - Git says that all went well even where it could not replace a file: look at the files afterwards (`go_to`).

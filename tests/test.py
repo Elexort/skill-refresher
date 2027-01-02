@@ -7840,6 +7840,23 @@ def the_state_that_comes_back_is_older():
         h.daily(2.1)
         check('it comes when it has waited, and nothing passes for an edit', h.has(AGENTS, {**three, 'only2.txt': None, 'own.txt': 'mine'}) and not h.moved() and 'up to date' in h.do('status'), (h.out, h.moved()))
 
+    # An edited SKILL.md does not say of which version it is.
+    edits = {'SKILL.md': f'{two["SKILL.md"]}mine\n', 'a.txt': 'mine'}
+    for again in False, True:
+        h, r = on()
+        h.put(AGENTS, edits)
+        h.daily()
+        for day in range(1 + again):
+            harmed(h.root / 'demo/state', 'empty')
+            world.down.update(['github.com'] * again)
+            h.daily()
+        world.down.clear()
+        h.daily(2.1)
+        check(f'the person has edited SKILL.md and another file: both stay{", also if it happens twice before a host answers" if again else ""}', h.has(AGENTS, {**two, 'only1.txt': None, 'own.txt': 'mine', **edits}) and not h.moved(), (h.moved(), h.do('status'), h.state()))
+        r.push({'skills/demo/only2.txt': '3'})
+        later(h)
+        check('and when the author changes a third one, that comes', h.has(AGENTS, {**two, 'only2.txt': '3', **edits}) and not h.moved(), (h.moved(), h.do('status')))
+
     # What a person has just decided is not taken back.
     h, r = on()
     other = {'SKILL.md': md('demo', 'quite', 'another'), 'x.txt': 'x'}
@@ -8037,12 +8054,15 @@ def only_what_we_have_written_ourselves():
         check('nor by disable, which asks no host', not any((p.read_bytes() == b'other') for p in h.path(AGENTS).rglob('*') if p.is_file()), list(h.path(AGENTS).rglob('*')))
 
     # A new file was not on the disk yet when the power went, and no host answers.
-    for moved in [], ['gone.txt', 'a.txt']:
+    for moved, piece in ([], 3), (['gone.txt', 'a.txt'], 3), ([], 4):
         for how in 'run', 'disable':
             h = on()
             h.do('enable', PAGE)
             broken_off(h, AGENTS, before, now, moved)
-            h.put(AGENTS, {f'.{NAME}/{NUMBER[AGENTS]}/3': ''})
+            if piece == 3:
+                h.put(AGENTS, {f'.{NAME}/{NUMBER[AGENTS]}/3': ''})
+            else:   # of one that is new in this version there is nothing at all
+                h.path(AGENTS, f'demo/.{NAME}/{NUMBER[AGENTS]}/4').unlink()
             world.down.add('github.com')
             h.daily() if how == 'run' else h.do('disable', 'demo')
             said = h.out if how == 'disable' else h.do('status')
@@ -8203,6 +8223,18 @@ def git_starts_nothing_of_the_clones_own():
     later(h)
     check('a filter in the person\'s own settings works, not the one that the clone has in its place', (clone / 'a.up').read_text() == 'TEXT 3\n' and not mark.exists() and 'up to date' in h.do('status'), ((clone / 'a.up').read_text(), h.out, h.state()))
 
+    # Where the person's Git LFS keeps its files only the person says.
+    h, r, clone, git = clone_on(files={**V1, '.gitattributes': '*.up filter=up\n', 'a.up': 'text\n'})
+    sees = h.path('sees')
+    (h.dir / '.gitconfig').write_text(f'[filter "up"]\n\tsmudge = "git config lfs.storage > \\"{sees.as_posix()}\\"; cat"\n', newline='\n')
+    h.also = {'GIT_CONFIG_GLOBAL': str(h.dir / '.gitconfig')}
+    git('config', 'lfs.storage', h.dir.as_posix())
+    git('config', 'include.path', 'more')   # a file of the clone's own, which no version can change
+    (clone / '.git/more').write_text('[filter "up"]\n\tclean = cat\n', newline='\n')
+    r.push({'a.up': 'text 2\n'})
+    later(h)
+    check('nor does the clone say where such a filter writes', sees.is_file() and not sees.read_text().strip() and (clone / 'a.up').read_text() == 'text 2\n' and 'up to date' in h.do('status'), (sees.is_file() and sees.read_text(), (clone / 'a.up').read_text(), h.out, h.state()))
+
     # What git writes by itself, and into which file, a clone's settings say too.
     h, r, clone, git = clone_on()
     mark, kept = h.path('started'), h.path('kept.txt')
@@ -8223,10 +8255,11 @@ def git_starts_nothing_of_the_clones_own():
     check('git does not tidy up there, and writes no cookies', not mark.exists() and kept.read_text() == 'mine' and (clone / 'new.txt').is_file() and 'up to date' in h.do('status'), (mark.exists(), kept.read_text(), h.out))
 
     # Where it cannot be kept from something nothing is asked of it.
-    sets = {'its own git settings name a program that git could not be kept from starting, lfs.extension.x.clean, so it is left as it is': lambda clone, git, kept: git('config', 'lfs.extension.x.clean', f'echo started >> "{kept.as_posix()}"; cat'),
-            'its own git settings name a program that git could not be kept from starting, "hook.a=b.command", so it is left as it is': lambda clone, git, kept: (clone / '.git/config').open('a', newline='\n').write('[hook "a=b"]\n\tcommand = true\n\tevent = post-checkout\n')}
+    sets = {'its own git settings name a program that git could not be kept from starting, lfs.extension.x.clean, so it is left as it is; without that setting it would be updated': lambda clone, git, kept: git('config', 'lfs.extension.x.clean', f'echo started >> "{kept.as_posix()}"; cat'),
+            'its own git settings name a program that git could not be kept from starting, "hook.a=b.command", so it is left as it is; without that setting it would be updated': lambda clone, git, kept: (clone / '.git/config').open('a', newline='\n').write('[hook "a=b"]\n\tcommand = true\n\tevent = post-checkout\n'),
+            'its own git settings take in a file that a new version may change, ../.gitconfig, so it is left as it is; without that setting it would be updated': lambda clone, git, kept: git('config', 'include.path', '../.gitconfig')}
     if not WINDOWS:   # there a link needs a right that nobody has by default
-        sets['there is a link within its .git, FETCH_HEAD, and git would write into what it leads to, so it is left as it is'] = lambda clone, git, kept: ((clone / '.git/FETCH_HEAD').unlink(missing_ok=True), (clone / '.git/FETCH_HEAD').symlink_to(kept))
+        sets['there is a link within its .git, FETCH_HEAD, and git would write into what it leads to, so it is left as it is; a new clone in its place would be updated'] = lambda clone, git, kept: ((clone / '.git/FETCH_HEAD').unlink(missing_ok=True), (clone / '.git/FETCH_HEAD').symlink_to(kept))
     for why, lay in sets.items():
         h, r, clone, git = clone_on(files={**V1, '.gitattributes': '* filter=lfs\n'} if 'lfs' in why else V1)
         kept = h.path('kept.txt')
@@ -8244,8 +8277,16 @@ def git_starts_nothing_of_the_clones_own():
         (clone / '.git/FETCH_HEAD').unlink()
         (clone / '.git/hooks').mkdir(exist_ok=True)
         (clone / '.git/hooks/pre-commit').symlink_to(kept)
+        (clone / '.git/modules/x/hooks').mkdir(parents=True)
+        (clone / '.git/modules/x/hooks/pre-commit').symlink_to(kept)
         later(h)
-        check('a hook may be a link', (clone / 'new.txt').is_file() and 'up to date' in h.do('status'), h.out)
+        check('a hook may be a link, in a repository within it too', (clone / 'new.txt').is_file() and 'up to date' in h.do('status'), h.out)
+        if os.geteuid():
+            (clone / '.git/own').mkdir(0)
+            r.push({'new.txt': 'n 2'})
+            later(h)
+            check('what cannot be read is not taken for a folder without links', 'demo: not all in its .git can be read, so it is left as it is' in h.do('status') and (clone / 'new.txt').read_text() == 'n', h.out)
+            (clone / '.git/own').chmod(0o755)
 
     # A clone whose files can only be told by a filter of its own, as with git-crypt.
     h, r, clone, git = clone_on(files={**V1, '.gitattributes': '*.own filter=own\n', 'b.own': 'text\n'})
