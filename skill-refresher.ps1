@@ -1194,7 +1194,7 @@ function Get-Holders($Found) {   # which of them have a file that is wanted? $nu
             $one = @($Found)[$i]; $c = $a[$i].Code; $of = "$($one.host)/$($one.repo)"
             if ($c -eq 200) { if ($Latin.GetString($a[$i].Bytes, 0, [Math]::Min(64, $a[$i].Bytes.Length)) -cmatch 'PACK') { $yes[$of] = 1 } }
             # One that keeps its files under SHA-256 answers with nothing: it cannot be asked for a hash of ours. See below.
-            elseif ($c -eq 1 -and (Test-OtherFormat $of)) { }
+            elseif ($G.Sha256[$of] -or ($c -eq 1 -and (Test-OtherFormat $of))) { }
             elseif ($c -lt 400 -or $c -ge 500) { $still += $one }
             elseif ($c -eq 429 -or -not (Test-NoRepository $of)) {
                 $told = Get-Limit $a[$i]; if ($null -eq $told) { $told = 0L }
@@ -4225,8 +4225,9 @@ function Get-SpeaksFor($C) {   # what speaks for it, one of those that were foun
         if ($C.Born) { "since $(Get-Text $C.Born 'yyyy-MMM')"; if ($now -and $C.Born -ge $now - $Month) { 'new' } }
         if ($C.Fork) { 'a fork' }; if ($C.Link) { 'your copy links to it' }) -join ', '
 }
-function Get-NotSeen {   # those of $G.Unseen, with the reason
+function Get-NotSeen {   # those of $G.Unseen, with the reason; but the one that Get-WhyNot has told of, if it is written down as the source
     foreach ($c in $G.Unseen) {
+        if ($G.Cannot -ceq "$(Get-Label $c) $OtherFormat") { continue }
         "It may also be from $(Get-Page $c), which $(if ($G.Sha256["$($c.host)/$($c.repo)"]) { $OtherFormat } else { 'has too many files to look through' })."
     }
 }
@@ -4314,6 +4315,7 @@ function Find-Source([switch]$Asked) {
     $G.OtherOne = if (-not $G.Conflict -and -not $sure.Count) { $other } else { '' }; $G.Doubt = if (-not $G.Conflict -and $left.Count) { $doubt } else { '' }
     if (-not $none) { $G.AsWritten = $null } elseif ($G.AsWritten -and $Asked) { Use-Source $G.AsWritten; return 'unlike' }
     if ($silent) { $X.host = $silent.Host; $G.Limit = $silent.Limit; $G.Cannot = $silent.Cannot; return $null }
+    $G.Cannot = ''
     if ($sure.Count -ne 1 -or $left.Count) { return $false }
     if (-not $last -or -not [object]::ReferenceEquals($last, $one)) { Use-Source $one.Row }
     $G.Reason = $one.Reason; $G.GoneFrom = $one.Gone; $G.OtherOne = $one.Other; $G.Written = $one.Written
@@ -4938,7 +4940,8 @@ function Save-Offers($Result) {
         @{ Name = Get-Label $_; Remark = $l }
     })
     $G.Found[$X.Skill] = @{ Offer = $offer; Rows = $rows; Before = $before; Proved = [bool]($G.Proved -and -not $X.Elsewhere)
-        Why = $(if ($why = Get-WhyLeft $Result) { $why } elseif ($G.GoneFrom -and -not $G.Proved) { "$(Get-HadItOnce) Your copy stays as it is." })
+        Why = $(if ($why = Get-WhyLeft $Result) { $why } elseif ($G.GoneFrom -and -not $G.Proved) { "$(Get-HadItOnce) Your copy stays as it is." }
+            elseif ($G.Unseen -and -not $G.Proved) { "not found where it is from. $(@(Get-NotSeen) -join ' ')" })
         Written = $G.AsWritten }
 }
 # finds out, with the person, where the skill is updated from; Skip: it is one of several. 'yes', 'back', 'skip', 'no': it cannot be done,

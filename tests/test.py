@@ -6225,6 +6225,19 @@ def a_repository_with_sha_256():
     h = world_of(linked); world.repo('maker/skills', under('skills/demo', linked), age=100); world.catalogue.append(('demo', 'maker/skills', 3))
     world.repo('young/skills', under('skills/demo', linked), age=20).sha256 = True
     picks(h, None, 'a young one, but the skill links to it', told('young/skills'))
+    # It is said once: of two copies with different texts, and if it is written down as the source, for then the silence is about it.
+    h = world_of(linked); h.put(CLAUDE, {**V1, 'SKILL.md': md('demo', 'without a link')}); world.repo('demo/demo', linked, age=100).sha256 = True
+    world.repo('young/skills', {'README.md': 'x'}, age=100).sha256 = True; world.catalogue.append(('demo', 'young/skills', 3))
+    h.do('enable', 'demo')
+    check('one copy links to it, the other does not: it is named once', h.out.count(told('young/skills')) == 1 and not h.state(), h.out)
+    h = world_of(); author().sha256 = True
+    h.path('.agents/.skill-lock.json').write_text(json.dumps({'skills': {'demo': {'sourceUrl': 'https://github.com/maker/skills.git', 'skillPath': 'skills/demo/SKILL.md'}}}))
+    out = h.talk('1', ESC)
+    check('it is written down as the source: that is said, and not that it may also be from there', f'{said}.' in out and 'It may also be from' not in out and not h.state(), out)
+    h = world_of(); author().sha256 = True; h.put(AGENTS, {'SKILL.md': md('second')}, 'second')
+    world.repo('maker/second', under('second', {'SKILL.md': md('second')}), age=100); world.catalogue.append(('second', 'maker/second', 3))
+    out = h.talk(row('Choose all'), '2')
+    check('"Choose all" names it too, with its reason', f'\ndemo: not found where it is from. {told("maker/skills")}\n' in out and h.state('second') and 'It was not found where' not in out, out)
 
 
 def asks_to_wait(site):   # the answer if one of many questions was refused, and it was said until when
@@ -8910,7 +8923,7 @@ ONLY_PS = {'In WSL install the one for Linux', 'Automatic updates of the agent s
            'by its name', 'two small starters were put into', 'was added to the PATH variable of your account'}
 # What no script has as it is written here, though an answer could: put together there from parts, or said by somebody else.
 NOT_IN_ONE_PIECE = {'1) Yes', 'will be enabled where', ' install https://', 'enable demo', 'alpha: not', 'Kode has no', 'Claude Code has no', 'Codex reads',
-                    'denied', 'ermission', 'Terminate', '\x1b', 'SECRET', 's3cret', 'xxx', 'demo', 'fake/demo', 'a-folder'}
+                    'denied', 'ermission', 'Terminate', '\x1b', 'SECRET', 's3cret', 'xxx', 'demo', 'fake/demo', 'a-folder', 'https://github.com/maker/skills'}
 WIDE = ['return "@(goto) 2>nul', '\'exec "$SYSTEMROOT', '[void]$G.Mover.AddScript(']   # a line of the .cmd, one of the starter for Git Bash, and a program in a string: a line end would be a part of it
 
 

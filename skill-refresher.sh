@@ -4005,9 +4005,10 @@ speaks_for() {   # what speaks for the source in hand, one of those that were fo
     [ "${link:-0}" = 0 ] || l="$l, your copy links to it"
     echo "${l#, }"
 }
-not_seen() {   # those of $T/unseen, with the reason
+not_seen() {   # those of $T/unseen, with the reason; but the one that why_not has told of, if it is written down as the source
     while read -r row <&3; do
-        take "$row"; if grep -qxF "$host/$repo" "$T/sha256" 2>/dev/null; then k=$OTHER_FORMAT; else k="has too many files to look through"; fi
+        take "$row"; [ "$cannot" != "$(label) $OTHER_FORMAT" ] || continue
+        if grep -qxF "$host/$repo" "$T/sha256" 2>/dev/null; then k=$OTHER_FORMAT; else k="has too many files to look through"; fi
         note "It may also be from $(address), which $k."
     done 3< "$T/unseen"
 }
@@ -4097,7 +4098,9 @@ find_sources() {   # find_sources [asked]
     read -r verdict < "$T/part"; sed 1d "$T/part" > "$T/lie_in"
     awk 'FILENAME == ARGV[1] { sub(/\t.*/, ""); shown[$0]; next } { k = $0; for (i = 1; i <= 6; i++) sub(/^[^ ]* /, "", k); sub(/ +$/, "", k) }
         k in shown && !was[k]++' "$T/lie_in" "$T/source_rows" > "$T/proved"
-    for k in similar lost unseen; do awk '!was[$0]++' "$T/$k.all" > "$T/$k"; done
+    for k in similar lost unseen; do   # each once: what the rows say besides may differ from copy to copy
+        awk '{ k = $0; for (i = 1; i <= 6; i++) sub(/^[^ ]* /, "", k); sub(/ +$/, "", k) } !was[k]++' "$T/$k.all" > "$T/$k"
+    done
     gone_from=$first_gone elsewhere=$first_elsewhere other_one=$first_other doubt=$first_doubt
     case $verdict in
         none) doubt= ;;
@@ -4108,6 +4111,7 @@ find_sources() {   # find_sources [asked]
     [ "$verdict" = none ] || as_written=
     if [ "$verdict" = none ] && [ -n "$as_written" ] && [ -n "$1" ]; then take "$as_written"; return 5; fi
     [ -z "$silent_at" ] || { host=${silent_at%:*} limit=${silent_at##*:} cannot=$silent_why; return 2; }
+    cannot=
     [ "$verdict" = one ] || return 1
     [ -n "$at_hand_now" ] || take "$sure_one"
     reason=$sure_reason gone_from=$sure_gone other_one=$sure_other; [ -n "$written" ] || cp "$T/proved.sure" "$T/proved"
@@ -4672,6 +4676,7 @@ offers() {
     done 3< "$T/offer" > "$found/rows"
     cp "$T/offer" "$T/lead" "$T/proved" "$found"; why_left "$1" > "$found/why"
     [ -s "$found/why" ] || [ -z "$gone_from" ] || [ -s "$T/proved" ] || note "$(had_it_once) Your copy stays as it is." > "$found/why"
+    [ -s "$found/why" ] || [ -s "$T/proved" ] || [ ! -s "$T/unseen" ] || note "not found where it is from. $(not_seen | paste -sd' ' -)" > "$found/why"
     echo "$as_written" > "$found/written"
 }
 # big 102078 install: ", 102,078 installs"
