@@ -2372,27 +2372,72 @@ git_works() {   # on a Mac without developer tools a call of git opens a window
 }
 git_says=/dev/null   # where git's complaints go
 # clone_git CLONE COMMAND…: asks this very folder's repository, whatever the environment says or lies above it. Git's index is left to the
-# person's own git, and whether a file may be started is no edit
+# person's own git, and whether a file may be started is no edit. It starts nothing that the clone's own settings or its files name: no hook, no monitor, no
+# filter, no other program for the network, and it does not go into submodules, which have settings of their own: they are asked one by one (edits_in). What
+# the person has set up for all their repositories goes on (docs/folders.md)
 clone_git() {
-    in=$1; shift
+    in=$1; shift; what_it_starts || return 1
+    case "$1 $2" in
+        status*|diff*) git_command=$1; shift; set -- "$git_command" --ignore-submodules=dirty "$@" ;;
+        *checkout*) rm -f "$T/starts" ;;   # its settings may take in a file of the version
+    esac
+    while IFS= read -r setting; do set -- -c "$setting" "$@"; done < "$T/starts.off"
     (
         unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
+        export GIT_ALLOW_PROTOCOL="${WEB%%:*}:https:ssh" GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false
+        export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -oBatchMode=yes -oConnectTimeout=20"
         GIT_CEILING_DIRECTORIES=$(dirname "$in") GIT_OPTIONAL_LOCKS=0 exec \
-            git -C "$in" --work-tree=. -c core.fileMode=false -c core.quotePath=false -c diff.renames=false "$@"
+            git -C "$in" --work-tree=. -c core.fileMode=false -c core.quotePath=false -c diff.renames=false \
+            -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.alternateRefsCommand=true \
+            -c credential.helper= -c submodule.recurse=false -c fetch.recurseSubmodules=false "$@"
     ) 2>"$git_says" </dev/null
+}
+# what_it_starts: which filters and hooks has the clone $in in settings of its own? Into $T/starts.off what turns them off, one setting a line: what the person
+# has under the same name for all their repositories, else nothing. Asked once; $T/starts says for which. 1: there is one that cannot be turned off
+what_it_starts() {
+    ! { { IFS= read -r asked_in < "$T/starts"; } 2>/dev/null && [ "$asked_in" = "$in" ]; } || return 0
+    for whose in system global local worktree; do (
+        unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR; export GIT_CEILING_DIRECTORIES="$(dirname "$in")"
+        git -C "$in" config --$whose --includes -z --get-regexp '^(filter\..*\.(clean|smudge|process)|hook\..*)$' 2>/dev/null </dev/null |
+            tr '\n\0' '\001\n' | sed "s/^/$whose /"
+    ); done | awk '{
+        whose = $1; $0 = substr($0, length(whose) + 2); n = index($0, "\001"); key = n ? substr($0, 1, n - 1) : $0
+        if (whose == "system" || whose == "global") { persons[key] = n ? substr($0, n + 1) : ""; next }
+        name = key; sub(/\.[^.]*$/, "", name)
+        if (key ~ /^hook/) off[name ".enabled"] = "false"; else { off[key] = persons[key]; if (persons[key] == "") off[name ".required"] = "false" }
+    } END { for (key in off) if (key ~ /=/) print "="; else print key "=" off[key] }' > "$T/starts.off"
+    ! grep -qxF = "$T/starts.off" || return 1   # with such a name git takes no setting from the command line
+    echo "$in" > "$T/starts"
+}
+# by_filter: to stand behind what is said of edits in the clone that was asked last
+by_filter() {
+    k=$(sed -n 's/^filter\.\(.*\)\.required=false$/\1/p' "$T/starts.off" | first_line)
+    [ -z "$k" ] || echo " (perhaps it is only its own git filter, $(shown "$k"), that makes it look so: this program does not start it)"
 }
 # names_by CLONE COMMAND… -z …: without -z git writes a name with a quote mark or a backslash in another way
 names_by() { clone_git "$@" | tr '\0' '\n' | sort; }
+# edits_in CLONE: the edited files in it and in the repositories within it (git submodule), as git status names them. In a process of its own, for it calls
+# itself. 1: git gives no answer about one of them
+edits_in() (
+    clone_git "$1" status --porcelain --untracked-files=no && inside=$(clone_git "$1" ls-files -s) || exit 1
+    while IFS= read -r one; do
+        case $one in '"'*) exit 1 ;; esac   # a name that git writes in another way
+        [ -z "$one" ] || [ ! -e "$1/$one/.git" ] || edits_in "$1/$one" || exit 1
+    done <<EOF
+$(echo "$inside" | sed -n "s/^160000 [^$TAB]*$TAB//p")
+EOF
+)
 # unsent CLONE: is there something in it that nobody else has, an edit of a file that git knows, a commit or a stash, or does another folder
 # live from its repository? Then it stays where it is. New files do not count, they move with it. What git cannot tell counts. Says in why
 unsent() {
     # A clone of one commit at a tag has no remote branch, but git notes where it was cut off.
     git_works || { why="git is not installed, so nobody can tell whether all in this folder is pushed, and it is left as it is"; return 0; }
     why="git gives no answer about this folder, so it is left as it is"
-    edits=$(clone_git "$1" status --porcelain --untracked-files=no) &&
+    edits=$(edits_in "$1") &&
         commits=$(clone_git "$1" rev-list -n 1 HEAD --branches --not --remotes $(cat "$1/.git/shallow" 2>/dev/null) --) &&
         trees=$(clone_git "$1" worktree list --porcelain) || return 0
     why="there are changes in this folder that are not pushed, so it is left as it is; push them or take them back first"
+    [ -z "$edits" ] || why="$why$(by_filter)"
     [ -z "$edits$commits" ] && ! clone_git "$1" rev-parse -q --verify refs/stash >/dev/null || return 0
     why="it shares its repository with other folders (git worktree or submodule), so it is left as it is; git worktree prune forgets those that are gone"
     [ -d "$1/.git" ] && [ "$(echo "$trees" | grep -c '^worktree ')" = 1 ] || return 0
@@ -2451,8 +2496,7 @@ of_either() {   # of_either CLONE THING COMMIT: is it as in that commit or in HE
     else { [ ! -L "$1/$2" ] && [ ! -s "$1/$2" ]; } || same_as "$1" "$3" "$2" || same_as "$1" HEAD "$2"; fi
 }
 from_remote() {   # from_remote CLONE COMMAND…: what needs the network, without a question or a window for a login
-    (trap - HUP INT TERM; by_proxy; export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -oBatchMode=yes -oConnectTimeout=20"
-    in=$1; shift; clone_git "$in" -c credential.helper= -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 "$@")
+    (trap - HUP INT TERM; by_proxy; export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=60; clone_git "$@")
 }
 stuck() {   # stuck CLONE: is git at work there, did it leave its lock, or is something of the person's half done? Says in why
     at_work=$(git_file "$1" index.lock)
@@ -2488,7 +2532,7 @@ pull() {   # pull CLONE: a clone belongs to git: it brings the version, and what
         fi
         f=$(changed_by_both "$1")
         [ -z "$f" ] || {
-            why="you have changed $(shown "$f") in this folder and the new version changes it too, so it is left as it is; take your change back first, for example with git stash"
+            why="you have changed $(shown "$f") in this folder and the new version changes it too, so it is left as it is; take your change back first, for example with git stash$(by_filter)"
             return 1
         }
         # All or nothing: else a file that could not be replaced would pass for one that the person has edited.

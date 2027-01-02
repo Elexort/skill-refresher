@@ -7800,6 +7800,82 @@ def names_as_they_are_shown():
 
 
 @scenario
+def git_starts_nothing_of_the_clones_own():
+    h, r, clone, git = clone_on(files={**V1, '.gitattributes': '*.up filter=up\n*.own filter=own\n', 'a.up': 'text\n', 'b.own': 'text\n'})
+    mark = h.path('started')
+    does = f'echo started >> "{mark.as_posix()}"'
+    hooks = clone / '.git/hooks'
+    hooks.mkdir(exist_ok=True)
+    names_of = 'post-checkout', 'post-merge', 'reference-transaction', 'post-index-change', 'pre-auto-gc', 'post-rewrite', 'fsmonitor-watchman'
+    for name in names_of:
+        (hooks / name).write_text(f'#!/bin/sh\n{does}\n', newline='\n')
+        (hooks / name).chmod(0o755)
+    git('config', 'core.fsmonitor', (hooks / 'fsmonitor-watchman').as_posix())
+    git('config', 'core.sshCommand', does)
+    git('config', 'hook.mine.command', does)
+    git('config', 'hook.mine.event', 'post-checkout')
+    for what in 'clean', 'smudge':
+        git('config', f'filter.own.{what}', f'{does}; cat')
+    git('config', 'filter.own.required', 'true')
+    git('config', 'credential.helper', f'!{does}')
+    git('config', 'diff.external', does)
+    git('config', 'url.ext::sh -c true.insteadOf', 'https://nowhere')
+    mark.unlink(missing_ok=True)   # our own calls above may have started some
+    r.push({'a.up': 'text 2\n', 'b.own': 'text 2\n', 'new.txt': 'n'})
+    later(h)
+    h.do('status')
+    h.do('enable', 'demo')
+    check('a clone is updated, and nothing that its own settings or files name is started for that', not mark.exists() and (clone / 'new.txt').is_file() and 'up to date' in h.do('status'), (mark.exists() and mark.read_text(), h.out))
+    check('the settings are as they were', git('config', 'core.fsmonitor') and git('config', 'filter.own.smudge').endswith('cat') and (hooks / 'post-checkout').is_file())
+    mark.unlink(missing_ok=True)
+    world.repo('maker/other', {'SKILL.md': md('demo', 'quite', 'another'), 'x': 'x'}, age=50)
+    (clone / 'new.txt').write_text('mine')
+    h.do('install', 'https://github.com/maker/other', 'universal')
+    check('nor when it is to give way', not mark.exists() and h.code == 1 and 'not pushed' in h.out and (clone / 'new.txt').read_text() == 'mine', (mark.exists() and mark.read_text(), h.out))
+
+    # What the person has set up for all their repositories goes on, as Git LFS does.
+    (h.dir / '.gitconfig').write_text('[filter "up"]\n\tsmudge = tr a-z A-Z\n\tclean = tr A-Z a-z\n\trequired = true\n', newline='\n')
+    h.also = {'GIT_CONFIG_GLOBAL': str(h.dir / '.gitconfig')}   # on Windows git would look for it by other variables
+    git('config', 'filter.up.smudge', f'{does}; cat')
+    git('config', 'filter.up.clean', f'{does}; cat')
+    (clone / 'new.txt').write_text('n')
+    r.push({'a.up': 'text 3\n'})
+    later(h)
+    check('a filter in the person\'s own settings works, not the one that the clone has in its place', (clone / 'a.up').read_text() == 'TEXT 3\n' and not mark.exists() and 'up to date' in h.do('status'), ((clone / 'a.up').read_text(), h.out, h.state()))
+
+    # A clone whose files can only be told by a filter of its own, as with git-crypt.
+    h, r, clone, git = clone_on(files={**V1, '.gitattributes': '*.own filter=own\n', 'b.own': 'text\n'})
+    git('config', 'filter.own.smudge', 'tr a-z A-Z')
+    git('config', 'filter.own.clean', 'tr A-Z a-z')
+    (clone / 'b.own').unlink()
+    git('checkout', '-q', '--', 'b.own')
+    r.push({'b.own': 'text 2\n'})
+    later(h)
+    check('it looks edited then: it stays, and the reason names the filter', (clone / 'b.own').read_text() == 'TEXT\n' and 'you have changed b.own in this folder' in h.do('status') and '(perhaps it is only its own git filter, own, that makes it look so: this program does not start it)' in h.out, ((clone / 'b.own').read_text(), h.out))
+
+    # Another repository inside it
+    h, r, clone, git = clone_on()
+    world.repo('maker/inside', {'x': 'x'}, age=50)
+    world.repo('maker/other', {'SKILL.md': md('demo', 'quite', 'another'), 'x': 'x'}, age=50)
+    git('-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', f'{world.web}github.com/maker/inside.git', 'inside')
+    git('-c', 'user.name=x', '-c', 'user.email=x@y', 'commit', '-qm', 'x')
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    mark = h.path('started')
+    does = f'echo started >> "{mark.as_posix()}"'
+    inside = lambda *a: subprocess.run(['git', '-C', str(clone / 'inside'), *a], check=True, capture_output=True)
+    (clone / '.git/modules/inside/info').mkdir(exist_ok=True)
+    (clone / '.git/modules/inside/info/attributes').write_text('* filter=own\n')
+    for key, value in {'core.fsmonitor': does, 'filter.own.clean': f'{does}; cat', 'filter.own.smudge': 'cat'}.items():
+        inside('config', key, value)
+    (clone / 'inside/x').write_text('mine')
+    h.do('install', 'https://github.com/maker/other', 'universal')
+    check('a repository within a clone: an edit there counts, and nothing of its settings is started', not mark.exists() and h.code == 1 and 'not pushed' in h.out and (clone / 'inside/x').read_text() == 'mine', (mark.exists(), h.out))
+    (clone / 'inside/x').write_text('x')
+    h.do('install', 'https://github.com/maker/other', 'universal')
+    check('nor where there is none, and it goes along with the clone', not mark.exists() and h.code == 0 and h.moved().get('inside/x') == 'x', (mark.exists(), h.out, h.moved()))
+
+
+@scenario
 def disabled_at_a_bad_moment():
     """A run is going on, and holds the lock for longer than disable waits."""
     def begin():

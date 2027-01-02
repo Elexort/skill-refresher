@@ -2577,15 +2577,46 @@ function Switch-Out {   # what gives way with nothing in its place goes last, wh
 }
 function Remove-Link($Path) { (Get-Item -LiteralPath $Path -Force).Delete() }   # itself, and nothing of what it leads to
 # asks this very folder's repository, whatever the environment says or lies above it. Git's index is left to the person's own git, and
-# whether a file may be started is no edit. Breakable: a Ctrl+C may end it, even where nothing else may be broken off
+# whether a file may be started is no edit. It starts nothing that the clone's own settings or its files name: no hook, no monitor, no filter, no other program
+# for the network, and it does not go into submodules, which have settings of their own: they are asked one by one (Get-EditsIn). What the person has set
+# up for all their repositories goes on (docs/folders.md). Breakable: a Ctrl+C may end it, even where nothing else may be broken off
 function Invoke-Git($Folder, $Arguments, [switch]$Breakable) {
-    $i = New-Object Diagnostics.ProcessStartInfo 'git.exe',
-        "-C `"$Folder`" --work-tree=. -c core.fileMode=false -c core.quotePath=false -c diff.renames=false $Arguments"
+    if (-not (Set-Starts $Folder)) { return @{ Code = -1; Out = ''; Said = '' } }
+    $all = @('core.fileMode=false', 'core.quotePath=false', 'diff.renames=false', "core.hooksPath=$Itself\no-hooks", 'core.fsmonitor=false',
+        'core.alternateRefsCommand=true', 'credential.helper=', 'submodule.recurse=false', 'fetch.recurseSubmodules=false') + $G.Starts.Off
+    if ($Arguments -match '^(status|diff) (.*)$') { $Arguments = "$($Matches[1]) --ignore-submodules=dirty $($Matches[2])" }
+    elseif ($Arguments -match '^(--literal-pathspecs )?checkout ') { $G.Starts = $null }   # its settings may take in a file of the version
+    Start-Git $Folder "--work-tree=. $(Join-Arguments @($all | ForEach-Object { '-c', $_ })) $Arguments" -Breakable:$Breakable
+}
+# which filters and hooks has this clone in settings of its own? Into $G.Starts what turns them off: what the person has under the same name for all their
+# repositories, else nothing, and the filters that are turned off so. Asked once. $false: there is one that cannot be turned off
+function Set-Starts($Clone) {
+    if ($G.Starts -and $G.Starts.In -eq $Clone) { return $true }
+    $persons = @{}; $off = @{}; $filters = @()
+    foreach ($whose in 'system', 'global', 'local', 'worktree') {
+        $said = (Start-Git $Clone "config --$whose --includes -z --get-regexp `"^(filter\..*\.(clean|smudge|process)|hook\..*)$`"").Out
+        foreach ($one in $said -split "`0") {
+            $key, $value = $one -split "`n", 2; if (-not $key) { continue }; if ($whose -in 'system', 'global') { $persons["=$key"] = $value; continue }
+            if ($key.Contains('=')) { return $false }   # with such a name git takes no setting from the command line
+            $its = $key -replace '\.[^.]*$'; if ($key -match '^hook') { $off["$its.enabled"] = 'false'; continue }
+            $off[$key] = $persons["=$key"]; if (-not $off[$key]) { $off["$its.required"] = 'false'; $filters += $its.Substring(7) }
+        }
+    }
+    $G.Starts = @{ In = $Clone; Off = @($off.Keys | ForEach-Object { "$_=$($off[$_])" }); Filters = $filters }; $true
+}
+# to stand behind what is said of edits in the clone that was asked last
+function Get-ByFilter {
+    if ($G.Starts.Filters) { " (perhaps it is only its own git filter, $(Get-Shown $G.Starts.Filters[0]), that makes it look so: this program does not start it)" }
+}
+function Start-Git($Folder, $Arguments, [switch]$Breakable) {
+    $i = New-Object Diagnostics.ProcessStartInfo 'git.exe', "-C `"$Folder`" $Arguments"
     $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.RedirectStandardInput = $true
     $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true
     $i.StandardOutputEncoding = $Utf8; $i.StandardErrorEncoding = $Utf8; $i.EnvironmentVariables['LC_ALL'] = 'C'
     $i.EnvironmentVariables['GIT_TERMINAL_PROMPT'] = '0'; $i.EnvironmentVariables['GIT_ASKPASS'] = 'false'
     $i.EnvironmentVariables['GIT_SSH_COMMAND'] = "$(if ($env:GIT_SSH_COMMAND) { $env:GIT_SSH_COMMAND } else { 'ssh' }) -oBatchMode=yes -oConnectTimeout=20"
+    $i.EnvironmentVariables['GIT_ALLOW_PROTOCOL'] = "$(($Web -split ':')[0]):https:ssh"
+    $i.EnvironmentVariables['GIT_HTTP_LOW_SPEED_LIMIT'] = '1000'; $i.EnvironmentVariables['GIT_HTTP_LOW_SPEED_TIME'] = '60'   # an end to waiting
     $i.EnvironmentVariables['GIT_OPTIONAL_LOCKS'] = '0'
     foreach ($v in 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY') { $i.EnvironmentVariables.Remove($v) }
     $i.EnvironmentVariables['GIT_CEILING_DIRECTORIES'] = [IO.Path]::GetDirectoryName($Folder)
@@ -2598,10 +2629,24 @@ function Invoke-Git($Folder, $Arguments, [switch]$Breakable) {
     $p.WaitForExit()
     @{ Code = $p.ExitCode; Out = $out.Result; Said = $said.Result }
 }
+function Join-Arguments($List) {   # as a program of Windows takes them apart again
+    @($List | ForEach-Object { if ($_ -match '[\s"]|^$') { "`"$($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1')`"" } else { $_ } }) -join ' '
+}
 function Get-GitLines($Clone, $Arguments) { @((Invoke-Git $Clone $Arguments).Out -split '\n' | Where-Object { $_ }) }
 function Get-GitFile($Clone, $Kept) {   # where git keeps it; nothing if there is no answer
     $r = Invoke-Git $Clone "rev-parse --git-path $Kept"
     if (-not $r.Code) { $f = $r.Out.Trim() -replace '/', '\'; if ([IO.Path]::IsPathRooted($f)) { $f } else { "$Clone\$f" } }
+}
+# the edited files in it and in the repositories within it (git submodule), as git status names them. $null: git gives no answer about one of them
+function Get-EditsIn($Clone) {
+    $here = Invoke-Git $Clone 'status --porcelain --untracked-files=no'; $all = Invoke-Git $Clone 'ls-files -s'; if ($here.Code -or $all.Code) { return $null }
+    $edits = $here.Out
+    foreach ($line in $all.Out -split '\n') {
+        if ($line -notmatch '^160000 [^\t]*\t(.*)$') { continue }
+        $one = Join-File $Clone $Matches[1]; if ($Matches[1][0] -eq '"') { return $null }   # a name that git writes in another way
+        if (Test-Path -LiteralPath "$one\.git") { $within = Get-EditsIn $one; if ($null -eq $within) { return $null }; $edits += $within }
+    }
+    $edits
 }
 function Test-Git { [bool](Get-Command git.exe -ErrorAction SilentlyContinue) }   # is it installed?
 # is there something in it that nobody else has, an edit of a file that git knows, a commit or a stash, or does another folder
@@ -2611,12 +2656,12 @@ function Get-Unsent($Clone) {
     if (-not (Test-Git)) { return 'git is not installed, so nobody can tell whether all in this folder is pushed, and it is left as it is' }
     # a clone of one commit at a tag has no remote branch, but git notes where it was cut off
     $cut = if (Test-File "$Clone\.git\shallow") { [IO.File]::ReadAllLines("$Clone\.git\shallow") }
-    $edits = Invoke-Git $Clone 'status --porcelain --untracked-files=no'
+    $edits = Get-EditsIn $Clone
     $commits = Invoke-Git $Clone "rev-list -n 1 HEAD --branches --not --remotes $cut --"
     $trees = Invoke-Git $Clone 'worktree list --porcelain'
-    if ($edits.Code -or $commits.Code -or $trees.Code) { return 'git gives no answer about this folder, so it is left as it is' }
-    if ($edits.Out -or $commits.Out -or -not (Invoke-Git $Clone 'rev-parse -q --verify refs/stash').Code) {
-        return 'there are changes in this folder that are not pushed, so it is left as it is; push them or take them back first'
+    if ($null -eq $edits -or $commits.Code -or $trees.Code) { return 'git gives no answer about this folder, so it is left as it is' }
+    if ($edits -or $commits.Out -or -not (Invoke-Git $Clone 'rev-parse -q --verify refs/stash').Code) {
+        return "there are changes in this folder that are not pushed, so it is left as it is; push them or take them back first$(if ($edits) { Get-ByFilter })"
     }
     if (-not (Test-Folder "$Clone\.git") -or @($trees.Out -split '\n' | Where-Object { $_ -clike 'worktree *' }).Count -ne 1) {
         'it shares its repository with other folders (git worktree or submodule), so it is left as it is; git worktree prune forgets those that are gone'
@@ -2695,8 +2740,6 @@ function Test-SameAs($Clone, $Commit, $File) {   # is this file there, and as in
     (Test-File $q) -and -not (Test-LinkAt $q) -and -not (Test-Behind $Clone $File) -and
         (Invoke-Git $Clone "hash-object -- `"$File`"").Out -ceq (Invoke-Git $Clone "rev-parse `"$($Commit):$File`"").Out
 }
-# for what needs the network: no window for a login, and an end to waiting
-$FromRemote = '-c credential.helper= -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60'
 function Get-Stuck($Clone) {   # is git at work there, did it leave its lock, or is something of the person's half done? Returns what to say
     $lock = Get-GitFile $Clone 'index.lock'
     if ($lock -and (Test-Path -LiteralPath $lock)) {
@@ -2723,7 +2766,7 @@ function Update-Clone($Folder) {   # a clone belongs to git: it brings the versi
     $why = Restore-Clone $Folder; if ($why) { return $why }
     $at = $X.version_at
     # A clone is whole at any moment of this, so this one may be broken off.
-    if ((Invoke-Git $Folder "$FromRemote fetch -q $Web$($X.host)/$($X.repo).git $at" -Breakable).Code) { return ' git could not fetch the new version' }
+    if ((Invoke-Git $Folder "fetch -q $Web$($X.host)/$($X.repo).git $at" -Breakable).Code) { return ' git could not fetch the new version' }
     $rows = @((Invoke-Git $Folder "ls-tree -r -z $at").Out -split "`0" | Where-Object { $_ -match '^(\d+) \w+ (\w+)\t([\s\S]*)$' } | ForEach-Object {
         @{ Mode = $Matches[1]; Hash = $Matches[2]; File = $Matches[3] }
     })
@@ -2743,7 +2786,7 @@ function Update-Clone($Folder) {   # a clone belongs to git: it brings the versi
         }
         $f = Get-ChangedByBoth $Folder
         if ($f) {
-            return "you have changed $(Get-Shown $f) in this folder and the new version changes it too, so it is left as it is; take your change back first, for example with git stash"
+            return "you have changed $(Get-Shown $f) in this folder and the new version changes it too, so it is left as it is; take your change back first, for example with git stash$(Get-ByFilter)"
         }
         # All or nothing: else a file that could not be replaced would pass for one that the person has edited.
         [void](Invoke-Git $Folder "update-ref refs/$Name/$at $at")
@@ -4817,9 +4860,8 @@ $usage = "$Name $Version keeps the skills of AI agents up to date, in the backgr
 # hands the command over to the copy in its folder, and waits for its end even after a Ctrl+C: it has to clear up, and to write to this very
 # screen. Returns the exit code
 function Start-Copy($Given) {
-    $list = @('-NoProfile', '-ExecutionPolicy', $Policy, '-File', $Self) +
-        $Given | ForEach-Object { if ($_ -match '[\s"]|^$') { "`"$($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1')`"" } else { $_ } }
-    $i = New-Object Diagnostics.ProcessStartInfo $Shell, ($list -join ' '); $i.UseShellExecute = $false
+    $list = Join-Arguments (@('-NoProfile', '-ExecutionPolicy', $Policy, '-File', $Self) + $Given)
+    $i = New-Object Diagnostics.ProcessStartInfo $Shell, $list; $i.UseShellExecute = $false
     $p = [Diagnostics.Process]::Start($i)
     try { while (-not $p.WaitForExit(200)) { } } finally { [void]$p.WaitForExit(20000) }
     $p.ExitCode

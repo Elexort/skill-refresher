@@ -168,7 +168,8 @@ version.
   **moved away** by `install`: is there anything in it that is nowhere else (`unsent`): an edit of a file that git knows, a
   commit or a stash that no remote branch has, or a repository that other folders live from? Both are asked anew each time, and
   what git cannot tell counts as a yes.
-- Tags, commits inside submodules, and files that git was told to pass over are not asked about: they move along with the folder.
+- Tags and files that git was told to pass over are not asked about, nor are the commits of submodules: they move along with the
+  folder. Edits in a submodule count; each is asked as a clone of its own (`edits_in`), for it has settings of its own.
 - New files, those in `.gitignore` too, count in neither and stay: skills keep settings and logins there. A version that would
   write over one is refused.
 - What this program has brought last counts as published, and so does what the source's main branch once had, by the clone's
@@ -185,6 +186,13 @@ version.
 - It never goes back: the person may have pulled a later version.
 - Git is called through `clone_git` only, which writes nothing into the index while it only looks, and for the network through
   `from_remote`: no question, no window for a login.
+- **Git starts nothing there that the clone or a version of it names**, for a folder of skills may have come from anywhere, with its
+  `.git`: no hook, no monitor, no filter, no program for the network other than https and ssh, and it goes into no submodule by itself. Most of
+  it is turned off by name in `clone_git`; filters and hooks have names of their own, so `what_it_starts` asks which the clone's settings have. What
+  the person has in their own settings for all repositories, Git LFS above all, goes on. A new call of git: see whether the command can start anything
+  else (`diff` without `--name-only` starts `textconv` and `diff.external`; a merge its driver; `gc` runs by itself after some).
+- So a clone with a filter of its own, such as git-crypt, looks edited to the program wherever git has to compare: it is left as it is, and the reason
+  names the filter (`by_filter`).
 - Git says that all went well even where it could not replace a file: look at the files afterwards (`go_to`).
 
 ## Known, and left as it is
