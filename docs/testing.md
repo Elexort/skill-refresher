@@ -7,7 +7,8 @@ python3 tests/test.py                   macOS, Linux
 
 One suite, `tests/test.py`, runs the real script of the system it is on, in made-up home folders, against a stand-in for
 the hosts, `tests/hosts.py`: real git repositories, answers in the hosts' own form and a clock that can be moved. A word
-after the command runs only the scenarios with it in their names; a whole name runs that one alone.
+after the command runs only the scenarios with it in their names; a whole name runs that one alone; a word or a flag that
+there is not ends the run with an error and the names that there are.
 
 - `--together 8`: so many scenarios at once; the whole suite then takes a quarter of an hour on Windows, on GitHub up to 50 minutes. While a change is being made run only
   the scenarios concerned, and the whole suite once at the end.
@@ -16,6 +17,9 @@ after the command runs only the scenarios with it in their names; a whole name r
   The user's real PATH and the files of the user's shell are touched only where `CI` is set. Run it in WSL before the push of a change to the state's keys or to
   where files lie: nothing else shows that `real.py` still fits.
 - `--only-real`: that alone.
+- Where `GITHUB_TOKEN` is set, as in `test.yml`, `real.py` sends it with the questions to `api.github.com`, for GitHub's machines
+  share their addresses and 60 questions an hour; the commands of README are typed as they stand and ask without it. A part that GitHub leaves out all
+  the same is printed as `skip` and on GitHub's machines fails the run (`gh run rerun <run> --failed` gets another machine).
 - `--show`: prints the dialogues as a person sees them; only without `--together`.
 - `python tests/demo.py`: the dialogue by hand, with made-up skills, home folder and hosts, started by the command from README.
   `--first`, `--many` and `--install` show other screens; `--answers "4,1,2"` types the answers and prints the screen at each question, `--columns` sets the width of its window;
@@ -95,12 +99,43 @@ Tried without, and it did harm:
 - without "never `skill-refresher` alone", one Haiku answered `all` for the user, which enables updates of every skill in the list;
 - a text of 611 words did harm twice in 30 answers.
 
+## Writing a scenario
+
+A function of `tests/test.py` with `@scenario` above it; it is run by its name. Home and hosts are new with each `Home()`.
+
+```
+@scenario
+def a_new_version_comes():
+    h, r = Home(), two_versions(5)         # maker/skills, folder skills/demo: V1, then V2, published 5 days ago
+    h.put(AGENTS, V1)                      # a copy in a folder of the made-up home: {file: text}
+    h.do('enable', PAGE)                   # the program, as a person or an agent types it
+    check('it is installed', h.code == 0 and h.has(AGENTS, V2), h.out)
+    r.push({'skills/demo/new.txt': 'n'})   # the author publishes; None takes a file away
+    h.daily()                              # a day later, what the scheduler starts: the stand-in's clock moves, not the machine's
+    h.daily(2.1)
+    check('and the next one, after its wait', h.has(AGENTS, {'new.txt': 'n'}), h.state())
+```
+
+- The hosts: `world.repo(name, files, age=, host=, id=, stars=, parent=)`; `under(folder, files)` puts files into a folder of it;
+  `md(name, line, …)` is a SKILL.md. `world.catalogue` (the installer's), `.down`, `.left`, `.instead` say what is answered,
+  `.asked` and `.downloads()` what was asked.
+- The home: `h.state()` is what the program has written down about `demo`, `h.edit()` changes it; `h.path()`, `h.tasks()`,
+  `h.has(folder, {file: text or None})`, `h.moved(folder)`, `h.noted()`; `h.errors` is what went to the error stream.
+- In it: every check is one that would fail if the program did nothing, or something else. "These words are not in the
+  answer" is true of any answer: put what should be there beside it. Give `check` what helps to see why it failed.
+- The first `enable` of a home is the dearest thing the program does. Where a scenario is not about it, `v1_enabled(days)`,
+  `set_up(files, folder, …)`, `clone_on()` or `made_once(build)` give a home that was set up once in the process and is copied.
+- To copy: `a_version_waits` for updates, `addresses` for commands, `dialogue_several` for the dialogue, `clone_on` for a clone.
+- A new host needs its answers in `hosts.py`, a row in `LABEL` and in `TREE` of `test.py`, and one in `PLACES` of `real.py`.
+
 ## A person at the terminal
 
 `h.talk(answer, ...)` starts the dialogue in a real terminal (`tests/terminal.py`): a pseudo terminal, on Windows a console without
 a window whose screen is read back. It types an answer whenever the prompt stands there, Esc when there are no more answers, and
-returns the screen with `.code`, `.green` (what is painted), `.moved` (what the busy line said) and `.restored`. In place of
-an answer: `ESC`, `CTRL_C`, `UP`, or `when(text or file, keys)`, which waits for something else than a prompt. `cmd=` starts another
+returns the screen. The check fails if the program does not end by itself, or does not ask for every answer that is given
+(`some_unasked=True` where it is meant). In place of a number: `row('demo', 'own')`, the numbers of the rows with these
+texts. What is returned has `.code`, `.green` (what is painted), `.moved` (what the busy line said) and `.restored`. In
+place of an answer: `ESC`, `CTRL_C`, `UP`, or `when(text or file, keys)`, which waits for something else than a prompt. `cmd=` starts another
 command than the dialogue. The window is 300 columns wide, so that a paragraph is one line; `columns=60` shows how lines are broken. Open no window for a test: the person at the computer may be typing.
 
 What is returned is all that was written, although the program puts each question in the place of the last one: on macOS and Linux the raw stream has it, on Windows, where
@@ -130,8 +165,9 @@ where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said
   `screencapture` works, System Settings included.
 - A request that hangs, on macOS only: its curl (8.7.1) does so over HTTP/2 when it asks for many files at once, and on one of
   two of GitHub's machines each time. The script takes HTTP/1.1 there (`TOGETHER`).
-- Whatever a scenario prints is also searched for complaints of the shell itself ("Illegal number", "No such file"): then the
-  script has tripped over its own text, even if it did the right thing. A new scenario gets this by calling `do` and `talk`.
+- Whatever `do` and `talk` get back is also searched for complaints of the shell itself ("Illegal number", "No such file"),
+  for then the script has tripped over its own text, even if it did the right thing, and for a sentence with nothing where
+  something belongs (`EMPTY`). A text that has two blanks or `()` on purpose has to be let through there.
 - A clone of a stand-in's repository is made by `world.clone`, for its journal has to go by the clock of the hosts: a remote is believed only if the
   repository of this name is not younger than that. The same for the time of a file that gh has written (`Home.put`). Afterwards it needs the address of
   the real host as its remote (`clone_on`), or its source is not known.
@@ -159,12 +195,16 @@ where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said
 - In PowerShell compare with `-cmatch` when looking for `PACK` in a host's answer: a refusal holds the words `upload-pack`.
 
 - `tests/names.py` reads the scripts themselves: names of variables that one function spoils for another (give the variable another name), and in sh
-  a variable that a function reads before it has set it, so that the value of the attempt before still stands there (set it at the start). And
-  lines of more than 160 letters: put the comment above the line and break the code; a text to people stays one line. The few that cannot be
-  broken are in `WIDE` of `tests/test.py`.
+  also files of `$T` that one rewrites while another reads them, and a variable that a function reads before it has set it, so that the value of the
+  attempt before still stands there (set it at the start). The places where that is meant are listed there (`NAMES`, `FILES`): a line that is no
+  longer true fails too. And lines of more than 160 letters: put the comment above the line and break the code; a text to people stays one line. The
+  few that cannot be broken are in `WIDE` of `tests/test.py`.
+- Words that a check wants not to be in an answer (`'…' not in h.out`) have to be in a script still, or it checks nothing; those that are put
+  together there are in `NOT_IN_ONE_PIECE` of `tests/test.py`.
 
 ## Not covered
 
 - Chains (`paths.py`) on GitLab and Codeberg: they all use GitHub. Windows with a full disk, or with git broken off at every place.
 - A PowerShell that App Control or AppLocker restricts: `powershell_restricted` puts a session into the same language by hand, and for a start as a process of its own makes the script believe so. The real thing only by `guards/control.yml`.
+- The real hosts on GitHub's machines answer the program without a token only in README's commands from the web.
 - A real wait of days, Windows 10, macOS before 15, folders kept in OneDrive, another antivirus than Windows's own, a real power cut.
