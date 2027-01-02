@@ -695,7 +695,8 @@ function Get-BranchOrTag($Ref) {
     $key = "$($X.host)/$($X.repo) $Ref"; if ($G.NamedRefs[$key]) { return $G.NamedRefs[$key] }
     $r = Send-Git ("0014command=ls-refs`n0001" + (-join @('heads', 'tags' | ForEach-Object {
         $line = "ref-prefix refs/$_/$Ref`n"; '{0:x4}{1}' -f ([Text.Encoding]::UTF8.GetByteCount($line) + 4), $line })) + '0000')
-    if ($r.Code -in 401, 404) { return 'neither' } elseif ($r.Code -ne 200) { return $null }
+    if ($r.Code -in 401, 404) { $G.Cannot = "there is no public repository $($X.repo) on $($X.host)" }
+    if ($r.Code -ne 200) { return $null }
     $there = @([Text.Encoding]::UTF8.GetString($r.Bytes) -split "`n" | ForEach-Object { $_ -replace '^\S+ ' })
     $G.NamedRefs[$key] = if ($there -ccontains "refs/heads/$Ref") { 'branch' } elseif ($there -ccontains "refs/tags/$Ref") { 'tag' } else { 'neither' }
     $G.NamedRefs[$key]
@@ -1130,7 +1131,7 @@ function Get-Record($Folder, $Key) {
 # Has the person pinned the skill in hand to a version, in the program that installed it into one of these folders? gh skill writes that into the head
 # (--pin). npx skills writes down what stood behind the # of an address, but the branch in the address of a page too, and a branch is no pin.
 # Of: only what is written down of one of these repositories counts: npx goes by the name of the skill, and its record may be of another copy, which lay there
-# before. Pin; Unsure, if it is neither a branch nor a tag; Unheard, why the host did not say which. $null: it was not pinned
+# before. Pin; Unsure, if it is neither a branch nor a tag; Unheard, why the host did not say which, and Later, if that may help. $null: it was not pinned
 function Get-Pin($Folders, $Of) {
     $pin = $null; $keep = $X.Clone(); $said = $G.Code, $G.Limit, $G.Cannot
     try {
@@ -1140,13 +1141,17 @@ function Get-Pin($Folders, $Of) {
                 elseif (-not (Test-Path -LiteralPath "$d\.git") -and (Test-File "$d\SKILL.md")) { Get-InstallerSays 'ref' }
             # what is from none of the three hosts cannot be updated anyway
             if (-not $ref -or -not (Get-Recorded $d) -or ($Of -and "$($X.host)/$($X.repo)" -notin $Of)) { continue }
-            $is = 'tag'
-            if (-not $byGh) {   # a host that is silent is not waited for with each skill
-                $is = if (-not $G.Unheard[$X.host]) { Get-BranchOrTag $ref }
-                if (-not $is -and -not $G.Unheard[$X.host]) { $G.Unheard[$X.host] = Get-WhyNot }
+            $is = 'tag'; $silent = @{}
+            if (-not $byGh) {
+                $silent = $G.Unheard[$X.host]; $is = if (-not $silent) { Get-BranchOrTag $ref }   # it is not waited for with each skill
+                if (-not $is -and -not $silent) {
+                    $silent = @{ Why = Get-WhyNot; Later = $(if ($null -eq $G.Limit -and -not $G.Cannot) { ' Try again later.' }) }
+                    # what is wrong with one repository says nothing of the host
+                    if (-not $G.Cannot -and ($G.Code -lt 100 -or $G.Code -ge 500 -or $G.Code -eq 429)) { $G.Unheard[$X.host] = $silent }
+                }
             }
             if ($is -eq 'branch') { continue }
-            $pin = @{ Pin = "$ref"; Unsure = $is -eq 'neither'; Unheard = "$(if (-not $is) { $G.Unheard[$X.host] })" }; if ($is -eq 'tag') { break }
+            $pin = @{ Pin = "$ref"; Unsure = $is -eq 'neither'; Unheard = "$($silent.Why)"; Later = "$($silent.Later)" }; if ($is -eq 'tag') { break }
         }
     } finally {
         $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] }; $G.Code, $G.Limit, $G.Cannot = $said
@@ -5136,7 +5141,7 @@ function Enable-All {
         if ((Test-Enabled $s) -and (Test-AsItWas $s)) { Write-Answer -Many; continue }
         Start-Skill $s; Show-Busy "$($s): looking at what is there"
         if (-not (Test-Enabled $s) -and ($pin = Get-Pin @(Get-Copies $s -Straight))) {
-            Write-Out "$($s): left out, $(Get-PinTold $pin).$(if ($pin.Unheard) { ' Try again later.' }) To enable its updates all the same: $(Get-HowAgain enable $s)"
+            Write-Out "$($s): left out, $(Get-PinTold $pin).$($pin.Later) To enable its updates all the same: $(Get-HowAgain enable $s)"
             continue
         }
         $a = Start-OneOf $s

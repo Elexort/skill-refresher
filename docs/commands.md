@@ -21,8 +21,8 @@ the same parts.
   all": the answer says to which version, and how to enable it after all. Named in a command, or chosen by its number, it is enabled, and the answer says
   once that it was pinned. A pin is what `gh skill install --pin` writes (`github-pinned`), or the `ref` that `npx skills add owner/repo#v1.0.0` writes down.
   But that one writes the branch too that stands in the address of a page, and a branch is no pin: git is asked which it is (`branch_or_tag`), which is
-  not counted. If it is neither any more it "may have been pinned", and is left out as well; so it is, with the host's silence as the reason, where no answer
-  came: who wanted a version would lose it, who wanted none loses nothing. Of a skill that is enabled already none of this is looked at.
+  not counted. If it is neither any more it "may have been pinned", and is left out as well; so it is, with the reason, where the host gave no answer, for which
+  it is asked only once, or where the repository is not there or cannot be read: who wanted a version would lose it, who wanted none loses nothing. Of a skill that is enabled already none of this is looked at.
   The record of npx goes by the skill's name alone and outlives its folder. So whoever enables a skill is told of a pin only if the record is of the repository that
   it is updated from now; `enable --all` has to believe it, for there the source is not known yet, and after `disable --all` it leaves such a skill out again.
 - **`status`, `disable`, `uninstall`** ask no host. How `disable` goes on after a break: `folders.md`, "What was broken off"; what

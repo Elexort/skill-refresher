@@ -678,7 +678,7 @@ branch_or_tag() {
     [ ! -s "$told_of_ref" ] || return "$(cat "$told_of_ref")"
     ask_git "$(printf '0014command=ls-refs\n0001'
         for k in heads tags; do k="ref-prefix refs/$k/$1"; printf '%04x%s\n' $(($(printf %s "$k" | wc -c) + 5)) "$k"; done; printf 0000)" "$T/named_ref"
-    case $? in 1) return 3 ;; 2) return 2 ;; esac
+    case $? in 1) cannot="there is no public repository $repo on $host"; return 2 ;; 2) return 2 ;; esac
     N=$1 awk '{ sub(/^[^ ]* /, ""); has[$0] } END { n = ENVIRON["N"]; print (("refs/heads/" n) in has) ? 0 : (("refs/tags/" n) in has) ? 1 : 3 }' \
         "$T/named_ref" > "$told_of_ref"
     return "$(cat "$told_of_ref")"
@@ -1040,9 +1040,9 @@ record() { sed -n "2,/^---/s/^ *$2: *//p" "$1/SKILL.md" 2>/dev/null | tr -d "\r\
 # pinned FILE [HOST/REPOSITORY…]: has the person pinned the skill in hand to a version, in the program that installed it into one of these folders? gh skill
 # writes that into the head (--pin). npx skills writes down what stood behind the # of an address, but the branch in the address of a page too, and a branch
 # is no pin. With repositories only what is written down of one of these counts: npx goes by the name of the skill, and its record may be of another copy, which
-# lay there before. Sets pin; unsure, if it is neither a branch nor a tag; silence, why the host did not say which
+# lay there before. Sets pin; unsure, if it is neither a branch nor a tag; silence, why the host did not say which, and try_later, if that may help
 pinned() {
-    pin= unsure= silence=; pinned_in=$1; shift
+    pin= unsure= silence= try_later=; pinned_in=$1; shift
     while IFS= read -r d <&8; do
         by_npx=
         if [ -n "$(record "$d" github-repo)" ]; then named_ref=$(record "$d" github-pinned)
@@ -1053,14 +1053,18 @@ pinned() {
             recorded "$d" || exit 0   # what is from none of the three hosts cannot be updated anyway
             [ $# = 0 ] || printf '%s\n' "$@" | any_line -ixF "$host/$repo" || exit 0
             [ -n "$by_npx" ] || exit 1
-            if [ -s "$T/unheard.$host" ]; then ref_is=2   # it is not waited for with each skill
-            else branch_or_tag "$named_ref"; ref_is=$?; [ $ref_is != 2 ] || why_not > "$T/unheard.$host"; fi
-            [ $ref_is != 2 ] || cp "$T/unheard.$host" "$T/unheard"
+            [ ! -s "$T/unheard.$host" ] || { cp "$T/unheard.$host" "$T/unheard"; exit 2; }   # it is not waited for with each skill
+            branch_or_tag "$named_ref"; ref_is=$?
+            if [ $ref_is = 2 ]; then
+                { why_not; [ -n "$limit$cannot" ] || echo "Try again later."; } > "$T/unheard"
+                # what is wrong with one repository says nothing of the host
+                [ -n "$cannot" ] || case $code in 0*|5*|429) cp "$T/unheard" "$T/unheard.$host" ;; esac
+            fi
             exit $ref_is
         ); ref_is=$?
         [ $ref_is != 0 ] || continue
-        pin=$named_ref unsure= silence=
-        case $ref_is in 1) break ;; 2) silence=$(cat "$T/unheard") ;; *) unsure=1 ;; esac
+        pin=$named_ref unsure= silence= try_later=
+        case $ref_is in 1) break ;; 2) silence=$(sed -n 1p "$T/unheard") try_later=$(sed -n 2p "$T/unheard") ;; *) unsure=1 ;; esac
     done 8< "$pinned_in"
     [ -n "$pin" ]
 }
@@ -1208,7 +1212,7 @@ had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 2: n
     : > "$T/yes"; : >> "$T/sha256"
     printf '%s\n' "$wanted" | tr '|' '\n' > "$T/hashes"
     while read -r h <&6; do
-        asks_git=$(printf '0012command=fetch\n00010010no-progress\n0032want %s\n0009done\n0000' "$h")   # not in a file, as in refs
+        asks_git=$(printf '0012command=fetch\n00010010no-progress\n0032want %s\n0009done\n0000' "$h")   # not in a file: see ask_git
         n=100000; rm -f "${T:?}"/v1*
         while read -r _ _ _ _ _ _ host repo; do n=$((n + 1)); echo "v$n $host/$repo.git/git-upload-pack"; done < "$T/found" > "$T/get"
         many 20 -m 30 -H 'Git-Protocol: version=2' -H 'Content-Type: application/x-git-upload-pack-request' --data-binary "$asks_git"
@@ -4949,7 +4953,7 @@ enable_all() {
         busy "$skill: looking at what is there"
         copies_of "$skill" own > "$T/own_copies"
         if ! is_enabled "$skill" && pinned "$T/own_copies"; then
-            say "$skill: left out, $(pin_told).${silence:+ Try again later.} To enable its updates all the same: $(how_again enable "$skill")"; continue
+            say "$skill: left out, $(pin_told).${try_later:+ $try_later} To enable its updates all the same: $(how_again enable "$skill")"; continue
         fi
         one_of_many "$skill"; result=$?
         case $result in 0) enable_for_all; continue ;; 3) continue ;; 4) stopped="$skill: $(why_not). The same command will go on from here."; break ;; esac

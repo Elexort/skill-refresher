@@ -8569,6 +8569,11 @@ def the_choice_and_a_pinned_version():
     check('no answer is not a no: nothing is enabled that may have been pinned, and the host\'s silence is the reason that is given', untouched(h, 'by-npx', 'no-tag') and not h.state('on-main')
           and all(f'{n}: left out, {silence(ref)}. Try again later. To enable its updates all the same: ' in out for n, ref in (('by-npx', 'v1.0.0'), ('no-tag', 'gone'), ('on-main', 'main'))), out)
     check('the host that is silent is not waited for with each of them', 0 < len(asked) <= 2, asked)
+    h = pinned_ones(); world.names['github.com', 'maker/by-npx'].sha256 = True; world.delete(world.names['github.com', 'maker/no-tag'])
+    out = h.do('enable', '--all')
+    check('what is wrong with one repository is the reason for this skill alone', untouched(h, 'by-npx', 'no-tag') and lifted(h, 'on-main', 'plain')
+          and 'could not be found out: GitHub: maker/by-npx is a SHA-256 repository, and those are not supported. To enable' in out
+          and 'no-tag: left out, whether it was pinned to gone when it was installed could not be found out: there is no public repository maker/no-tag on github.com. To enable' in out, out)
     h = pinned_ones(); world.repo('maker/other', under('skills/by-npx', {'SKILL.md': md('by-npx', 'of another one')}), age=90); world.catalogue.append(('by-npx', 'maker/other', 900))
     h.put(AGENTS, {'SKILL.md': md('by-npx', 'of another one')}, 'by-npx')
     out = h.do('enable', 'https://github.com/maker/other/tree/main/skills/by-npx')
