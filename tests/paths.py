@@ -1047,7 +1047,7 @@ class Case:
     def judge(self, name, before, at, old, away, asked, after, said, code, status):
         now = self.h.state()
         row = dict(step=name, at=getattr(self, 'at', 0), said=said, code=code, status=status, copies=[])
-        fine = re.search('up to date|not all its files are as in the latest version', status)   # nothing is waited for; which files are another matter
+        fine = re.search('up to date;|not all its files are as in the latest version', status)   # nothing is waited for; which files are another matter
         ripe = self.ripe(name)
         for c in self.copies:
             b, a, was = before[c], after[c], at[c]
@@ -1214,7 +1214,7 @@ class Case:
                 b, newest = self.base(c), self.versions[-1]
                 left = list(self.edits(c, self.tree(c), self.had(c, b) if b == newest[0] else {k: data(v) for k, v in self.all[b].items()})) if b else ['all']
                 extra = [k for k in self.tree(c) if b and k not in self.all[b]]
-                if self.all.get(b) != newest[1] or left or 'up to date' not in out:
+                if self.all.get(b) != newest[1] or left or 'up to date;' not in out:
                     self.note(f'once all is taken back, the next day should have brought version {self.number(newest[0])} but it is {self.number(b)}, {left}; {out}')
                 elif extra:
                     self.leftover = extra

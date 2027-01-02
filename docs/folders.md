@@ -72,7 +72,7 @@ is one that the author never had there):
   - Of a file at GitHub the size is asked for before it is downloaded (`by_size`): only a version of the same size can be the one.
   - `gh skill` writes its lines into SKILL.md, and not only these: it makes the whole head anew, sorted and with other quotes. So the text is in no history.
     What it has noted tells the version, and both heads are brought into a form of our own (`from_gh`, `plain_head`): if nothing but gh's work is
-    different, the text counts as the author's. A head written in a way that `plain_head` does not know differs, and then it is an edit, the safe side.
+    different, the text counts as the author's. It leaves the author's comments out, so a comment in its text is the person's. A head written in a way that `plain_head` does not know differs, and then it is an edit, the safe side.
 - Of a file that the author keeps by Git LFS the source's list and `raw` have only the pointer. One that the folder's version had
   already is left out of the plan (`no_pointer`): the real file lies there, or the person has deleted it. If it is new in any of
   the folders, the version is refused.
@@ -83,24 +83,27 @@ is one that the author never had there):
 Git, a tool for dotfiles, a backup, another installer, a second computer work on the same folders. So the folder tells what lies there, and the
 state only what was put there: a folder that is `ok` is held at every check against all versions that are known here (`strayed`), with what is on
 the disk alone. Files over 1 MB are not read for that, only by `enable` and `status`. `what_lies` finds the version that the folder fits best, and that is its
-base from then on:
+base from then on. Of versions with equally many files in common with the folder it is the installed one, unless another is there exactly: that a file is missing
+is no sign of another version, and with a wrong base an edit of the person's would give way.
 
 | The folder fits best | What is done |
 |---|---|
 | the installed version, and all is as in it, or edited | nothing |
 | the installed version, but a file is missing, empty or full of zeros, or as in an earlier one | that file is brought at this check |
 | an earlier version | it is brought up at this check, as at an update: what was edited stays by the table above, what only the earlier one had goes |
-| the version that waits, or one that came after the installed one and waits no more | it is ahead, and left alone until the wait is over. Then it is the base |
+| the version that waits, or one that came after the installed one and waits no more | it is ahead, and left alone until the next version is installed. Then it is the base |
 
 - A text that is not known here is asked about (`whose`), and only such a text: as long as nothing differs the check costs no question. What the author never had is
   an edit, and stands in the state (`edit`), so that an edited file costs one question for each version that is installed and not one a day. Why asked again with the
-  next one: where a later version waits the host's history has it too, and nobody can tell then. Without an answer it counts as an edit until the next check.
+  next one: where a later version waits the host's history has it too, and nobody can tell then. Without an answer it counts as an edit until the next check; where
+  the host has dropped the commit itself, until the next version.
 - `had` keeps the version before the installed one for good (`former`), or what a copy had when the skill was enabled: it is what is put back most often, and then
   nobody has to be asked. Of any other the host tells, in the folder where the skill is now and in the one where it was before its author moved it (`moved_from`).
 - Whatever the person has agreed to, and a folder on its way to the version, is not looked at: that goes on as it was begun.
 - Nobody can tell whether the one who put an older version back wanted it so. A person who wants to stay with a version disables the updates.
 - `status` and the answers name what is not as in the installed version, without asking anybody (`unlike`): what is missing, what the host has called an
-  edit, what is of a later version, and what the next check will see to.
+  edit, what is of a later version, and what the next check will see to. Of a clone git itself is asked (`diff` against the version, or against HEAD where that is
+  ahead): a file may lie there in another form than in the list, by Git LFS for example.
 
 ## What is moved away
 

@@ -1982,7 +1982,7 @@ function Update-Copies {   # brings the folders to the version whose time has co
         $unfit = $X.refused; $X.refused = ''; $got = Get-Files $X.file $X.version_at $X.path -New
         if ($null -eq $got) { $X.refused = $unfit; return $false }
         if ($X.refused) { $X.error = "!$($X.refused)"; $X.refused = $unfit; Save-State; return $true }
-        $X.refused = $unfit
+        $X.refused = $unfit; Save-State   # a folder that something else has worked on is known for one only since this check
     } else { Save-State; return $true }
     foreach ($d in $X.dir) {
         Assert-GoAhead
@@ -2062,7 +2062,8 @@ function Test-Spoilt($File, $Hash) {   # is it empty, or nothing but zero bytes,
     finally { $f.Dispose() }
 }
 # What lies there is held against the versions that are known here; no host is asked. Returns Fit, the one of them that has most files in common with
-# the folder, of equals one of which nothing is missing, then the installed one; Same, how many those are; and Rows, for each thing Hash, File and Kind:
+# the folder, of equals the installed one, unless another is there exactly; Same, how many those are; Large, what was not read; and Rows, for each
+# thing Hash, File and Kind:
 #   bad       a file of the installed version is missing or empty, or nothing but zeros. The others are not as in it:
 #   old       as the author once had it there
 #   later     as in a version that came after the installed one. The names of all those have a + here, that of the one that waits too
@@ -2070,7 +2071,7 @@ function Test-Spoilt($File, $Hash) {   # is it empty, or nothing but zero bytes,
 #   strange   nobody has asked about it yet
 # Quick: into large files it is not looked.
 function Get-WhatLies($Folder, [switch]$Quick) {
-    $text = [ordered]@{ "$($X.version)" = @{} }; $old = @{}; $later = @{}; $asked = @{}; $is = [ordered]@{}; $same = @{}; $lost = @{}; $its = [ordered]@{}
+    $text = [ordered]@{ "$($X.version)" = @{} }; $old = @{}; $later = @{}; $asked = @{}; $is = [ordered]@{}; $same = @{}; $its = [ordered]@{}
     foreach ($e in $X.file) { $text[0][$e.File] = $e.Hash; $its[$e.File] = 1; $old["$($e.Hash) $($e.File)"] = 1 }
     foreach ($e in @($X.now | ForEach-Object { @{ Version = "+$($X.waiting)"; Hash = $_.Hash; File = $_.File } }) + $X.had) {
         if (-not $e -or $e.Version[0] -eq '~') { continue }
@@ -2087,11 +2088,13 @@ function Get-WhatLies($Folder, [switch]$Quick) {
         $is[$file] = if ($known) { $known[0] } elseif (Test-Spoilt $p) { 'bad' } else { $hashes[0] }
     }
     foreach ($v in $text.Keys) {
-        $same[$v] = 0; $lost[$v] = 0
-        foreach ($file in $text[$v].Keys) { if (-not $is[$file]) { $lost[$v]++ } elseif ($is[$file] -in $text[$v][$file], 'large') { $same[$v]++ } }
+        $same[$v] = 0; foreach ($file in $text[$v].Keys) { if ($is[$file] -and $is[$file] -in $text[$v][$file], 'large') { $same[$v]++ } }
     }
     $fit = "$($X.version)"
-    foreach ($v in $text.Keys) { if ($same[$v] -gt $same[$fit] -or ($same[$v] -eq $same[$fit] -and $lost[$v] -lt $lost[$fit])) { $fit = $v } }
+    foreach ($v in $text.Keys) {
+        if ($same[$v] -gt $same[$fit] -or
+            ($same[$v] -eq $same[$fit] -and $same[$v] -eq $text[$v].Count -and $same[$fit] -lt $text[$fit].Count)) { $fit = $v }
+    }
     $rows = @(foreach ($file in @($its.Keys) + @($is.Keys | Where-Object { -not $its[$_] })) {
         $hash = $is[$file]
         $kind = if (-not $hash -or $hash -eq 'bad') { 'bad' } elseif ($hash -in $text[0][$file], 'large') { continue } elseif ($hash -eq 'unread') { 'edit' }
@@ -2099,7 +2102,7 @@ function Get-WhatLies($Folder, [switch]$Quick) {
             elseif ($asked["$hash $file"]) { $asked["$hash $file"] } else { 'strange' }
         if ($its[$file] -or $kind -in 'old', 'later') { @{ Kind = $kind; Hash = $hash; File = $file } }
     })
-    @{ Fit = $fit; Same = $same[$fit]; Rows = $rows }
+    @{ Fit = $fit; Same = $same[$fit]; Rows = $rows; Large = @($is.Keys | Where-Object { $is[$_] -eq 'large' }) }
 }
 function Get-Lying($Lies, $Kinds) { @($Lies.Rows | Where-Object { $_.Kind -in $Kinds }) }
 # A folder that has the version: is it not as it was left? Something else works on the same folders: git, a backup, an installer, a second computer.
@@ -2110,15 +2113,17 @@ function Find-Strayed($Folder, [switch]$Careful) {
         Folder = $Folder; Texts = @(); Careful = $Careful; Its = @{}; Names = @()
         Best = -1; Fits = @(); Lists = 0; Asked = @{}; Spans = @(@{ From = $X.version_at; Folder = $X.path }); AllRead = $true
     }
-    if ($X.moved_from) { $from, $in = $X.moved_from -split ' ', 2; $c.Spans += @{ From = $from; Folder = $in; Moved = $true } }
-    while ($true) {
-        $lies = Get-WhatLies $Folder -Quick:(-not $X.Adding)
-        $one = @(Get-Lying $lies 'strange' | Where-Object { -not $c.Asked["$($_.Hash) $($_.File)"] })[0]; if (-not $one) { break }
-        Show-Busy "$($X.Skill): comparing your copy with what is published"
-        $c.Asked["$($one.Hash) $($one.File)"] = 1; $whose = Find-Whose $c $one
-        if ($whose -eq 'silent') { break }
-        if ($whose -eq 'never') { Add-NeverHad $X.version $one } elseif ($whose -eq 'waits') { Add-NeverHad "+$($X.waiting)" $one }
-    }
+    if ($X.moved_from) { $from, $in = $X.moved_from -split ' ', 2; $c.Spans += @{ From = $from; Folder = $in } }
+    do {   # with one text a whole version may have become known, and with it the others
+        $lies = Get-WhatLies $Folder -Quick:(-not $X.Adding); $whose = ''
+        foreach ($file in $lies.Large) { $X.EditsHere["large $file"] = 1 }   # not read: whatever is known of it stays
+        foreach ($one in Get-Lying $lies 'strange' | Where-Object { -not $c.Asked["$($_.Hash) $($_.File)"] }) {
+            Show-Busy "$($X.Skill): comparing your copy with what is published"
+            $c.Asked["$($one.Hash) $($one.File)"] = 1; $whose = Find-Whose $c $one
+            if ($whose -in 'known', 'silent') { break }
+            Add-NeverHad $(if ($whose -eq 'never') { $X.version } else { "+$($X.waiting)" }) $one
+        }
+    } while ($whose -eq 'known')
     foreach ($e in Get-Lying $lies 'edit', 'later') { $X.EditsHere["$($e.Hash) $($e.File)"] = 1 }
     if ($lies.Fit[0] -eq '+') { $X.InUse[$lies.Fit] = 1 } elseif ($lies.Fit -eq $X.version) {
         if (-not (Get-Lying $lies $(if ($Careful) { 'bad', 'old' } else { 'bad', 'old', 'later' }))) { return }
@@ -2132,7 +2137,8 @@ function Add-NeverHad($At, $E) {   # a line of edit
 # 'silent': no answer, 'waits': nobody can tell while that version waits
 function Find-Whose($C, $E) {
     if ($E.File -ceq 'SKILL.md') { $tree = Get-GhTree $C.Folder; if ($tree) { return (Find-FromGh $C.Folder $tree $C.Careful).Whose } }
-    $C.Its[$E.File] = @($E.Hash); $ever = Test-AuthorEver $C $E.File
+    try { $C.Its[$E.File] = @(Get-Hashes (Join-File $C.Folder $E.File)) } catch { return 'silent' }
+    $ever = Test-AuthorEver $C $E.File
     if ($null -eq $ever) { return 'silent' } elseif (-not $ever) { return 'never' }
     if ($C.Lists -lt 5) {
         $C.Lists++; $then = Get-List $C.From $C.In; if ($null -eq $then) { return 'silent' }
@@ -2163,7 +2169,7 @@ function Find-Bases {
     # What no folder has any more need not be known: a later version that does not wait any more, and the edits that have gone.
     foreach ($d in $X.dir) { $X.InUse[$d.With] = 1 }
     $X.had = @($X.had | Where-Object { $_.Version[0] -ne '+' -or $X.InUse[$_.Version] })
-    $X.edit = @($X.edit | Where-Object { $X.EditsHere["$($_.Hash) $($_.File)"] })
+    $X.edit = @($X.edit | Where-Object { $X.EditsHere["$($_.Hash) $($_.File)"] -or $X.EditsHere["large $($_.File)"] })
     if (-not $all) { $X.Unasked = $true }
     $all
 }
@@ -2258,14 +2264,14 @@ function Find-FromGh($Folder, $Tree, $Careful) {
         }
     }
     [void](Add-Base $then); try { $its = [IO.File]::ReadAllBytes("$Folder\SKILL.md") } catch { return @{ Whose = 'never'; Base = $has } }
-    if ((Get-PlainHead $its) -cne (Get-PlainHead $author)) { return @{ Whose = 'never'; Base = $has } }
+    if ((Get-PlainHead $its) -cne (Get-PlainHead $author -Author)) { return @{ Whose = 'never'; Base = $has } }
     Add-Had '-' @(Get-Hashes "$Folder\SKILL.md" | ForEach-Object { @{ Hash = $_; File = 'SKILL.md' } }); @{ Whose = 'known'; Base = $has }
 }
-# the same text with its head as gh leaves it, in a form of our own, for gh writes the head anew: sorted, with other quotes, a list on lines
-# of its own, without comments and the blank line after it. An entry a line, "key.key: value", and without what gh has added. What is written in a way not
-# known here comes out as it stands, so that it differs
-function Get-PlainHead([byte[]]$Bytes) {
-    $lines = @($Latin.GetString($Bytes) -replace "`r" -split "`n"); $deep = New-Object Collections.ArrayList; $items = @{}; $end = 1
+# the same text with its head as gh leaves it, in a form of our own, for gh writes the head anew: sorted, with other quotes, a list on
+# lines of its own, without the blank line after it. An entry a line, "key.key: value", and without what gh has added. What is written in a way not known here
+# comes out as it stands, so that it differs. gh leaves the author's comments out: one in its own text is the person's
+function Get-PlainHead([byte[]]$Bytes, [switch]$Author) {
+    $lines = @($Latin.GetString($Bytes) -replace "`r" -split "`n"); $deep = New-Object Collections.ArrayList; $items = @{}; $end = 1; $block = ''
     $entry = { param($Key, $S)
         $S = $S.Trim(' ')
         if ($S -cmatch '^"([^"\\]*)"$') { $S = $Matches[1] }
@@ -2274,8 +2280,10 @@ function Get-PlainHead([byte[]]$Bytes) {
     }
     while ($end -lt $lines.Count -and -not $lines[$end].StartsWith('---')) { $end++ }
     $head = [string[]]@(foreach ($line in @($lines[1..$end] | Select-Object -First ($end - 1))) {
-        if ($line -match '^\s*$|^ *#') { continue }
+        if ($line -match '^\s*$') { continue }
         $t = $line.TrimStart(' '); $at = $line.Length - $t.Length
+        if ($block -and $at -gt $blockAt) { $row++; "$block$($row): $line"; continue }   # a text of several lines
+        $block = ''; if ($Author -and $t[0] -eq '#') { continue }
         if ($t.StartsWith('- ')) {
             while ($deep.Count -and $deep[$deep.Count - 1].At -gt $at) { $deep.RemoveAt($deep.Count - 1) }
             $k = if ($deep.Count) { $deep[$deep.Count - 1].Key }; $items["$k"]++; & $entry "$k[$($items["$k"])]: " $t.Substring(2); continue
@@ -2283,6 +2291,7 @@ function Get-PlainHead([byte[]]$Bytes) {
         while ($deep.Count -and $deep[$deep.Count - 1].At -ge $at) { $deep.RemoveAt($deep.Count - 1) }
         if ($t -cnotmatch '^([A-Za-z0-9_-]+):(?: (.*)|)$') { "?$line"; continue }
         $k = "$(if ($deep.Count) { "$($deep[$deep.Count - 1].Key)." })$($Matches[1])"; $t = "$($Matches[2])"
+        if ($t -match '^[|>][-+0-9]* *$') { $block = $k; $blockAt = $at; $row = 0 }
         if (-not $t) { [void]$deep.Add(@{ At = $at; Key = $k }) }
         elseif ($t -cmatch '^\[([^\]["'']*)\] *$') { $n = 0; foreach ($i in $Matches[1] -split ',') { $n++; & $entry "$k[$n]: " $i } }
         else { & $entry "$($k): " $t }
@@ -2339,7 +2348,8 @@ function Test-AuthorEver($C, $File) {
             while ($start) {
                 $changes = Get-History $start $(if ($s.Folder) { "$($s.Folder)/$File" } else { $File })
                 $rest = $G.Rest
-                if ($null -eq $changes) { if ($s.Moved -and $G.Code -eq 404) { break }; return $null }   # the host has dropped that commit
+                # where the host has dropped that commit it is not asked about it every day
+                if ($null -eq $changes) { if ($G.Code -eq 404) { break }; return $null }
                 $rows = Get-Versions $changes $s.Folder $File (Join-File $C.Folder $File); if ($null -eq $rows) { return $null }
                 foreach ($v in $rows) {
                     if ($v.Hash -in $C.Its[$File]) {
@@ -2863,12 +2873,14 @@ function Get-Stuck($Clone) {   # is git at work there, did it leave its lock, or
         }
     }
 }
+function Get-PassedOver($Clone) {   # the files that git was told not to look at
+    Get-GitLines $Clone 'ls-files -v' | Where-Object { $_ -cmatch '^[a-zS] .' } | ForEach-Object { $_.Substring(2) }
+}
 # a file that the version changes and the person has edited in another way, or may have: of one that git was told to pass over it would not
 # say so, and would write over it
 function Get-ChangedByBoth($Clone) {
     $new = @(Get-GitLines $Clone "diff --name-only HEAD $($X.version_at)"); $differ = @(Get-GitLines $Clone "diff --name-only $($X.version_at)")
-    $marked = @(Get-GitLines $Clone 'ls-files -v' | Where-Object { $_ -cmatch '^[a-zS] .' } | ForEach-Object { $_.Substring(2) })
-    @(@(Get-GitLines $Clone 'diff --name-only HEAD' | Where-Object { $_ -cin $differ }) + $marked | Where-Object {
+    @(@(Get-GitLines $Clone 'diff --name-only HEAD' | Where-Object { $_ -cin $differ }) + @(Get-PassedOver $Clone) | Where-Object {
         $_ -and $_ -cin $new -and ((Test-Path -LiteralPath (Join-File $Clone $_)) -or (Test-LinkAt (Join-File $Clone $_)))
     })[0]
 }
@@ -3282,23 +3294,33 @@ function Get-NoneThere {   # why there is no skill at the address in hand
 # ToMend if that check, or enable now, has something to do
 function Get-Unlike($Folder) {
     if (-not (Test-IsCopy $Folder)) { return }
-    $lies = Get-WhatLies $Folder; $where = Get-Short $Folder; $clone = Test-Path -LiteralPath "$Folder\.git"
-    $behind = $clone -and (Test-Git) -and -not (Test-HasVersion $Folder)
-    if (-not $behind -and $lies.Fit -eq $X.version -and -not $lies.Rows) { return }
+    $where = Get-Short $Folder
+    if (Test-Path -LiteralPath "$Folder\.git") {
+        # git itself is asked: it knows what it makes of a file when it puts it there, and what the person has committed
+        if (-not (Test-Git)) { return }
+        if (-not (Test-HasVersion $Folder)) {
+            $X.NotAs = $true; $X.ToMend = $true
+            "In $where git has an earlier version than the installed one.$(if (-not $X.gone) { " The next check brings it up to date, or says here why it cannot. To do it now: $(Get-How enable $X.Skill)" })"; return
+        }
+        $against = if ((Test-OwnCommits $Folder) -and (Test-GoesOn $Folder)) { $X.version_at } else { 'HEAD' }
+        if ($X.waiting -and (Get-VersionIn $Folder 'HEAD') -eq $X.waiting) {
+            $against = 'HEAD'; $X.NotAs = $true
+            "In $where git has a later version than the installed one, for something else has put it there. It stays until the next version is installed."
+        }
+        $names = @(@(Get-GitLines $Folder "diff --name-only $against") + @(Get-PassedOver $Folder | Where-Object {
+            (Test-Path -LiteralPath (Join-File $Folder $_)) -and -not (Test-SameAs $Folder $against $_)
+        }) | Where-Object { $_ } | Sort-Object -Unique)
+        if ($names) {
+            $X.NotAs = $true
+            "In $where these files are not as in the installed version: $(Get-FirstTen $names). This folder belongs to git, so they stay as they are."
+        }; return
+    }
+    $lies = Get-WhatLies $Folder; if ($lies.Fit -eq $X.version -and -not $lies.Rows) { return }
     $X.NotAs = $true; $named = { param($Kinds) Get-FirstTen @(Get-Lying $lies $Kinds | ForEach-Object { $_.File }) }
     if (-not $X.waiting) { foreach ($e in Get-Lying $lies 'later') { $e.Kind = 'old' } }   # it was withdrawn
     elseif ($lies.Fit[0] -eq '+') { $lies.Rows = Get-Lying $lies 'later', 'edit', 'strange' }   # what that version does not have is not missing
     if (Get-Lying $lies 'later') {
-        "In $where these files are from a later version than the installed one, for something else has put them there: $(& $named 'later'). They stay as they are until the wait is over."
-    }
-    if ($behind) {
-        $X.ToMend = $true
-        "In $where git has an earlier version than the installed one.$(if (-not $X.gone) { " The next check brings it up to date, or says here why it cannot. To do it now: $(Get-How enable $X.Skill)" })"; return
-    }
-    if ($clone) {
-        if (Get-Lying $lies 'bad', 'old', 'edit', 'strange') {
-            "In $where these files are not as in the installed version: $(& $named 'bad', 'old', 'edit', 'strange'). This folder belongs to git, so they stay as they are, and git shows what was changed there."
-        }; return
+        "In $where these files are from a later version than the installed one, for something else has put them there: $(& $named 'later'). They stay as they are until the next version is installed."
     }
     if (Get-Lying $lies 'bad') { $X.ToMend = $true; "In $where these files are missing or empty: $(& $named 'bad').$(if (-not $X.gone) { " To have them again: $(Get-How enable $X.Skill)" })" }
     if (Get-Lying $lies 'edit') {
@@ -3307,7 +3329,7 @@ function Get-Unlike($Folder) {
     }
     if (Get-Lying $lies 'old', 'strange') {
         $X.ToMend = $true
-        "In $where these files are not as in the installed version: $(& $named 'old', 'strange').$(if (-not $X.gone) { " The next check brings those up to date that are only of another version; what was edited stays. To check now: $(Get-How enable $X.Skill)" })"
+        "In $where these files are not as in the installed version: $(& $named 'old', 'strange').$(if (-not $X.gone) { " The next check brings those up to date that are only of another version, but for what is larger than 1 MB; what was edited stays. To check all of them now: $(Get-How enable $X.Skill)" })"
     }
 }
 # the same for every folder of the skill in hand that is not waiting for anything. Whoever asks Get-Outcome or Get-Standing afterwards gets an answer that fits
@@ -4380,7 +4402,7 @@ function Disable-Skill($Skill, [switch]$Begun) {
             }
         }
         $its = @($X.dir | Where-Object { $_.Was -notin $Giving })
-        if ($known -and -not @($its | Where-Object { Test-File "$($_.Path)\SKILL.md" })) {
+        if ($known -and -not @($its | Where-Object { Test-IsCopy $_.Path })) {
             if (-not $X.dir -or @($its | Where-Object { $_.Was -ne 'add' })) { 'It is in none of its folders any more.' }
             else { 'It had not been installed yet.' }
         }

@@ -973,7 +973,7 @@ class Folders(Case):
             n = self.told(place, a)[2]
             later = {(h, k) for _, h, k in (x.split(' ', 2) for x in state['now'] + [x for x in state['had'] if x.startswith('+')])}   # what the program knows of them
             if n and versions[n - 1] != files and bad and {(h, k) for k, h in versions[n - 1].items()} <= later:
-                if 'from a later version than the installed one' not in status:
+                if 'a later version than the installed one' not in status:
                     self.note(f'{name}: in {place} there is the later version {n}, and `status` does not say so')
             elif name in ('day', 'wait', 'month') and (old := [k for k in {**files, **its} if its.get(k) != files.get(k) and k not in self.touched and any(v.get(k, 0) == its.get(k) for v in versions[:at])]) and (a[0] == 'folder' or n and n - 1 < at) and place not in self.leftover:
                 self.note(f'{name}: {place} still has these as in an older version: {old}')
@@ -1362,7 +1362,7 @@ class Folders(Case):
             changed = a != b
             if changed and ta[1] is None and a[0] not in ('nothing',) and not all(v in self.precious for v in a[-1].values()) and not (self.after_break and a == self.whole_before[place]) and not self.unfinished(status, said):
                 self.note(f'{name}: {place} holds neither this skill nor what was there: {sorted(a[-1])[:8]}')
-            if kept and not self.muted and 'up to date' in self.line(status, skill) and kept[0] == 'ok' and not (a[0] == 'nothing' and 'are missing or empty' in status) and not (place in self.last_seen and a == b != self.last_seen[place] and re.search(r'edited or damaged: [^|]*SKILL\.md', status)):   # the person has put something else there since the last check: until the next one all of it is named as missing or edited
+            if kept and not self.muted and 'up to date;' in self.line(status, skill) and kept[0] == 'ok' and not (a[0] == 'nothing' and 'are missing or empty' in status) and not (place in self.last_seen and a == b != self.last_seen[place] and re.search(r'edited or damaged: [^|]*SKILL\.md', status)):   # the person has put something else there since the last check: until the next one all of it is named as missing or edited
                 if ta[1] is None or b'a line of mine' in a[-1].get('SKILL.md', b'') and (place in self.addressed(name, args) or not was_on[skill]) or ta[3] and a[0] == 'folder' and [x for x in ta[3] if a[-1][x] not in self.precious and x not in self.known_besides(place, b) and not (x == 'fork.txt' and (now[skill] or {}).get('repo') == 'fan/demo')]:   # that comes with the fork's version
                     self.note(f'{name}: says "up to date", but in {place} there is {ta[:3]} and besides {ta[3]}')
             may = None if self.after_break else self.may(name, args, place, b, tb, now, was_on)   # what is begun is finished or put back, whatever is asked for next

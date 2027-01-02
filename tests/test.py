@@ -1824,7 +1824,7 @@ def something_else_puts_an_older_version_back():
     h.put(AGENTS, {**had[4], 'conf': 'mine', 'own.txt': 'mine'})
     out = h.do('status')
     check('the version before, put back: status does not call it the latest one, and says what comes of it', NOT_ALL in out
-          and 'are missing or empty: more.txt.' in out and 'are not as in the installed version: conf, x.sh, new.txt. The next check brings those up to date that are only of another version; what was edited stays.' in out and 'Codex: ' not in out, out)
+          and 'are missing or empty: more.txt.' in out and 'are not as in the installed version: conf, x.sh, new.txt. The next check brings those up to date that are only of another version, but for what is larger than 1 MB; what was edited stays.' in out and 'Codex: ' not in out, out)
     asked = a_day(h)
     check('the next check brings it up, and what was edited stays', h.has(AGENTS, {**now, 'conf': 'mine', 'own.txt': 'mine'}) and h.has(CODEX, now) and not h.moved() and not h.note(AGENTS), (h.out, h.state()))
     check('only what differs is downloaded', len([a for a in world.downloads() if '/x.sh' in a or '/more.txt' in a]) == 2 and not [a for a in world.downloads() if '/SKILL.md' in a or '/new.txt' in a], asked)
@@ -1913,7 +1913,7 @@ def something_else_brings_the_version_that_waits():
         h.path(AGENTS, 'demo/new.txt').unlink()
         h.put(AGENTS, {k: v for k, v in now.items() if v is not None and k not in more})
         return h, r, had, now
-    LATER_ONE = 'these files are from a later version than the installed one, for something else has put them there: x.sh, more.txt. They stay as they are until the wait is over.'
+    LATER_ONE = 'these files are from a later version than the installed one, for something else has put them there: x.sh, more.txt. They stay as they are until the next version is installed.'
     h, r, had, now = waits(conf='mine')
     out = h.do('status')
     check('status says that something else has put it there', LATER_ONE in out and 'missing' not in out and 'waits until' in out, out)
@@ -1946,6 +1946,104 @@ def something_else_brings_the_version_that_waits():
     h.daily(.1)
     h.daily(2.1)
     check('disabled and enabled meanwhile: the same in the end', h.has(AGENTS, now) and h.has(CODEX, now) and not h.moved(), (h.out, h.state()))
+
+
+@scenario
+def what_lies_there_is_of_which_version():
+    """A file that is missing is no sign of another version: what the person has edited stays"""
+    def on(files, **more):
+        h = Home()
+        r = world.repo('maker/skills', under('skills/demo', files), age=100)
+        h.put(AGENTS, files)
+        h.do('enable', PAGE)
+        return h, r
+    first = {'SKILL.md': md('demo', 'x', 'y'), 'a.py': 'a\n', 'conf': 'c1\n', 'old.txt': 'old\n'}
+    for how in 'day', 'enable':
+        h, r = on(first)
+        now = {**first, 'conf': 'c2\n', 'new.txt': 'new\n'}
+        r.push(under('skills/demo', now))
+        later(h)
+        h.put(AGENTS, {'conf': 'c2\nmine\n'})
+        h.daily()
+        h.path(AGENTS, 'demo/new.txt').unlink()
+        h.daily() if how == 'day' else h.do('enable', 'demo')
+        check(f'one file edited and another one deleted, {how}: that one comes again, and the edit stays', h.has(AGENTS, {**now, 'conf': 'c2\nmine\n'}) and not h.moved(), (h.out, h.moved(), h.state()))
+    h, r = on(first)
+    now = {**first, 'conf': 'c2\n', 'old.txt': None}
+    r.push(under('skills/demo', now))
+    h.daily(.1)
+    h.put(AGENTS, {'conf': 'c1\nmine\n'})
+    h.path(AGENTS, 'demo/old.txt').unlink()
+    out = h.do('status')
+    h.daily(.1)
+    check('the same while a version waits that changes the one and has the other no more: the folder is not ahead', 'later version' not in out and 'missing or empty: old.txt.' in out and h.has(AGENTS, {**first, 'conf': 'c1\nmine\n'}), (out, h.out, h.state()))
+    h.daily(2.1)
+    check('and when it comes the edit gives way, as always', h.has(AGENTS, now) and h.moved() == {'conf': 'c1\nmine\n'}, (h.out, h.moved()))
+
+    # With the line ends of Windows.
+    h = Home()
+    had = [{'SKILL.md': md('demo', f'x{i}', 'y'), 'a.py': f'a\n{i}\n', 'b.py': f'b\n{i}\n'} for i in range(3)]
+    r = world.repo('maker/skills', under('skills/demo', had[0]), age=100)
+    for i in 1, 2:
+        r.push(under('skills/demo', had[i]), ago=90 - 10 * i)
+    h.put(AGENTS, had[2])
+    h.do('enable', PAGE)
+    h.put(AGENTS, had[0], eol='\r\n')
+    h.daily()
+    check('a much older version with other line ends, put back: it is brought up', h.has(AGENTS, had[2]) and not h.moved() and 'up to date;' in h.do('status'), (h.out, h.state()))
+
+    # What is larger than 1 MB is not read every day.
+    big = {**first, 'big.bin': '1' * 1500000}
+    h, r = on(big)
+    r.push(under('skills/demo', {'big.bin': '2' * 1500000}))
+    later(h)
+    h.put(AGENTS, {'big.bin': '1' * 1500000})
+    h.daily()
+    out = h.do('status')
+    check('a large one, put back: status says that enable brings it', 'not as in the installed version: big.bin. The next check' in out and 'but for what is larger than 1 MB' in out and NOT_ALL in out, out)
+    h.do('enable', 'demo')
+    check('and it does', h.has(AGENTS, {**big, 'big.bin': '2' * 1500000}) and 'up to date;' in h.do('status'), h.out)
+    h.put(AGENTS, {'big.bin': '3' * 1500000})
+    h.do('enable', 'demo')
+    h.daily()
+    h.daily()
+    check('a large one that was edited: what enable has found out is not forgotten', 'edited or damaged: big.bin.' in h.do('status') and 'next check' not in h.out, h.out)
+
+    # Many edits, and a host that has the commit no more.
+    many = {**first, **{f'n{i}': f'{i}\n' for i in range(9)}}
+    h, r = on(many)
+    idle = len(a_day(h))
+    h.put(AGENTS, {f'n{i}': 'mine\n' for i in range(9)})
+    a_day(h)
+    check('many edited files: each is asked about once', len(a_day(h)) == idle and len(h.state()['edit']) == 9, (world.asked, h.state()))
+    h.put(AGENTS, {'conf': 'mine\n'})
+    world.instead = lambda a: (404, b'{"message": "Not Found"}') if 'conf' in a else None
+    a_day(h)
+    check('the host has the commit of the installed version no more: it is asked about it once', len(a_day(h)) == idle and h.has(AGENTS, {'conf': 'mine\n'}), (world.asked, h.state()))
+    world.instead = None
+
+    # One that is refused is not waited for.
+    h, r = on(first)
+    r.push(under('skills/demo', {'a.py': 'a 2\n', 'pointer': 'version https://git-lfs.github.com/spec/v1\noid sha256:' + '0' * 64 + '\nsize 1\n'}))
+    later(h)
+    h.put(AGENTS, {'a.py': 'a 2\n'})
+    h.daily()
+    out = h.do('status')
+    check('files of a version that cannot be installed', 'cannot be installed' in out and 'there: a.py. They stay as they are until the next version is installed.' in out and 'wait is over' not in out, out)
+
+    # Only the case of a name has changed, where a system does not tell the two apart. A hard link stands for that.
+    if not WINDOWS:
+        h, r = on({**first, 'Readme.md': 'read\n'})
+        r.push(under('skills/demo', {'Readme.md': None, 'README.md': 'read\n'}))
+        later(h)
+        h.path(AGENTS, 'demo/Readme.md').unlink(missing_ok=True)
+        os.link(h.path(AGENTS, 'demo/README.md'), h.path(AGENTS, 'demo/Readme.md'))
+        check('a file under its former name in another case is the same file', 'up to date;' in h.do('status') and 'Readme.md' not in h.out, h.out)
+
+    # SKILL.md is missing, and the updates are disabled.
+    h, r = on(first)
+    h.path(AGENTS, 'demo/SKILL.md').unlink()
+    check('disabled while only SKILL.md is missing: the skill is still there', 'none of its folders' not in h.do('disable', 'demo') and h.has(AGENTS, {'a.py': 'a\n'}), h.out)
 
 
 @scenario
@@ -1988,11 +2086,28 @@ def something_else_moves_a_clone():
     git('fetch', '-q', f'{world.web}github.com/maker/demo.git', 'main')
     git('merge', '-q', '--ff-only', 'FETCH_HEAD')
     out = h.do('status')
-    check('a clone that was pulled while the version waits: status says that it is a later one', 'from a later version than the installed one' in out and 'earlier' not in out, out)
+    check('a clone that was pulled while the version waits: status says that it is a later one', 'git has a later version than the installed one, for something else has put it there. It stays until the next version is installed.' in out and 'earlier' not in out and 'belongs to git' not in out, out)
     h.daily()
     check('and it stays so', git('rev-parse', 'HEAD') == r.head, h.out)
     h.daily(2.1)
     check('until the wait is over', fine(h, r, git), h.out)
+    r.push({'same.txt': 'newer\n'})
+    git('fetch', '-q', f'{world.web}github.com/maker/demo.git', 'main')
+    git('merge', '-q', '--ff-only', 'FETCH_HEAD')
+    git('update-ref', 'refs/remotes/origin/main', 'FETCH_HEAD')
+    check('one that nobody has heard of yet: nothing in it is called changed', 'belongs to git' not in h.do('status') and 'up to date;' in h.out, h.out)
+    later(h)
+    (clone / 'same.txt').write_text('mine')
+    git(*ME, 'commit', '-q', '-a', '-m', 'mine')
+    check('a commit of the person\'s that changes a file: the file is named', 'not as in the installed version: same.txt. This folder belongs to git, so they stay as they are.' in h.do('status') and NOT_ALL in h.out, h.out)
+
+    # Git puts some files there in another form than it keeps them, Git LFS above all.
+    h, r, clone, git = clone_on()
+    git('config', 'filter.other.clean', 'sed s/REAL/KEPT/')
+    git('config', 'filter.other.smudge', 'sed s/KEPT/REAL/')
+    r.push({'.gitattributes': 'big.* filter=other\n', 'big.txt': 'KEPT\n'})
+    later(h)
+    check('a file that git keeps in another form is as in the version', (clone / 'big.txt').read_text() == 'REAL\n' and fine(h, r, git) and 'belongs to git' not in h.out, h.out)
 
 
 @scenario
@@ -2052,6 +2167,26 @@ name: demo
                 check(f'{what}: {"it is moved away" if mine else "nothing counts as edited"}', h.has(AGENTS, last if behind else {'run.sh': first['run.sh']}) and (h.moved() == {'SKILL.md': its} if mine else not h.moved() and 'edited' not in out and 'up to date;' in out), (out, h.moved(), h.state()))
             n = len(a_day(h))
             check('and the next days ask nothing about it', n <= 2 and len(a_day(h)) == n, world.asked)
+    # A comment in the head is the person's, for gh leaves the author's out.
+    h = Home()
+    r = world.repo('maker/skills', under('skills/demo', first), age=60)
+    its = by(hosts.git(r.dir, 'rev-parse', 'HEAD:skills/demo').decode().strip()).replace('license:', '# never use rm here\nlicense:')
+    h.put(AGENTS, {**first, 'SKILL.md': its})
+    h.do('enable', 'demo')
+    check('a comment that the person has written into the head stays', h.has(AGENTS, {**first, 'SKILL.md': its}) and 'edited or damaged: SKILL.md.' in h.do('status'), (h.out, h.state()))
+    # A text of several lines: what is in it is no comment, and the order of its lines counts.
+    lines = ['name: demo', 'description: |-', '    # first', '    second', '', '    third: 3', 'license: MIT']
+    block = {'SKILL.md': '\n'.join(['---', *lines, '---', '', 'x', ''])}
+    for moved in False, True:
+        h = Home()
+        r = world.repo('maker/skills', under('skills/demo', block), age=60)
+        now = by(hosts.git(r.dir, 'rev-parse', 'HEAD:skills/demo').decode().strip(), 'x\n').splitlines()
+        its = [*lines[1:6], 'license: MIT', *[x for x in now if x.startswith(('metadata', '    github-'))], 'name: demo']
+        if moved:
+            its[1], its[2] = its[2], its[1]
+        h.put(AGENTS, {'SKILL.md': '\n'.join(['---', *its, '---', 'x', ''])})
+        h.do('enable', 'demo')
+        check(f'a text of several lines in the head{", two of them changed about" if moved else ""}', ('edited or damaged: SKILL.md.' in h.do('status')) == moved and h.has(AGENTS, block) != moved, (h.out, h.state()))
     # Afterwards: gh update puts another version there, or the same one once more.
     h = Home()
     r = world.repo('maker/skills', under('skills/demo', first), age=60)
