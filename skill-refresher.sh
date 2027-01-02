@@ -3055,11 +3055,7 @@ clone_git() {
     esac
     while IFS= read -r setting; do set -- -c "$setting" "$@"; done < "$T/starts.off"
     (
-        unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
-        export GIT_ALLOW_PROTOCOL="${WEB%%:*}:https:ssh" GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false
-        export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -oBatchMode=yes -oConnectTimeout=20"
-        GIT_CEILING_DIRECTORIES=$(dirname "$in") GIT_OPTIONAL_LOCKS=0 exec \
-            git -C "$in" --work-tree=. -c core.fileMode=false -c core.quotePath=false -c diff.renames=false \
+        its_own_git; exec git -C "$in" --work-tree=. -c core.fileMode=false -c core.quotePath=false -c diff.renames=false \
             -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.alternateRefsCommand=true \
             -c credential.helper= -c submodule.recurse=false -c fetch.recurseSubmodules=false \
             -c gc.auto=0 -c maintenance.auto=false -c http.saveCookies=false "$@"
@@ -3124,11 +3120,12 @@ what_it_starts() {
     [ -z "$stopped_by" ] || : > "$T/starts.off"
     echo "$stopped_by" | grep . > "$T/starts.why"; echo "$in" > "$T/starts"; [ -z "$stopped_by" ]
 }
-just_git() (   # just_git COMMAND…: what asks the clone $in itself and starts nothing
-    unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR
-    export GIT_CEILING_DIRECTORIES="$(dirname "$in")" GIT_ALLOW_PROTOCOL="${WEB%%:*}:https:ssh" GIT_TERMINAL_PROMPT=0
-    exec git -C "$in" "$@" 2>/dev/null </dev/null
-)
+just_git() ( its_own_git; exec git -C "$in" "$@" 2>/dev/null </dev/null )   # just_git COMMAND…: what asks the clone $in itself and starts nothing
+its_own_git() {   # for every call of git, in a process of its own: the repository of $in and no other, no question to a person, and these ways to the network
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
+    export GIT_ALLOW_PROTOCOL="${WEB%%:*}:https:ssh" GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false GIT_OPTIONAL_LOCKS=0
+    export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -oBatchMode=yes -oConnectTimeout=20" GIT_CEILING_DIRECTORIES="$(dirname "$in")"
+}
 # by_filter: to stand behind what is said of edits in the clone that was asked last
 by_filter() {
     k=$(sed -n 's/^filter\.\(.*\)\.required=false$/\1/p' "$T/starts.off" | first_line)
