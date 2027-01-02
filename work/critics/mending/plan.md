@@ -5,7 +5,7 @@ By the lead, 2 January 2027. Every finding of the critics stands in one line her
 | Piece | Findings | When |
 |---|---|---|
 | ~~`memory`~~ | T-1, T-2 (S-T1), T-5, T-6, T-10, O-1, O-3, O-6, O-7, W-3, A-2, A-9, A-12, D-2, D-5, N-2, N-3, L-5, L-6, S-1, S-2, S-3, S-5, C-12 | merged on 2 January (GitHub's run 53239794987); 20 of the chains `broken-…` are odd since: being mended |
-| `drift` | N-1, N-4, N-9, F-3, C-16, A-7 | begun |
+| ~~`drift`~~ | N-1, N-4, N-9, F-3, C-16, A-7 | merged on 2 January (GitHub's run 53257580600: one line too long, mended since, and GitHub's limit on macOS); C-16 is taken back |
 | `source` | S-4, O-12 (S-O1), R-1, R-2 (S-R1), R-7, R-8, R-9, H-11, G-1, A-1, A-3, W-1, W-2, W-4, C-3, C-6, C-7, C-8, N-12; N-6 after the developer's word | begun |
 | ~~`hosts`~~ | O-2, O-8, H-3, H-8, R-3, R-4, R-5, R-6, R-10, E-2, E-8, C-14, A-5, D-3, D-11 | merged on 2 January (GitHub's run 53218213089) |
 | ~~`tests`~~ | H-2, H-4, H-5, H-6, H-7, H-9, H-10, H-12, H-13, A-4, A-14, A-15, D-9 | merged on 2 January (GitHub's run 53230405164) |
@@ -26,3 +26,6 @@ Left over from the finished pieces, for those to come:
 - `documents`, from `memory`: README, "Your own files and edits": the note says when and on which computer something was moved (so the computer's name goes along with a folder that is passed on; perhaps a sentence in SECURITY.md too). README, "Skills that git has installed": "While it updates such a skill, git starts no program that the folder's own settings name, such as a hook or a filter; what you have set up for all your repositories, such as Git LFS, goes on. Where this cannot be made sure of, the folder is left as it is, and `status` says why."
 - `documents`: `ARCHITECTURE.md` has grown over 150 lines: what only one part needs goes into `docs/`.
 - Known and left: two homes on one computer with one folder of skills (N-3, the critic's own recipe): the note names the computer, not the home, so the second home's check takes the first one's entry out.
+- `documents`, from `drift` (`work/critics/mending/drift/report.md` has the sentences): README, a missing, empty or zeroed file, and one over 1 MB; what `status` names; an earlier or later version that something else has put there; a clone that is behind is brought on; skills that are updated are better kept out of a repository of dotfiles and a synchronised folder, and enabled on each computer. C-16 is taken back: a folder without its `SKILL.md` counts as one from which the person has taken the skill, or switched it off, so README's "a missing file is brought again" holds for every other file.
+- Known and left, rare, each healed by the next version or the next check: the cases marked (r) in the same report; they go into `docs/folders.md` if they are not there.
+- After all pieces: an architecture critic over both scripts. They had 4,600 and 4,900 lines before the mending and have grown by some 700 each: what can be said more simply?
