@@ -29,10 +29,11 @@ the start, `$X` the skill in hand.
 - `~/.skill-refresher/.program/`: the program's own state; `folders`, those moved by a variable; `proxy`, one that a shell has named; `profile`, where our lines for the shell
   are. The folder `fresh` is there until the first skill is enabled, with a mark for each start that is going on; if none is enabled, the
   last of them leaves nothing.
-- `~/.skill-refresher/<skill>/`: `state`, called `leaving` while the skill's updates are being disabled; `SKILL.md`, the last one installed;
-  `lock`; on macOS `<skill> updates`, a link to the program under the name that System Settings show.
-- In a folder of skills, only while something is done there: `<skill>/.skill-refresher/`, the files to be put in place, and
-  `.skill-refresher.<skill>/`, beside a folder that gives way as a whole.
+- `~/.skill-refresher/<skill>/`: `state`, called `leaving` while the skill's updates are being disabled; `state.before`, as the last start that wrote one had
+  found it; `SKILL.md`, the last one installed; `lock`; `plan.NUMBER`, what is being done in one folder; on macOS `<skill> updates`, a link to the
+  program under the name that System Settings show. On macOS and Linux nobody else may look into `~/.skill-refresher`.
+- In a folder of skills, only while something is done there: `<skill>/.skill-refresher/NUMBER/`, the files to be put in place, and
+  `.skill-refresher.<skill>/`, beside a folder that gives way as a whole. No decision rests on what lies there: another computer may have the folder too.
 - In the computer's folder for temporary files: `skill-refresher-<skill>-<date>-XXXXXX/`, what had to give way. The system clears it; until
   then `WHERE_ARE_MY_OLD_FILES.txt` in the skill's folder says where it is.
 - One task of the scheduler for each skill.
@@ -67,10 +68,16 @@ The scheduler starts `run <skill>` at login and at noon.
 - **State** (`load`, `save`): lines "key value"; the comment above them says what each key means. A folder has one record, `dir WORD WITH
   FOLDER`: WORD says what is still to be done with it, WITH which version it has, or, where something gives way, the hash of what lay there
   when a person agreed to that. Whoever changes one record uses `put_down`. `save` writes nothing once the skill's updates have been
-  disabled, even if they were enabled anew: this is how `disable` stops a run that is going on. The formats of earlier versions are read and
-  turned into the present one.
-- **Lock** (`lock`, `let_go`): one for each skill and one for the program. Whoever writes a state holds it, reading needs none. Nothing is locked
-  while a run waits between attempts. Work on a skill ends with `let_go`, which also does what a `disable` has left to it (`docs/folders.md`).
+  disabled, even if they were enabled anew: this is how `disable` stops a run that is going on. Why a folder has not got the version is in `wrong`, a
+  record for each (`went_wrong`, `reasons`); `error` is only that a host gave no answer. The first line is the form: when it changes, `load` reads the former ones
+  too and turns them into the present one.
+- **A state that is not whole** (`whole_state`, `restore`): a power cut may leave one empty or cut short. `whole_state` alone says whether it is, and
+  `restore` puts `state.before` in its place, before anybody reads it; then the next check looks which version each folder has. If there
+  is none either, the skill counts as not enabled everywhere, `status` says so, and `enable` begins anew.
+- **Lock** (`lock`, `let_go`): one for each skill and one for the program. Whoever writes a state holds it, reading needs none. It names the
+  computer and, on Linux, whose numbers of processes it means, for the home folder may be on several computers or in a sandbox: such a lock holds
+  for an hour. Nothing is locked while a run waits between attempts. Work on a skill ends with `let_go`, which also does what a `disable` has left
+  to it (`docs/folders.md`).
 - **What somebody has open** (the twin only: `Invoke-Patiently`, `Move-Over`, `Read-Lines`): a reader or a scanner keeps Windows from deleting,
   moving or replacing a file or a folder, mostly for a moment; whoever does that waits by `Invoke-Patiently`. A file that another start may be
   reading, a state above all, is replaced by `Move-Over`, so that it is there at every moment, and read by `Read-Lines`, which hinders nobody.
@@ -103,8 +110,9 @@ The scheduler starts `run <skill>` at login and at noon.
 
 - **What is done to a skill's folder**: `place` puts files there, `exchange` replaces a whole folder, `pull` updates a clone. Only a file
   that is exactly as the author once had it there, an empty one and our own are deleted or written over; whatever else has to go is moved
-  away (`move_away`): first the note, then the move, then ours. What was broken off is finished (`go_on_all`), never taken back. Whether a
-  copy is this very skill: `ours`, `edited`. Read `docs/folders.md` before any change.
+  away (`move_away`): first the note, then the move, then ours. What was broken off is finished (`go_on_all`); only a clone's broken-off update is
+  taken back by git and made anew. Whether a name may be used in a skill's folder is said by `odd_names` alone; git is called by `clone_git` alone, which
+  starts nothing that the clone names. Whether a copy is this very skill: `ours`, `edited`. Read `docs/folders.md` before any change.
 - **Enabling and installing** (`enable_it`): one way for all commands and the dialogue. `enable` makes no new places and replaces nothing;
   `install` puts the skill where it was told to, and what has the name there gives way. Whether a skill is enabled from this very source is
   asked by `enabled_from_here` alone. Read `docs/commands.md` before any change.

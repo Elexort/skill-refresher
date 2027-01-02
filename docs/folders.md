@@ -13,6 +13,8 @@ Above all else:
   stays, or it moves.
 - **No answer is not a no.** Where a host or git does not tell, nothing is replaced or moved in that folder that day; the others
   go on.
+- **Only what the program itself has written in its own folder is believed** (`~/.skill-refresher`). What lies in a skill's folder is
+  material, ours too: the folder may have come from elsewhere, or be another computer's as well.
 - What waits is not downloaded, not even to see whether a file comes from it.
 - Every folder has a copy of its own, and none is the main one: each is held against the source's list of files, so what is
   damaged in one does not spread. No hard links between them: a file is replaced as a whole, by agents' tools too, and that breaks
@@ -87,8 +89,9 @@ is one that the author never had there):
 - What lies in a folder that goes itself goes with it and is not named once more (`what_goes`): it would be looked for after its
   folder had gone, that would count as a failure, and all would be put back, every day anew.
 - The program reads its note again (`still_away`): what is not there any more is left out when it writes the next one, `status`
-  tells the rest, and when nothing is left the note goes (`note_over`). So its words `AT_NOW`, `ALL_THERE`, `ALL_IN` have to be
-  understood by later versions too.
+  tells the last of the rest, and when nothing is left the note goes (`note_over`). So its words `AT_NOW`, `ALL_THERE`, `ALL_IN`, `ON` have to be
+  understood by later versions too. Each entry names the computer and its system (`HERE`): of what another one has moved nobody can
+  tell here whether it is still there, so such an entry stays until that one takes it out.
 - One folder for each start, `skill-refresher-<skill>-<date>-XXXXXX/` in `AWAY`: `%TEMP%`, or `/var/tmp`, for `/tmp` is emptied at
   a restart. In it the names of the places, without blanks and without the dots that would hide them. What was moved is touched:
   the system clears by the last use, and what is old already would be gone tomorrow.
@@ -133,15 +136,24 @@ is one that the author never had there):
 ## What was broken off
 
 Killed at any place, the next command or run has to leave each folder with one skill whole, or with what was there before; and
-what the person has done meanwhile is theirs. It never goes back, but for a folder that cannot be moved: what was begun is
-finished.
+what the person has done meanwhile is theirs. It never goes back, but for a folder that cannot be moved and for a clone, whose broken-off
+update git takes back, to be made anew (`mend`, below): what was begun is finished.
 
 - The order of an update (`settle`): the new version goes into the state, the folders are marked `new` with their bases, and the
-  state is saved. Then, folder by folder, all files go into the working folder `<skill>/.skill-refresher/`, then the list of what
-  is to be done (`place`). From there on `finish` does it, now or at the next start; without the list nothing had begun, and the
-  working folder is thrown away. SKILL.md comes last, then the folder counts as `ok`. `finish` first sees whether every file can
-  be replaced (`can`), or touches nothing there. Right before a file is written over it is looked at once more (`theirs`): it may
+  state is saved. Then, folder by folder (`place`), a list begins in our own folder of the skill, `plan.NUMBER`, with the folder's path
+  as its first line; all files go into the working folder `<skill>/.skill-refresher/NUMBER/`, each under the number of its line; and the
+  list gets its lines and its `end`. From there on `carry_out` does it, now or at the next start (`finish`); without the `end` nothing had begun, and
+  both are thrown away. SKILL.md comes last, then the folder counts as `ok`. First it is seen whether every file can
+  be replaced (`can`), or nothing is touched there. Right before a file is written over it is looked at once more (`theirs`): it may
   have been edited while others were being moved. Then it stops there, and the next start moves that one too.
+- A file in a working folder counts only if it is what the list says, by its hash (`only_ours`). A working folder that no list
+  of ours names is never acted on: one with a number may be that of another computer at work, or ours from before the state was
+  lost, and goes after a day; what lies there without a number 0.8.1 or an earlier version has left, and goes at once (`clear_stages`).
+  The state says that the folder is not finished, so its version is downloaded anew; if SKILL.md was on its way just then, the folder becomes one where
+  the skill is still to be put (`add`), or it would pass for one whose owner has deleted the skill.
+- **Whether a name may be used is said by `odd_names` alone** (`Test-OddName`), for a version's list and for whatever is read back from the
+  disk: it leads out of the folder, or means our working folder, our note or `.git`, in whatever spelling the system takes for the same. Which spellings
+  those are a list cannot tell for macOS (`ſ` is an `s` there): a name with other than plain letters is tried on the disk (`means_ours`).
 - Of an exchange what lies beside the place tells what is left to do (`go_on`): `part` is thrown away, `old` goes, `new` comes.
 - The daily run, `enable` with a name and the dialogue finish it with the host, even if a newer version has come out meanwhile.
   `disable`, and `install` and `enable` with an address, first finish it without one (`go_on_all`), or, if not all files had come,
