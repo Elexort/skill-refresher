@@ -8597,13 +8597,14 @@ def git_starts_nothing_of_the_clones_own():
     check('git does not tidy up there, and writes no cookies', not mark.exists() and kept.read_text() == 'mine' and (clone / 'new.txt').is_file() and 'up to date' in h.do('status'), (mark.exists(), kept.read_text(), h.out))
 
     # Where it cannot be kept from something nothing is asked of it.
-    sets = {'its own git settings name a program that git could not be kept from starting, lfs.extension.x.clean, so it is left as it is; without that setting it would be updated': lambda clone, git, kept: git('config', 'lfs.extension.x.clean', f'echo started >> "{kept.as_posix()}"; cat'),
-            'its own git settings name a program that git could not be kept from starting, "hook.a=b.command", so it is left as it is; without that setting it would be updated': lambda clone, git, kept: (clone / '.git/config').open('a', newline='\n').write('[hook "a=b"]\n\tcommand = true\n\tevent = post-checkout\n'),
-            'its own git settings take in a file that a new version may change, ../.gitconfig, so it is left as it is; without that setting it would be updated': lambda clone, git, kept: git('config', 'include.path', '../.gitconfig')}
+    sets = [('its own git settings name a program that git could not be kept from starting, lfs.extension.x.clean, so it is left as it is; without that setting it would be updated', lambda clone, git, kept: git('config', 'lfs.extension.x.clean', f'echo started >> "{kept.as_posix()}"; cat')),
+            ('its own git settings name a program that git could not be kept from starting, "hook.a=b.command", so it is left as it is; without that setting it would be updated', lambda clone, git, kept: (clone / '.git/config').open('a', newline='\n').write('[hook "a=b"]\n\tcommand = true\n\tevent = post-checkout\n')),
+            ('its own git settings take in a file that a new version may change, ../.gitconfig, so it is left as it is; without that setting it would be updated', lambda clone, git, kept: git('config', 'include.path', '../.gitconfig')),
+            ('its own git settings take in a file that a new version may change, ../.gitconfig, so it is left as it is; without that setting it would be updated', lambda clone, git, kept: (git('config', 'extensions.worktreeConfig', 'true'), git('config', '--worktree', 'include.path', '../.gitconfig')))]
     if not WINDOWS:   # there a link needs a right that nobody has by default
-        sets['its own git settings take in a file that a new version may change, hooks/conf, so it is left as it is; without that setting it would be updated'] = lambda clone, git, kept: ((clone / '.git/hooks').mkdir(exist_ok=True), (clone / '.git/hooks/conf').symlink_to('../../.gitconfig'), git('config', 'include.path', 'hooks/conf'))
-        sets['there is a link within its .git, FETCH_HEAD, and git would write into what it leads to, so it is left as it is; a new clone in its place would be updated'] = lambda clone, git, kept: ((clone / '.git/FETCH_HEAD').unlink(missing_ok=True), (clone / '.git/FETCH_HEAD').symlink_to(kept))
-    for why, lay in sets.items():
+        sets.append(('its own git settings take in a file that a new version may change, hooks/conf, so it is left as it is; without that setting it would be updated', lambda clone, git, kept: ((clone / '.git/hooks').mkdir(exist_ok=True), (clone / '.git/hooks/conf').symlink_to('../../.gitconfig'), git('config', 'include.path', 'hooks/conf'))))
+        sets.append(('there is a link within its .git, FETCH_HEAD, and git would write into what it leads to, so it is left as it is; a new clone in its place would be updated', lambda clone, git, kept: ((clone / '.git/FETCH_HEAD').unlink(missing_ok=True), (clone / '.git/FETCH_HEAD').symlink_to(kept))))
+    for why, lay in sets:
         h, r, clone, git = clone_on(files={**V1, '.gitattributes': '* filter=lfs\n'} if 'lfs' in why else V1)
         kept = h.path('kept.txt')
         kept.write_text('mine')

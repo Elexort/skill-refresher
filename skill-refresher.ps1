@@ -2859,12 +2859,14 @@ function Set-Starts($Clone) {
         }
     }
     # A file of the skill among its settings: what a version brings there would hold in the middle of the checkout already.
-    $rows = if ($takesIn -and -not $why) {
+    $rows = @(if ($takesIn -and -not $why) {
         foreach ($whose in 'local', 'worktree') {
-            (Start-Git $Clone "config --$whose --includes --show-origin -z --get-regexp `"^include(if\..*)?\.path$`"").Out.TrimEnd([char]0) -split "`0"
+            $said = (Start-Git $Clone "config --$whose --includes --show-origin -z --get-regexp `"^include(if\..*)?\.path$`"").Out.TrimEnd([char]0)
+            if ($said) { $said -split "`0" }   # an empty row would bring the pairs out of step
         }
-    }
-    for ($i = 0; $i + 1 -lt @($rows).Count -and -not $why; $i += 2) {
+    })
+    if ($takesIn -and -not $why -and -not $rows) { $rows = 'file:', "`ninclude.path"; $unsaid = $true } else { $unsaid = $false }   # a git before 2.8
+    for ($i = 0; $i + 1 -lt $rows.Count -and -not $why; $i += 2) {
         $one = "$(($rows[$i + 1] -split "`n", 2)[1])"
         try {
             $from = [IO.Path]::Combine($Clone, ($rows[$i] -replace '^file:'))   # a path counts from the file that says it
@@ -2872,7 +2874,7 @@ function Set-Starts($Clone) {
             $to = Get-RealPath ([IO.Path]::GetFullPath($to)); $here = "$(Get-RealPath $Clone)\"
             $inside = $one -match '^~[^/\\]' -or ($to.StartsWith($here, 'OrdinalIgnoreCase') -and -not $to.StartsWith("$here.git\", 'OrdinalIgnoreCase'))
         } catch { $inside = $true }
-        if ($inside) {
+        if ($inside -or $unsaid) {
             $why = "its own git settings take in a file that a new version may change, $(Get-Shown $one), so it is left as it is; without that setting it would be updated"
         }
     }

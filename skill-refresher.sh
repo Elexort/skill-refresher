@@ -2677,7 +2677,6 @@ what_it_starts() {
     [ -n "$stopped_by" ] || ! grep -q -i -e '^local include' -e '^worktree include' "$T/starts.set" || {
         for whose in local worktree; do just_git config --$whose --includes --show-origin -z --get-regexp '^include(if\..*)?\.path$'; done |
             tr '\n\0' '\001\n' > "$T/starts.from"
-        [ -s "$T/starts.from" ] || printf 'file:/\n\001%s\n' "$in/include.path" > "$T/starts.from"   # a git before 2.8 does not say where it stands
         while IFS= read -r its_origin && IFS= read -r taken_in; do
             taken_in=${taken_in#*"$(printf '\001')"} its_origin=${its_origin#file:}
             case $its_origin in /*) ;; *) its_origin=$in/$its_origin ;; esac
@@ -2691,6 +2690,7 @@ what_it_starts() {
             case $leads_to in ''|*/../*) ;; "$(real_path "$in")"/.git/*) continue ;; "$(real_path "$in")"/*) ;; *) continue ;; esac
             echo "$taken_in"
         done < "$T/starts.from" > "$T/starts.may"
+        [ -s "$T/starts.from" ] || echo include.path > "$T/starts.may"   # a git before 2.8 does not say where it stands
         stopped_by=$(first_line < "$T/starts.may")
         [ -z "$stopped_by" ] || stopped_by="its own git settings take in a file that a new version may change, $(shown "$stopped_by"), so it is left as it is; without that setting it would be updated"
     }
