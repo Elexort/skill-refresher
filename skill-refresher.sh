@@ -3125,7 +3125,9 @@ what_it_starts() {
     echo "$stopped_by" | grep . > "$T/starts.why"; echo "$in" > "$T/starts"; [ -z "$stopped_by" ]
 }
 just_git() (   # just_git COMMAND…: what asks the clone $in itself and starts nothing
-    unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR; export GIT_CEILING_DIRECTORIES="$(dirname "$in")"; exec git -C "$in" "$@" 2>/dev/null </dev/null
+    unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR
+    export GIT_CEILING_DIRECTORIES="$(dirname "$in")" GIT_ALLOW_PROTOCOL="${WEB%%:*}:https:ssh" GIT_TERMINAL_PROMPT=0
+    exec git -C "$in" "$@" 2>/dev/null </dev/null
 )
 # by_filter: to stand behind what is said of edits in the clone that was asked last
 by_filter() {
@@ -3170,7 +3172,7 @@ brought() { printf '%s\n' "${version_at:-$(noted "$skill" version_at 2>/dev/null
 journal() { j=$(git_file "$1" "logs/refs/remotes/$2") && cut -d' ' -f1,2 "$j" 2>/dev/null | tr ' ' '\n' | grep -v '^0*$' | tail -n 300; }
 CANNOT="some of its files could not be replaced: another program is using them, or they may not be changed"
 # begun_at CLONE: the versions that it was being brought to and has not come to. The clone itself remembers them: by then the
-# state may know of a later one only. It is asked even where nothing else may be: no answer would pass for "nothing was begun"
+# state may know of a later one only. It is asked even where nothing else may be. Where git itself gives no answer, that passes for "nothing was begun"
 begun_at() ( in=$1; just_git for-each-ref --format='%(objectname)' "refs/$NAME" )
 # is there such a version, in a folder that may be no clone?
 is_begun() { [ -e "$1/.git" ] && git_works && [ -n "$(begun_at "$1")" ]; }

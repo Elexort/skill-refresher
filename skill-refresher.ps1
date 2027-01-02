@@ -3398,7 +3398,7 @@ function Get-Journal($Clone, $Branch) {   # which commits this branch of a remot
 function Test-Ancestor($Clone, $First, $Then) { (Invoke-Git $Clone "merge-base --is-ancestor $First $Then").Code -eq 0 }
 $Cannot = ' some of its files could not be replaced: another program is using them, or they may not be changed'
 # the versions that it was being brought to and has not come to. The clone itself remembers them: by then the
-# state may know of a later one only. It is asked even where nothing else may be: no answer would pass for "nothing was begun"
+# state may know of a later one only. It is asked even where nothing else may be. Where git itself gives no answer, that passes for "nothing was begun"
 function Get-BegunAt($Clone) { (Start-Git $Clone "for-each-ref --format=%(objectname) refs/$Name").Out -split '\n' | Where-Object { $_ } }
 # is there such a version, in a folder that may be no clone?
 function Test-Begun($Clone) { (Test-Path -LiteralPath "$Clone\.git") -and (Test-Git) -and [bool]@(Get-BegunAt $Clone) }
