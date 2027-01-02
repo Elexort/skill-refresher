@@ -28,7 +28,9 @@ Above all else:
   zeros. Anything else is left alone, and with its hash noted it is not asked about again until it changes.
 - **`edited`**, before something would give way (`install`, and the question about programs): is more than half of the SKILL.md that is to come, of the one
   installed last, or of any copy from there that lies unedited in another folder, in it (`texts_of_it`)? With such a copy
-  the one to come is not read, for the latest version may still have to wait. `enable` does not ask this: such a copy is left alone. It is not held against other older
+  the one to come is not read, for the latest version may still have to wait. The one installed last is the text in our own folder; where only clones have been
+  updated, or a start was killed at its very end, it is that of a version before, and an edited copy of that one is known by it too. As long as there is none,
+  since the skill could be put nowhere yet, the host is asked for that of the version that is to come. `enable` does not ask this: such a copy is left alone. It is not held against other older
   versions, by the developer's word: an old copy that somebody has edited is moved as a whole then, a login beside it too; so
   is one with an empty SKILL.md, if the folder is not updated already.
 - A clone, while git is missing: nobody can tell. One that is updated stays in the list; another is written down without a hash (`-`),
@@ -132,7 +134,9 @@ stays when that is installed.
 - To another disk it is copied, the copy is held against what is there, and only then that is deleted (`copy_away`, `copied`;
   `Copy-Folder`, `Test-Copied`); a copy that is not whole is deleted. Never by `mv` alone: after a failure nobody can tell whether
   it had begun to delete, and a file that is missing by then may just as well have gone by itself. Whether it is another disk only a
-  hard link tells for certain (`far`): `df` does not know the subvolumes of btrfs.
+  hard link tells for certain (`far`): `df` does not know the subvolumes of btrfs. A folder that goes as a whole is renamed from `old` to `gone` between the
+  two: whatever is left of it under this name is only to be deleted. Under the former one the half that a killed start had left would come back to its place,
+  if the rest could not be moved then, and a clone would look edited for good.
 - `.git` holds read-only files, and paths in the folder for temporary files may get longer than 260 letters: on Windows go through
   `Move-Folder` and `Remove-Folder`.
 

@@ -2770,10 +2770,14 @@ function Send-Away($From, $To) {   # whole, or not at all: then it throws
     else {
         try { Move-Folder $From $To } catch {
             if ([IO.Path]::GetPathRoot($From) -eq [IO.Path]::GetPathRoot($To) -and $_.Exception.GetBaseException().HResult -ne 0x80070011) { throw }
-            # To another disk: it is copied, the copy is held against what is there, and only then that is deleted.
-            try { Copy-Folder $From $To; if (-not (Test-Copied $From $To)) { throw 'the copy is not the same' } }
-            catch { $why = $_; Remove-Folder $To; throw $why }
-            Invoke-Patiently { Remove-Folder $From }
+            # To another disk: it is copied, the copy is held against what is there, and only then that is deleted. A folder that goes as a whole
+            # first gets another name: if this start is killed while it is being deleted, the half of it must not pass for what was there.
+            $gone = if ($From -like "*\.$Name.*\old") { $From -replace 'old$', 'gone' } else { $From }
+            try {
+                Copy-Folder $From $To; if (-not (Test-Copied $From $To)) { throw 'the copy is not the same' }
+                if ($gone -ne $From) { Move-Folder $From $gone }
+            } catch { $why = $_; Remove-Folder $To; throw $why }
+            try { Invoke-Patiently { Remove-Folder $gone } } catch { if ($gone -eq $From) { throw } }
         }
     }
     # the system clears by the last use: what is old already would be gone tomorrow
@@ -2898,8 +2902,9 @@ function Add-ToldThen { $said = @(Show-Moved); $G.ToldThen += @($said | ForEach-
 function Get-ToldThen { @($G.ToldThen | ForEach-Object { $_.Text }); $G.ToldThen = @() }
 
 # ---- Another skill gives way as a whole. All of it happens in a folder beside its place, by renaming: "part", ours that is being built;
-# "new", ours that is whole; "old", what was there, on its way to the folder for temporary files. So what lies there tells the next start
-# what is left to do: it always goes on and never back, but for an old one that cannot be moved ----
+# "new", ours that is whole; "old", what was there, on its way to the folder for temporary files; "gone", what has been copied there and is
+# only to be deleted. So what lies there tells the next start what is left to do: it always goes on and never back, but for an old one that
+# cannot be moved ----
 function Get-Beside($Folder) { "$([IO.Path]::GetDirectoryName($Folder))\.$Name.$([IO.Path]::GetFileName($Folder))" }
 function Switch-Skill($Folder, $Plan, $Got) {   # ours comes in the place of what is there; without Plan nothing does. Returns why not
     $by = Get-Beside $Folder; $link = Test-LinkAt $Folder
@@ -2922,7 +2927,8 @@ function Resume-Switch($Folder) {   # what is left of that; no host is asked. Se
     $G.HasCome = $false; $by = Get-Beside $Folder; if (-not (Test-There $by)) { return '' }
     Suspend-Break
     try {
-        Remove-Plans "$by\part"; Remove-Folder "$by\part"; $new = Test-Folder "$by\new"; $full = Test-Filled $Folder
+        Remove-Plans "$by\part"; Remove-Folder "$by\part"; try { Remove-Folder "$by\gone" } catch { }
+        $new = Test-Folder "$by\new"; $full = Test-Filled $Folder
         # where the note goes: into what is or will be in the place, else beside ours in another program
         $at = "$(@($X.dir | Where-Object { $_.Was -eq 'ok' } | ForEach-Object { $_.Path })[0])"
         if ($full -and (Test-Folder $Folder) -and -not (Test-LinkAt $Folder)) { $at = $Folder } elseif ($new -and -not $full) { $at = "$by\new" }
@@ -2972,7 +2978,7 @@ function Get-DoneBefore {   # of which other skills was that finished, and what 
 function Resume-All {   # whatever was broken off comes to its end; no host is asked. Returns what does not, for people
     $G.Mixed = @(); foreach ($d in $X.dir) {
         if ($d.Was -in $Giving) {
-            $begun = Test-There "$(Get-Beside $d.Path)\old"   # else nothing there had been changed yet
+            $by = Get-Beside $d.Path; $begun = (Test-There "$by\old") -or (Test-There "$by\gone")   # else nothing there had been changed yet
             $why = Resume-Switch $d.Path; $come = $G.HasCome
             if (($begun -or $come) -and -not $why) { $G.Did += $d.Path; if ($come) { Add-MovedBefore $d.Path } }
         }
@@ -4294,13 +4300,20 @@ function Test-Targets {
     $G.Looked = $dir; $G.Free = @(); $G.Taken = @(); $G.Odd = @(); $G.Gives = @(); $ours = @($dir | Where-Object { $_.Was -in $Holds + 'add' })
     $there = @($ours | Where-Object { $_.Was -in $Holds }); $G.FromThere = [bool]$there; $kept = @($ours | ForEach-Object { $_.Path })
     # SKILL.mds of this skill, to know by them an edited copy: the latest one, if it is to be installed at once, and those of the copies from there.
-    $texts = @(if ($here) { "$folder\SKILL.md" } elseif ($G.Replacing) {
+    $texts = @(if ($here -and (Test-File "$folder\SKILL.md")) { "$folder\SKILL.md" } elseif ($G.Replacing) {
         foreach ($d in $there) { try { @{ Lines = [IO.File]::ReadAllLines("$($d.Path)\SKILL.md") } } catch { } }
     })
     # with a copy from there it may have to wait
     if ($G.Replacing -and -not $texts -and -not $G.Latest) {
-        $r = Send-One (Get-Raw $X.Commit (Get-FileIn $X.path)); if (-not $r) { return $false }
-        $G.Latest = Get-TextOf $r
+        $at = $X.Commit; $in = $X.path
+        if ($here) {   # the one installed last lies in our own folder, unless it could be put nowhere yet
+            $was = Get-Noted; $at = $was.version_at; $in = $was.path
+            if (-not $at -and "$($was.seen)" -eq '0') { $at = $was.waiting_at; $in = $was.there }
+        }
+        if ($at) {
+            $r = Send-One (Get-Raw $at (Get-FileIn $in)); if (-not $r -and $G.Code -ne 404) { return $false }
+            if ($r) { $G.Latest = Get-TextOf $r }
+        }
     }
     if ($G.Latest) { $texts += $G.Latest }
     # Is it this very skill, with changes of somebody's in SKILL.md? It is held against the version that is to come, the copies from there

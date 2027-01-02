@@ -2119,7 +2119,7 @@ what_lies() {
         FILENAME == ARGV[1] { h = $1; sub(/^[^ ]* /, ""); is[$0] = h; lies[++many] = $0; next }
         { f = $0; sub(/^[^ ]* [^ ]* /, "", f) }
         FILENAME == ARGV[2] { asked[$2, f] = (/^[+]/ ? "later" : "edit"); next }
-        pass == 1 { if (!/^-/ && $1 == v && !(f in has)) { name[++names] = f; has[f] } next }   # the lists come in any order, and for each these names are needed
+        pass == 1 { if (!/^-/ && $1 == v && !(f in has)) { name[++names] = f; has[f] } next }   # needed for each list, and they come in any order
         {
             if (/^[+]/) later[$2, f]; else old[$2, f]
             if (/^-/ || (($1, f) in text)) next
@@ -2614,9 +2614,16 @@ send_away() {   # send_away THING PLACE: whole, or not at all. far: to another d
     fi 2> "$T/said"
     said=$(head -n 1 "$T/said"); said=${said##*: }; return 1   # what lies there now stays: nobody can tell whether mv has copied after all, and begun to delete
 }
-copy_away() {   # copy_away THING PLACE: it is copied, the copy is held against what is there, and only then that is deleted
+# copy_away THING PLACE: it is copied, the copy is held against what is there, and only then that is deleted. A folder that goes as a whole first gets another
+# name: if this start is killed while it is being deleted, the half of it must not pass for what was there
+copy_away() {
     cp -RPp "$1" "$2"
-    if copied "$1" "$2"; then clear_away "$1"; ! there "$1"; return $?; fi
+    if copied "$1" "$2"; then
+        case $1 in
+            */".$NAME."*/old) if mv "$1" "${1%old}gone"; then clear_away "${1%old}gone"; return 0; fi ;;
+            *) clear_away "$1"; ! there "$1"; return $? ;;
+        esac
+    fi
     echo "the copy is not the same" >&2; clear_away "$2" 2>/dev/null; return 1
 }
 # copied THING COPY: is all of it in the copy, each file the same? A name may have a line break in it, so there is no list; and what cannot
@@ -2726,8 +2733,9 @@ told_of() { grep -q "^$1$TAB" "$T/told_then" 2>/dev/null; }
 
 
 # ---- Another skill gives way as a whole. All of it happens in a hidden folder beside its place, by renaming: "part", ours that is being
-# built; "new", ours that is whole; "old", what was there, on its way to the folder for temporary files. So what lies there tells the next
-# start what is left to do: it always goes on and never back, but for an old one that cannot be moved ----
+# built; "new", ours that is whole; "old", what was there, on its way to the folder for temporary files; "gone", what has been copied there and
+# is only to be deleted. So what lies there tells the next start what is left to do: it always goes on and never back, but for an old one that
+# cannot be moved ----
 beside() { echo "${1%/*}/.$NAME.${1##*/}"; }   # beside FOLDER
 exchange() {   # exchange FOLDER [PLAN]: ours comes in the place of what is there; without PLAN nothing does. 1: says why not
     by=$(beside "$1")
@@ -2746,7 +2754,7 @@ exchange() {   # exchange FOLDER [PLAN]: ours comes in the place of what is ther
 }
 go_on() {   # go_on FOLDER: what is left of an exchange; no host is asked. Sets came, if ours has come there. 1: says why not
     by=$(beside "$1") why= again= came=; there "$by" || return 0
-    hold; drop_plans "$by/part"; rm -rf "${by:?}/part" 2>/dev/null
+    hold; drop_plans "$by/part"; rm -rf "${by:?}/part" 2>/dev/null; [ ! -d "$by/gone" ] || clear_away "$by/gone" 2>/dev/null
     was_full=; ! filled "$1" || was_full=1   # looked at once: if somebody fills the place while the former folder is on its way, ours waits, and the note in it
     at=$(ok_ones | first_line)   # where the note goes: into what is or will be in the place, else beside ours in another program
     if [ -n "$was_full" ] && [ -d "$1" ] && [ ! -L "$1" ]; then at=$1; elif [ -d "$by/new" ] && [ -z "$was_full" ]; then at=$by/new; fi
@@ -2797,7 +2805,7 @@ go_on_all() {   # whatever was broken off comes to its end; no host is asked. Wh
     while read -r was with d <&4; do
         came=
         case $was in
-            in|out) begun=; ! there "$(beside "$d")/old" || begun=1   # else nothing there had been changed yet
+            in|out) begun=; at_side=$(beside "$d"); ! there "$at_side/old" && ! there "$at_side/gone" || begun=1   # else nothing there had been changed yet
                 go_on "$d" && { [ -z "$begun$came" ] || { echo "$d" >> "$T/did"; [ -z "$came" ] || moved_before "$d"; }; } ;;
             *) if [ -e "$d/.git" ]; then mend "$d"
                 else   # a note that is not older than the list of what is to be done was written for it
@@ -4104,13 +4112,20 @@ leads_out() {
 # SKILL.mds of this skill, to know by them an edited copy: $T/skill.md is the latest one, if it is to be installed at once, $T/skill.md.*
 # those of the copies from there. 2: no answer
 texts_of_it() {
-    rm -f "$T"/skill.md.*; [ -n "$replacing" ] && ! enabled_from_here || return 0
-    text_no=0
+    rm -f "$T"/skill.md.*; [ -n "$replacing" ] || return 0
+    text_no=0 text_at=$commit text_in=$path
+    if enabled_from_here; then   # the one installed last lies in our own folder, unless it could be put nowhere yet
+        [ ! -f "$ROOT/$skill/SKILL.md" ] || return 0
+        text_at=$(noted "$skill" version_at) text_in=$(noted "$skill" path)
+        [ -n "$text_at" ] || [ "$(noted "$skill" seen)" != 0 ] || text_at=$(noted "$skill" waiting_at) text_in=$(noted "$skill" there)
+        [ -n "$text_at" ] || return 0
+    fi
     while read -r was _ d; do
         ! is "$was" "$HOLDS" || ! cp "$d/SKILL.md" "$T/skill.md.$text_no" 2>/dev/null || text_no=$((text_no + 1))
     done < "$T/dir"
     # with a copy from there the latest one may have to wait
-    [ $text_no -gt 0 ] || [ -s "$T/skill.md" ] || web "$T/skill.md" "$(raw "$commit" "${path:+$path/}SKILL.md")" || return 2
+    [ $text_no -gt 0 ] || [ -s "$T/skill.md" ] || web "$T/skill.md" "$(raw "$text_at" "${text_in:+$text_in/}SKILL.md")" ||
+        { [ "$code" = 404 ] && : > "$T/skill.md"; } || return 2
 }
 # for the answer: whose are the copies that give way, as far as it is written down here? Into $T/before "whose<TAB>folder<TAB>words", and of
 # a link "link<TAB>place<TAB>where it leads to"
