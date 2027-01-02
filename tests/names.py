@@ -255,7 +255,7 @@ def rewritten(text):
              for f, span in bodies.items()}
     loops = {f: around(outer, span) for f, span in bodies.items()}
     name = r'\$T/(\w+)(?![\w.$/])'   # a name that has more to it, by a value, is one file for each: not looked at
-    goal = rf'(?<![<0-9&])>\s*"?TO|\b(?:mv|cp)(?: -\w+)* [^\n;&|]*? "?TO"? *(?=$|[;&|\n)}}>])|-[oD] "?TO'
+    goal = rf'(?<![<0-9&])>\s*"?TO|\b(?:mv|cp)(?: -\w+)* [^\n;&|]*? "?TO"? *(?=$|[;&|\n)}}>])|-[oD] +"?TO'
     told = {}   # for each function the arguments that it writes to: {which: is what was there lost?}
     for f, span in bodies.items():
         told[f] = {}
