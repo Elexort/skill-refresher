@@ -30,8 +30,9 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
   kind of question gets its form there.
 - **Why it did not do** (`why_not`). `web` and `many` set `limit`, until when a host refuses for too many questions, by `Retry-After` or
   `x-ratelimit-reset`, and clear `cannot`, a sentence for an answer that came and is of no use: a repository that keeps its files under SHA-256
-  (`refs`), a file that is not what its checksum says (`ready`). Whoever asks something between a failure and the sentence about it has to keep
-  both (`prepare`). A file of more than 100 MB is no fault of the network: the version is refused (`ready`).
+  (`refs`), a file that is not what its checksum says (`ready`). Of many questions `limit` is that of the first refused one: if they went to several
+  hosts, `first_bad` says which answer, and so which host, is to be told of. Whoever asks something between a failure and the sentence about it has
+  to keep both (`prepare`). A file of more than 100 MB is no fault of the network: the version is refused (`ready`).
 - **Compression.** What is asked for comes compressed where the host and curl can (`fetch`, `Send-Once`), but not a file that is to be
   installed, for the size of one that is too large is known before it comes only so, nor headers alone (`-I`): the size and the hash that
   they tell are of the file as it lies there.

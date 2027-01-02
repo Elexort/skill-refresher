@@ -51,7 +51,8 @@ suite, nor does it run on GitHub: run it after a change to updates, clones, `ena
 A push runs everything on GitHub on the three systems (`.github/workflows/test.yml`), unless it changes only documents or its
 last commit says `[skip ci]`. macOS can be tried only there. A job of its own, `defender`, tries `--only-real` on Windows Server and on a
 real Windows 11 with Windows Defender at its strictest: see "Guards". A job of its own, `old-curl`, runs the scenarios about the hosts with the curl of AlmaLinux 8,
-which is too old to ask several questions at once as we need it. The scenario `a_proxy_of_windows` runs only on GitHub, for it changes the
+which is too old to ask several questions at once as we need it. Its Python is 3.11: no backslash inside the braces of an f-string, and no quote of the
+kind that the string has. The scenario `a_proxy_of_windows` runs only on GitHub, for it changes the
 user's settings of Windows. For a public repository the runs are free. A macOS job that is
 cancelled after 15 minutes without a line of output has got no machine: `gh run rerun <run> --failed`.
 

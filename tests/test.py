@@ -3324,7 +3324,7 @@ def where_from_when_it_is_not_plain():
     for beside in False, True:
         h = whole(beside)
         h.do('enable', 'demo')
-        check(f'a skill at the root of a repository of another name{", beside a folder of the skill\'s name" * beside}', h.code == 0 and h.state()['path'] == '' and h.has(AGENTS, LATER), h.out)
+        check(f'a skill at the root of a repository of another name{", beside a folder that has the name of the skill" * beside}', h.code == 0 and h.state()['path'] == '' and h.has(AGENTS, LATER), h.out)
     h = whole()
     out = h.talk('1', '1', '2')
     check('the dialogue finds it too', h.state() and h.state()['path'] == '' and h.has(AGENTS, LATER), out)
@@ -5298,6 +5298,29 @@ def refusing(*repos, but=('fetch',), code=429):
 
 
 @scenario
+def the_choice_and_whose_refusal_it_was():
+    """A refusal is told of the host that has refused, with the time that it has named, and only if it is the reason."""
+    for code, more, says in (429, ({'Retry-After': '1200'},), asks_to_wait('GitHub')), (451, (), 'GitHub did not answer'):
+        h = world_of(); author(age=200).push({**under('skills/demo', {k: None for k in V1}), 'README.md': 'x'}, ago=50); author(name='vendor/agent')
+        world.instead = lambda what: (code, b'no', *more) if 'maker/skills/commits/HEAD/' in what else None
+        picks(h, None, f'whoever had it before is asked, and the answer is {code}', says)
+    h = world_of(); author()
+    world.instead = lambda what: (403, b'Access to this repository has been disabled') if 'maker/skills.git/' in what else None
+    picks(h, None, 'the only one that may have it is disabled: that is no refusal', 'not found where it is from. If you know it: ')
+    linked = {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://codeberg.org/vendor/agent and https://github.com/maker/skills.\n'}
+    for github, codeberg in (503, 429), (429, 503):
+        h = world_of(linked); h.put(AGENTS, {'SKILL.md': md('second')}, 'second')
+        world.repo('maker/second', under('second', {'SKILL.md': md('second')}), age=100); world.catalogue.append(('second', 'maker/second', 3))
+        world.repo('maker/skills', under('skills/demo', linked), age=200); world.repo('vendor/agent', under('skills/demo', linked), age=100, host='codeberg.org')
+        world.instead = lambda what: (github if 'maker/skills' in what else codeberg, b'no', {'Retry-After': '1200'}) if '.minutes.ago' in what and 'second' not in what else None
+        says = asks_to_wait('GitHub') if github == 429 else 'GitHub did not answer'
+        picks(h, None, f'GitHub says {github}, Codeberg {codeberg}', says)
+        h.do('enable', '--all')
+        check('and only a limit of GitHub keeps the others waiting', says in h.out and bool(h.state('second')) == (github == 503), h.out)
+    world.instead = None
+
+
+@scenario
 def the_choice_and_silent_candidates():
     lab = 'gitlab.com/other/demo'
     asks = 'GitLab asks to wait'
@@ -5689,9 +5712,9 @@ def what_is_written_down_must_have_been_so():
         check('and nothing untrue is said', 'did not have it then' not in h.out, h.out)
         world.instead = None
 
-    def by_gh(r, ago=AGO, tree=None):
+    def by_gh(r, ago=AGO, tree=None, text=V1['SKILL.md']):
         tree = tree or hosts.git(r.dir, 'rev-parse', f'{r.log[0][1]}:skills/demo').decode().strip()
-        h.put(AGENTS, {'SKILL.md': V1['SKILL.md'].replace('---\n', '---\nmetadata:\n    github-path: skills/demo\n    github-ref: refs/heads/main\n'
+        h.put(AGENTS, {'SKILL.md': text.replace('---\n', '---\nmetadata:\n    github-path: skills/demo\n    github-ref: refs/heads/main\n'
                                                           f'    github-repo: https://github.com/maker/skills\n    github-tree-sha: {tree}\n', 1)})
         os.utime(h.path(AGENTS, 'demo/SKILL.md'), (world.now() - ago * hosts.DAY,) * 2)
     h = world_of(); by_gh(two_versions(5))
@@ -5759,6 +5782,15 @@ def what_is_written_down_must_have_been_so():
     world.repo('vendor/demo', V1, age=200); world.catalogue.append(('demo', 'vendor/demo', 5))
     picks(h, None, 'gh\'s lines in one copy, and another author of the one before it: a person is asked', 'different skills lie under this name',
           ' enable https://github.com/maker/skills/tree/HEAD/skills/demo', ' enable https://github.com/vendor/demo')
+    # A host is silent, so the search ends with the copy that lies first: what the other one has said of a repository is told all the same.
+    linked = V1['SKILL.md'] + 'See https://codeberg.org/third/agent.\n'
+    h = world_of(); r = world.repo('maker/skills', under('skills/demo', {**V1, 'SKILL.md': linked}), age=40); by_gh(r, text=linked)
+    h.path(CLAUDE).mkdir(parents=True); h.path(AGENTS, 'demo').rename(h.path(CLAUDE, 'demo')); h.put(AGENTS, {'SKILL.md': linked})
+    world.catalogue.append(('demo', 'maker/skills', 3)); world.repo('third/agent', under('skills/demo', {'SKILL.md': linked}), age=150, host='codeberg.org')
+    world.instead = lambda what: (503, b'') if what.startswith('codeberg.org') else None
+    picks(h, None, 'a copy without a record lies before the one that has one, and a host is silent', 'Codeberg did not answer',
+          other('GitHub: maker/skills') + ' This one has published this very version, but not all could be asked', 'enable https://github.com/maker/skills/tree/HEAD/skills/demo')
+    world.instead = None
     # A clone can be updated from its remote alone: nobody else is searched for.
     for name, folder in ('maker/demo', ''), ('vendor/demo', ''), ('vendor/skills', 'skills/demo'):
         h, r, git = cloned()
@@ -6051,12 +6083,16 @@ def a_repository_with_sha_256():
     picks(h, 'maker/skills', 'one that is found by name holds nobody up')
 
 
+def asks_to_wait(site):   # the answer if one of many questions was refused, and it was said until when
+    # a curl before 7.83 tells no headers of many questions, so how long it is, is not known there
+    old = not WINDOWS and tuple(map(int, subprocess.run(['curl', '--version'], capture_output=True, text=True).stdout.split()[1].split('.')[:2])) < (7, 83)
+    return f'{site} asks to wait' + ('' if old else ' until ')
+
+
 @scenario
 def a_refusal_among_many_questions():
     wait = (429, b'', {'Retry-After': '600'})
-    # a curl before 7.83 tells no headers of many questions, so how long it is, is not known there
-    old = not WINDOWS and tuple(map(int, subprocess.run(['curl', '--version'], capture_output=True, text=True).stdout.split()[1].split('.')[:2])) < (7, 83)
-    told = 'GitHub asks to wait' if old else 'GitHub asks to wait until '
+    told = asks_to_wait('GitHub')
     h, r = enabled_at_v1()
     r.push(under('skills/demo', V2), ago=5)
     world.instead = lambda a: wait if a.startswith('raw.') else None

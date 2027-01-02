@@ -470,6 +470,12 @@ function Send-Many($Addresses, $AtOnce = 20, $Seconds = 300, $Method = 'GET', [b
     }
     $answers
 }
+# Of these answers the one to be told of, for $G.Limit is that of its host: the number of the first that was refused, else of the first that
+# is none. $null: all are answers
+function Get-FirstBad($Answers) {
+    $bad = @(for ($i = 0; $i -lt @($Answers).Count; $i++) { if (@($Answers)[$i].Code -notin 200, 404) { $i } })
+    @(@($bad | Where-Object { @($Answers)[$_].Code -in 403, 429 }) + $bad)[0]
+}
 # A 200 that holds another thing than was asked for is no answer: the login page of a network, say. No host gives a file or an answer as a
 # web page, and each answer but a file has a form of its own, also where there is nothing to tell.
 function Test-Shape($Address, $Type, $Method, $Bytes) {   # is this what was asked for?
@@ -1197,6 +1203,7 @@ function Get-Holders($Found) {   # which of them have a file that is wanted? $nu
         }
         foreach ($c in $still) { Add-Muted $c $null }
     }
+    $G.Limit = $null   # whoever refused and is not there, or is left out, is no reason for anything
     , @($Found | Where-Object { $yes["$($_.host)/$($_.repo)"] })
 }
 # Reads the first part of the history of all of them at once, where the skill is in a usual folder: so nothing of it is counted, and
@@ -1417,11 +1424,8 @@ function Test-GoneBefore($Those, $Minutes) {
     $folders = @(@(Get-UsualFolders) + @($G.Proved | ForEach-Object { "$($_.path)" }) | Select-Object -Unique)
     $rows = @(foreach ($c in $gone) { foreach ($d in $folders) { $r = $c.PSObject.Copy(); $r.path = $d; $r } })
     $answers = @(Send-Many @($rows | ForEach-Object { Use-Source $_; Get-ChangesPage (Get-FileIn $_.path) }) 10)
-    for ($i = 0; $i -lt $rows.Count; $i++) {
-        $code = $answers[$i].Code
-        if ($code -notin 200, 404) { $X.host = $rows[$i].host; $G.Limit = if ($code -ge 400 -and $code -lt 500) { 0L }; return 'silent' }
-        if (Test-Changes $answers[$i]) { $there += $rows[$i] }
-    }
+    $bad = Get-FirstBad $answers; if ($null -ne $bad) { $X.host = $rows[$bad].host; return 'silent' }
+    for ($i = 0; $i -lt $rows.Count; $i++) { if (Test-Changes $answers[$i]) { $there += $rows[$i] } }
     $joint = Join-Gone @($Those) $there; if ($null -eq $joint) { return 'silent' }
     $in = @($joint | ForEach-Object { "$($_.host) $($_.repo)" })
     if ($null -ne $Minutes) {
@@ -1595,13 +1599,11 @@ function Get-Then($Pool, $Questions) {
         }
     })
     $a = @(if ($wish) { Send-Many @($wish | ForEach-Object { $_.Url }) -Seconds 60 })
+    $bad = Get-FirstBad $a
+    if ($null -ne $bad) { $X.host = $wish[$bad].host; $G.Shy = if ($X.host -ne 'github.com') { $Pool[$wish[$bad].Of.Of] }; return $null }
     for ($i = 0; $i -lt $wish.Count; $i++) {
-        $q = $wish[$i].Of; $c = $a[$i].Code
-        if ($c -eq 200) { $q.State = [Math]::Max($q.State, $(if ((Get-Blob $a[$i].Bytes) -in $G.Wanted) { 2 } else { 1 })) }
-        elseif ($c -ne 404) {
-            $X.host = $wish[$i].host; $G.Shy = if ($X.host -ne 'github.com') { $Pool[$q.Of] }
-            return $null
-        }
+        if ($a[$i].Code -ne 200) { continue }
+        $q = $wish[$i].Of; $q.State = [Math]::Max($q.State, $(if ((Get-Blob $a[$i].Bytes) -in $G.Wanted) { 2 } else { 1 }))
     }
     , @($Questions)
 }
@@ -4242,7 +4244,10 @@ function Find-Source([switch]$Asked) {
     # these are asked about first.
     $G.OthersKnown = @(); $say = @($copies | Where-Object { (Test-Path -LiteralPath "$_\.git") -or (Get-Record $_ 'github-repo') })
     if ($say.Count -and $say.Count -lt $copies.Count) {
-        foreach ($c in $say) { if ((Find-Recorded $c) -eq 'silent' -and -not $silent) { $silent = Get-Silence } }
+        foreach ($c in $say) {
+            $G.OtherOne = ''; if ((Find-Recorded $c) -eq 'silent' -and -not $silent) { $silent = Get-Silence }
+            if (-not $other) { $other = $G.OtherOne }
+        }
     }
     $differ = @($texts.Values | Select-Object -Unique).Count -gt 1
     foreach ($copy in $copies) {

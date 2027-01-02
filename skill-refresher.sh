@@ -517,18 +517,24 @@ many() {
         asked_for "$n" "$@" > "$T/part"
         awk -v limits="$T/limits" 'FILENAME == ARGV[1] { split($0, a, "|")
                 code[a[2]] = a[7] == 0 ? a[1] : a[7] == 63 ? 413 : "000"; type[a[2]] = a[3]
-                if (a[1] == 403 || a[1] == 429) print a[4] "|" a[5] "|" a[6] >> limits; next }
+                if (a[1] == 403 || a[1] == 429) print a[2] "|" a[4] "|" a[5] "|" a[6] >> limits; next }
             /^(00|5)/ { f = $2; $0 = ((f in code) ? code[f] : "000") substr($0, 4) " " type[f] } { print }' "$T/part" "$T/codes" > "$T/answered"
         while read -r answer_code answer_file answer_at answer_type; do
             [ "$answer_code" != 200 ] || shaped "$answer_at" "$answer_type" "$T/$answer_file" || answer_code=001
             echo "$answer_code $answer_file $answer_at"
         done < "$T/answered" > "$T/codes"
     done
-    [ ! -s "$T/codes" ] || [ ! -s "$T/limits" ] || {
-        IFS='|' read -r first_wait first_until first_date < "$T/limits"; refusal_of 429 "$first_wait" "$first_until" "$first_date"; }
+    first_no=$(first_bad | awk '$1 == 403 || $1 == 429 { print $2 }')
+    [ -z "$first_no" ] || limit_of "$first_no"
     (cd "$T" && awk '$1 != 200 { print $2 }' codes | xargs rm -f)
 }
+limit_of() {   # limit_of FILE: sets limit to what was told when this one of the questions of many was refused; 0 if nothing was
+    limit=0; grep "^$1|" "$T/limits" > "$T/limit" || return 0
+    IFS='|' read -r _ first_wait first_until first_date < "$T/limit"; refusal_of 429 "$first_wait" "$first_until" "$first_date"
+}
 unanswered() { awk '$1 != 200 && $1 != 404' "$T/codes"; }
+# Of these the one to be told of, for limit is that of its host: the first that was refused, else the first.
+first_bad() { unanswered | awk '!any { any = $0 } !no && ($1 == 403 || $1 == 429) { no = $0 } END { if (any) print no ? no : any }'; }
 site() { case $host in github.com) echo GitHub ;; gitlab.com) echo GitLab ;; codeberg.org) echo Codeberg ;; *) echo "$host" ;; esac; }
 label() { echo "$(site): $repo"; }   # GitHub: exa-labs/agent-skills
 nor_by_proxy() {   # what is to be said if the proxy did not help either; a name and a password in its address are left out
@@ -1086,10 +1092,10 @@ had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 2: n
         while read -r _ _ _ _ _ _ host repo; do n=$((n + 1)); echo "v$n $host/$repo.git/git-upload-pack"; done < "$T/found" > "$T/get"
         many 20 -m 30 -H 'Git-Protocol: version=2' -H 'Content-Type: application/x-git-upload-pack-request' --data-binary "$asks_git"
         n=100000; while read -r row; do n=$((n + 1)); head -c 64 "$T/v$n" 2>/dev/null | any_line -a PACK && echo "$row"; done < "$T/found" >> "$T/yes"
-        grep '^4' "$T/codes" > "$T/refused"; told_there=${limit:-0}
-        while read -r code _ u; do
+        grep '^4' "$T/codes" > "$T/refused"
+        while read -r code v u; do
             u=${u%.git/*}; [ "$code" = 429 ] || ! no_repository "$u" || continue
-            host=${u%%/*} limit=$told_there; u=${u#*/}; [ "$host" != github.com ] || return 2
+            limit_of "$v"; host=${u%%/*}; u=${u#*/}; [ "$host" != github.com ] || return 2
             # Left out, as GitLab's search is; but not one that SKILL.md links to, or that is known to have the file.
             ! grep -qixF "$host $u" "$T/by.link" "$T/by.hand" || hush "$(grep -F " $host $u" "$T/found" | R=$u awk '$8 == ENVIRON["R"]')"; limit=
         done < "$T/refused"
@@ -1100,6 +1106,7 @@ had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 2: n
             ($7 "/" $8) in no' "$T/sha256" "$T/codes" "$T/found" > "$T/still"
         while read -r row; do limit=; hush "$row"; done < "$T/still"
     done 6< "$T/hashes"
+    limit=   # whoever refused and is not there, or is left out, is no reason for anything
     sort -u "$T/yes" | sort -k2,2nr -k8 > "$T/maybe"
 }
 # Reads the first part of the history of all of $T/maybe at once, where the skill is in a usual folder: so nothing of it is
@@ -1304,7 +1311,7 @@ gone_before() {
         take "$row"
         while IFS= read -r path; do n=$((n + 1)); echo "v$n $(changes_page "${path:+$path/}SKILL.md")"; echo "v$n $row $path" >> "$T/map"; done < "$T/usual"
     done 3< "$T/gone" > "$T/get"
-    many 10; bad=$(unanswered | first_line)
+    many 10; bad=$(first_bad)
     if [ -n "$bad" ]; then
         host=${bad##* }; host=${host%%/*}; return 2
     fi
@@ -1464,7 +1471,7 @@ had_then() {
         while IFS= read -r d; do n=$((n + 1)); echo "v$n $(raw "$at" "${d:+$d/}SKILL.md")"; echo "v$n $i $p" >> "$T/map"; done < "$T/folders"
     done 5< "$T/asked" > "$T/wish"
     rm -f "${T:?}"/v1*; cp "$T/wish" "$T/get"; many 20 -m 30
-    bad=$(unanswered | first_line)
+    bad=$(first_bad)
     if [ -n "$bad" ]; then
         u=${bad##* }; host=${u%%/*}
         case $host in raw.*) host=github.com ;; *) shy=$(echo "$bad" | awk 'NR == FNR { v = $2; next } $1 == v { print $2 }' - "$T/map") ;; esac
@@ -4021,7 +4028,9 @@ find_sources() {   # find_sources [asked]
     # Some say by themselves where they are from. If one is from another repository than it says, that one is not chosen for a copy beside it either: so
     # these are asked about first.
     if [ -s "$T/say_it" ] && [ "$(wc -l < "$T/say_it")" -lt "$(wc -l < "$T/own_copies")" ]; then
-        while IFS= read -r copy <&9; do from_record; [ $? != 2 ] || went_silent; done 9< "$T/say_it"
+        while IFS= read -r copy <&9; do
+            other_one=; from_record; [ $? != 2 ] || went_silent; first_other=${first_other:-$other_one}
+        done 9< "$T/say_it"
     fi
     [ "$(cut -f1 "$T/texts" | sort -u | wc -l)" -gt 1 ] && differ=1 || differ=
     while IFS='	' read -r its_text copy <&9; do
