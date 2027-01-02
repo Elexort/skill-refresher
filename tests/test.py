@@ -2125,6 +2125,28 @@ def what_lies_there_is_of_which_version():
     h.daily(2.1)
     check('the version that waits comes from elsewhere and is edited: the edit stays when its time has come', h.has(AGENTS, {**now, 'conf': 'c2\nmine\n'}) and not h.moved(), (h.out, h.moved(), h.state()))
 
+    # A file that only the later version has lies beside an edit, and the author takes that version back: the folder goes back too, but for the edit.
+    for edited in 'c1', 'c2':
+        h, r = on(first)
+        r.push(under('skills/demo', now))
+        h.daily(.1)
+        h.put(AGENTS, {'new.txt': 'new\n', 'conf': f'{edited}\nmine\n'})
+        h.daily(.1)
+        r.push({'skills/demo/new.txt': None, 'skills/demo/conf': first['conf']})
+        h.daily(.1)
+        check(f'the version that waited is taken back, and conf was edited from {edited}: the edit stays, what only that version had goes',
+              h.has(AGENTS, {**first, 'conf': f'{edited}\nmine\n', 'new.txt': None}) and not h.moved(), (h.out, h.moved(), h.state()))
+
+    # A large file is not read at a check: that the later version has one of that name is no sign of it.
+    h, r = on(first)
+    r.push(under('skills/demo', {**first, 'conf': 'c2\n', 'big.bin': 'b' * 1500000}))
+    h.daily(.1)
+    h.put(AGENTS, {'conf': 'c1\nmine\n', 'big.bin': 'm' * 1500000})
+    h.daily(.1)
+    h.daily(2.1)
+    check('a large file of the same name as in the version that waits: the edit was made on the installed one and gives way',
+          h.has(AGENTS, {'conf': 'c2\n', 'big.bin': 'm' * 1500000}) and h.moved() == {'conf': 'c1\nmine\n'}, (h.out, h.moved(), h.state()))
+
     # With the line ends of Windows.
     h = Home()
     had = [{'SKILL.md': md('demo', f'x{i}', 'y'), 'a.py': f'a\n{i}\n', 'b.py': f'b\n{i}\n'} for i in range(3)]

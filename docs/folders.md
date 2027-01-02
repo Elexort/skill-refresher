@@ -83,16 +83,18 @@ is one that the author never had there):
 Git, a tool for dotfiles, a backup, another installer, a second computer work on the same folders. So the folder tells what lies there, and the
 state only what was put there: a folder that is `ok` is held at every check against all versions that are known here (`strayed`), with what is on
 the disk alone. Files over 1 MB are not read for that, only by `enable` and `status`. `what_lies` finds the version that the folder fits best, and that is its
-base from then on. Of an earlier version only names that the installed one has too are counted, and of equals it is the installed one, unless another is there
-exactly: neither a file that is missing nor one that the author has dropped and somebody has put back is a sign of another version, and with a wrong base an edit of
-the person's would give way. A file that only a later version has is a sign of that one.
+base from then on. Only names that the installed version has too are counted, and of equals it is the installed one, unless another is there exactly: neither a file
+that is missing nor one that the author has dropped and somebody has put back is a sign of another version, and with a wrong base an edit of the person's would give
+way. But while a version waits, a file that only a later one has is a sign of that one, if it has been read: an edit beside it counts as made on the later version, and
+stays when that is installed.
 
 | The folder fits best | What is done |
 |---|---|
 | the installed version, and all is as in it, or edited | nothing |
 | the installed version, but a file is missing, empty or full of zeros, or as in an earlier one | that file is brought at this check |
 | an earlier version | it is brought up at this check, as at an update: what was edited stays by the table above, what only the earlier one had goes |
-| the version that waits, or one that came after the installed one and waits no more | it is ahead, and left alone until the next version is installed. Then it is the base |
+| the version that waits, or while one waits another that came after the installed one | it is ahead, and left alone until the next version is installed. Then it is the base |
+| a later version, and none waits any more: the author has taken it back | it is brought to the installed version at this check, as at an update: what only the later one had goes |
 
 - A text that is not known here is asked about (`whose`), and only such a text: as long as nothing differs the check costs no question. What the author never had is
   an edit, and stands in the state (`edit`), so that an edited file costs one question for each version that is installed and not one a day. Why asked again with the

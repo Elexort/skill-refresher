@@ -2144,9 +2144,9 @@ function Test-Spoilt($File, $Hash) {   # is it empty, or nothing but zero bytes,
     finally { $f.Dispose() }
 }
 # What lies there is held against the versions that are known here; no host is asked. Returns Fit, the one of them that has most files in common with
-# the folder. Of an earlier one only those count that the installed one has too: one that the author has dropped says nothing of the others. Of equals the
-# installed one, unless another is there exactly.
-# Same, how many files Fit has in common with it; Large, what was not read; and Rows, for each thing Hash, File and Kind:
+# the folder. Only those count that the installed one has too: one that the author has dropped says nothing of the others. But while a version waits, what
+# a later one alone has does, if it has been read. Of equals the installed one, unless another is there exactly.
+# Same, how many files Fit has in common with the folder at all; Large, what was not read; and Rows, for each thing Hash, File and Kind:
 #   bad       a file of the installed version is missing or empty, or nothing but zeros. The others are not as in it:
 #   old       as the author once had it there
 #   later     as in a version that came after the installed one. The names of all those have a + here, that of the one that waits too
@@ -2173,7 +2173,8 @@ function Get-WhatLies($Folder, [switch]$Quick) {
     foreach ($v in $text.Keys) {
         $same[$v] = 0; $counts[$v] = 0
         foreach ($file in $text[$v].Keys) {
-            if ($is[$file] -and $is[$file] -in $text[$v][$file], 'large') { $same[$v]++; if ($its[$file] -or "$v"[0] -eq '+') { $counts[$v]++ } }
+            if (-not $is[$file] -or $is[$file] -notin $text[$v][$file], 'large') { continue }
+            $same[$v]++; if ($its[$file] -or ($X.waiting -and "$v"[0] -eq '+' -and $is[$file] -eq $text[$v][$file])) { $counts[$v]++ }
         }
     }
     $fit = "$($X.version)"
@@ -2211,6 +2212,8 @@ function Find-Strayed($Folder, [switch]$Careful) {
         }
     } while ($whose -eq 'known')
     foreach ($e in Get-Lying $lies 'edit', 'later') { $X.EditsHere["$($e.Hash) $($e.File)"] = 1 }
+    # What only a later version has goes with this check, so that version has to be known until then.
+    if (-not $Careful -and (Get-Lying $lies 'later')) { foreach ($e in $X.had) { if ($e.Version[0] -eq '+') { $X.InUse[$e.Version] = 1 } } }
     if ($lies.Fit[0] -eq '+') { $X.InUse[$lies.Fit] = 1 } elseif ($lies.Fit -eq $X.version) {
         if (-not (Get-Lying $lies $(if ($Careful) { 'bad', 'old' } else { 'bad', 'old', 'later' }))) { return }
     }

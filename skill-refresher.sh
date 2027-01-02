@@ -1980,9 +1980,10 @@ spoilt() {   # spoilt FILE HASH: is it empty, or nothing but zero bytes, as a su
     [ "$2" != e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 ] && [ -r "$1" ] && [ "$(tr -d '\0' < "$1" | wc -c)" -eq 0 ]
 }
 # what_lies FOLDER [quick]: what lies there is held against the versions that are known here; no host is asked. Into $T/lies a line for each thing:
-#   fit VERSION        which of them has most files in common with the folder. Of an earlier one only those count that the installed one has too: one that
-#                      the author has dropped says nothing of the others. Of equals the installed one, unless another is there exactly
-#   same NUMBER        how many those are
+#   fit VERSION        which of them has most files in common with the folder. Only those count that the installed one has too: one that the author has
+#                      dropped says nothing of the others. But while a version waits, what a later one alone has does, if it has been read. Of equals the
+#                      installed one, unless another is there exactly
+#   same NUMBER        how many files that one has in common with the folder at all
 #   bad - FILE         a file of the installed version is missing or empty, or nothing but zeros. The others are not as in it:
 #   old HASH FILE      as the author once had it there
 #   later HASH FILE    as in a version that came after the installed one. The names of all those have a + here, that of the one that waits too
@@ -2002,7 +2003,7 @@ what_lies() {
             echo "$hash $file"
         done
     } > "$T/part"
-    awk -v v="$version" '
+    awk -v v="$version" -v waits="$waiting" '
         function kind(h, f) { return h == "unread" ? "edit" : (h, f) in old ? "old" : (h, f) in later ? "later" : (h, f) in asked ? asked[h, f] : "strange" }
         FILENAME == ARGV[1] { h = $1; sub(/^[^ ]* /, ""); is[$0] = h; lies[++many] = $0; next }
         { f = $0; sub(/^[^ ]* [^ ]* /, "", f) }
@@ -2012,7 +2013,8 @@ what_lies() {
             if (/^-/ || (($1, f) in text)) next
             text[$1, f] = $2; if (!($1 in same)) { same[$1] = counts[$1] = 0; list[++lists] = $1 }
             if ($1 == v) { name[++names] = f; has[f] }
-            of[$1]++; if ((f in is) && (is[f] == $2 || is[f] == "large")) { same[$1]++; if ((f in has) || /^[+]/) counts[$1]++ }
+            of[$1]++; if (!(f in is) || (is[f] != $2 && is[f] != "large")) next
+            same[$1]++; if ((f in has) || (waits != "" && /^[+]/ && is[f] == $2)) counts[$1]++
         }
         END {
             fit = v; for (i = 1; i <= lists; i++) {
@@ -2047,6 +2049,8 @@ strayed() {
     done
     { lying edit; lying later; } >> "$T/edits_here"
     its_base=$(lying fit)
+    # What only a later version has goes with this check, so that version has to be known until then.
+    [ -n "$careful" ] || ! grep -q '^later ' "$T/lies" || sed -n 's/^\([+][^ ]*\) .*/\1/p' "$T/had" >> "$T/in_use"
     case $its_base in
         "+"*) echo "$its_base" >> "$T/in_use" ;;
         "$version") grep -q -e '^bad ' -e '^old ' "$T/lies" || { [ -z "$careful" ] && grep -q '^later ' "$T/lies"; } || return 1 ;;
