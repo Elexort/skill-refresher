@@ -47,16 +47,16 @@ enable_many one_of_many skill
 enable_many sort_unclear stopped_by
 enable_many take_up skill
 exchange go_on by
+files_of_rivals just_so file
 find_given moved there
-find_sources from_record elsewhere gone_from
-find_sources from_search gone_from
+find_sources from_record elsewhere gone_from other_one
+find_sources from_search doubt gone_from
 find_sources went_silent silent_at silent_why
 go_on clear_beside at
 go_on move_away at why
 go_on write_note at
 go_on_all go_on came
-had_it hush limit
-had_it many limit
+gone_before unusual_places not_asked
 in_place make_known lines_in
 learn find_now commit entry
 learn lain commit
@@ -89,14 +89,13 @@ talk enable_many count
 talk name_left left_out
 talk one_enabled skill
 what_it_has author_ever from in
-what_it_has fits_better best
 what_it_has from_gh its_base
 what_it_has proved from
-what_it_has try best lists
 """
 FILES = """
 ask_where under under
 by_log first_fork proved
+by_log gone_before pool
 by_log pass_over pool
 by_log young_branch pool remade
 change_source goes_over over
@@ -109,6 +108,8 @@ first_look what_it_has edit
 go_on_all finish did mixed
 go_on_all mend did mixed
 goes_over lets_go over
+gone_before join_gone joint
+had_it other_format sha256
 look_again find_sources own_copies
 moved by_name both
 moved equals both
@@ -127,20 +128,16 @@ survey yields gives
 talk everyone picked
 targets copies_beside copies notes
 to_choose_from enabled_from_here names
-what_it_has fits_better fits its
-what_it_has names_of its
 what_it_has spans spans
-what_it_has try fits its try
+what_it_has try try
 """
-# A fault that has not been mended yet (the critics' A-3): may be found or not, and goes from here with its mend.
-KNOWN = 'set_source find_sources found', 'sort_unclear look_again found'
 
 
-def unmeant(found, meant, known=KNOWN):
+def unmeant(found, meant):
     """What of the places found has no line in the list, and what the list has that is not found any more: a line that stays would hide the next fault."""
     listed = {f'{f} {g} {v}' for f, g, *of in map(str.split, meant.strip().split('\n')) for v in of}
     there = {' '.join(re.fullmatch(r'(\w+), line \d+: (\w+) \w+ \$(?:T/)?(\w+)', w).groups()): w for w in found}
-    return [w for k, w in there.items() if k not in listed and k not in known] + [f'{k}: is in the list, but no longer found' for k in sorted(listed - set(there))]
+    return [w for k, w in there.items() if k not in listed] + [f'{k}: is in the list, but no longer found' for k in sorted(listed - set(there))]
 
 
 
@@ -457,4 +454,4 @@ if __name__ == '__main__':
     for script in sys.argv[1:]:
         text = open(script, encoding='utf-8').read()
         sh = [] if script.endswith('.ps1') else [*unmeant(overwritten(text), NAMES), *unmeant(rewritten(text), FILES), *kept(text), *unopened(text), *compared(text), *joined(text)]
-        print('\n'.join([*(hidden(text) if script.endswith('.ps1') else sh), *wide(text), *past(text)]))
+        print('\n'.join([*(hidden(text) if script.endswith('.ps1') else sh), *(f'{n} is there twice' for n in twice(text)), *wide(text), *past(text)]))

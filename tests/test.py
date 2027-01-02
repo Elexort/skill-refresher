@@ -196,6 +196,8 @@ class Home:
             v = v[1] if run else v
             (d / f).parent.mkdir(parents=True, exist_ok=True)
             (d / f).write_bytes(v if isinstance(v, bytes) else (v.replace('\n', eol) if eol else v).encode())
+            if world.shift:   # else the time of the disk stays: one that is set is rounded, and may come before that of a file written just before
+                os.utime(d / f, (world.now(),) * 2)   # by the clock of the hosts
             if run:
                 (d / f).chmod(0o755)
         return d
@@ -972,17 +974,17 @@ OWN = 'it has commits that are not in main of GitHub: maker/demo, so it is left 
 ME = ['-c', 'user.name=Me', '-c', 'user.email=me@example.com']
 
 
-def a_clone(h, more, files):
-    world.repo('maker/demo', files)
+def a_clone(h, more, files, host):
+    world.repo('maker/demo', files, host=host)
     clone = h.path(AGENTS, 'demo')
-    subprocess.run(['git', 'clone', '-q', *more, f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
-    subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/maker/demo.git'], check=True)
+    world.clone(*more, f'{world.web}{host}/maker/demo.git', str(clone))
+    subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', f'https://{host}/maker/demo.git'], check=True)
     h.do('enable', 'demo')
 
 
-def clone_on(*more, files=V1):   # a clone that is on, and up to date
-    h = made_once(a_clone, more, files)
-    r, clone = world.names['github.com', 'maker/demo'], h.path(AGENTS, 'demo')
+def clone_on(*more, files=V1, host='github.com'):   # a clone that is on, and up to date
+    h = made_once(a_clone, more, files, host)
+    r, clone = world.names[host, 'maker/demo'], h.path(AGENTS, 'demo')
     git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
     check('(it is on)', bool(h.state()), h.out)
     return h, r, clone, git
@@ -1010,6 +1012,11 @@ def clones():
     later(h)
     check('the author has rewritten the history: it is updated all the same', (clone / 'other.txt').exists() and fine(h, r, git) and git('symbolic-ref', '--short', 'HEAD') == 'main', (h.out, h.state()))
     check('and nothing is ahead or behind', git('status', '-sb') == '## main...origin/main', git('status', '-sb'))
+
+    h, r, clone, git = clone_on(host='gitlab.com', files={**V1, 'B/one.txt': '1', 'a-b.txt': '2', 'a/two.txt': '3', 'a.txt': '4'})
+    r.push({'B/one.txt': 'more', 'é.txt': 'x'})
+    later(h)
+    check('a host names the files in no order of git\'s: git has fetched the version that is expected', fine(h, r, git), (h.out, h.do('status')))
 
     edit = lambda f: lambda c, g: (c / f).write_text('mine')
     hide = lambda f, how: lambda c, g: ((c / f).write_text('mine'), g('update-index', how, f))
@@ -1144,7 +1151,7 @@ def clones_with_commits_of_the_person():
     # On top of the latest version, and the skill is only enabled now, with a version that waits.
     h, r = Home(), world.repo('maker/demo', V1)
     clone = h.path(AGENTS, 'demo')
-    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    world.clone(f'{world.web}github.com/maker/demo.git', str(clone))
     git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
     git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
     (clone / 'SKILL.md').write_text(md('demo', 'quite', 'another', 'text'))
@@ -1156,7 +1163,7 @@ def clones_with_commits_of_the_person():
     for more in False, 'pushed', 'not pushed', 'another text':
         h, r = Home(), world.repo('maker/demo', V1)
         clone = h.path(AGENTS, 'demo')
-        subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+        world.clone(f'{world.web}github.com/maker/demo.git', str(clone))
         git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
         git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
         git(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')
@@ -1204,7 +1211,7 @@ def clones_with_commits_of_the_person():
     f = world.repo('fake/demo', {'SKILL.md': md('demo', 'foreign')})
     hosts.git(f.dir, 'tag', 'v1', f.head)
     clone = h.path(CLAUDE, 'demo')
-    subprocess.run(['git', 'clone', '-q', '--depth', '1', '--branch', 'v1', f'{world.web}github.com/fake/demo.git', str(clone)], check=True)
+    world.clone('--depth', '1', '--branch', 'v1', f'{world.web}github.com/fake/demo.git', str(clone))
     h.do('install', PAGE, 'claude-code')
     check('a clone of one commit at a tag is replaced', h.code == 0 and h.has(CLAUDE, LATER) and not (clone / '.git').exists(), h.out)
 
@@ -1212,7 +1219,7 @@ def clones_with_commits_of_the_person():
     h, r = Home(), world.repo('maker/demo', V1)
     hosts.git(r.dir, 'tag', 'v1', r.head)
     clone = h.path(AGENTS, 'demo')
-    subprocess.run(['git', 'clone', '-q', '--depth', '1', '--branch', 'v1', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    world.clone('--depth', '1', '--branch', 'v1', f'{world.web}github.com/maker/demo.git', str(clone))
     git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
     git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
     world.later(1)
@@ -1228,7 +1235,7 @@ def clones_with_commits_of_the_person():
     two_versions(5)
     world.repo('fake/demo', {'SKILL.md': md('demo', 'foreign')})
     clone = h.path(CLAUDE, 'demo')
-    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/fake/demo.git', str(clone)], check=True)
+    world.clone(f'{world.web}github.com/fake/demo.git', str(clone))
     git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
     git(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')
     git('tag', 'mine')
@@ -3098,7 +3105,7 @@ def turned_off_after_a_break():
     r = world.repo('maker/skills', under('skills/demo', now), age=50)
     world.repo('other/demo', {'SKILL.md': md('demo', 'foreign'), 'x': 'x'})
     clone = h.path(CODEX, 'demo')
-    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/other/demo.git', str(clone)], check=True)
+    world.clone(f'{world.web}github.com/other/demo.git', str(clone))
     subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/other/demo.git'], check=True)
     h.put(CODEX, {'mine.txt': 'mine'})
     h.do('install', PAGE, 'codex')
@@ -3112,7 +3119,7 @@ def turned_off_after_a_break():
     world.repo('maker/skills', under('skills/demo', {**now, 'lib/table.txt': 'theirs'}), age=50)
     world.repo('other/demo', {'SKILL.md': md('demo', 'foreign'), 'x': 'x'})
     clone = h.path(CLAUDE, 'demo')
-    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/other/demo.git', str(clone)], check=True)
+    world.clone(f'{world.web}github.com/other/demo.git', str(clone))
     subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/other/demo.git'], check=True)
     h.do('enable', 'https://github.com/other/demo')
     h.put(CLAUDE, {'lib/table.txt': 'mine', 'x': 'edited'})
@@ -3331,7 +3338,7 @@ def clones_and_files_of_the_person():
     r = world.repo('maker/demo', V1)
     r.push({'x': '1'}, ago=8); r.push({'x': '2'}, ago=7)
     clone = h.path(AGENTS, 'demo')
-    subprocess.run(['git', 'clone', '-q', '--depth', '1', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    world.clone('--depth', '1', f'{world.web}github.com/maker/demo.git', str(clone))
     git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
     git('remote', 'set-url', 'origin', 'git@github.com:maker/demo.git')
     h.do('enable', 'demo')
@@ -3477,7 +3484,7 @@ def clones_that_git_cannot_bring_on():
     for how in ['enable', 'demo'], ['enable', 'https://github.com/maker/demo'], ['enable', '--all']:
         h, r = Home(), world.repo('maker/demo', V1)
         clone = h.path(AGENTS, 'demo')
-        subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+        world.clone(f'{world.web}github.com/maker/demo.git', str(clone))
         subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/maker/demo.git'], check=True)
         world.later(1)
         r.push({**V2, 'SKILL.md': md('demo', 'a new text')}, new=True)
@@ -3798,7 +3805,7 @@ def links_and_clones():
     h = Home()
     r = world.repo('maker/demo', V1)
     clone = h.path(AGENTS, 'demo')
-    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    world.clone(f'{world.web}github.com/maker/demo.git', str(clone))
     git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
     git('remote', 'set-url', 'origin', 'git@github.com:maker/demo.git')
     r.push(V2)
@@ -4182,6 +4189,166 @@ def where_from():
     check('the dialogue with the address: Esc at the days leaves it', h.has(AGENTS, {'tool.sh': None}) and not h.state() and '1) Universal   will replace another skill of this name' in h.out and 'How many days' in h.out, h.out)
     h.talk('y', args=('install', PAGE, 'universal'), some_unasked=True)
     check('install replaces it, without a question, and says so', h.code == 0 and '> ' not in h.out and 'one changed by hand. Now in ' in h.out and h.has(AGENTS, LATER), h.out)
+
+
+@scenario
+def where_from_when_it_is_not_plain():
+    """The name in a SKILL.md, the root of a repository, and what an installer has written down only in part."""
+    def called(line, other=None):
+        h, r = Home(), world.repo('maker/skills', under('skills/code-review', {**V1, 'SKILL.md': V1['SKILL.md'].replace('name: demo', line)}))
+        h.path(AGENTS).mkdir(parents=True)
+        if other:
+            h.put(AGENTS, {'SKILL.md': md(other, 'quite', 'another')}, other)
+        h.do('install', PAGE.replace('demo', 'code-review'), 'universal')
+        return h
+    h = called('name: Code Review', 'Code')
+    check('a name of two words is no folder\'s: the name of the folder is taken, and another skill by the first word stays', h.code == 0 and bool(h.state('code-review'))
+          and h.path(AGENTS, 'code-review/SKILL.md').exists() and not h.moved() and not h.state('Code'), h.out)
+    for line, name in ('name: "other"', 'other'), ("name: 'other'  # the name", 'other'), ('name:   other   ', 'other'), ('name: other # short', 'other'), ('name: "Code Review"', 'code-review'), ('name: other: more', 'code-review'), \
+            ('name: "other # more"', 'code-review'), ("name: 'other' more", 'code-review'), ('name:', 'code-review'), ('title: x', 'code-review'):
+        h = called(line)
+        check(f'{line}: {name}', h.code == 0 and bool(h.state(name)) and h.path(AGENTS, name, 'SKILL.md').exists(), h.out)
+
+    # The author moves it to a folder of another name, and the name inside is spelled with a capital.
+    h, r = Home(), two_versions(None)
+    h.put(AGENTS, V1)
+    h.do('enable', PAGE)
+    r.push({**under('skills/demo', {k: None for k in V1}), **under('other/thing', {'SKILL.md': md('Demo', 'quite', 'another', 'text')})}, dated=5)
+    h.daily()
+    r.push({'README.md': 'something'}, ago=-2.1)
+    h.daily(2.1)
+    check('the name inside is compared without regard to the case of its letters', h.state()['path'] == 'other/thing' and h.has(AGENTS, {'SKILL.md': md('Demo', 'quite', 'another', 'text')}), (h.do('status'), h.state()))
+
+    # The skill is the whole repository, which has another name, and keeps another text under the skill's name too.
+    def whole(beside=True):
+        h = Home()
+        r = world.repo('maker/demo-tool', V1)
+        r.push({**V2, **(under('.claude/skills/demo', {'SKILL.md': md('demo', 'how', 'to', 'work', 'on', 'this')}) if beside else {})}, ago=40)
+        world.catalogue = [('demo', 'maker/demo-tool', 300)]
+        h.put(AGENTS, V1)
+        return h
+    for beside in False, True:
+        h = whole(beside)
+        h.do('enable', 'demo')
+        check(f'a skill at the root of a repository of another name{", beside a folder that has the name of the skill" * beside}', h.code == 0 and h.state()['path'] == '' and h.has(AGENTS, LATER), h.out)
+    h = whole()
+    out = h.talk('1', '1', '2')
+    check('the dialogue finds it too', h.state() and h.state()['path'] == '' and h.has(AGENTS, LATER), out)
+    h = whole()
+    world.catalogue = []
+    out = h.talk('1', 'https://github.com/maker/demo-tool', '1', '2')
+    check('and by the address of the repository', h.state() and h.state()['path'] == '' and 'It fits: GitHub: maker/demo-tool\n' in out, out)
+    out = h.talk('1', '2')
+    h = whole()
+    world.catalogue = []
+    out = h.talk('1', 'https://github.com/maker/demo-tool/tree/main/.claude/skills/demo', ESC)
+    check('but the folder in the address is the one that is meant', 'It fits: GitHub: maker/demo-tool, folder .claude/skills/demo\n' in out, out)
+
+    # Several folders, the best of them not the first in the list.
+    for folder, others in ('z/demo', under('a/long/way/demo', V1)), ('z/demo', under('a/demo', {'SKILL.md': md('demo', 'quite', 'another')})), ('z/other', {}):
+        h = Home()
+        world.repo('maker/skills', {**under('a/first', {'SKILL.md': md('first', 'x')}), **others, **under(folder, V1)})
+        world.catalogue = [('demo', 'maker/skills', 300)]
+        h.put(AGENTS, V1)
+        h.do('enable', 'demo')
+        check(f'the best folder is taken, wherever it stands in the list: {folder}', h.code == 0 and h.state()['path'] == folder, (h.out, h.state()))
+
+    # Two folders with the same text, whose paths are as long.
+    h = Home()
+    world.repo('maker/skills', {**under('x/B/demo', V1), **under('x/a/demo', V1)})
+    world.catalogue = [('demo', 'maker/skills', 300)]
+    h.put(AGENTS, V1)
+    h.do('enable', 'demo')
+    check('of two that fit equally well the first by its bytes, on every system', h.code == 0 and h.state()['path'] == 'x/B/demo', (h.out, h.state()))
+
+    # The record of an installer.
+    def noted(**entry):
+        h, r = Home(), two_versions(5)
+        h.put(AGENTS, V1)
+        h.path('.agents/.skill-lock.json').write_text(json.dumps({'version': 3, 'skills': {'other': {'sourceUrl': 'https://github.com/a/b.git', 'skillPath': 'SKILL.md'}, 'demo': entry}}))
+        return h
+    h = noted(sourceUrl='https://github.com/maker/skills.git')
+    h.do('enable', 'demo')
+    check('an installer\'s record without a path: the folder is found in the repository that it names', h.code == 0 and h.state()['path'] == 'skills/demo' and h.has(AGENTS, LATER) and not any('skills.sh' in a for a in world.asked), h.out)
+    h = noted(skillPath='skills/demo/SKILL.md')
+    h.do('enable', 'demo')
+    check('one without an address is none', h.code == 1 and any('skills.sh' in a for a in world.asked), h.out)
+    h = noted(sourceUrl='https://github.com/maker/tool.git')
+    world.repo('maker/tool', V1).push({**V2, **under('.claude/skills/demo', {'SKILL.md': md('demo', 'how', 'to', 'work', 'on', 'this')})}, ago=40)
+    h.do('enable', 'demo')
+    check('and the root of that repository counts as well', h.code == 0 and h.state()['repo'] == 'maker/tool' and h.state()['path'] == '' and h.has(AGENTS, LATER), h.out)
+
+    # Put there under another name, which the installer writes into the file: no version of the author's has this text.
+    h = noted(sourceUrl='https://github.com/maker/skills.git', skillPath='skills/demo/SKILL.md')
+    h.put(AGENTS, {**V1, 'SKILL.md': V1['SKILL.md'].replace('name: demo', 'name: another')})
+    h.do('enable', 'demo')
+    check('a copy with another name: where it was installed from is said, why it is not updated, and what to do', h.code == 1 and not h.state()
+          and f'it was installed from GitHub: maker/skills, {UNLIKE} To put what is published there in its place: ' in h.out
+          and ' install https://github.com/maker/skills/tree/HEAD/skills/demo\n' in h.out.replace('"', '') and h.out.endswith('Nothing was changed.\n'), h.out)
+    h.do('enable', '--all')
+    check('and enable --all says the same', f'demo: it was installed from GitHub: maker/skills, {UNLIKE}' in h.out and not h.state(), h.out)
+
+    # Here it lies under another name than there, so what is published does not take its place.
+    h = noted(sourceUrl='https://github.com/maker/skills.git', skillPath='skills/former/SKILL.md')
+    world.repo('maker/skills', under('skills/former', {'SKILL.md': md('former', 'x')}), age=50)
+    h.put(AGENTS, {'SKILL.md': md('demo', 'x')})
+    h.do('enable', 'demo')
+    check('a copy of a skill that has another name there', h.code == 1 and not h.state() and f'it was installed from GitHub: maker/skills, {UNLIKE} To install what is published there, under the name that it has there: ' in h.out
+          and ' install https://github.com/maker/skills/tree/HEAD/skills/former' in h.out, h.out)
+
+    # The author has taken the skill away.
+    h = noted(sourceUrl='https://github.com/maker/skills.git', skillPath='skills/demo/SKILL.md')
+    world.names['github.com', 'maker/skills'].push({**under('skills/demo', {k: None for k in LATER}), 'README.md': 'x'}, ago=1)
+    h.do('enable', 'demo')
+    check('what an installer has written down and the author has removed: enable says it, as enable --all does', h.code == 1 and not h.state()
+          and h.out.removeprefix(f'{NAME}: ').startswith('GitHub: maker/skills had it, but has no such skill now. If you know where it is now: ')
+          and ' enable <address of its page>' in h.out and h.out.endswith('\nNothing was changed.\n'), h.out)
+    h.do('enable', '--all')
+    check('(enable --all)', 'demo: GitHub: maker/skills had it, but has no such skill now. If you know where it is now: ' in h.out, h.out)
+
+
+@scenario
+def the_dialogue_without_a_certain_source():
+    """What one skill has left behind when it is looked for does not get in the way of the next question."""
+    mine, other = {'SKILL.md': md('demo', 'mine', 'a')}, {'SKILL.md': md('demo', 'mine', 'b', 'c')}
+
+    def once_had(name, *texts):   # it had them in another folder than the one of the skill that it has now
+        r = world.repo(name, under('skills/demo', {'SKILL.md': md('demo', 'of', name)}), age=90)
+        for text in texts:
+            r.push(under('demo', text), ago=50)
+            r.push({'demo/SKILL.md': None}, ago=50)
+        world.catalogue.append(('demo', name, 70))
+    h = world_of(mine)
+    once_had('copy/cat', mine)
+    world.repo('maker/skills', under('skills/demo', mine), age=200).push({'skills/demo/SKILL.md': None, 'README.md': 'x'}, ago=50)
+    world.catalogue.append(('demo', 'maker/skills', 70))
+    picks(h, None, 'one had it and has removed it, another is only similar: both are said', 'GitHub: maker/skills had it, but has no such skill now. These are only similar: ', 'https://github.com/copy/cat/tree/HEAD/skills/demo')
+    for row in '1', '2':   # which of the two stands first is told by their birthdays, a second apart or the same
+        h = Home()
+        once_had('maker/skills', mine)
+        once_had('copy/cat', mine)
+        h.put(AGENTS, mine)
+        h.do('enable', 'demo')
+        only = 'These are only similar: it is not proved that they have ever published your copy. Take one only if you know that it is the right one.'
+        check('the command shows those that are only similar, as the dialogue does', h.code == 1 and f'not found where it is from. {only}\n' in h.out and not h.state() and ' install <address of its page>' in h.out
+              and all(re.search(rf'(?m)^    70 installs, 5 stars, since \d{{4}}-\w{{3}}: https://github\.com/{n}/tree/HEAD/skills/demo$', h.out) for n in ('copy/cat', 'maker/skills')), h.out)
+        out = h.talk('1', row, '1', '0')
+        check('in the same words', only in out, out)
+        name = re.search(rf'(?m)^ *{row}\) GitHub: (\S+)', out.partition('Where to update demo from?')[2])[1]
+        check(f'of two that are only similar number {row} is chosen: it is asked for its own text, and the next question comes',
+              'did not answer' not in out and 'Where to install demo' in out and h.state() and h.state()['repo'] == name, out)
+
+    # Written down is one that never had this text, and there are two different copies.
+    h = Home()
+    world.repo('maker/skills', under('skills/demo', {'SKILL.md': md('demo', 'x')}))
+    once_had('copy/cat', mine, other)
+    h.put(AGENTS, mine)
+    h.put(CLAUDE, other)
+    h.path('.agents/.skill-lock.json').write_text(json.dumps({'skills': {'demo': {'sourceUrl': 'https://github.com/maker/skills.git', 'skillPath': 'skills/demo/SKILL.md'}}}))
+    before = set(WORK.iterdir())
+    out = h.talk('1')
+    check('one that is written down and never had this text: the question about the programs comes', 'demo will be updated from GitHub: maker/skills' in out and 'Where to install demo' in out, out)
+    check('and nothing is written into the current folder', set(WORK.iterdir()) - before <= {WORK / 'said'}, set(WORK.iterdir()) - before)
 
 
 # ---- A skill that its author moves ----
@@ -5058,13 +5225,13 @@ def different_skills_under_one_name():
         h.do('enable', 'demo')
         page = {ONE: PAGE.replace('main', 'HEAD'), TWO: ADDRESS.replace('main', 'HEAD')}
         said = SHOWN[f'enable refuses, {first} first'] = h.out
-        check('enable refuses: for each of them the programs and the command', h.code == 1 and 'different skills lie under this name, and only one of them can be updated.' in said and 'Nothing was changed.' in said
-              and re.search(rf'(?m)^    in Universal: .*enable {re.escape(page[first])}\W*$', said) and re.search(rf'(?m)^    in Claude Code: .*enable {re.escape(page[second])}\W*$', said) and not h.root.exists(), said)
+        check('enable refuses: for each of them the programs, what speaks for it, and the command', h.code == 1 and 'different skills lie under this name, and only one of them can be updated.' in said and 'Nothing was changed.' in said
+              and re.search(rf'(?m)^    in Universal, {many[first]}, .*: .*enable {re.escape(page[first])}\W*$', said) and re.search(rf'(?m)^    in Claude Code, {many[second]}, .*: .*enable {re.escape(page[second])}\W*$', said) and not h.root.exists(), said)
         world.repo('maker/other', under('skills/good', {'SKILL.md': md('good', 'x')}))
         world.catalogue += [('good', 'maker/other', 5)]
         h.put(AGENTS, {'SKILL.md': md('good', 'x')}, 'good')
         h.do('enable', '--all')
-        check('enable --all leaves it out with the same words, and goes on', h.code == 0 and 'demo: different skills lie under this name' in h.out and re.search(r'(?m)^    in Claude Code: ', h.out)
+        check('enable --all leaves it out with the same words, and goes on', h.code == 0 and 'demo: different skills lie under this name' in h.out and re.search(r'(?m)^    in Claude Code, ', h.out)
               and '\nNot enabled, for the reasons above: demo.\n' in h.out and h.state('good') and not h.state(), h.out)
         h.do('disable', '--all')
         out = h.talk('3', '3', '2', '1')
@@ -5097,14 +5264,14 @@ def different_skills_under_one_name():
     check('two versions from one source: nobody is asked', h.code == 0 and h.has(AGENTS, LATER) and 'demo (Universal, Claude Code) ENABLED' in h.out, h.out)
     h = home(V1, LATER, ('.gemini/config/skills', THEIRS))
     h.do('enable', 'demo')
-    check('with a third from elsewhere: the programs of each are named', h.code == 1 and 'in Universal, Claude Code: ' in h.out and 'in Antigravity: ' in h.out, h.out)
+    check('with a third from elsewhere: the programs of each are named', h.code == 1 and 'in Universal, Claude Code, 300 installs' in h.out and 'in Antigravity, 90 installs' in h.out, h.out)
 
     # A source that is not certain, and another one that is.
     h = home(V1, THEIRS)
     world.repo('big/copy', under('skills/demo', V1), stars=5)
     world.catalogue += [('demo', 'big/copy', 100)]
     h.do('enable', 'demo')
-    check('a source that is not certain is one all the same: which is meant only a person can say', h.code == 1 and 'different skills lie under this name' in h.out and re.search(r'(?m)^    in Claude Code: .*other/tools', h.out) and not h.root.exists(), h.out)
+    check('a source that is not certain is one all the same: which is meant only a person can say', h.code == 1 and 'different skills lie under this name' in h.out and re.search(r'(?m)^    in Claude Code, .*other/tools', h.out) and not h.root.exists(), h.out)
     # One was written down by an installer.
     h = home(FOREIGN, THEIRS)
     h.path('.agents/.skill-lock.json').write_text(json.dumps({'skills': {'demo': {'sourceUrl': 'https://github.com/maker/skills.git', 'skillPath': 'skills/demo/SKILL.md'}}}))
@@ -5694,6 +5861,10 @@ def several_and_one_without_a_source():
 
 
 # ---- Who is the author, by the host's own log. Each world has the skill under the same name; the copy is at hand under .agents ----
+UNLIKE = 'but no version in the history of its main branch has the text of your copy: it was changed by hand, has got another name, or is of another branch.'
+YOUNG = 'None of those that have it now has had it for 30 days.'
+
+
 def world_of(copy=V1):
     h = Home()
     h.put(AGENTS, copy)
@@ -5758,15 +5929,19 @@ def the_choice_leaves_it_to_a_person():
     r.push(under('skills/demo', V1), ago=50)
     c = world.repo('contributor/skills', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=60)
     c.push(under('skills/demo', V1), ago=51)
-    world.catalogue += [('demo', r.name, 300), ('demo', c.name, 3)]
+    world.catalogue += [('demo', c.name, 3), ('demo', r.name, 300)]
     picks(h, None, 'a contributor had it a day before the author, in a younger folder: nobody is chosen', 'not certain', 'https://github.com/maker/skills/tree/HEAD/skills/demo', 'https://github.com/contributor/skills/tree/HEAD/skills/demo')
+    why = 'GitHub: contributor/skills was the first to publish this version, but GitHub: maker/skills has had the skill the longest.'
+    check('the one with more installs stands first, as in the dialogue', h.out.index('/maker/skills/') < h.out.index('/contributor/skills/'), h.out)
+    check('and the command says why, and what speaks for each', f'not certain where it is from. {why} These have published this very version' in h.out and re.search(r'(?m)^    300 installs, 5 stars, since \d{4}-\w{3}: .*maker/skills', h.out)
+          and re.search(r'(?m)^    3 installs, 5 stars, since \d{4}-\w{3}: .*contributor/skills', h.out), h.out)
     check('and nothing is left', not h.root.exists() or not h.tasks())
     out = h.talk('1', args=('enable', 'demo'), some_unasked=True)
     check('the command says the same in a terminal, and asks nothing', h.code == 1 and h.out.count(' enable https://github.com/') == 2 and '   1) ' not in out and '\nNothing was changed.\n' in out and not h.state(), out)
     out = h.talk('1')
-    check('the dialogue says so too', 'not certain' in out and '1) GitHub: maker/skills' in out and '2) GitHub: contributor/skills' in out, out)
+    check('the dialogue says so too', 'not certain' in out and why in out and '1) GitHub: maker/skills' in out and '2) GitHub: contributor/skills' in out, out)
     h = world_of(); author(age=20)
-    picks(h, None, 'a source younger than 30 days: nobody', 'not certain')
+    picks(h, None, 'a source younger than 30 days: nobody', 'not certain', f'{YOUNG} This one has published this very version; look whether it is the author\'s:', ', new: ')
     out = h.talk('1')
     check('the dialogue shows it as new', ', new' in out, out)
     h = world_of(); author(age=200); copies(2, 20)
@@ -5835,9 +6010,10 @@ def the_choice_and_links():
     world.instead = None
     h = world_of(linked)
     world.repo('small/tools', under('demo', linked), age=40); copy(300)
-    picks(h, None, 'the log names another: the name in the link may be a stranger\'s by now, so a person chooses', 'not certain', 'small/tools', 'big/copy')
+    why = 'Your copy links to GitHub: small/tools, but GitHub: big/copy was the first to publish this version.'
+    picks(h, None, 'the log names another: the name in the link may be a stranger\'s by now, so a person chooses', 'not certain', why, ', your copy links to it: ', 'small/tools', 'big/copy')
     out = h.talk('1')
-    check('the dialogue says which one the copy links to', re.search(r'GitHub: small/tools +.*your copy links to it\n', out) and 'not certain' in out, out)
+    check('the dialogue says which one the copy links to', re.search(r'GitHub: small/tools +.*your copy links to it\n', out) and 'not certain' in out and why in out, out)
     for age, folder, newer in (20, 'demo', 0), (1, 'demo', 0), (20, 'x/deep/demo', 0), (20, 'x/deep/demo', 1), (1.5, 'demo', 1):
         h = world_of(linked)
         r = world.repo('small/tools', under(folder, linked), age=age); copy(300)
@@ -5873,7 +6049,8 @@ def the_choice_and_links():
     r = world.repo('real/author', under('skills/demo', forked), age=100)
     world.repo('fan/fork', under('skills/demo', forked), age=60, parent=r)
     r.push({**under('skills/demo', {k: None for k in forked}), 'README.md': 'x'}, ago=5)
-    picks(h, None, 'it links to a fork, and the parent had the skill first and has removed it', 'not certain', 'fan/fork')
+    picks(h, None, 'it links to a fork, and the parent had the skill first and has removed it', 'not certain', 'fan/fork',
+          'GitHub: real/author was the first to publish this version, but does not have it any more.')
     there = {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://codeberg.org/fan/fork.\n'}
     h = world_of(there)
     base = world.repo('base/collection', {'README.md': 'x'}, age=300, host='codeberg.org')
@@ -5982,7 +6159,7 @@ def the_choice_no_answer():
     picks(h, 'maker/demo', 'an author on GitLab, by its list of pushes')
     r.stars = 0
     h.do('uninstall')
-    picks(h, None, 'if that list tells nothing, a person chooses', 'not certain')
+    picks(h, None, 'if that list tells nothing, a person chooses', 'not certain', "The site's own log does not tell who was the first to publish this version.")
     h = world_of()
     world.repo('big/demo', under('demo', V1), age=60, stars=9000)
     world.repo('small/demo', under('demo', V1), age=100)
@@ -6031,6 +6208,29 @@ def refusing(*repos, but=('fetch',), code=429):
 
 
 @scenario
+def the_choice_and_whose_refusal_it_was():
+    """A refusal is told of the host that has refused, with the time that it has named, and only if it is the reason."""
+    for code, more, says in (429, ({'Retry-After': '1200'},), asks_to_wait('GitHub')), (451, (), 'GitHub did not answer'):
+        h = world_of(); author(age=200).push({**under('skills/demo', {k: None for k in V1}), 'README.md': 'x'}, ago=50); author(name='vendor/agent')
+        world.instead = lambda what: (code, b'no', *more) if 'maker/skills/commits/HEAD/' in what else None
+        picks(h, None, f'whoever had it before is asked, and the answer is {code}', says)
+    h = world_of(); author()
+    world.instead = lambda what: (403, b'Access to this repository has been disabled') if 'maker/skills.git/' in what else None
+    picks(h, None, 'the only one that may have it is disabled: that is no refusal', 'not found where it is from. If you know it: ')
+    linked = {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://codeberg.org/vendor/agent and https://github.com/maker/skills.\n'}
+    for github, codeberg in (503, 429), (429, 503):
+        h = world_of(linked); h.put(AGENTS, {'SKILL.md': md('second')}, 'second')
+        world.repo('maker/second', under('second', {'SKILL.md': md('second')}), age=100); world.catalogue.append(('second', 'maker/second', 3))
+        world.repo('maker/skills', under('skills/demo', linked), age=200); world.repo('vendor/agent', under('skills/demo', linked), age=100, host='codeberg.org')
+        world.instead = lambda what: (github if 'maker/skills' in what else codeberg, b'no', {'Retry-After': '1200'}) if '.minutes.ago' in what and 'second' not in what else None
+        says = asks_to_wait('GitHub') if github == 429 else 'GitHub did not answer'
+        picks(h, None, f'GitHub says {github}, Codeberg {codeberg}', says)
+        h.do('enable', '--all')
+        check('and only a limit of GitHub keeps the others waiting', says in h.out and bool(h.state('second')) == (github == 503), h.out)
+    world.instead = None
+
+
+@scenario
 def the_choice_and_silent_candidates():
     lab = 'gitlab.com/other/demo'
     asks = 'GitLab asks to wait'
@@ -6046,7 +6246,7 @@ def the_choice_and_silent_candidates():
     h = world_of(); author(); silent(age=150)
     world.instead = refusing(lab)
     picks(h, None, 'made before: it may be the author', asks)
-    check('those that are proved are shown all the same, with their commands', 'These have published this very version, but not all could be asked' in h.out and 'enable https://github.com/maker/skills/tree/HEAD/skills/demo' in h.out, h.out)
+    check('those that are proved are shown all the same, with their commands', 'This one has published this very version, but not all could be asked' in h.out and 'enable https://github.com/maker/skills/tree/HEAD/skills/demo' in h.out, h.out)
     h = world_of(); author(); copies(2, 50); silent(age=150); silent('third/demo', 45)
     world.instead = refusing(lab, 'gitlab.com/third/demo')
     picks(h, None, 'one before and one after', asks)
@@ -6176,7 +6376,392 @@ def the_choice_and_authors_in_forks():
     hosts.git(f.dir, 'fetch', '-q', str(r.dir), 'main:refs/heads/main', '-f')
     r.push({**under('skills/demo', {k: None for k in V1}), 'README.md': 'x'}, ago=5)
     world.catalogue.append(('demo', f.name, 5))
-    picks(h, None, 'the author has removed the skill: a fork that still has it does not take its place', 'not found')
+    picks(h, None, 'the author has removed the skill: a fork that still has it does not take its place', 'not certain', 'https://github.com/fan/fork/tree/HEAD/skills/demo', ', a fork: ',
+          'GitHub: maker/skills was the first to publish this version, but does not have it any more.')
+
+
+@scenario
+def the_choice_and_the_first_who_has_it_no_more():
+    """Who had this version before the one that would be chosen, and has removed the skill, is no answer to who the author is: a person chooses."""
+    one, two = 'GitHub: maker/skills', 'GitHub: vendor/agent'
+    first = f'{one} was the first to publish this version, but does not have it any more.'
+
+    def gone(age=200, folder='skills/demo', name='maker/skills', ago=50, **more):
+        h = world_of()
+        r = author(age=age, folder=folder, name=name, **more)
+        r.push({**under(folder, {k: None for k in V1}), 'README.md': 'x'}, ago=ago)
+        author(age=100, name='vendor/agent')
+        return h
+    for folder in 'skills/demo', 'tools/of/mine/demo':
+        h = gone(folder=folder)
+        picks(h, None, f'the first had it in {folder} and has removed it', 'not certain', first, 'This one has published this very version', 'https://github.com/vendor/agent/tree/HEAD/skills/demo')
+        check('the first is not offered, for there is nothing to be had', 'https://github.com/maker/skills' not in h.out, h.out)
+        out = h.talk('1')
+        check('the dialogue says the same', first in out and f'1) {two}' in out and f') {one}' not in out, out)
+    h = gone(ago=0.5)
+    picks(h, None, 'it has removed it since the days of the wait: it is the first still, but there is nothing to be had', 'there is no such skill at GitHub: maker/skills, folder skills/demo: its author has removed it')
+    h = gone(name='vendor/old')
+    picks(h, 'vendor/agent', 'another repository of the same owner had it before')
+    h = gone(age=80)
+    picks(h, 'vendor/agent', 'one that had it later and has removed it')
+    h = world_of()
+    for name, age in ('maker/skills', 200), ('vendor/agent', 100):
+        author(age=age, name=name)
+    world.names['github.com', 'maker/skills'].push({**under('skills/demo', {k: None for k in V1}), 'README.md': 'x', 'other/SKILL.md': md('other', 'x')}, ago=150)
+    picks(h, None, 'it had removed the skill before the other one came')
+    deep = 'tools/of/mine/demo'
+    for beside in {'skills/demo/SKILL.md': md('demo', 'quite', 'another')}, {}:   # it is only similar then, or a fork
+        h = world_of()
+        r = world.repo('maker/skills', {**under(deep, V1), **beside}, age=200, parent=None if beside else world.repo('base/collection', {'README.md': 'x'}, age=300))
+        r.push({**under(deep, {k: None for k in V1}), 'README.md': 'x'}, ago=50)
+        author(age=100, name='vendor/agent')
+        world.catalogue.append(('demo', 'maker/skills', 70))
+        picks(h, None, 'the first had it in an unusual folder, and ' + ('has another skill of this name' if beside else 'is a fork'), first)
+    h = world_of()
+    for i, (name, came) in enumerate([('later0/skills', 60), ('later1/skills', 60), ('later2/skills', 60), ('maker/skills', 190)]):
+        r = world.repo(name, {'README.md': 'x'}, age=300)
+        r.push(under(f'deep/of/{i}/demo', V1), ago=came)
+        r.push(under(f'deep/of/{i}/demo', {k: None for k in V1}), ago=30)
+        world.catalogue.append(('demo', name, 100 - i))
+    author(age=100, name='vendor/agent')
+    picks(h, None, 'more have removed it from unusual folders than are asked', 'not certain where it is from. Many others may have published this version before: they could not all be asked.')
+    # Whoever was made later was not before it, and a collection whose fork has it is asked about the time of the winner's version.
+    for came, who in (60, 'vendor/agent'), (130, None):
+        h = world_of()
+        for i in range(4):
+            r = world.repo(f'later{i}/skills', under(f'deep/of/{i}/demo', V1), age=came)
+            r.push(under(f'deep/of/{i}/demo', {k: None for k in V1}), ago=30)
+            world.catalogue.append(('demo', r.name, 100 - i))
+        author(age=100, name='vendor/agent')
+        picks(h, who, f'four have removed it that are {came} days old, and the one that has it is of 100 days')
+    h = gone()
+    world.names['github.com', 'vendor/agent'].created = world.now() - 20 * hosts.DAY
+    world.names['github.com', 'vendor/agent'].log[0] = (world.now() - 20 * hosts.DAY, world.names['github.com', 'vendor/agent'].log[0][1])
+    picks(h, None, 'whoever has it now is too young to be chosen: that it was another one\'s is said first', first)
+    h = world_of()
+    author(age=20)
+    author(age=100, name='vendor/agent').push({**under('skills/demo', {k: None for k in V1}), 'README.md': 'x'}, ago=10)
+    picks(h, None, 'and one that had it before', f'{two} was the first to publish this version, but does not have it any more.')
+    h = world_of()
+    r = author(age=200, folder='demo')
+    r.push({**under('demo', {k: None for k in V1}), **under('skills/demo', V1)}, ago=50)
+    author(age=100, name='vendor/agent').push({**under('skills/demo', {k: None for k in V1}), 'README.md': 'x'}, ago=20)
+    picks(h, 'maker/skills', 'one that had it before the author moved it to another folder, and has removed it')
+    h = world_of()
+    r = author(age=200, folder='demo')
+    r.push({**under('demo', {k: None for k in V1}), **under('skills/demo', V1)}, ago=80)
+    r.push({**under('skills/demo', {k: None for k in V1}), 'README.md': 'x'}, ago=50)
+    author(age=100, name='vendor/agent')
+    picks(h, None, 'the first had moved it to another folder and then removed it', first)
+    h = gone()
+    a, b = world.names['github.com', 'maker/skills'], world.names['github.com', 'vendor/agent']
+    a.created, a.log[0] = b.created, (b.log[0][0], a.log[0][1])
+    picks(h, None, 'both had it in the same minute', f"{one} has published this version too, but does not have it any more, and the site's own log does not tell who was the first.")
+    for folder, silent in ('skills/demo', 'github.com/maker/skills/commits/HEAD/skills/demo/SKILL.md'), ('tools/of/mine/demo', 'github.com/maker/skills/commits/HEAD@{'), ('skills/demo', 'raw.githubusercontent.com/maker/skills/HEAD@{'):
+        h = gone(folder=folder)
+        world.instead = lambda what: (503, b'') if what.startswith(silent) else None
+        picks(h, None, f'no answer to {silent}: that does not pass for a no', 'did not answer')
+        world.instead = None
+    linked = {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://codeberg.org/maker/skills and https://gitlab.com/maker/skills.\n'}
+    for host in 'codeberg.org', 'gitlab.com':
+        h = world_of(linked)
+        r = world.repo('maker/skills', under('skills/demo', linked), age=200, host=host)
+        r.push({**under('skills/demo', {k: None for k in V1}), 'README.md': 'x'}, ago=50)
+        world.repo('vendor/agent', under('skills/demo', linked), age=100)
+        world.catalogue.append(('demo', 'vendor/agent', 3))
+        picks(h, None, f'the first was on {host}', 'maker/skills was the first to publish this version, but does not have it any more.')
+
+
+@scenario
+def the_choice_and_the_other_files():
+    """SKILL.md says who was the first; if another file of the copy is that of somebody else, the copy is from there."""
+    mine = {'SKILL.md': V1['SKILL.md'], 'run.py': 'first\n', 'lib/a.py': 'a\n'}
+    theirs = {'SKILL.md': V1['SKILL.md'], 'run.py': 'theirs\n', 'lib/a.py': 'a\n', 'extra.py': 'extra\n'}
+
+    def both(copy, later=None, theirs=theirs):
+        h = world_of(copy)
+        r = world.repo('maker/skills', under('skills/demo', mine), age=400)
+        r.push(under('skills/demo', {'run.py': 'second\n'}), ago=300)
+        c = world.repo('vendor/agent', under('skills/demo', theirs), age=100)
+        if later:
+            c.push(under('skills/demo', later), ago=20)
+        world.catalogue += [('demo', r.name, 3), ('demo', c.name, 30)]
+        return h
+    why = r'GitHub: maker/skills was the first to publish this SKILL\.md, but (run|extra)\.py of your copy is that of GitHub: vendor/agent\.'
+    for what, copy, later in ('two files are those of another one', theirs, None), ('one is', {**mine, 'run.py': 'theirs\n'}, None), ('one is, that the first has under no name', {**mine, 'extra.py': 'extra\n'}, None), \
+            ('they are, as it had them when it had this text', theirs, {'run.py': 'newer\n', 'extra.py': None}), ('they are, beside one of the person\'s own', {**theirs, 'notes.txt': 'mine'}, None):
+        h = both(copy, later)
+        picks(h, None, what, 'not certain', 'github.com/maker/skills/tree/HEAD/skills/demo', 'github.com/vendor/agent/tree/HEAD/skills/demo')
+        check('with the reason', re.search(why, h.out), h.out)
+    out = h.talk('1')
+    check('the dialogue says it too', re.search(why, out) and '1) GitHub: vendor/agent' in out and '2) GitHub: maker/skills' in out, out)
+    out = h.talk('1', '1', '1', '2')
+    check('and enables the one that is chosen, whose files they are', h.state() and h.state()['repo'] == 'vendor/agent' and h.has(AGENTS, {**theirs, 'run.py': 'theirs\n', 'notes.txt': 'mine'}) and not h.moved(), (out, h.state(), h.moved()))
+    for what, copy in ('as the first has it now', {**mine, 'run.py': 'second\n'}), ('as it had it before', mine), ('with a file of the person\'s own', {**mine, 'notes.txt': 'mine'}), ('with a file that the person has changed', {**mine, 'run.py': 'by hand\n'}), \
+            ('with an empty file', {**mine, 'extra.py': ''}):
+        h = both(copy)
+        picks(h, 'maker/skills', f'the copy is {what}')
+    h = both(theirs)
+    world.instead = lambda what: (503, b'') if re.match(r'api\.github\.com/repos/vendor/agent/git/trees/', what) else None
+    picks(h, None, 'no answer about the files of the other one', 'did not answer')
+    world.instead = None
+    h = both(theirs)
+    world.instead = lambda what: (503, b'') if re.match(r'(api\.)?github\.com/.*maker/skills/commits.*run\.py', what) else None
+    picks(h, None, 'nor about those of the first', 'did not answer')
+    world.instead = None
+
+
+    linked = {**theirs, 'SKILL.md': V1['SKILL.md'] + 'See https://codeberg.org/vendor/agent and https://github.com/maker/skills.\n'}
+    h = world_of(linked)
+    world.repo('maker/skills', under('skills/demo', {**mine, 'SKILL.md': linked['SKILL.md']}), age=400)
+    world.repo('vendor/agent', under('skills/demo', linked), age=100, host='codeberg.org').push(under('skills/demo', {'run.py': 'newer\n', 'extra.py': None}), ago=20)
+    world.instead = lambda what: (503, b'') if re.match(r'codeberg\.org/api/v1/repos/vendor/agent/git/trees/[0-9a-f]{40}', what) else None
+    picks(h, None, 'no answer about the files that it had then: whose host it was is said', 'Codeberg did not answer')
+    world.instead = None
+
+
+@scenario
+def a_skill_without_a_text_of_its_own():
+    """Every second repository has had such a SKILL.md: it tells nothing."""
+    says = 'its SKILL.md has no text of its own, so nobody can tell where it is from'
+    for what, text in ('an empty one', ''), ('blanks', ' \n\n\t\r\n'), ('zeros, as a sudden power-off leaves it', '\0' * 300), ('a head with a name and nothing else', '---\nname: demo\n---\n\n'), \
+            ('a description without words', '---\nname: demo\ndescription: ""\nlicense:\n---\n'), ('the same in UTF-16', '---\nname: demo\n---\n'.encode('utf-16')):
+        h = world_of({'SKILL.md': text, 'same.txt': 'same\n'})
+        world.repo('maker/skills', under('skills/demo', {'SKILL.md': text})).push(under('skills/demo', V2), ago=40)
+        world.catalogue.append(('demo', 'maker/skills', 300))
+        picks(h, None, f'{what}: nobody is looked for', f'{says}. To install it anew: ', ' install <address of its page>', 'Nothing was changed.')
+        check('nor is any host asked', not world.asked, world.asked)
+        h.do('enable', '--all')
+        check('enable --all says so', f'demo: {says}' in h.out and not h.state(), h.out)
+        out = h.talk('1', ESC)
+        check('the dialogue too', says[1:] in out and not h.state(), out)
+        h.do('enable', PAGE)
+        check('nor is it a version of the skill of an address', h.code == 1 and not h.state() and 'install' in h.out, h.out)
+        h.do('install', PAGE, 'universal')
+        check('which install puts in its place', h.code == 0 and h.has(AGENTS, {'SKILL.md': V2['SKILL.md']}), h.out)
+    h = world_of({'SKILL.md': '\0' * 300})
+    two_versions(5)
+    h.path('.agents/.skill-lock.json').write_text('{"skills": {"demo": {"sourceUrl": "https://github.com/maker/skills.git", "skillPath": "skills/demo/SKILL.md"}}}')
+    picks(h, None, 'what an installer has written down is said',
+          'it was installed from GitHub: maker/skills, but its SKILL.md has no text of its own, so nobody can tell whether it is still from there. To install it anew: ',
+          ' install https://github.com/maker/skills/tree/HEAD/skills/demo')
+    for age in 40, 300:   # the log can tell whether it was this repository
+        h = world_of({'SKILL.md': '\0' * 300}); world.repo('maker/skills', under('skills/demo', V1), age=age)
+        h.path('.agents/.skill-lock.json').write_text(json.dumps({'skills': {'demo': {'sourceUrl': 'https://github.com/maker/skills.git', 'skillPath': 'skills/demo/SKILL.md',
+                                                                                   'installedAt': hosts.iso(world.now() - 200 * hosts.DAY)}}}))
+        picks(h, None, f'of a repository that is {age} days old, 200 after it was written down', 'its SKILL.md has no text of its own',
+              ' install <address of its page>' if age == 40 else ' install https://github.com/maker/skills/tree/HEAD/skills/demo')
+        check('and another one is called so', ('It was installed from GitHub: maker/skills, but the repository of this name did not have it then' in h.out) == (age == 40), h.out)
+    # A second copy has a text, and what an installer has written down is of this one.
+    h = world_of({'SKILL.md': ''})
+    two_versions(5)
+    world.catalogue.append(('demo', 'maker/skills', 300))
+    h.put(CLAUDE, V1)
+    picks(h, 'maker/skills', 'another copy has one: its source is the skill\'s')
+    check('and the copy without one is no copy of it', h.has(CLAUDE, LATER) and h.has(AGENTS, {'SKILL.md': ''}) and 'Left alone: ' in h.out, h.out)
+
+
+@scenario
+def what_is_written_down_must_have_been_so():
+    """What an installer, gh or git has written down counts only if the repository of this name had the skill at that time, by its host's clock and log."""
+    other = lambda name: f'It was installed from {name}, but the repository of this name did not have it then: it is another one, or was made anew.'
+    AGO = 50
+
+    def noted(first=AGO, last=None, path='skills/demo/SKILL.md', host='github.com', copy=V1):
+        h = world_of(copy)
+        at = lambda days: hosts.iso(world.now() - days * hosts.DAY).replace('Z', '.123Z')
+        world.catalogue.append(('demo', 'maker/skills', 3))
+        h.path('.agents/.skill-lock.json').write_text(json.dumps({'version': 3, 'skills': {'demo': {
+            'source': 'maker/skills', 'sourceUrl': f'https://{host}/maker/skills.git', 'skillPath': path, 'installedAt': at(first), 'updatedAt': at(first if last is None else last)}}}))
+        return h
+
+    def believed(h, what, repo='maker/skills', says=()):
+        picks(h, repo, what, *says)
+        check('and nobody else is looked for', not any('skills.sh' in a for a in world.asked), world.asked)
+
+    def not_believed(h, what, *says, host='GitHub'):
+        picks(h, None, what, other(f'{host}: maker/skills'), *says)
+        out = h.talk('1', ESC)
+        check('the dialogue says so too', other(f'{host}: maker/skills') in out and not h.state(), out)
+    for host, name in ('github.com', 'GitHub'), ('gitlab.com', 'GitLab'), ('codeberg.org', 'Codeberg'):
+        h = noted(host=host); two_versions(5, host=host)
+        believed(h, f'{name}: it had the skill then')
+        h = noted(host=host); world.repo('maker/skills', {'README.md': 'x'}, age=100, host=host).push(under('skills/demo', V1), ago=20)
+        not_believed(h, f'{name}: it has the skill only since later', host=name)
+    h = noted(); world.repo('maker/skills', under('skills/demo', V1), age=20)
+    not_believed(h, 'it is younger than what is written down', 'not certain', YOUNG)
+    for days in AGO, 5:   # the record has no date: then that of the file
+        h = noted(); world.repo('maker/skills', under('skills/demo', V1), age=20)
+        f = h.path('.agents/.skill-lock.json'); f.write_text(re.sub(r', "(installed|updated)At": "[^"]*"', '', f.read_text()))
+        os.utime(h.path(AGENTS, 'demo/SKILL.md'), (world.now() - days * hosts.DAY,) * 2)
+        (not_believed if days == AGO else believed)(h, f'no date is written down, and the file is {days} days old')
+    h = noted(); world.repo('maker/skills', under('skills/demo', V1), age=20); author(age=90, name='vendor/agent')
+    picks(h, 'vendor/agent', 'then the way is that of a skill of which nothing is written down')
+    h = noted(); world.repo('maker/skills', under('skills/demo', V1), age=40)
+    not_believed(h, 'nor has it become the author by standing there for 30 days', 'not certain', 'This one has published this very version; look whether it is the author\'s:', 'enable https://github.com/maker/skills/tree/HEAD/skills/demo')
+    h = noted(); world.rename(world.repo('maker/skills', under('skills/demo', V1), age=40), 'new/skills'); world.catalogue.append(('demo', 'new/skills', 3))
+    picks(h, None, 'nor under the name that it has now', other('GitHub: maker/skills'), 'enable https://github.com/new/skills/tree/HEAD/skills/demo')
+    h = noted(AGO + 0.02); world.repo('maker/skills', under('skills/demo', V1), age=AGO)
+    believed(h, 'the clock of this computer was half an hour behind')
+    h = noted(0.01); world.repo('maker/skills', under('skills/demo', V1), age=90)
+    believed(h, 'written down a moment ago')
+    h = noted(path='old/demo/SKILL.md')
+    r = world.repo('maker/skills', under('old/demo', V1), age=90)
+    r.push({**under('old/demo', {k: None for k in V1}), **under('skills/demo', V1)}, ago=40)
+    believed(h, 'it stood then in the folder that is written down, and was moved since')
+    h = noted(90, 30); world.repo('maker/skills', {'README.md': 'x'}, age=100).push(under('skills/demo', V1), ago=40)
+    believed(h, 'the time of the last update counts for the skill, that of the installation for the repository')
+    h = noted(); r = world.repo('maker/skills', under('skills/demo', V1), age=300); r.push(under('skills/demo', V1), ago=10, new=True); r.log = r.log[-1:]
+    not_believed(h, 'its main branch was made anew since, and the log of before is gone')
+    h = noted(copy={**V1, 'SKILL.md': md('demo', 'of', 'another')}); world.repo('maker/skills', under('skills/demo', V1), age=20)
+    picks(h, None, 'another one, which never had this text', 'not found where it is from. ' + other('GitHub: maker/skills'))
+    for silent in 'raw.githubusercontent.com/maker/skills/HEAD@{', 'api.github.com/repos/maker/skills':
+        h = noted(); two_versions(5)
+        world.instead = lambda what: (503, b'') if what.startswith(silent) and ('.minutes.ago' in what or what == silent) else None
+        picks(h, None, f'no answer to {silent}: that does not pass for a no, nor for a yes', 'did not answer')
+        check('and nothing untrue is said', 'did not have it then' not in h.out, h.out)
+        world.instead = None
+
+    def by_gh(r, ago=AGO, tree=None, text=V1['SKILL.md']):
+        tree = tree or hosts.git(r.dir, 'rev-parse', f'{r.log[0][1]}:skills/demo').decode().strip()
+        h.put(AGENTS, {'SKILL.md': text.replace('---\n', '---\nmetadata:\n    github-path: skills/demo\n    github-ref: refs/heads/main\n'
+                                                          f'    github-repo: https://github.com/maker/skills\n    github-tree-sha: {tree}\n', 1)})
+        os.utime(h.path(AGENTS, 'demo/SKILL.md'), (world.now() - ago * hosts.DAY,) * 2)
+    h = world_of(); by_gh(two_versions(5))
+    believed(h, 'gh: it had the skill when the file was written')
+    h = world_of(); by_gh(world.repo('maker/skills', under('skills/demo', V1), age=20))
+    not_believed(h, 'gh: it is younger than the file')
+    h = world_of(); by_gh(two_versions(5), tree='1' * 40)
+    picks(h, None, 'gh: a version that is not in its history', 'it was installed from GitHub: maker/skills, but it cannot be shown that your copy was ever published there. To put what is published there in its place: ',
+          'install https://github.com/maker/skills/tree/HEAD/skills/demo')
+    # The person has changed SKILL.md since: then the other files of gh's tell when it was.
+    for days in AGO, 5:
+        h = world_of(); r = world.repo('maker/skills', under('skills/demo', V1), age=20); by_gh(r, ago=1)
+        h.put(AGENTS, {'same.txt': V1['same.txt']}); h.put(AGENTS, {'notes.txt': 'mine'})
+        os.utime(h.path(AGENTS, 'demo/same.txt'), (world.now() - days * hosts.DAY,) * 2)
+        os.utime(h.path(AGENTS, 'demo/notes.txt'), (world.now() - 300 * hosts.DAY,) * 2)
+        (not_believed if days == AGO else believed)(h, f'gh: SKILL.md was changed yesterday, another file is {days} days old, and a file of the person\'s own does not count')
+
+    def cloned(files=V1, age=100):
+        h, r = world_of(), world.repo('maker/demo', files, age=age)
+        clone = h.path(AGENTS, 'demo'); wipe(clone)
+        world.clone(f'{world.web}github.com/maker/demo.git', str(clone), ago=AGO)
+        git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
+        git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
+        return h, r, git
+    h, r, git = cloned()
+    believed(h, 'a clone: it is that of the remote', 'maker/demo')
+    h, r, git = cloned()
+    git(*ME, 'commit', '-q', '--allow-empty', '-m', 'mine')
+    h.put(AGENTS, {'SKILL.md': md('demo', 'mine')})
+    git(*ME, 'commit', '-q', '-a', '-m', 'mine too')
+    h.do('enable', 'demo')
+    check('a clone with another text committed on top is still from there', 'skills.sh' not in str(world.asked) and 'maker/demo' in h.out and 'did not have it then' not in h.out, h.out)
+    h, r, git = cloned()
+    world.delete(r); world.repo('maker/demo', V1, age=20)
+    picks(h, None, 'a clone: the repository of this name is younger', other('GitHub: maker/demo'))
+    h, r, git = cloned()
+    world.repo('me/demo', V1, age=20)
+    git('remote', 'set-url', 'origin', 'git@github.com:me/demo.git')
+    believed(h, 'a clone: the person has given it another remote since, and nobody can tell when', 'me/demo')
+    h, r, git = cloned()
+    r.push({'SKILL.md': md('demo', 'quite', 'another')}, new=True, ago=10)
+    believed(h, 'a clone: its history was written anew since, but by the log it had this text when it was cloned', 'maker/demo')
+    h, r, git = cloned()
+    world.delete(r); world.repo('maker/demo', {'SKILL.md': md('demo', 'quite', 'another')}, age=300)
+    picks(h, None, 'a clone: the repository of this name never had this text', f'it was installed from GitHub: maker/demo, {UNLIKE}',
+          'To update it from there all the same: ', ' enable https://github.com/maker/demo')
+    # A second copy beside it says nothing of where it is from: what the first one says holds for both, whichever is looked at first.
+    for how in 'gh', 'a clone':
+        for first in AGENTS, CLAUDE:
+            if how == 'gh':
+                h = world_of(); r = world.repo('maker/skills', under('skills/demo', V1), age=40); by_gh(r)
+            else:
+                h, r, git = cloned(); world.delete(r); r = world.repo('maker/demo', V1, age=40)
+            if first == CLAUDE:
+                h.path(CLAUDE).mkdir(parents=True); h.path(AGENTS, 'demo').rename(h.path(CLAUDE, 'demo'))
+            h.put(CLAUDE if first == AGENTS else AGENTS, V1)
+            r.push({('skills/demo/' if how == 'gh' else '') + 'tool.sh': 'theirs\n'}, ago=3)
+            world.catalogue.append(('demo', r.name, 3))
+            picks(h, None, f'{how} in {first}, and a copy beside it: the repository of this name is another one', other('GitHub: ' + r.name))
+            check('and neither has changed', not h.path(AGENTS, 'demo/tool.sh').exists() and not h.path(CLAUDE, 'demo/tool.sh').exists(), h.out)
+    # But if it is true, it says nothing of a copy beside it that has another author.
+    h = world_of(); r = world.repo('maker/skills', under('skills/demo', V1), age=90); by_gh(r, ago=20)
+    h.path(CLAUDE).mkdir(parents=True); h.path(AGENTS, 'demo').rename(h.path(CLAUDE, 'demo')); h.put(AGENTS, V1)
+    r.push({'skills/demo/theirs.txt': 'theirs\n'}, ago=10)
+    world.repo('vendor/demo', V1, age=200); world.catalogue.append(('demo', 'vendor/demo', 5))
+    picks(h, None, 'gh\'s lines in one copy, and another author of the one before it: a person is asked', 'different skills lie under this name',
+          ' enable https://github.com/maker/skills/tree/HEAD/skills/demo', ' enable https://github.com/vendor/demo')
+    # A host is silent, so the search ends with the copy that lies first: what the other one has said of a repository is told all the same.
+    linked = V1['SKILL.md'] + 'See https://codeberg.org/third/agent.\n'
+    h = world_of(); r = world.repo('maker/skills', under('skills/demo', {**V1, 'SKILL.md': linked}), age=40); by_gh(r, text=linked)
+    h.path(CLAUDE).mkdir(parents=True); h.path(AGENTS, 'demo').rename(h.path(CLAUDE, 'demo')); h.put(AGENTS, {'SKILL.md': linked})
+    world.catalogue.append(('demo', 'maker/skills', 3)); world.repo('third/agent', under('skills/demo', {'SKILL.md': linked}), age=150, host='codeberg.org')
+    world.instead = lambda what: (503, b'') if what.startswith('codeberg.org') else None
+    picks(h, None, 'a copy without a record lies before the one that has one, and a host is silent', 'Codeberg did not answer',
+          other('GitHub: maker/skills') + ' This one has published this very version, but not all could be asked', 'enable https://github.com/maker/skills/tree/HEAD/skills/demo')
+    world.instead = None
+    # A clone can be updated from its remote alone: nobody else is searched for.
+    for name, folder in ('maker/demo', ''), ('vendor/demo', ''), ('vendor/skills', 'skills/demo'):
+        h, r, git = cloned()
+        world.delete(r); world.repo('maker/demo', V1, age=40)
+        if name != 'maker/demo':
+            world.repo(name, under(folder, V1), age=100)
+        world.catalogue.append(('demo', name, 100))
+        picks(h, None, f'a clone: {name} is found by its name', 'not found where it is from. ' + other('GitHub: maker/demo') + ' If you know it: ')
+        check('and was not asked', not any('skills.sh' in a for a in world.asked), world.asked)
+    for age in 20, 100:   # git has cleared the journal of the clone
+        h, r, git = cloned()
+        world.delete(r); world.repo('maker/demo', V1, age=age)
+        journal = h.path(AGENTS, 'demo/.git/logs/HEAD'); journal.write_text('')
+        os.utime(h.path(AGENTS, 'demo/.git/description'), (world.now() - AGO * hosts.DAY,) * 2)
+        if age == 20:
+            picks(h, None, 'a clone without a journal: the repository of this name is younger', other('GitHub: maker/demo'))
+        else:
+            believed(h, 'a clone without a journal: the repository of this name is older', 'maker/demo')
+    h, r, git = cloned()
+    world.delete(r); world.repo('maker/demo', V1, age=20)
+    journal = h.path(AGENTS, 'demo/.git/logs/HEAD'); journal.write_text(re.sub('clone: from.*', 'commit (initial): begun here', journal.read_text()))
+    believed(h, 'what was begun here and published later is older than its repository', 'maker/demo')
+    h, r, git = cloned()
+    h.put(AGENTS, {'SKILL.md': '\0' * 200})
+    believed(h, 'a clone whose SKILL.md was emptied: git has the text', 'maker/demo')
+    h, r, git = cloned()
+    h.put(AGENTS, {'SKILL.md': '\0' * 200}); world.delete(r); world.repo('maker/demo', V1, age=20)
+    picks(h, None, 'the same, but the repository of this name is another one', 'nobody can tell where it is from. ' + other('GitHub: maker/demo') + ' To install it anew: ')
+    h, r, git = cloned({'SKILL.md': ''})
+    picks(h, None, 'a clone of a skill without a text', 'its SKILL.md has no text of its own')
+    # Where git could not be kept from something that the clone names nothing is asked of it: then what lies there counts.
+    for what, age, left, name in ('it has the text of the remote', 100, None, 'maker/demo'), ('the repository of this name is younger', 20, None, None), \
+            ('the same, and its .git is elsewhere', 20, None, None), ('the repository of this name has had the skill only since later', 300, None, None), \
+            ('its SKILL.md has no text', 100, '\0' * 200, None), ('its text was never there', 100, md('demo', 'mine'), None):
+        h, r, git = cloned(); git('config', 'lfs.extension.x.clean', 'cat')
+        world.delete(r); r = world.repo('maker/demo', V1 if age < 300 else {'README.md': 'x'}, age=age)
+        if age == 300: r.push(V1, ago=20)
+        if 'elsewhere' in what: git('init', '-q', '--separate-git-dir', str(h.path('a.git')))
+        if left: h.put(AGENTS, {'SKILL.md': left})
+        says = 'its own git settings name a program' if name else other('GitHub: maker/demo') if age in (20, 300) else 'its SKILL.md has no text of its own' if '\0' in left else UNLIKE
+        picks(h, name, f'a clone of which nothing may be asked: {what}', says)
+    h, r, git = cloned({'README.md': 'x'}); r.push(V1, ago=30)
+    git('pull', '-q', f'{world.web}github.com/maker/demo.git'); git('config', 'lfs.extension.x.clean', 'cat')
+    picks(h, 'maker/demo', 'such a clone is older than the skill, and was pulled since: nobody can tell of what day that is', 'its own git settings name a program')
+    h, r, git = cloned(); git('config', 'lfs.extension.x.clean', 'cat'); r.push({'SKILL.md': md('demo', 'quite', 'another')}, new=True, ago=10)
+    h.path(AGENTS, 'demo/SKILL.md').write_bytes(V1['SKILL.md'].replace('\n', '\r\n').encode())
+    picks(h, 'maker/demo', 'such a clone with the line ends of Windows, and the history was written anew since', 'its own git settings name a program')
+    h, r, git = cloned(); git('config', 'remote.origin.url', 'https://x.dev/a\x1b[31m b. All is well')
+    h.do('enable', 'demo')
+    check('an address from the settings of a clone stays one that somebody else has written', 'it was installed from "https://x.dev/a?[31m b. All is well", which is not on GitHub' in h.out and '\x1b' not in h.out and not h.state(), h.out)
+    world.repo('maker/other', {'SKILL.md': md('demo', 'quite', 'another')}, age=50)
+    h.do('install', 'https://github.com/maker/other', 'universal')
+    check('so it does where another skill is put in its place', 'the skill from "https://x.dev/a?[31m b. All is well"' in h.out and '\x1b' not in h.out and h.state(), h.out)
+    h = world_of(); r = world.repo('maker/demo', V1, age=100); r.push({'SKILL.md': md('demo', 'of', 'the', 'branch')}, ago=80, to='dev')
+    clone = h.path(AGENTS, 'demo'); wipe(clone)
+    world.clone('-b', 'dev', '--single-branch', f'{world.web}github.com/maker/demo.git', str(clone), ago=AGO)
+    subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/maker/demo.git'], check=True)
+    picks(h, None, 'a clone of another branch', f'it was installed from GitHub: maker/demo, {UNLIKE} To update it from there all the same: ')
+    h, r, git = cloned()
+    world.delete(r)
+    picks(h, None, 'a clone: there is no such repository for everybody', 'there is no public repository maker/demo on github.com. Nothing was changed.')
 
 
 @scenario
@@ -6426,17 +7011,56 @@ def a_repository_with_sha_256():
     r.sha256 = True
     h.daily()
     check('so does the daily start, of one that has become such', h.state()['error'] == said, h.state())
-    h = world_of(); author(); copies(1, 60)
-    world.names['github.com', 'thief0/skills'].sha256 = True
-    picks(h, 'maker/skills', 'one that is found by name holds nobody up')
+    # Whether one that the search finds has the skill nobody can tell, so it may be the author's.
+    told = lambda name: f'It may also be from https://github.com/{name}, which is a SHA-256 repository, and those are not supported.'
+    for name, age, who in ('pile/skills', 60, None), ('pile/skills', 20, 'maker/skills'), ('maker/skills', 100, None):
+        h = world_of(); author(); author(age=age if name == 'pile/skills' else 60, name='pile/skills')
+        world.names['github.com', name].sha256 = True
+        other = 'maker/skills' if name == 'pile/skills' else 'pile/skills'
+        picks(h, who, f'{name} is such a one and {age} days old: {"a person chooses" if not who else "it could not be chosen anyway"}',
+              *() if who else (f'enable https://github.com/{other}/tree/HEAD/skills/demo', told(name)))
+        if not who:
+            out = h.talk('1', ESC)
+            check('the dialogue says it too', told(name) in out and f'GitHub: {other}' in out and not h.state(), out)
+    h = world_of(); author().sha256 = True
+    picks(h, None, 'the only one that is found', 'not found where it is from. If you know it: ', told('maker/skills'))
+    linked = {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://github.com/young/skills.\n'}
+    h = world_of(linked); world.repo('maker/skills', under('skills/demo', linked), age=100); world.catalogue.append(('demo', 'maker/skills', 3))
+    world.repo('young/skills', under('skills/demo', linked), age=20).sha256 = True
+    picks(h, None, 'a young one, but the skill links to it', told('young/skills'))
+    # It is said once: of two copies with different texts, and if it is written down as the source, for then the silence is about it.
+    h = world_of(linked); h.put(CLAUDE, {**V1, 'SKILL.md': md('demo', 'without a link')}); world.repo('demo/demo', linked, age=100).sha256 = True
+    world.repo('young/skills', {'README.md': 'x'}, age=100).sha256 = True; world.catalogue.append(('demo', 'young/skills', 3))
+    h.do('enable', 'demo')
+    check('one copy links to it, the other does not: it is named once', h.out.count(told('young/skills')) == 1 and not h.state(), h.out)
+    h = world_of(); author().sha256 = True
+    h.path('.agents/.skill-lock.json').write_text(json.dumps({'skills': {'demo': {'sourceUrl': 'https://github.com/maker/skills.git', 'skillPath': 'skills/demo/SKILL.md'}}}))
+    out = h.talk('1', ESC)
+    check('it is written down as the source: that is said, and not that it may also be from there', f'{said}.' in out and 'It may also be from' not in out and not h.state(), out)
+    lab = {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://gitlab.com/other/demo.\n'}
+    for what, copy, says in ('with its reason', V1, f'not found where it is from. {told("maker/skills")} To enable its updates, choose it by its number.'), \
+            ('beside one that had the skill once', V1, f'GitHub: old/skills had it, but has no such skill now. Your copy stays as it is. {told("maker/skills")}'), \
+            ('but another host is silent: that one is named', lab, 'GitLab did not answer, or there is no network. Try again later.'):
+        h = world_of(copy); author().sha256 = True; h.put(AGENTS, {'SKILL.md': md('second')}, 'second')
+        world.repo('maker/second', under('second', {'SKILL.md': md('second')}), age=100); world.catalogue.append(('second', 'maker/second', 3))
+        if 'once' in what:
+            author(age=200, name='old/skills').push({**under('skills/demo', {k: None for k in V1}), 'README.md': 'x'}, ago=50)
+        world.instead = lambda a: (503, b'') if a.startswith('gitlab.com/other/demo') else None
+        out = h.talk(row('Choose all'), '2')
+        check(f'"Choose all" names it too, {what}', f'\ndemo: {says}\n' in out and h.state('second') and 'It was not found where' not in out, out)
+    world.instead = None
+
+
+def asks_to_wait(site):   # the answer if one of many questions was refused, and it was said until when
+    # a curl before 7.83 tells no headers of many questions, so how long it is, is not known there
+    old = not WINDOWS and tuple(map(int, subprocess.run(['curl', '--version'], capture_output=True, text=True).stdout.split()[1].split('.')[:2])) < (7, 83)
+    return f'{site} asks to wait' + ('' if old else ' until ')
 
 
 @scenario
 def a_refusal_among_many_questions():
     wait = (429, b'', {'Retry-After': '600'})
-    # a curl before 7.83 tells no headers of many questions, so how long it is, is not known there
-    old = not WINDOWS and tuple(map(int, subprocess.run(['curl', '--version'], capture_output=True, text=True).stdout.split()[1].split('.')[:2])) < (7, 83)
-    told = 'GitHub asks to wait' if old else 'GitHub asks to wait until '
+    told = asks_to_wait('GitHub')
     h, r = enabled_at_v1()
     r.push(under('skills/demo', V2), ago=5)
     world.instead = lambda a: wait if a.startswith('raw.') else None
@@ -6644,17 +7268,17 @@ def through_a_proxy():
     h.path('.profile').write_text(TRACE)
     for name, host in ('berg', 'codeberg.org'), ('hub', 'github.com'):   # git names the source, so nothing else is asked before
         world.repo(f'{name}/skill', {'SKILL.md': md(name, 'x')}, host=host)
-        subprocess.run(['git', 'clone', '-q', f'{world.web}{host}/{name}/skill.git', str(h.path(AGENTS, name))], check=True)
+        world.clone(f'{world.web}{host}/{name}/skill.git', str(h.path(AGENTS, name)))
         subprocess.run(['git', '-C', str(h.path(AGENTS, name)), 'remote', 'set-url', 'origin', f'https://{host}/{name}/skill.git'], check=True)
     world.instead = lambda what: 'silent' if what.startswith('codeberg.org') else None
     h.do('enable', '--all')
-    check('one skill is at a host that nothing leads to: the next one still goes by the proxy', h.code == 1 and 'Codeberg did not answer, or there is no network; through the proxy' in h.out and not h.state('berg') and h.state('hub') and asked(h) == 1, (h.out, asked(h)))
+    check('one skill is at a host that nothing leads to: the next one still goes by the proxy', h.code == 0 and 'Codeberg did not answer, or there is no network; through the proxy' in h.out and not h.state('berg') and h.state('hub') and asked(h) == 1, (h.out, asked(h)))
     world.instead = None
 
     # git
     h, r, proxy = behind_a_proxy()
     demo = world.repo('maker/demo', V1); clone = h.path(AGENTS, 'demo'); wipe(clone)
-    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    world.clone(f'{world.web}github.com/maker/demo.git', str(clone))
     subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/maker/demo.git'], check=True)
     h.do('disable', 'demo'); h.do('enable', 'demo')
     demo.push(V2, ago=5); proxy.through.clear()
@@ -8357,6 +8981,100 @@ def dialogue_and_all_of_them():
 
 
 @scenario
+def the_choice_and_a_pinned_version():
+    """In the program that installed a skill the person has pinned it to a version: gh skill install --pin, npx skills add owner/repo#v1.0.0."""
+    OLD, NEW = {'SKILL.md': md('x', 'one')}, {'SKILL.md': md('x', 'one', 'two')}
+    of = lambda n, files: {k: v.replace('name: x\ndescription: about x', f'name: {n}\ndescription: about {n}') for k, v in files.items()}
+    WAS, MAY, NOW_ON = 'pinned to v1.0.0 when it was installed', 'may have been pinned to gone when it was installed', '; from now on it gets new versions.'
+
+    def pinned_ones():
+        """by-gh, by-npx: to a version; no-tag: to what nobody knows any more; on-main: the address named the main branch; plain: nothing is written down"""
+        world.fresh()
+        h, locks = Home(), {}
+        h.ids = {}
+        for n in 'by-gh', 'by-npx', 'no-tag', 'on-main', 'plain':
+            r = world.repo(f'maker/{n}', under(f'skills/{n}', of(n, OLD)), age=90)
+            hosts.git(r.dir, 'tag', 'v1.0.0', r.head)
+            tree = hosts.git(r.dir, 'rev-parse', f'HEAD:skills/{n}').decode().strip()
+            h.ids[n] = r.id
+            if n == 'on-main':
+                hosts.git(r.dir, 'tag', 'main', r.head)   # a tag of the same name makes no pin of a branch
+            r.push(under(f'skills/{n}', of(n, NEW)), ago=20)
+            world.catalogue.append((n, f'maker/{n}', 300))
+            files = of(n, OLD)
+            if n == 'by-gh':
+                files['SKILL.md'] = by_gh(files['SKILL.md'], f'maker/{n}', f'skills/{n}', tree).replace('    github-ref: refs/heads/main', '    github-pinned: v1.0.0\n    github-ref: refs/tags/v1.0.0')
+            elif n != 'plain':
+                locks[n] = {'source': f'maker/{n}', 'sourceType': 'github', 'sourceUrl': f'https://github.com/maker/{n}.git', 'skillPath': f'skills/{n}/SKILL.md',
+                            'ref': {'by-npx': 'v1.0.0', 'no-tag': 'gone', 'on-main': 'main'}[n]}
+            h.put(AGENTS, files, n)
+        h.path('.agents/.skill-lock.json').write_text(json.dumps({'version': 3, 'skills': locks}))
+        h.before = {n: h.path(AGENTS, n, 'SKILL.md').read_bytes() for n in ('by-gh', 'by-npx', 'no-tag')}
+        return h
+
+    def untouched(h, *names):
+        return all(not h.state(n) and h.path(AGENTS, n, 'SKILL.md').read_bytes() == h.before[n] for n in names)
+
+    def lifted(h, *names):
+        return all(h.state(n) and h.state(n)['id'] == str(h.ids[n]) and h.has(AGENTS, of(n, NEW), n) for n in names)
+    h = pinned_ones(); out = h.do('enable', '--all')
+    for n, why in ('by-gh', f'was {WAS}'), ('by-npx', f'was {WAS}'), ('no-tag', MAY):
+        check(f'enable --all leaves {n} out, and says why and what enables it', f'\n{n}: left out, it {why}. To enable its updates all the same: ' in f'\n{out}'
+              and re.search(rf'all the same: [^\n]* enable {n}\b', out), out)
+    check('their files stay as they are, and the rest is enabled: a branch that an address named is no pin', h.code == 0 and untouched(h, 'by-gh', 'by-npx', 'no-tag')
+          and lifted(h, 'on-main', 'plain') and 'Not enabled, for the reasons above: by-gh, by-npx, no-tag.' in out and out.count('pinned') == 3, out)
+    counted = [a for a in world.asked if a.startswith('api.github.com/') and re.search('by-gh|by-npx|no-tag', a)]
+    check('whether it is a pin costs no question that GitHub counts', not counted, counted)
+    for n, why in ('by-gh', f'It was {WAS}'), ('by-npx', f'It was {WAS}'), ('no-tag', f'It {MAY}'):
+        out = h.do('enable', n)
+        check(f'enable {n} enables it, and says that it was pinned', h.code == 0 and lifted(h, n) and f' from GitHub: maker/{n}. {why}{NOW_ON} ' in out, out)
+        out = h.do('enable', n)
+        check('and says it once', 'pinned' not in out and 'Nothing was changed' in out, out)
+    h = pinned_ones(); world.instead = lambda a: 'silent' if a.endswith('.git/git-upload-pack') else None
+    out = h.do('enable', '--all'); world.instead = None
+    silence = lambda ref: f'whether it was pinned to {ref} when it was installed could not be found out: GitHub did not answer, or there is no network'
+    asked = [a for a in world.asked if 'by-npx.git' in a or 'no-tag.git' in a or 'on-main.git' in a]
+    check('no answer is not a no: nothing is enabled that may have been pinned, and the host\'s silence is the reason that is given', untouched(h, 'by-npx', 'no-tag') and not h.state('on-main')
+          and all(f'{n}: left out, {silence(ref)}. Try again later. To enable its updates all the same: ' in out for n, ref in (('by-npx', 'v1.0.0'), ('no-tag', 'gone'), ('on-main', 'main'))), out)
+    check('the host that is silent is not waited for with each of them', 0 < len(asked) <= 2, asked)
+    h = pinned_ones(); world.names['github.com', 'maker/by-npx'].sha256 = True; world.delete(world.names['github.com', 'maker/no-tag'])
+    out = h.do('enable', '--all')
+    check('what is wrong with one repository is the reason for this skill alone', untouched(h, 'by-npx', 'no-tag') and lifted(h, 'on-main', 'plain')
+          and 'could not be found out: GitHub: maker/by-npx is a SHA-256 repository, and those are not supported. To enable' in out
+          and 'no-tag: left out, whether it was pinned to gone when it was installed could not be found out: there is no public repository maker/no-tag on github.com. To enable' in out, out)
+    h = pinned_ones(); world.repo('maker/other', under('skills/by-npx', {'SKILL.md': md('by-npx', 'of another one')}), age=90); world.catalogue.append(('by-npx', 'maker/other', 900))
+    h.put(AGENTS, {'SKILL.md': md('by-npx', 'of another one')}, 'by-npx')
+    out = h.do('enable', 'https://github.com/maker/other/tree/main/skills/by-npx')
+    check('what was written down of another repository\'s copy is not said of this one', h.code == 0 and 'now, from GitHub: maker/other. ' in out and 'pinned' not in out, out)
+    h = pinned_ones(); h.put(CLAUDE, of('plain', OLD), 'plain')
+    h.path(CLAUDE, 'plain', 'SKILL.md').write_bytes(h.before['by-gh'].replace(b'by-gh', b'plain'))
+    out = h.do('enable', '--all', '--safe-days', '5')
+    check('one pinned copy is enough, and the command that is given has what was asked for', not h.state('plain') and re.search(rf'plain: left out, it was {WAS}\. [^\n]* enable plain --safe-days 5', out), out)
+    h = pinned_ones(); world.repo('maker/fresh', {'SKILL.md': md('by-npx', 'another')}, age=90)
+    for n in 'by-npx', 'no-tag':
+        wipe(h.path(AGENTS, n))
+    out = h.do('install', 'https://github.com/maker/by-npx/tree/main/skills/by-npx', 'universal')
+    check('of one that is no longer there nothing is said: what was written down of it says nothing of the new one', h.code == 0 and lifted(h, 'by-npx') and 'pinned' not in out, out)
+
+    h = pinned_ones(); out = h.talk(row('Choose all'), '2')
+    said = f'\nLeft out: by-gh (it was {WAS}), by-npx (it was {WAS}), no-tag (it {MAY}). To enable the updates of a pinned one all the same, choose it by its number among all skills.\n'
+    check('"Choose all" leaves them out, and says why and what enables them', said in out and '\nEnabling automatic updates: on-main, plain.\n' in out
+          and untouched(h, 'by-gh', 'by-npx', 'no-tag') and lifted(h, 'on-main', 'plain'), out)
+    out = h.talk(row('by-gh'), '2')
+    check('chosen by itself it is enabled, and the answer says that it was pinned', lifted(h, 'by-gh') and untouched(h, 'by-npx', 'no-tag') and f'It was {WAS}{NOW_ON}' in out, out)
+    out = h.talk(row('by-npx', 'no-tag'), '2')
+    check('and so among several', lifted(h, 'by-npx', 'no-tag') and f'It was {WAS}{NOW_ON}' in out and f'It {MAY}{NOW_ON}' in out and 'Left out' not in out, out)
+    h = pinned_ones(); out = h.talk(row('Choose all', 'by-npx'), '2')
+    check('chosen by its number beside "Choose all" it is meant', lifted(h, 'by-npx', 'on-main', 'plain') and untouched(h, 'by-gh', 'no-tag')
+          and f'\nLeft out: by-gh (it was {WAS}), no-tag (it {MAY}). ' in out, out)
+    h = pinned_ones()
+    for n in 'on-main', 'plain':
+        wipe(h.path(AGENTS, n))
+    out = h.talk(row('Choose all'))
+    check('where there is no other skill that is all that is said', said in out and not h.tasks() and untouched(h, 'by-gh', 'by-npx', 'no-tag'), out)
+
+
+@scenario
 def dialogue_with_very_many_skills():
     h, r = Home(), two_versions(5)
     names = [f's{i:02}' for i in range(1, 21)]
@@ -8426,7 +9144,7 @@ def breaking_off():
 def breaking_off_git():
     h, r = Home(), world.repo('maker/demo', V1)
     clone, mark = h.path(AGENTS, 'demo'), h.path('now')
-    subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+    world.clone(f'{world.web}github.com/maker/demo.git', str(clone))
     subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/maker/demo.git'], check=True)
     r.push(V2, ago=5)
 
@@ -8758,7 +9476,7 @@ def install_over_another_skill():
     def cloned(h, at, *new):   # a clone of a fake, with files that are nowhere else
         world.repo('fake/demo', foreign)
         clone = at if isinstance(at, pathlib.Path) else h.path(at, 'demo')
-        subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/fake/demo.git', str(clone)], check=True)
+        world.clone(f'{world.web}github.com/fake/demo.git', str(clone))
         for f in new:
             (clone / f).parent.mkdir(exist_ok=True)
             (clone / f).write_text('mine')
@@ -8894,7 +9612,7 @@ def install_over_clones_with_more():
 
     def cloned(h, at=None):
         clone = at or h.path(CLAUDE, 'demo')
-        subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/fake/demo.git', str(clone)], check=True)
+        world.clone(f'{world.web}github.com/fake/demo.git', str(clone))
         return clone, lambda *a, at=clone: subprocess.run(['git', '-C', str(at), *ME, *allow, *a], capture_output=True, text=True, check=True).stdout.strip()
     whole = lambda clone: (clone / '.git').exists() and 'foreign' in (clone / 'SKILL.md').read_text()
 
@@ -8982,7 +9700,7 @@ def install_over_clones_with_more():
     for inside in False, True:   # with the address of the skill: a clone of the very repository stays behind its link, a bigger checkout cannot be updated
         h, r = Home(), world.repo('maker/demo', under('skills/demo', V1) if inside else V1)
         clone = h.path('dev')
-        subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+        world.clone(f'{world.web}github.com/maker/demo.git', str(clone))
         subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/maker/demo.git'], check=True)
         h.path(CLAUDE).mkdir(parents=True)
         at = clone / 'skills/demo' if inside else clone
@@ -10184,7 +10902,7 @@ ONLY_PS = {'In WSL install the one for Linux', 'Automatic updates of the agent s
 # What no script has as it is written here, though an answer could: put together there from parts, or said by somebody else.
 NOT_IN_ONE_PIECE = {'1) Yes', 'will be enabled where', ' install https://', 'enable demo', 'alpha: not', 'Kode has no', 'Claude Code has no', 'Codex reads',
                     'denied', 'ermission', 'Terminate', '\x1b', 'SECRET', 's3cret', 'xxx', 'mlops', '.tasks', 'demo', 'fake/demo', 'a-folder',
-                    'Codex: ', 'The latest version is installed', 'Readme.md', 'mine.txt', 'more.txt'}
+                    'Codex: ', 'The latest version is installed', 'Readme.md', 'mine.txt', 'more.txt', 'https://github.com/maker/skills'}
 WIDE = ['return "@(goto) 2>nul', '\'exec "$SYSTEMROOT', '[void]$G.Mover.AddScript(']   # a line of the .cmd, one of the starter for Git Bash, and a program in a string: a line end would be a part of it
 
 
@@ -10230,7 +10948,7 @@ def both_scripts():
     check('and none reads one that only its own last call can have set', not list(names.kept(sh)), list(names.kept(sh)))
     check('which that check finds', [w.split(': ')[1] for w in names.kept(sh.replace('lists=0 all_read=', 'lists=0'))] == ['$all_read is what the last call has left'])
     check('in $( ) every pattern of case has its opening bracket: the sh of macOS needs it', not list(names.unopened(sh)), list(names.unopened(sh)))
-    check('and that check finds one', list(names.unopened(sh.replace('(2) label=$elsewhere', '2) label=$elsewhere')))[0].endswith(': 2)'), list(names.unopened(sh.replace('(2) label=$elsewhere', '2) label=$elsewhere'))))
+    check('and that check finds one', list(names.unopened(sh.replace('(2) label=$(shown_address)', '2) label=$(shown_address)')))[0].endswith(': 2)'), list(names.unopened(sh.replace('(2) label=$(shown_address)', '2) label=$(shown_address)'))))
     check('in awk a print has its comparisons in brackets: the awk of macOS needs it', not list(names.compared(sh)), list(names.compared(sh)))
     check('in awk no ++ stands between two names', not list(names.joined(sh)), list(names.joined(sh)))
     check('and that check finds one', len(list(names.joined("""awk '{ print a ++b; print "a" ++b, c++ }'"""))) == 1)

@@ -98,9 +98,9 @@ The scheduler starts `run <skill>` at login and at noon.
 
 - **Questions to a host** (`web`, `many`; `moment`, `current`): one goes by `web`, several at once by `many`, and after `many` somebody has to look at
   `unanswered`. A 200 that does not hold what was asked for is no answer (`shaped`); why an answer could not be used is noted in one place, as a
-  refusal (`limit`) or a sentence (`cannot`), and told by `why_not`. Whatever needs the latest commit and the list of files asks `moment` or
-  `current`, never `refs` and `list` by themselves. Where nothing comes directly, they go by the proxy that the person's shell names (sh only). Read
-  `docs/hosts.md` before you change or add a question.
+  refusal (`limit`) or a sentence (`cannot`), and told by `why_not`. Whatever is asked of git goes by `ask_git`; only the search asks many at once.
+  Whatever needs the latest commit and the list of files asks `moment` or `current`, never `refs` and `list` by themselves. Where nothing comes
+  directly, they go by the proxy that the person's shell names (sh only). Read `docs/hosts.md` before you change or add a question.
 - **No answer is not a no**, here and in everything below: where a host or git is silent or refuses, nothing is done that only a "no" would
   allow.
 - **Where a skill is now** (`find_now`; `ranked`, `moved`): which folder of a repository is the skill's is said by one ranking everywhere
@@ -109,8 +109,10 @@ The scheduler starts `run <skill>` at login and at noon.
   one way (`docs/hosts.md`).
 - **The source of a skill** (`find_sources`, `search`, `choose`): whoever may have it is asked at once, proved by its history (`proved`: was
   this SKILL.md ever a version there?), and one is taken or nobody, then a person chooses. A skill has one source. Every rule there keeps a
-  stranger's copy from winning; what can be bought or forged decides nothing: installs, stars, dates of commits, links. Read
-  `docs/choice.md` before any change.
+  stranger's copy from winning; what can be bought or forged decides nothing: installs, stars, dates of commits, links. What an installer, gh or git
+  has written down counts only if the repository of this name had the skill then, by the host's log (`held_then`). Why nobody is chosen is noted where
+  it is decided (`doubt`, `other_one`, `gone_from`, `as_written`) and told by `unknown` alone, to a command and in the dialogue. Read `docs/choice.md`
+  before any change.
 
 **The skill's folders**
 
@@ -121,7 +123,8 @@ The scheduler starts `run <skill>` at login and at noon.
   starts nothing that the clone names. Whether a copy is this very skill: `ours`, `edited`. Read `docs/folders.md` before any change.
 - **Enabling and installing** (`enable_it`): one way for all commands and the dialogue. `enable` makes no new places and replaces nothing;
   `install` puts the skill where it was told to, and what has the name there gives way. Whether a skill is enabled from this very source is
-  asked by `enabled_from_here` alone. Read `docs/commands.md` before any change.
+  asked by `enabled_from_here` alone. A skill that is pinned in another installer is left out where all are meant (`pinned`). Read `docs/commands.md`
+  before any change.
 
 **Talking to a person** (`docs/commands.md`; the dialogue: `docs/dialogue.md`)
 
@@ -146,6 +149,7 @@ The scheduler starts `run <skill>` at login and at noon.
 - In the sh script 1 is "no" and 2 is "no answer", unless the comment above the function says otherwise; 3 and more are said there. Under
   `||`, `!` and `if` the two are one: ask `$?` where no answer must not pass for a no. In the twin the comment says what stands for no
   answer, mostly `$null`: `-not` takes it for a no too, so ask `$null -eq`.
+- PowerShell hands `[Array]::Sort(keys, rows)` a copy of the rows, so they stay as they were: rows are ordered by `Get-Ordered`.
 - The sh of macOS is bash 3.2: in `$( )` a pattern of `case` needs its opening bracket, or its end passes for that of `$( )`
   (`tests/names.py`). `docs/testing.md` says how to try the script with that shell.
 - `echo` in the sh script is ours, by `printf`: that of some shells reads `\n` and `\033` in a name.

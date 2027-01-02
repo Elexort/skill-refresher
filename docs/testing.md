@@ -57,7 +57,8 @@ A push runs everything on GitHub on the three systems (`.github/workflows/test.y
 last commit says `[skip ci]`. macOS can be tried only there. The real hosts and the real scheduler are jobs of their own (`--only-real`): where GitHub's limit for the
 machine's address leaves something out, such a job fails, and `gh run rerun <run> --failed` gives it another machine. A job of its own, `defender`, tries `--only-real` on Windows Server and on a
 real Windows 11 with Windows Defender at its strictest: see "Guards". A job of its own, `old-curl`, runs the scenarios about the hosts with the curl of AlmaLinux 8,
-which is too old to ask several questions at once as we need it. The scenario `a_proxy_of_windows` runs only on GitHub, for it changes the
+which is too old to ask several questions at once as we need it. Its Python is 3.11: no backslash inside the braces of an f-string, and no quote of the
+kind that the string has. The scenario `a_proxy_of_windows` runs only on GitHub, for it changes the
 user's settings of Windows. For a public repository the runs are free. A macOS job that is
 cancelled after 15 minutes without a line of output has got no machine: `gh run rerun <run> --failed`.
 
@@ -172,7 +173,9 @@ where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said
 - The stand-in for the scheduler (`TASKS`, `STUBS` in `test.py`) keeps in `.tasks/` what it was told: the whole unit or plist, on Windows also the triggers, the settings and the user. What the real one makes of that, when it will start the task and whether
   it makes up for a missed start, `planned` in `real.py` asks it. Whoever changes the form of a task takes each line out once and sees both fail.
 - `as_a_mac`: on Linux the sh script takes the computer for a Mac, for what it does with launchd.
-- A clone of a stand-in's repository needs the address of the real host as its remote afterwards (`clone_on`), or its source is not known.
+- A clone of a stand-in's repository is made by `world.clone`, for its journal has to go by the clock of the hosts: a remote is believed only if the
+  repository of this name is not younger than that. The same for the time of a file that gh has written (`Home.put`). Afterwards it needs the address of
+  the real host as its remote (`clone_on`), or its source is not known.
 - Some of git's answers differ by system, so a scenario about clones must run on both: a file that is open in another program cannot be replaced on
   Windows, elsewhere one in a folder that may not be written to; git reports success in both cases.
 - `with another_disk() as far:` a folder on another disk (`/dev/shm`; on macOS a small image; on Windows at GitHub drive D:, elsewhere a path
