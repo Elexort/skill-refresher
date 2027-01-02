@@ -1831,7 +1831,7 @@ function Update-Folders {   # sets Unasked, if there was no answer about a new o
         $real = Get-RealPath $p.At
         if (-not $real -or $seen[$real] -or $seen["$(Get-RealPath ([IO.Path]::GetDirectoryName($p.At)))\$($X.Skill)"]) { continue }
         $was = @($X.dir | Where-Object { $_.Path -eq $real })[0]; $text = Test-File "$real\SKILL.md"
-        if (-not $text -and $was.Was -ne 'add' -and -not ($was -and (Get-Planned $real))) { continue }
+        if (-not $text -and $was.Was -ne 'add' -and -not ($was -and (Test-IsCopy $real))) { continue }
         $seen[$real] = 1
         if (Test-ByLink $real $p.Straight) { $other += @{ Was = 'link'; Path = $real }; continue }
         if ($was.Was -in $Agreed -or ($was.Was -eq 'add' -and $text)) { $was = $null }   # something else than what was agreed to
@@ -3741,8 +3741,11 @@ function Get-Outcome {   # what a person wants to know about a skill, in a line
     else { 'up to date' }
 }
 # Is a copy in the state still one? Somebody may have taken the skill away since the last check: the next one forgets it. Without a SKILL.md it is none,
-# unless an update was broken off there
-function Test-IsCopy($Folder) { (Test-File "$Folder\SKILL.md") -or (& { try { [bool](Get-Planned $Folder) } catch { $true } }) }
+# unless an update was broken off there: our list tells that, in a clone git does
+function Test-IsCopy($Folder) {
+    (Test-File "$Folder\SKILL.md") -or (& { try { [bool](Get-Planned $Folder) } catch { $true } }) -or
+        ((Test-Path -LiteralPath "$Folder\.git") -and (Test-Git) -and [bool]@(Get-BegunAt $Folder))
+}
 function Test-NoneLeft { $X.dir -and -not (Get-Unfinished) -and -not @($X.dir | Where-Object { Test-IsCopy $_.Path }) }
 function Get-WhatWaits {   # how it stands with the version that waits, be it of a skill or of the program itself
     if ($X.refused) { "the latest version cannot be installed: $($X.refused); waiting for the next one" }

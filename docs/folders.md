@@ -34,8 +34,9 @@ Above all else:
 - A clone, while git is missing: nobody can tell. One that is updated stays in the list; another is written down without a hash (`-`),
   so that it is asked about again and does not pass for another skill for good.
 - A folder without a SKILL.md of its own is not touched, for other skills may lie in it. One that is updated drops out of the list then, whatever else
-  is left there: somebody may have deleted the skill, or switched it off by renaming its SKILL.md. When that is there again, the next check finds the copy. An
-  empty SKILL.md is mended, and one that a broken-off update of ours has still to bring comes (`planned`, `add`).
+  is left there: somebody may have deleted the skill, or switched it off by renaming its SKILL.md. When that is there again, the next check finds the
+  copy, unless that SKILL.md was edited: without a record nobody knows it then (`ours`). An empty SKILL.md is mended, and one that a broken-off update
+  of ours has still to bring comes (`is_a_copy`, `add`).
 - Behind a link into a checkout (`by_link`) somebody develops skills. A skill's own link goes when `install` is to put the skill
   there (`leads_out`); if the whole folder of skills leads into a checkout, it is left alone then too.
 

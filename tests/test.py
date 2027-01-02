@@ -1838,14 +1838,58 @@ def a_skill_switched_off_by_another_name():
         check('and nothing had to give way', not h.moved(), h.moved())
         (at / 'SKILL.md').rename(at / 'SKILL.md.disabled')
         check(f'{what} switched off, then disabled: it is in no folder', 'It is in none of its folders any more.' in h.do('disable', 'demo') and (at / 'SKILL.md.disabled').exists(), h.out)
-    # An empty one is no name less: it is mended.
-    h = Home()
-    world.repo('maker/skills', under('skills/demo', V1))
-    h.put(AGENTS, V1)
-    h.do('enable', PAGE)
-    h.path(AGENTS, 'demo/SKILL.md').write_bytes(b'')
-    h.daily(.1)
-    check('an empty SKILL.md is mended', h.has(AGENTS, V1) and 'up to date;' in h.do('status'), h.out)
+
+    def on(*places):
+        h, r = Home(), world.repo('maker/skills', under('skills/demo', V1))
+        for p in places:
+            h.put(p, V1)
+        h.do('enable', PAGE)
+        return h, r, h.path(places[0], 'demo/SKILL.md')
+
+    # In one of two programs: the other goes on, and the one comes after it.
+    h, r, its = on(CLAUDE, AGENTS)
+    its.rename(f'{its}.disabled')
+    r.push(under('skills/demo', V2))
+    later(h)
+    check('switched off in one of two folders: the other is updated, that one is not', h.has(AGENTS, LATER) and h.has(CLAUDE, {**V1, 'SKILL.md': None}) and h.do('status').startswith('demo (Universal) ENABLED\n') and 'up to date;' in h.out, (h.out, h.state()))
+    pathlib.Path(f'{its}.disabled').rename(its)
+    h.daily()
+    check('and when it has its name again, that one too', h.has(CLAUDE, LATER) and h.do('status').startswith('demo (Universal, Claude Code) ENABLED\n') and not h.moved(), (h.out, h.state()))
+    # The state is lost meanwhile.
+    h, r, its = on(AGENTS)
+    its.rename(f'{its}.disabled')
+    h.daily()
+    r.push(under('skills/demo', V2))
+    later(h)
+    harmed(h.root / 'demo/state', 'empty')
+    h.daily()
+    check('switched off, and the state is lost: nothing comes', h.has(AGENTS, {**V1, 'SKILL.md': None}), (h.out, h.state()))
+    pathlib.Path(f'{its}.disabled').rename(its)
+    later(h)
+    check('and it is brought up to date afterwards', h.has(AGENTS, LATER) and 'up to date;' in h.do('status') and not h.moved(), (h.out, h.state()))
+    # `install` leaves it alone.
+    h, r, its = on(AGENTS)
+    its.rename(f'{its}.disabled')
+    h.do('install', PAGE, 'universal')
+    check('install does not put it there, and says why', h.code == 1 and h.has(AGENTS, {**V1, 'SKILL.md': None}) and 'has no SKILL.md: left alone' in h.out, h.out)
+    # An empty one has its name: it is mended.
+    for what in b'', b'\0' * 100:
+        h, r, its = on(AGENTS)
+        its.write_bytes(what)
+        h.daily(.1)
+        check(f'a SKILL.md of {len(what)} zeros is mended', h.has(AGENTS, V1) and 'up to date;' in h.do('status'), h.out)
+    # A clone in which git was killed between taking the old SKILL.md away and writing the new one.
+    h, r, clone, git = clone_on()
+    r.push(V2)
+    git('fetch', '-q', f'{world.web}github.com/maker/demo.git', r.head)
+    git('update-ref', f'refs/skill-refresher/{r.head}', r.head)
+    (clone / 'SKILL.md').unlink()
+    (clone / '.git/index.lock').write_text('')
+    h.daily(2.1)
+    check('killed just at the SKILL.md of a clone: the lock that git has left is named', 'index.lock' in h.do('status'), (h.out, h.state()))
+    (clone / '.git/index.lock').unlink()
+    h.daily()
+    check('and without it the clone becomes whole', fine(h, r, git), (h.out, git('status', '--porcelain')))
 
 
 @scenario

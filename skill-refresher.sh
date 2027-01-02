@@ -1717,7 +1717,7 @@ look() {   # sets unasked, if there was no answer about a new one: it is asked a
         read -r was with <<END
 $(record_of "$T/dir" "$real")
 END
-        [ -f "$t/SKILL.md" ] || [ "$was" = add ] || { [ -n "$was" ] && planned "$real"; } || continue
+        [ -f "$t/SKILL.md" ] || [ "$was" = add ] || { [ -n "$was" ] && is_a_copy "$real"; } || continue
         if by_link "$real" "$(straight "$d")/$skill"; then echo "link $real" >> "$T/other.new"; continue; fi
         ! is "$was" "$AGREED" && { [ "$was" != add ] || [ ! -f "$t/SKILL.md" ]; } || was=   # something else than what was agreed to
         [ -n "$was" ] || with=
@@ -2118,7 +2118,7 @@ what_lies() {
         FILENAME == ARGV[1] { h = $1; sub(/^[^ ]* /, ""); is[$0] = h; lies[++many] = $0; next }
         { f = $0; sub(/^[^ ]* [^ ]* /, "", f) }
         FILENAME == ARGV[2] { asked[$2, f] = (/^[+]/ ? "later" : "edit"); next }
-        pass == 1 { if (!/^-/ && $1 == v && !(f in has)) { name[++names] = f; has[f] } next }   # needed for each list, and they come in any order
+        pass == 1 { if ($1 == v && !(f in has)) { name[++names] = f; has[f] } next }   # needed for each list, and they come in any order
         {
             if (/^[+]/) later[$2, f]; else old[$2, f]
             if (/^-/ || (($1, f) in text)) next
@@ -3546,8 +3546,8 @@ outcome() {   # what a person wants to know about a skill, in a line
     else echo "up to date"; fi
 }
 # Is a copy in the state still one? Somebody may have taken the skill away since the last check: the next one forgets it. Without a SKILL.md it is none,
-# unless an update was broken off there
-is_a_copy() { [ -f "$1/SKILL.md" ] || planned "$1"; }
+# unless an update was broken off there: our list tells that, in a clone git does
+is_a_copy() { [ -f "$1/SKILL.md" ] || planned "$1" || { [ -e "$1/.git" ] && git_works && [ -n "$(begun_at "$1")" ]; }; }
 none_left() { [ -s "$T/dir" ] && ! unfinished && ! ok_ones | while IFS= read -r d; do ! is_a_copy "$d" || echo 1; done | any_line 1; }
 what_waits() {   # how it stands with the version that waits, be it of a skill or of the program itself
     if [ -n "$refused" ]; then echo "the latest version cannot be installed: $refused; waiting for the next one"
