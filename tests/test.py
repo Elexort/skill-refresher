@@ -9349,7 +9349,7 @@ def only_what_we_have_written_ourselves():
         check(f'and it is made whole, {how}', h.has(AGENTS, {**now, 'gone.txt': None, f'.{NAME}': None}) and 'up to date' in h.do('status') and not h.moved(), (h.out, h.moved(), h.state()))
 
     # Somebody had edited it, so it was moved away first. Then the start was killed, and at the next one another edited file cannot go.
-    for how in 'run', 'enable', 'disable':
+    for how in 'run', 'enable', 'disable', 'disable later', 'install', 'put back':
         h = on()
         h.do('enable', PAGE)
         broken_off(h, AGENTS, before, now, [])
@@ -9358,15 +9358,17 @@ def only_what_we_have_written_ourselves():
         h.away.mkdir(exist_ok=True)
         h.away.chmod(0o555)
         with open(mine) if WINDOWS else contextlib.nullcontext():   # open in another program
-            h.daily() if how == 'run' else h.do(how, 'demo')
-            said = h.out if how == 'disable' else h.do('status')
+            h.do(how, 'demo') if how in ('enable', 'disable') else h.daily()
+            said = h.out if how == 'disable' else h.do('disable', 'demo') if how == 'disable later' else h.do('status')
         h.away.chmod(0o755)
-        if how == 'disable':
+        if 'disable' in how:
             check('no SKILL.md, and the rest is hindered: disable says so', 'its SKILL.md is not there, so no program sees the skill' in said and said.endswith('are disabled. What is there of it is not whole.\n') and h.has(AGENTS, {'a.txt': 'mine'}), said)
             continue
         check(f'no SKILL.md, and the rest is hindered: the folder is not forgotten, {how}', 'not finished, it will be tried again by itself' in said and h.has(AGENTS, {'a.txt': 'mine', 'SKILL.md': None}), (h.out, said))
-        h.daily()
-        check('the next start brings all of it', h.has(AGENTS, {**now, 'gone.txt': None, f'.{NAME}': None}) and h.moved(AGENTS) == {'a.txt': 'mine'} and 'up to date' in h.do('status'), (h.out, h.moved()))
+        edited = {'SKILL.md': before['SKILL.md'] + 'mine\n'} if how == 'put back' else {}
+        h.put(AGENTS, edited)
+        h.do('install', PAGE, 'universal') if how == 'install' else h.daily()
+        check('the next start brings all of it', h.has(AGENTS, {**now, 'gone.txt': None, f'.{NAME}': None}) and h.moved(AGENTS) == {'a.txt': 'mine', **edited} and 'up to date' in h.do('status'), (h.out, h.moved()))
 
     h = on()
     h.do('enable', PAGE)

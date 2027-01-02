@@ -376,6 +376,9 @@ HOLDS="ok new all" AGREED="yes in out" TO_COME="add in" GIVING="in out"
 is() { case " $2 " in *" $1 "*) ;; *) return 1 ;; esac; }   # is WORD WORDS: one of them
 those() { W=$1 awk 'index(" " ENVIRON["W"] " ", " " $1 " ")' "$2"; }   # those WORDS FILE: the records with one of them
 unlooked() { case $with in '?'*) ;; *) return 1 ;; esac; }   # has nobody looked yet which version the folder of this record has?
+# had the folder of this record, where the skill is still to be put, the version that it names? Then an update of it was given up when its SKILL.md had been
+# moved away already. Else nothing of the skill has been there yet
+half_updated() { [ "$was" = add ] && case $with in ''|*[!0-9a-f]*) false ;; esac; }
 # is there a folder of which only the state of before tells the version? All that is known is still needed then
 some_unlooked() { grep -q '^[a-z]* ?[^ ]' "$T/dir"; }
 ok_ones() { sed -n 's/^ok - //p' "$T/dir"; }
@@ -1719,6 +1722,7 @@ $(record_of "$T/dir" "$real")
 END
         [ -f "$t/SKILL.md" ] || [ "$was" = add ] || { [ -n "$was" ] && is_a_copy "$real"; } || continue
         if by_link "$real" "$(straight "$d")/$skill"; then echo "link $real" >> "$T/other.new"; continue; fi
+        ! half_updated || [ ! -f "$t/SKILL.md" ] || was=new   # somebody has put it back
         ! is "$was" "$AGREED" && { [ "$was" != add ] || [ ! -f "$t/SKILL.md" ]; } || was=   # something else than what was agreed to
         [ -n "$was" ] || with=
         ours "$real"; case $? in
@@ -2050,7 +2054,7 @@ ready() {   # the same, with the same answers, without writing anything down. Wh
             out) continue ;;
             in) ! gives_way "$d" "$with" || plan "$T/nothing" "$1" - > "$T/plan.$list_no"; continue ;;
             ok) [ "$3" = all ] || continue; with=$version ;;
-            add) case $with in *[!0-9a-f]*) with=0 ;; esac ;;   # else it had that version, and an update of it was given up half way
+            add) half_updated || with=0 ;;
             yes) with=- ;;
         esac
         [ -e "$d/.git" ] || unlooked || plan "$d" "$1" "$with" "$was" > "$T/plan.$list_no"
@@ -2825,8 +2829,8 @@ go_on_all() {   # whatever was broken off comes to its end; no host is asked. Wh
                         [ "$incomplete" != none ] || came=
                         [ -z "$left_by" ] || echo "$d" >> "$T/mixed"
                         [ -z "$left_by" ] && [ "$incomplete" != some ] || [ -f "$d/SKILL.md" ] || was=add with=- came=
-                    else   # something is in the way, and the list is given up
-                        [ -z "$came" ] || [ -f "$d/SKILL.md" ] || planned "$d" || { was=add; echo "$d" >> "$T/mixed"; }; false
+                    else   # something is in the way, and the list is no more
+                        [ -z "$came" ] || [ -f "$d/SKILL.md" ] || planned "$d" || { [ "$was" != yes ] || with=-; was=add; }; false
                     fi
                 fi ;;
         esac || { came=; note "$(echo "$d" | whole): $why." >> "$T/stuck"; }
@@ -3377,7 +3381,7 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
     days=${want_days:-$days} head= touched=
     while read -r was with d <&4; do   # what is agreed to now takes the place of what was before, but which version a folder has is known already
         old_one=$(record_of "$T/dir" "$d")
-        case "$was $old_one" in *" ~"*) continue ;; "all ok "*) with=$version ;; "all new "*|"all all "*) with=${old_one#* } ;; esac
+        case "$was $old_one" in *" ~"*) continue ;; "all ok "*) with=$version ;; "all new "*|"all all "*|"add add "*) with=${old_one#* } ;; esac
         put_down "$T/dir" "$was" "$with" "$d"
     done 4< "$T/gives"
     [ -n "$id" ] && [ -n "$created" ] || about known || {
@@ -4627,6 +4631,7 @@ disable_it() {
     load "$S" leaving; was_known=$?
     [ -z "$quiet" ] || { go_on_all; tell_later; ! was_done "$1" || finished=1; all_told "$1"
         while IFS= read -r line; do say "$1: $line"; done < "$T/stuck"   # else somebody may be putting files there
+        while read -r was with d; do ! half_updated || [ -f "$d/SKILL.md" ] || echo "$d"; done < "$T/dir" >> "$T/mixed"
         while IFS= read -r d; do
             if [ -f "$d/SKILL.md" ]; then say "$1: an update was broken off in $(short "$d"), so some of its files may be of another version, or not there. To have all of one version, enable its updates once more, or install it anew."
             else say "$1: what was being done in $(short "$d") was broken off, and its SKILL.md is not there, so no program sees the skill. To have it there, look whether anything of yours is in that folder, delete it, and install the skill anew."; fi

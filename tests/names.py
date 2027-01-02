@@ -439,9 +439,9 @@ def hidden(text):
 def mixed(text):
     """An -and behind an -or at the same depth of brackets, in one command."""
     text = re.sub(r"(?m)@'\n[\s\S]*?^'@|'[^'\n]*'|(?:(?<=\s)|^)#.*", lambda m: blank(m[0]), text)
-    text = re.sub(r'"(?:[^"`$\n]|`.|\$(?!\())*"', lambda m: blank(m[0]), text)
+    text = re.sub(r'"(?:[^"`$\n]|`.|\$(?!\())*"', lambda m: blank(m[0]), text.lower())
     after_or = [False]
-    for m in re.finditer(r'[({\[]|[)}\]]|;|(?<!-and)(?<!-or)\s*\n|-x?or\b|-and\b', text):
+    for m in re.finditer(r'[({\[]|[)}\]]|;|(?<!-and)(?<!-or)(?<!`)(?<! )\s*\n|-x?or\b|-and\b', text):
         what = m[0].strip()
         if what in ('(', '{', '['):
             after_or.append(False)

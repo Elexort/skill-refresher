@@ -390,6 +390,9 @@ function Get-Unfinished { $X.dir | Where-Object { $_.Was -ne 'ok' } }
 # What is asked about a folder's word, each question with the words for which the answer is yes: does this very skill lie there, and is it updated?
 # has a person agreed that what lies there gives way? is the skill still to come there? does what lies there give way as a whole?
 $Holds = 'ok', 'new', 'all'; $Agreed = 'yes', 'in', 'out'; $ToCome = 'add', 'in'; $Giving = 'in', 'out'
+# had the folder of this record, where the skill is still to be put, the version that it names? Then an update of it was given up when its SKILL.md had been
+# moved away already. Else nothing of the skill has been there yet
+function Test-HalfUpdated($Record) { $Record.Was -eq 'add' -and $Record.With -match '^[0-9a-f]+$' }
 function Add-Had($Id, $List) {   # remembers these files as those of a version
     if ($Id -notin '-', '~-' -and @($X.had | Where-Object { $_.Version -eq $Id })) { return }
     $X.had += @($List | Where-Object { $_ } | ForEach-Object { @{ Version = "$Id"; Hash = $_.Hash; File = $_.File } })
@@ -1834,6 +1837,7 @@ function Update-Folders {   # sets Unasked, if there was no answer about a new o
         if (-not $text -and $was.Was -ne 'add' -and -not ($was -and (Test-IsCopy $real))) { continue }
         $seen[$real] = 1
         if (Test-ByLink $real $p.Straight) { $other += @{ Was = 'link'; Path = $real }; continue }
+        if ($text -and (Test-HalfUpdated $was)) { $was = New-Dir 'new' $was.With $real }   # somebody has put it back
         if ($was.Was -in $Agreed -or ($was.Was -eq 'add' -and $text)) { $was = $null }   # something else than what was agreed to
         $mine = Test-Ours $real $was
         if ($null -eq $mine) { $X.Unasked = $true; continue }
@@ -2188,10 +2192,7 @@ function Get-Ready($List, $Commit, $At, [switch]$New) {   # the same without wri
         if ($d.Was -eq 'out' -or ($New -and $d.Was -eq 'ok')) { continue }
         if ($d.Was -eq 'in') { if (-not (Test-GivesWay $d.Path $d.With)) { continue }; $d.Plan = Get-Plan "$($X.Folder)\nothing" $List '-' }
         else {
-            # add: if it had a version, an update of it was given up half way
-            $base = switch ($d.Was) {
-                'ok' { $X.version } 'yes' { '-' } 'add' { if ($d.With -match '^[0-9a-f]+$') { $d.With } else { '0' } } default { $d.With }
-            }
+            $base = switch ($d.Was) { 'ok' { $X.version } 'add' { if (Test-HalfUpdated $d) { $d.With } else { '0' } } 'yes' { '-' } default { $d.With } }
             if ((Test-Unlooked $d) -or (Test-Path -LiteralPath "$($d.Path)\.git")) { continue }
             $d.Plan = Get-Plan $d.Path $List $base $d.Was
         }
@@ -3010,12 +3011,12 @@ function Resume-All {   # whatever was broken off comes to its end; no host is a
             $former = Test-File "$($d.Path)\.$Name\plan"   # what version 0.8.1 or one before it has left is not gone on with, but begun anew
             $why = Complete-Broken $d.Path
             if ($G.Incomplete -eq 'none') { $come = $false }
-            # something is in the way, and the list is given up
+            # something is in the way, and the list is no more
             $undone = $why -and $come -and -not (Test-File "$($d.Path)\SKILL.md") -and -not $(try { Get-Planned $d.Path } catch { $true })
-            if (($former -and -not $why) -or $undone) { $G.Mixed += $d.Path }
+            if ($former -and -not $why) { $G.Mixed += $d.Path }
             # Without its SKILL.md it would pass for one whose owner has deleted the skill: it is still to be put there.
             if ($undone -or (-not $why -and ($former -or $G.Incomplete -eq 'some') -and -not (Test-File "$($d.Path)\SKILL.md"))) {
-                $d.Was = 'add'; if (-not $undone) { $d.With = '-' }; $come = $false
+                if (-not $undone -or $d.Was -eq 'yes') { $d.With = '-' }; $d.Was = 'add'; $come = $false
             }
         }
         # What a person changes there from now on is an edit of this version. If the state was lost nobody knows which it is.
@@ -3624,7 +3625,8 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         if ("$($G.Days)") { $X.days = $G.Days }
         foreach ($one in $G.Gives) {   # what is agreed to now takes the place of what was before, but which version a folder has is known already
             $old = @($X.dir | Where-Object { $_.Path -eq $one.Path })[0]; if ("$($old.With)".StartsWith('~')) { continue }
-            $with = if ($one.Was -ne 'all' -or $old.Was -notin $Holds) { $one.With } elseif ($old.Was -eq 'ok') { $X.version } else { $old.With }
+            $with = if ($one.Was -eq 'add' -and $old.Was -eq 'add') { $old.With }
+                elseif ($one.Was -ne 'all' -or $old.Was -notin $Holds) { $one.With } elseif ($old.Was -eq 'ok') { $X.version } else { $old.With }
             $X.dir = Set-Dir $X.dir (New-Dir $one.Was $with $one.Path)
         }
         if (-not ($X.id -and $X.Created) -and -not (Get-About -Known)) {
@@ -4830,6 +4832,7 @@ function Disable-Skill($Skill, [switch]$Begun) {
         if ($quiet) {   # else somebody may be putting files there
             $lines = @(Resume-All); Add-ToldThen; $G.Finished = Test-WasDone $Skill; Set-AllTold $Skill
             foreach ($line in $lines) { Write-Out "$($Skill): $line" }
+            $G.Mixed += @($X.dir | Where-Object { (Test-HalfUpdated $_) -and -not (Test-File "$($_.Path)\SKILL.md") } | ForEach-Object { $_.Path })
             foreach ($d in $G.Mixed) {
                 if (-not (Test-File "$d\SKILL.md")) {
                     Write-Out "$($Skill): what was being done in $(Get-Short $d) was broken off, and its SKILL.md is not there, so no program sees the skill. To have it there, look whether anything of yours is in that folder, delete it, and install the skill anew."
