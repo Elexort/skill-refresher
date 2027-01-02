@@ -5,7 +5,8 @@ has left there. Of a one-letter name that is always so, for a result goes from o
 so where the function has set it itself before the call, unless the other one is there to set it: those places stand in NAMES. rewritten does the same
 for the files of $T, by which the functions hand lists to each other, and FILES has the meant places. A new place is a fault of that kind until somebody
 has looked: then the name gets another one, or the place a line in the list. A rough reading of the text, enough for the manner this script is written
-in; it does not see a name that is set anew only sometimes, nor that the parts of a pipe are processes of their own.
+in; it does not see a name that is set anew only sometimes, nor that the parts of a pipe are processes of their own, nor a file whose name is a value:
+load writes the lists of a state, dir and had among them, as "$T/$k".
 
 In PowerShell whatever a function calls sees the function's own variables before those of the script, whatever the case of the letters. hidden finds
 every function that has a parameter or sets a variable with the name of a constant, or of what the start of the script sets for the functions. It
