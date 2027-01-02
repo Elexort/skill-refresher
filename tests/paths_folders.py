@@ -115,7 +115,7 @@ def killing():
             t = re.sub(r'\[IO\.Directory\]::(CreateDirectory|Delete|Move)\(', r'[SrFolder]::\1(', t)
             t = re.sub(r'(\$(?:i|folder))\.Delete\(\)', r'[SrStep]::Go(\1.FullName); \1.Delete()', t)
             return t.replace('(Get-Item -LiteralPath $Path -Force).Delete()', '[SrStep]::Go($Path); (Get-Item -LiteralPath $Path -Force).Delete()')
-        harmless = {'Exists', 'Open', 'GetAttributes', 'GetFiles', 'GetDirectories', 'GetFileSystemEntries', 'GetLastWriteTimeUtc', 'SetLastAccessTimeUtc', 'ReadAllLines', 'ReadAllText', 'ReadAllBytes',
+        harmless = {'Exists', 'Open', 'GetAttributes', 'GetFiles', 'GetDirectories', 'GetFileSystemEntries', 'GetLastWriteTimeUtc', 'GetCreationTimeUtc', 'SetLastAccessTimeUtc', 'ReadAllLines', 'ReadAllText', 'ReadAllBytes',
                     'Create'}   # of a file that another step puts in place
         uncounted = set(re.findall(r'\[(?:IO\.File|IO\.Directory|Microsoft\.VisualBasic\.[\w.]+)\]::(\w+)', counted(test.SCRIPT.read_text(encoding='utf-8')))) - harmless
         assert not uncounted, f'no chain would end the program before {uncounted}'

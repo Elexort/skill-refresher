@@ -10492,7 +10492,7 @@ def only_what_we_have_written_ourselves():
             said = h.out if how == 'disable' else h.do('disable', 'demo') if how == 'disable later' else h.do('status')
         h.away.chmod(0o755)
         if 'disable' in how:
-            check('no SKILL.md, and the rest is hindered: disable says so', 'its SKILL.md is not there, so no program sees the skill' in said and said.endswith('are disabled. What is there of it is not whole.\n') and h.has(AGENTS, {'a.txt': 'mine'}), said)
+            check('no SKILL.md, and the rest is hindered: disable says so', 'its SKILL.md is not there, so no program sees the skill' in said and f'are disabled. What is there of it is not whole.\n{STILL_HERE}' in said and h.has(AGENTS, {'a.txt': 'mine'}), said)
             continue
         check(f'no SKILL.md, and the rest is hindered: the folder is not forgotten, {how}', 'not finished, it will be tried again by itself' in said and h.has(AGENTS, {'a.txt': 'mine', 'SKILL.md': None}), (h.out, said))
         edited = {'SKILL.md': before['SKILL.md'] + 'mine\n'} if how == 'put back' else {}
