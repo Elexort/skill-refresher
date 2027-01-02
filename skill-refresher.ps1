@@ -183,7 +183,7 @@ $G = @{ Limit = $null; Code = 0; Cannot = ''; Lock = $null; Exit = 0; Asking = $
     Found = @{}; Kept = @{}; ARun = $false; NoLock = ''; Starts = $null
     Held = 0; Moving = $null; Waiting = $false; Asked = @{}; ToAsk = @(); Nowhere = @(); NewName = ''
     ToldThen = @(); MovedHere = @{}; NowCut = $false; Ended = $false
-    Did = @(); Mixed = @(); Incomplete = ''; ToDo = @(); Former = @(); GaveWay = @(); Finished = $false; AnyMoved = $false; Something = $false
+    Did = @(); Mixed = @(); Tried = @(); Incomplete = ''; ToDo = @(); Former = @(); GaveWay = @(); Finished = $false; AnyMoved = $false; Something = $false
     AllMeant = $false; Replacing = $false; Everywhere = $false; Gives = @(); Copies = @(); WasThere = @(); Notes = @()
     Odd = @(); Moved = @(); Away = $null; FromThere = $false; Placing = $false; HasCome = $false; Latest = $null
     Drawn = @(); Notices = @(); BlankFirst = $false; FromMenu = $false
@@ -2016,7 +2016,6 @@ function Test-Back {   # $null: no answer
 }
 function Update-Knowledge {   # asks what is new. $false: no answer
     $X.error = ''; $X.wrong = @()
-    foreach ($d in $X.dir) { if ($d.Was -eq 'ok') { $why = Get-LeftOver $d.Path; if ($why) { Set-Wrong $d.Path $why } } }
     if ($X.waiting -and -not $X.now) { $X.head = ''; $X.touched = '' }   # 0.8.1 did not write down what that version has
     if (-not (Get-Refs)) { if ($G.Code -in 401, 404) { $X.Commit = '' } else { return $false } }
     $behind = Test-Back; if ($null -eq $behind) { return $false }
@@ -2045,6 +2044,7 @@ function Update-Knowledge {   # asks what is new. $false: no answer
     $X.checked = Get-Today; if ($X.Commit) { $X.main = $X.Branch }
     Update-Folders
     if ($X.gone) { $X.Unasked = $false }   # nobody can answer
+    foreach ($d in $X.dir) { if ($d.Was -eq 'ok') { $why = Get-LeftOver $d.Path; if ($why) { Set-Wrong $d.Path $why } } }
     if ($X.dir) { $X.missing = '' } elseif (-not $X.missing) { $X.missing = $X.HostNow }
     $true
 }
@@ -2143,10 +2143,10 @@ function Update-Copies {   # brings the folders to the version whose time has co
         if ($d.Was -eq 'in') {
             $why = Resume-Switch $d.Path
             if (-not $why -and $d.Plan -and (Test-GivesWay $d.Path $d.With)) { $why = Switch-Skill $d.Path $d.Plan $got; $done = -not $why -and $G.HasCome }
-            if ($done) { $why = Get-LeftOver $d.Path }
         } elseif ($d.Was -in 'ok', 'out') { }
         elseif ($d.Plan) { $why = Set-Files $d.Path $d.Plan $got; $done = -not $why }
         elseif (-not (Test-Unlooked $d) -and (Test-Path -LiteralPath "$($d.Path)\.git")) { $why = Update-Clone $d.Path; $done = -not $why }
+        if ($done -and $d.Was -ne 'ok') { $why = Get-LeftOver $d.Path }   # of those that were up to date Update-Knowledge has asked it
         if ($why) { Set-Wrong $d.Path $why }
         if ($done) {
             $known = $d.With -match '^[0-9a-f]+$' -and @($X.had | Where-Object { $_.Version -eq $d.With })
@@ -2926,11 +2926,12 @@ function Switch-Skill($Folder, $Plan, $Got) {   # ours comes in the place of wha
         Resume-Switch $Folder
     } finally { Resume-Break }
 }
-# is there anything still of a former folder that has been copied away? It is deleted now. Returns why it cannot be
+# is there anything still of a former folder that has been copied away? It is deleted now. Returns why it cannot be; then it is not tried again in
+# this start, for where nobody may delete it Windows gives the same answer as where somebody has it open
 function Get-LeftOver($Folder) {
     $by = Get-Beside $Folder; if (-not (Test-There "$by\gone")) { return '' }
+    if ($by -notin $G.Tried) { try { Invoke-Patiently { Remove-Folder "$by\gone" } } catch { $G.Tried += $by } }
     try {
-        Invoke-Patiently { Remove-Folder "$by\gone" }
         if (-not [IO.Directory]::GetFileSystemEntries($by)) { [IO.Directory]::Delete($by) }
     } catch { }
     if (Test-There "$by\gone") { " $(Get-Short $by) cannot be deleted; nothing in it is needed any more" } else { '' }
@@ -2993,7 +2994,7 @@ function Resume-All {   # whatever was broken off comes to its end; no host is a
         if ($d.Was -in $Giving) {
             $by = Get-Beside $d.Path; $begun = (Test-There "$by\old") -or (Test-There "$by\gone")   # else nothing there had been changed yet
             $why = Resume-Switch $d.Path; $come = $G.HasCome
-            if (($begun -or $come) -and -not $why) { $G.Did += $d.Path; if ($come) { Add-MovedBefore $d.Path } }
+            if (-not $why -and ($come -or $begun -and -not (Test-There "$by\gone"))) { $G.Did += $d.Path; if ($come) { Add-MovedBefore $d.Path } }
         }
         elseif (Test-Path -LiteralPath "$($d.Path)\.git") { $come = $false; $why = Restore-Clone $d.Path }
         else {

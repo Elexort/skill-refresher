@@ -1878,7 +1878,6 @@ back() {   # 0: it is, 1: it is not, or there is nothing to look for, 2: no answ
 }
 learn() {   # asks what is new. 2: no answer
     error=; : > "$T/wrong"; cp "$T/now" "$T/waited"
-    while read -r was _ d; do why=; [ "$was" != ok ] || ! left_over "$d" || went_wrong "$d"; done < "$T/dir"
     [ -z "$waiting" ] || [ -s "$T/now" ] || head= touched=   # 0.8.1 did not write down what that version has
     refs; case $? in 1) commit= ;; 2) return 2 ;; esac
     back; behind=$?; [ $behind != 2 ] || return 2
@@ -1906,6 +1905,7 @@ learn() {   # asks what is new. 2: no answer
     fi
     checked=$(date +%Y-%m-%d); [ -z "$commit" ] || main=$branch
     look; [ -z "$gone" ] || unasked=   # nobody can answer
+    while read -r was _ d; do why=; [ "$was" != ok ] || ! left_over "$d" || went_wrong "$d"; done < "$T/dir"
     if [ -s "$T/dir" ]; then missing=; else missing=${missing:-$host_now}; fi
 }
 # where the latest one is, the installed one is too
@@ -1988,13 +1988,13 @@ settle() {   # brings the folders to the version whose time has come. 2: no answ
     else save; return 0; fi
     n=0; : > "$T/dir.new"
     while read -r was with d; do n=$((n + 1))
-        go_ahead; why= again=
+        go_ahead; why= again= was_then=$was
         case $was in
             ok|out) ;;
-            in) ! { go_on "$d" && gives_way "$d" "$with" && [ -f "$T/plan.$n" ] && exchange "$d" "$T/plan.$n"; } || [ -z "$came" ] || was=ok
-                [ "$was" != ok ] || left_over "$d" ;;
+            in) ! { go_on "$d" && gives_way "$d" "$with" && [ -f "$T/plan.$n" ] && exchange "$d" "$T/plan.$n"; } || [ -z "$came" ] || was=ok ;;
             *) if [ -f "$T/plan.$n" ]; then ! place "$d" "$T/plan.$n" || was=ok; elif ! unlooked && [ -e "$d/.git" ]; then ! pull "$d" || was=ok; fi ;;
         esac
+        [ "$was" != ok ] || [ "$was_then" = ok ] || left_over "$d"   # of those that were up to date learn has asked it
         went_wrong "$d"
         [ "$was" != ok ] || {
             case $former$with in "$version"|*[!0-9a-f]*) ;; *) ! grep -q "^$former$with " "$T/had" || former=$former$with ;; esac
@@ -2740,8 +2740,9 @@ beside() { echo "${1%/*}/.$NAME.${1##*/}"; }   # beside FOLDER
 exchange() {   # exchange FOLDER [PLAN]: ours comes in the place of what is there; without PLAN nothing does. 1: says why not
     by=$(beside "$1")
     if [ ! -L "$1" ] && [ -e "$1/.git" ]; then ! unsent "$1" || return 1; fi
+    ! left_over "$1" || return 1
     why="cannot write there" again=" "
-    mkdir "$by" 2>/dev/null || { left_over "$1"; return 1; }
+    mkdir "$by" 2>/dev/null || return 1
     if [ -n "$2" ]; then { place "$by/part" "$2" && mv "$by/part" "$by/new"; } 2>/dev/null || {
         drop_plans "$by/part"; rm -rf "${by:?}" 2>/dev/null; return 1; }; fi
     hold
@@ -2813,7 +2814,8 @@ go_on_all() {   # whatever was broken off comes to its end; no host is asked. Wh
         came=
         case $was in
             in|out) begun=; at_side=$(beside "$d"); ! there "$at_side/old" && ! there "$at_side/gone" || begun=1   # else nothing there had been changed yet
-                go_on "$d" && { [ -z "$begun$came" ] || { echo "$d" >> "$T/did"; [ -z "$came" ] || moved_before "$d"; }; } ;;
+                go_on "$d" && { { [ -z "$came" ] && { [ -z "$begun" ] || there "$at_side/gone"; }; } || {
+                    echo "$d" >> "$T/did"; [ -z "$came" ] || moved_before "$d"; }; } ;;
             *) if [ -e "$d/.git" ]; then mend "$d"
                 else   # a note that is not older than the list of what is to be done was written for it
                     ! planned "$d" || ! begun_there || { came=1; [ ! -f "$d/$NOTE" ] || [ "$todo" -nt "$d/$NOTE" ] || moved_before "$d"; }

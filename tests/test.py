@@ -1319,6 +1319,19 @@ def to_another_disk():
             """something of the copy, if it is there already"""
             return next(h.away.glob(f'*/agents-skills-demo/{thing}'), None)
 
+        def no_deleting(h, folder):
+            """What is in that folder cannot be deleted once it is called `gone`. Returns how to give that back, by its path then"""
+            if WINDOWS:
+                for f, right in ('many/5', '(DE)'), ('many', '(DC)'):
+                    subprocess.run(['icacls', str(folder / f), '/deny', f'*S-1-1-0:{right}'], check=True, capture_output=True)
+                return lambda there: [subprocess.run(['icacls', str(there / f), '/remove:d', '*S-1-1-0'], check=True, capture_output=True) for f in ('many', 'many/5')]
+            bare = h.path('an-rm-that-cannot')
+            bare.mkdir()
+            (bare / 'rm').write_text('#!/bin/sh\nfor x; do case $x in */gone) exit 1 ;; esac; done\nexec /bin/rm "$@"\n')
+            (bare / 'rm').chmod(0o755)
+            h.also = {'PATH': f'{bare}:{WORK / "bin"}:{PATH}'}
+            return lambda there: h.also.clear()
+
         def as_before(h, d, was):
             return all_in(d) == was and [p.name for p in d.parent.iterdir()] == ['demo'] and not [p for p in h.away.rglob('*') if not p.is_dir()]
 
@@ -1365,7 +1378,7 @@ def to_another_disk():
         check('the next start leaves a note for them, and nothing of ours', h.has(AGENTS, {**mine, 'x.sh': None}) and str(copy_of(h)) in h.note(AGENTS) and [p.name for p in d.parent.iterdir()] == ['demo'], (h.note(AGENTS), h.do('status'), list(d.parent.iterdir())))
 
         # Killed while the original is deleted, when a part of it has gone. What says so then is the note in the new version, which has not come yet.
-        for then in ['run', 'demo'], ['disable', 'demo'], ['gone'], None:
+        for then in ['run', 'demo'], ['disable', 'demo'], ['gone'], ['stuck'], None:
             if not WINDOWS and not os.geteuid():
                 break
             h, d = laid()
@@ -1391,6 +1404,16 @@ def to_another_disk():
                 h.daily()
                 check('killed while what has been copied was being deleted: the half of it does not come back', h.has(AGENTS, {**ours, 'login.txt': None}) and h.note(AGENTS).count('is now in') == 1 and h.noted(AGENTS, *files)
                       and [x.name for x in d.parent.iterdir()] == ['demo'], (h.do('status'), h.note(AGENTS), list(d.parent.iterdir())))
+                continue
+            if then == ['stuck']:
+                (by / 'old').rename(by / 'gone')
+                give_back = no_deleting(h, by / 'gone')
+                h.daily()
+                check('killed then, and the half of it cannot be deleted: ours comes, and the same check says what is left', h.has(AGENTS, {**ours, 'login.txt': None}) and (by / 'gone').is_dir()
+                      and f'.{NAME}.demo cannot be deleted' in h.do('status') and h.note(AGENTS).count('is now in') == 1, (h.out, h.note(AGENTS)))
+                give_back(by / 'gone')
+                h.daily()
+                check('and deletes it when it can', [x.name for x in d.parent.iterdir()] == ['demo'] and 'cannot be deleted' not in h.do('status'), (h.out, list(d.parent.iterdir())))
                 continue
             if then:   # and the rest cannot go for once
                 (by / 'old/login.txt').unlink()
@@ -1418,15 +1441,7 @@ def to_another_disk():
 
         # What has been copied cannot be deleted.
         h, d = laid()
-        by, stays = d.parent / f'.{NAME}.demo', [('many/5', '(DE)'), ('many', '(DC)')] if WINDOWS else []
-        for f, right in stays:
-            subprocess.run(['icacls', str(d / f), '/deny', f'*S-1-1-0:{right}'], check=True, capture_output=True)
-        if not WINDOWS:
-            bare = h.path('an-rm-that-cannot')
-            bare.mkdir()
-            (bare / 'rm').write_text('#!/bin/sh\nfor x; do case $x in */gone) exit 1 ;; esac; done\nexec /bin/rm "$@"\n')
-            (bare / 'rm').chmod(0o755)
-            h.also = {'PATH': f'{bare}:{WORK / "bin"}:{PATH}'}
+        by, give_back = d.parent / f'.{NAME}.demo', no_deleting(h, d)
         h.do('install', PAGE, 'universal')
         cannot = f'.{NAME}.demo cannot be deleted; nothing in it is needed any more'
         check('what has been copied cannot be deleted: ours comes all the same, and it is said what is left and where the copy is', h.code == 0 and h.has(AGENTS, {**ours, 'login.txt': None}) and (by / 'gone').is_dir()
@@ -1441,9 +1456,7 @@ def to_another_disk():
         h.do('enable', PAGE)
         h.daily()
         check('enabled again, the next check names it once more', cannot in h.do('status') and h.has(AGENTS, ours | {'x.sh': 'x 2'}), h.out)
-        for f, _ in reversed(stays):
-            subprocess.run(['icacls', str(by / 'gone' / f), '/remove:d', '*S-1-1-0'], check=True, capture_output=True)
-        h.also = {}
+        give_back(by / 'gone')
         h.daily()
         check('and when it can be deleted, nothing of it is left', h.has(AGENTS, {**ours, 'x.sh': 'x 2'}) and [x.name for x in d.parent.iterdir()] == ['demo'] and 'up to date' in h.do('status') and 'cannot be deleted' not in h.out, (h.out, list(d.parent.iterdir())))
 
