@@ -3608,8 +3608,8 @@ none_from_there() {   # none of the copies is from the source: says whose they a
     die "none of the copies of $skill is from $(source_apart). Nothing was changed. To put the one from there in their place: $(how_again install "$(address)" $(cat "$T/names"))"
 }
 # enable_it: enables the skill in hand from the source in hand (skill, host, repo, path, ref, id). What else is set for it: want_days, if the wait is to be
-# another one, and $T/gives, where it is to go and what gives way there (survey), nothing if it only stays where it is. In a process of its own: a refusal ends
-# only this
+# another one, and $T/gives, where it is to go and what gives way there (survey), nothing if it only stays where it is; with these taking, and for
+# the answer $T/before, notes, odd and named_for. no_address empties them all. In a process of its own: a refusal ends only this
 enable_it() {
     trap 'exit 1' HUP INT TERM
     adding=1; S=$ROOT/$skill; mkdir -p "$S" || die "cannot write to $S"
@@ -5060,11 +5060,13 @@ proved_anyway() { [ ! -s "$T/proved" ] || capital "$(unknown partly)"; }
 # Several skills at once: one way for all who enable more than one. enable_picked goes over $T/picked and does whatever needs nobody. The rest is for whoever
 # has called it, to say it or to ask about it: $T/no_source, those without a certain source, each with what is known of it in $T/found.SKILL (put_off).
 # Besides: $T/enabled; failed, one of them could not be enabled, or has the version nowhere; stopped, the one with which GitHub's limit has come, with
-# stopped_why and stopped_until, when it is over. wanted: they go into the programs of $T/wanted too
+# stopped_why and stopped_until, when it is over: whoever has called it tells of that one. From then on only those that are enabled already go on, for they
+# need no search. wanted: they go into the programs of $T/wanted too
 enable_picked() {
     patient=1 nth=0 of=$(wc -l < "$T/picked" | tr -d ' ') stopped= failed= newly= alone=
     for k in unclear no_source enabled alone; do : > "$T/$k"; done; rm -f "$T/something"
-    while [ -z "$stopped" ] && read -r skill <&4; do nth=$((nth + 1))
+    while read -r skill <&4; do nth=$((nth + 1))
+        [ -z "$stopped" ] || is_enabled "$skill" || continue
         one_of_many "$skill"; result=$?
         case $result in 0) enable_one_of_many ;; 3) ;; 4) stop ;; *) put_off $result; echo "$skill" >> "$T/unclear" ;; esac
     done 4< "$T/picked"
@@ -5072,7 +5074,7 @@ enable_picked() {
     while read -r skill <&4; do
         if [ -z "$stopped" ] && [ ! -s "$T/found.$skill/proved" ]; then
             take_up "$skill"; limit=; look_again; result=$?
-            case $result in 0) enable_one_of_many; continue ;; 3) ;; *) if hourly; then stop; else put_off $result; fi ;; esac
+            case $result in 0) enable_one_of_many; continue ;; 3) ;; *) ! hourly || { stop; continue; }; put_off $result ;; esac
         fi
         echo "$skill" >> "$T/no_source"
     done 4< "$T/unclear"
@@ -5105,15 +5107,17 @@ enable_one_of_many() {
     if [ -z "$alone" ] && [ -s "$T/wanted" ]; then
         busy "$skill: looking at what is there"; into_wanted gaps; case $? in
             1) say "$skill: $(cat "$T/taken")"; no_address ;;
-            2) say "$skill: $(why_not). Nothing was changed."; ! hourly || stop; return ;;
+            2)  if [ -z "$stopped" ] && hourly; then stop; else say "$skill: $(why_not). Nothing was changed."; fi
+                return ;;
         esac
         [ -z "$old_one" ] || [ -s "$T/gives" ] || [ -n "$want_days" ] || return   # it is everywhere already
     fi
     enable_and_tell report_row || failed=1
     if [ -f "$T/went" ]; then
         echo "$skill" >> "$T/enabled"; [ -z "$alone" ] || echo "$skill" >> "$T/alone"; [ -f "$T/only_days" ] || newly=1; rm -f "$T/only_days"
-    elif [ -s "$T/refusal" ]; then IFS=: read -r host limit < "$T/refusal"; cannot=; ! hourly || stop; fi
+    fi
 }
+at_limit() { [ -s "$T/refusal" ] && IFS=: read -r host limit < "$T/refusal" && cannot= && hourly; }   # was it GitHub's limit that has refused it?
 # put_off RESULT_OF_find_sources: one of several whose source is not certain: what a person can be asked, or what a command says, into $T/found.SKILL
 put_off() {
     [ -n "$command" ] || { offers $1; return; }
@@ -5121,15 +5125,15 @@ put_off() {
     { why_left $1 | grep . || unknown; } > "$found/why"
 }
 # What is meant by all of the skills in $T/mine: into $T/picked those that come in question, into $T/left_out the others, which are only meant when somebody
-# names them, "skill<TAB>link|pinned|name<TAB>why<TAB>what may help"
+# names them, "link|pinned|name<TAB>why<TAB>the end of the sentence, with what may help<TAB>skill": the name last, for there may be a tab in it
 everyone() {
     while IFS= read -r skill <&4; do
         busy "$skill: looking at what is there"
-        named "$skill" || { echo "$skill${TAB}name${TAB}its name has characters that are not allowed$TAB" >> "$T/left_out"; continue; }
+        named "$skill" || { echo "name${TAB}its name has characters that are not allowed$TAB.$TAB$skill" >> "$T/left_out"; continue; }
         copies_of "$skill" own > "$T/own_copies"
         if is_enabled "$skill"; then echo "$skill" >> "$T/picked"
-        elif [ ! -s "$T/own_copies" ]; then printf '%s\tlink\tit is %s\t\n' "$skill" "$DEVELOPED" >> "$T/left_out"
-        elif pinned "$T/own_copies"; then printf '%s\tpinned\t%s\t%s\n' "$skill" "$(pin_told)" "$try_later" >> "$T/left_out"
+        elif [ ! -s "$T/own_copies" ]; then echo "link${TAB}it is $DEVELOPED$TAB.$TAB$skill" >> "$T/left_out"
+        elif pinned "$T/own_copies"; then echo "pinned$TAB$(pin_told)$TAB.${try_later:+ $try_later}$TAB$skill" >> "$T/left_out"
         else echo "$skill" >> "$T/picked"; fi
     done 4< "$T/mine"
 }
@@ -5137,8 +5141,8 @@ enable_all() {
     for k in picked left_out wanted; do : > "$T/$k"; done; skills > "$T/mine"
     [ -s "$T/mine" ] || die "no skills were found in the folders of known programs. $ONLY_HOME Nothing was changed."
     everyone
-    while IFS='	' read -r skill kind why_out helps; do
-        say "$skill: left out, $why_out.${helps:+ $helps}$([ $kind != pinned ] || echo " To enable its updates all the same: $(how_again enable "$skill")")"
+    while IFS=$TAB read -r kind why_out why_end skill; do
+        say "$skill: left out, $why_out$why_end$([ "$kind" != pinned ] || echo " To enable its updates all the same: $(how_again enable "$skill")")"
     done < "$T/left_out"
     enable_picked
     while read -r skill <&4; do say "$skill: $(cat "$T/found.$skill/why")"; done 4< "$T/no_source"
@@ -5486,7 +5490,9 @@ enable_and_tell() {
     : > "$T/refusal"; rm -f "$T/went"; busy "$skill: enabling automatic updates"; note_break
     said=$( { inner=1; enable_it; : > "$T/went"; "$1"; } 2>&1 ); result=$?
     [ -f "$T/went" ] || [ -z "$broken" ] || heed_break
-    [ -f "$T/went" ] || said="$skill: $(printf '%s\n' "$said" | sed "s/^$NAME: //")"
+    if [ ! -f "$T/went" ]; then
+        if [ "$1" = report_row ] && [ -z "$stopped" ] && at_limit; then stop; said=; else said="$skill: $(printf '%s\n' "$said" | sed "s/^$NAME: //")"; fi
+    fi
     [ "$1" != report_one ] || blank_first=1   # one of many stands under another
     [ -z "$said" ] || say "$said"; heed_break; return $result
 }
@@ -5680,7 +5686,7 @@ many_closing() {   # what is said at the end
 enable_many() {
     for k in to_ask not_found undecided; do : > "$T/$k"; done
     enable_picked
-    while [ -z "$stopped" ] && read -r skill <&4; do
+    while read -r skill <&4; do
         if [ -z "$all_meant" ] || [ -s "$T/found.$skill/proved" ]; then echo "$skill" >> "$T/to_ask"
         elif [ -s "$T/found.$skill/why" ]; then say "$skill: $(cat "$T/found.$skill/why")"
         else echo "$skill" >> "$T/not_found"; fi
@@ -5710,8 +5716,8 @@ source_of_one() {
 }
 name_left() {   # sets left_out, what is to be said of those that were not chosen by their number either
     left_out=$(awk -F'\t' '
-        FILENAME == ARGV[1] { chosen[$0]; next } $1 in chosen { next }
-        $2 == "link" { links = links (n++ ? ", " : "") $1 } $2 == "pinned" { pins = pins (pins == "" ? "" : ", ") $1 " (" $3 ")" }
+        FILENAME == ARGV[1] { chosen[$0]; next } $4 in chosen { next }
+        $1 == "link" { links = links (n++ ? ", " : "") $4 } $1 == "pinned" { pins = pins (pins == "" ? "" : ", ") $4 " (" $2 ")" }
         END {
             if (n) printf "Left out: %s, %s.%s", links, (n > 1 ? "links to where somebody develops them" : "a link to where somebody develops it"), (pins == "" ? "" : " ")
             if (pins != "") printf "Left out: %s. To enable the updates of a pinned one all the same, choose it by its number among all skills.", pins

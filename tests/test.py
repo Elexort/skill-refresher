@@ -5918,6 +5918,10 @@ def enable_all_says_what_it_sees():
     check('one of the present version is taken in, and that is said', '\nDone. Found there since the last check, and updated from now on: Antigravity. A' in h.out and len(h.state()['dir']) == 3, h.out)
     h.do('enable', 'demo')
     check('once', 'Found there' not in h.out and 'Nothing was changed: ' in h.out, h.out)
+    if not WINDOWS:   # which has no such names
+        h.put(AGENTS, {'SKILL.md': md('x', 'x')}, 'ta\tb c')
+        h.do('enable', '--all')
+        check('a folder with a tab in its name: left out, with the reason', '\tb c: left out, its name has characters that are not allowed.\n' in h.out and '[:' not in h.out, h.out)
     # A home folder that is under git itself, as people do for their settings.
     h, r = with_programs()
     committed(h.dir)
@@ -5987,6 +5991,56 @@ def several_and_one_without_a_source():
     h = home()
     out = h.talk('1 2 3 4', '4', '2', PAGE, '-1')
     check('left at the second of them: all that were not asked about yet', f'\n{LEFT}fourth, third.\n' in out and h.state() and h.state('second') and not h.state('third'), out)
+
+
+@scenario
+def the_limit_in_the_middle_of_several():
+    """GitHub asks to wait while several are enabled. That is said once, of the one that met it; whoever needs no search goes on, and nobody is passed over in silence."""
+    def home():   # demo is from GitHub, lab from GitLab; zoo is enabled nowhere yet
+        h, r = with_programs()
+        world.repo('maker/lab', {'SKILL.md': md('lab', 'x')}, host='gitlab.com')
+        world.repo('maker/zoo', {'SKILL.md': md('zoo', 'x')})
+        world.catalogue.append(('zoo', 'maker/zoo', 7))
+        for n in 'lab', 'zoo':
+            h.put(AGENTS, {'SKILL.md': md(n, 'x')}, n)
+        h.do('enable', 'demo')
+        h.do('enable', 'https://gitlab.com/maker/lab')
+        r.push(under('skills/demo', {'z.txt': 'z'}))
+        world.left = 0
+        return h
+    h = home()
+    h.do('enable', '--all', '--safe-days', '4')
+    check('the command: who is enabled already and is from elsewhere gets what was asked for', h.code == 1 and h.state('lab')['days'] == '4' and '\nlab (Universal) ENABLED\n' in '\n' + h.out, h.out)
+    check('the limit is told once, with what helps, and who is not enabled', h.out.count('asks to wait') == 1 and 'The same command will go on from here.' in h.out and 'Not enabled, for the reasons above: zoo.' in h.out, h.out)
+    h = home()
+    out = h.talk('1 2', '1', row('Claude Code'))   # of both each asks whether it is the same repository still: that is while it looks at what is there
+    check('the dialogue, while it looks at what is there: the same', h.state('lab') and h.has(CLAUDE, {'SKILL.md': md('lab', 'x')}, 'lab') and not h.path(CLAUDE, 'demo').exists()
+          and out.count('asks to wait') == 1 and re.search(r'Choose the rest again after \d\d:\d\d', out), out)
+
+    def late():   # where aaa is from nobody knows; the repository of bbb is known only since ccc has been looked for
+        h = Home()
+        world.repo('maker/many', {**under('odd/bbb', {'SKILL.md': md('bbb', 'x')}), **under('skills/ccc', {'SKILL.md': md('ccc', 'x')})})
+        world.catalogue = [('ccc', 'maker/many', 7)]
+        for n in 'aaa', 'bbb', 'ccc':
+            h.put(AGENTS, {'SKILL.md': md(n, 'x')}, n)
+        world.left = 60
+        return h
+    for what, go in ('the command', lambda h: h.do('enable', '--all')), ('the dialogue', lambda h: h.talk(row('Choose all'), '2')):
+        h = late()
+        out = go(h) or h.out
+        check(f'{what}: one that is found only when another has been looked for', h.state('bbb') and h.state('ccc') and not h.state('aaa'), out)
+        h, many = late(), []
+
+        def refused(a):   # what is asked of that repository for bbb, after it has been asked for ccc
+            if 'q=repo:maker/many' in a:
+                many.append(a)
+                return (403, b'{}', {'x-ratelimit-reset': str(int(world.now()) + 1800), 'x-ratelimit-remaining': '0'}) if len(many) > 1 else None
+        world.instead = refused
+        out = go(h) or h.out
+        world.instead = None
+        said = out.partition('> 2\n')[2] or out
+        check(f'{what}: the limit comes then: said once, and nothing untrue beside it', h.state('ccc') and not h.state('bbb') and said.count('asks to wait') == 1 and not re.search('(?m)^bbb: not', said), out)
+        check(f'{what}: and the one that was not found is named all the same', ('aaa: not found' in said) if what == 'the command' else 'so it was left out: aaa.' in said, out)
 
 
 # ---- Who is the author, by the host's own log. Each world has the skill under the same name; the copy is at hand under .agents ----
@@ -7641,7 +7695,7 @@ def add_all():
     h.do('enable', 'other')
     alone = h.code
     h.do('enable', '--all', '--safe-days', '3')
-    check('it fails if one of them cannot be enabled, as enable does, and enables the others all the same', alone == h.code == 1 and h.state() and h.state('linked')['days'] == '3' and 'none of the copies of other is from' in h.out, (alone, h.code, h.out))
+    check('it fails if one of them cannot be enabled, as enable does, and enables the others all the same', alone == h.code == 1 and h.state() and h.state('linked')['days'] == '3' and re.search(r'(?m)^other: .*is another skill of the same name.*\n *none of the copies of other is from', h.out), (alone, h.code, h.out))
 
     h = Home()
     for i in range(6):

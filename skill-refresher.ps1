@@ -185,7 +185,7 @@ $Latin = [Text.Encoding]::GetEncoding(28591)  # a letter for a byte
 $Me = $MyInvocation.MyCommand.ScriptBlock.File # empty when it came from the web
 $G = @{ Limit = $null; Code = 0; Cannot = ''; Lock = $null; Exit = 0; Asking = $false; Broken = $false
     Found = @{}; Kept = @{}; ARun = $false; NoLock = ''; Starts = $null
-    Held = 0; Moving = $null; Waiting = $false; Asked = @{}; ToAsk = @(); Nowhere = @(); NewName = ''; GitShows = @(); NameIn = @{}
+    Held = 0; Moving = $null; Waiting = $false; Asked = @{}; Whose = @(); NewName = ''; GitShows = @(); NameIn = @{}
     ToldThen = @(); MovedHere = @{}; NowCut = $false; Ended = $false
     Did = @(); Mixed = @(); Tried = @(); Incomplete = ''; Finished = $false; AllMeant = $false; Moved = @(); Away = $null; HasCome = $false
     Drawn = @(); Notices = @(); FromMenu = $false
@@ -447,7 +447,7 @@ function Save-State([switch]$First) {
     if (Test-File (Join-Path $X.Folder 'leaving')) {
         try { Invoke-Patiently { [IO.File]::Delete($file) } } catch { }
         Assert-GoAhead
-        if ($First) { throw "automatic updates of $($X.Skill) were disabled by another command meanwhile. Nothing was changed." }
+        if ($First) { Stop-Unchanged "automatic updates of $($X.Skill) were disabled by another command meanwhile" }
     }
 }
 function Write-Bytes($File, [byte[]]$Bytes) {   # through to the disk: the power may go
@@ -511,7 +511,7 @@ function Wait-Lock($Folder, [switch]$ToEnable) {
         if (Lock-Folder $Folder) {
             if (-not $ToEnable -or -not (Test-File "$Folder\leaving")) { return $true }
             Exit-Skill $Folder   # what a disable that was killed has left
-            if (Test-File "$Folder\leaving") { throw "$(Get-InUse (Get-Short "$Folder\leaving")). Nothing was changed." }
+            if (Test-File "$Folder\leaving") { Stop-Unchanged (Get-InUse (Get-Short "$Folder\leaving")) }
             continue
         }
         if (-not $ToEnable -and -not (Test-Folder $Folder)) { return $false }
@@ -1104,7 +1104,7 @@ function Read-Address($Address) {   # sets host, repo and Ref, "branch/folder"; 
     $X.host, $a = $a -split '/', 2; $a = "$a"; $X.host = $X.host.ToLowerInvariant(); $X.Ref = ''; $X.id = ''; $X.Created = ''
     $cut = switch ($X.host) {
         'github.com' { '/(?:tree|blob)/' } 'gitlab.com' { '/-/(?:tree|blob)/' } 'codeberg.org' { '/src/branch/' }
-        default { throw "the address must be a page on github.com, gitlab.com or codeberg.org: $Address. Nothing was changed." }
+        default { Stop-Unchanged "the address must be a page on github.com, gitlab.com or codeberg.org: $Address" }
     }
     $a, $ref = $a -split $cut, 2
     if ($ref) { $X.Ref = [Uri]::UnescapeDataString($ref) }
@@ -1112,9 +1112,9 @@ function Read-Address($Address) {   # sets host, repo and Ref, "branch/folder"; 
     $parts = @($X.repo -split '/')
     if ($X.repo -notmatch '^[A-Za-z0-9._/-]+$' -or $parts -contains '' -or $parts -contains '..' -or
         $parts -contains '-' -or $parts.Count -lt 2 -or ($parts.Count -gt 2 -and $X.host -ne 'gitlab.com')) {
-        throw "this is not the page of a repository or of a folder in it: $Address. Nothing was changed."
+        Stop-Unchanged "this is not the page of a repository or of a folder in it: $Address"
     }
-    if ($X.Ref -match '[\x00-\x1f\x7f\\]|(^|/)\.\.(/|$)') { throw "this address cannot be read: $Address. Nothing was changed." }
+    if ($X.Ref -match '[\x00-\x1f\x7f\\]|(^|/)\.\.(/|$)') { Stop-Unchanged "this address cannot be read: $Address" }
 }
 # What the program that installed the skill wrote down: sets host, repo and path. $false: nothing, or it is from a place
 # that is not one of the three hosts, Elsewhere.
@@ -3754,7 +3754,7 @@ function Invoke-Run($Skill) {   # what the scheduler calls
     }
 }
 # whoever enables several skills looks there
-function Stop-NoAnswer { $G.Refusal = @{ Host = $X.host; Limit = $G.Limit }; throw "$(Get-WhyNot). Nothing was changed." }
+function Stop-NoAnswer { $G.Refusal = @{ Host = $X.host; Limit = $G.Limit }; Stop-Unchanged (Get-WhyNot) }
 # the state at hand is of another source, or there is none: begins one of the new source, with the days of the old one. Sets UntilNow; what the old one
 # leaves to it is in dir and had, its folders are in $W.Former, and the programs where it gives way in $W.GaveWay
 function Switch-Source($To, $Folder, $Days) {
@@ -3821,12 +3821,12 @@ function Get-LetsGo($Folder) {
         New-Dir 'in' 'link' $at
     }
 }
-function Stop-NoneThere {   # none of the copies is from the source: says whose they are, and ends
-    $held = @()
+function Stop-NoneThere {   # none of the copies is from the source: ends, and whoever tells of the refusal says first whose they are, $G.Whose
+    $held = @(); $G.Whose = @()
     foreach ($o in $X.other) {
         $at = Get-Unbroken $o.Path; $apart = Get-WhyApart $o.Was; $why = if (-not $apart) { Get-HeldByGit $o.Path }
         if ($why -or ($apart -and $o.Was -ne 'link')) { $held += $o.Path }
-        Write-Out -Bad $(if ($o.Was -eq 'link') { "$at is a link to where somebody develops the skill." }
+        $G.Whose += $(if ($o.Was -eq 'link') { "$at is a link to where somebody develops the skill." }
             elseif ($apart) { "$at is $apart, so it is left alone." } elseif ($why) { "$($at): $why." }
             elseif ($X.UntilNow -and $o.Path -in $W.Former) { "$at is the skill from $($X.UntilNow), and stays so." }
             else { "$at is another skill of the same name, or somebody has changed it by hand: its SKILL.md was never published there." })
@@ -3852,7 +3852,8 @@ function Add-Superfluous($Folder) {
     }
 }
 # enables the skill in hand from the source in hand (Skill, host, repo, path, Ref and id of $X). What else is set for it: $W.Days, if the wait is to be another
-# one, and $W.Gives, where it is to go and what gives way there (Test-Targets), nothing if it only stays where it is
+# one, and $W.Gives, where it is to go and what gives way there (Test-Targets), nothing if it only stays where it is; with these $W.Taking, and for the
+# answer WasThere, Notes, Odd and NamedFor of $W. Clear-Address empties them all
 function Enable-Skill {
     $to = $X.Clone(); $folder = Join-Path $Root $to.Skill; $held = $false; $locked = $false
     try {
@@ -3881,11 +3882,11 @@ function Enable-Skill {
                 if ($X.id) {
                     $X.id = ''
                     if (Get-About) {
-                        throw "the repository that $($X.Skill) is from has the name $($X.repo) no longer: another one on $($X.host) has it now. Nothing was changed."
+                        Stop-Unchanged "the repository that $($X.Skill) is from has the name $($X.repo) no longer: another one on $($X.host) has it now"
                     }
                     if ($G.Code -ne 404) { Stop-NoAnswer }
                 }
-                throw "there is no public repository $($X.repo) on $($X.host). Nothing was changed."
+                Stop-Unchanged "there is no public repository $($X.repo) on $($X.host)"
             }
             Stop-NoAnswer
         }
@@ -3912,12 +3913,12 @@ function Enable-Skill {
         elseif ($X.version) { $X.refused = ''; $got = Get-Ready $X.file $X.version_at $X.path -New; $late = "$($X.refused)" }
         if ($placing) {
             if ($null -eq $got) { Stop-NoAnswer }; $why = if ($late) { $late } elseif ($W.Fresh) { $unfit }
-            if ($why) { throw "the latest version cannot be installed: $why. Nothing was changed." }
+            if ($why) { Stop-Unchanged "the latest version cannot be installed: $why" }
         }
         $X.refused = $unfit   # of the version that waits
         Show-Busy "$($X.Skill): enabling automatic updates"
         $X.task = $Task
-        if (-not (Test-File $Self)) { throw 'the program was deleted meanwhile. Nothing was changed.' }
+        if (-not (Test-File $Self)) { Stop-Unchanged 'the program was deleted meanwhile' }
         if (-not (Test-File "$folder\SKILL.md")) {
             try { [IO.File]::Copy("$(@($X.dir | Where-Object { $_.Was -in $Holds + 'yes' } | ForEach-Object { $_.Path })[0])\SKILL.md", "$folder\SKILL.md") }
             catch { }
@@ -5238,14 +5239,14 @@ function Get-ProvedAnyway { if ($W.Proved) { $text = @(Get-Unknown -Partly); $te
 # Several skills at once: one way for all who enable more than one. Enable-Picked goes over $G.Picked and does whatever needs nobody. The rest is for whoever
 # has called it, to say it or to ask about it: $G.NoSource, those without a certain source, each with what is known of it in $G.Found (Save-Unclear).
 # Besides: $G.Enabled; $G.Failed, one of them could not be enabled, or has the version nowhere; $G.Stopped, the one with which GitHub's limit has come, with
-# Why and Until, when it is over. $W.GoesTo: they go into these programs too
+# Why and Until, when it is over: whoever has called it tells of that one. From then on only those that are enabled already go on, for they
+# need no search. $W.GoesTo: they go into these programs too
 function Enable-Picked {
     $G.Patient = $true; $G.Stopped = $null; $G.Failed = $G.Newly = $W.Something = $false; $G.NoSource = @(); $G.Enabled = @(); $G.AskedAlone = @()
     $unclear = @(); $nth = 0
     foreach ($s in $G.Picked) {
-        $nth++
+        $nth++; if ($G.Stopped -and -not (Test-Enabled $s)) { continue }
         switch (Start-OneOf $s ", $nth of $($G.Picked.Count)") { 'yes' { Enable-OneOfMany } 'limit' { Stop-Many } 'no' { $unclear += $s } }
-        if ($G.Stopped) { break }
     }
     # One that was not found may lie in a repository that has been read for another one since.
     foreach ($s in $unclear) {
@@ -5253,7 +5254,7 @@ function Enable-Picked {
             Start-Skill $s; $G.Limit = $null; $found = Search-Again
             if ('same' -ne $found) {   # in this order: a yes on the left would make a yes of the word
                 if ($found) { Enable-OneOfMany; continue }
-                if (Test-Hourly $X.host $G.Limit) { Stop-Many } else { Save-Unclear $found }
+                if (Test-Hourly $X.host $G.Limit) { Stop-Many; continue }; Save-Unclear $found
             }
         }
         $G.NoSource += $s
@@ -5291,13 +5292,18 @@ function Enable-OneOfMany {
         Show-Busy "$($X.Skill): looking at what is there"
         switch (Set-GoesTo -Gaps) {
             'nowhere' { Write-Out "$($X.Skill): $($W.Taken -join "`r`n")"; Clear-Address }
-            'silent' { Write-Out "$($X.Skill): $(Get-WhyNot). Nothing was changed."; if (Test-Hourly $X.host $G.Limit) { Stop-Many }; return }
+            'silent' {
+                if (-not $G.Stopped -and (Test-Hourly $X.host $G.Limit)) { Stop-Many } else { Write-Out "$($X.Skill): $(Get-WhyNot). Nothing was changed." }
+                return
+            }
         }
         if ($on -and -not $W.Gives -and -not "$($W.Days)") { return }   # it is everywhere already
     }
     if (-not (Start-Updates 'Write-Row')) { $G.Failed = $true }
     if ($G.Went) { $G.Enabled += $X.Skill; if (-not $X.WasEnabled -or $W.Gives -or $W.Woken) { $G.Newly = $true } }
-    elseif ($G.Refusal) { $X.host = $G.Refusal.Host; $G.Limit = $G.Refusal.Limit; $G.Cannot = ''; if (Test-Hourly $X.host $G.Limit) { Stop-Many } }
+}
+function Test-AtLimit {   # was it GitHub's limit that has refused it?
+    if (-not $G.Refusal) { return $false }; $X.host = $G.Refusal.Host; $G.Limit = $G.Refusal.Limit; $G.Cannot = ''; Test-Hourly $X.host $G.Limit
 }
 # Result of Find-Source: one of several whose source is not certain: what a person can be asked, or what a command says, into $G.Found
 function Save-Unclear($Result) {
@@ -5319,6 +5325,7 @@ function Select-Everyone {
         }
         if ($out) { $out.Skill = $s; $G.LeftOut += $out } else { $G.Picked += $s }
     }
+    $X.Skill = ''   # or the question about programs would be one about the last of them
 }
 function Enable-All {   # $false: as with one
     $G.Mine = @(Get-Skills); if (-not $G.Mine) { throw "no skills were found in the folders of known programs. $OnlyHome Nothing was changed." }
@@ -5714,9 +5721,13 @@ function Get-DayWord { if ([int]$X.days -eq 1) { 'day' } else { 'days' } }
 function Test-Hourly($Of, $Limit) { $Of -eq 'github.com' -and $null -ne $Limit -and -not ($Limit -and $Limit -lt (Get-Now) + 90) }
 function Get-WhenOver($Limit) { if ($Limit) { "after $(Get-Text $Limit 'HH:mm')" } else { 'in an hour' } }
 function Start-Updates($Report) {   # enables the skill in hand and says how it went. $false: as its Report; if it was refused, $G.Went is not set
-    $skill = $X.Skill; $G.Refusal = $null; $G.Went = $false; Show-Busy "$($skill): enabling automatic updates"
+    $skill = $X.Skill; $G.Refusal = $null; $G.Whose = @(); $G.Went = $false; Show-Busy "$($skill): enabling automatic updates"
     if ($Report -eq 'Write-One') { $W.BlankFirst = $true }   # one of many stands under another
-    $well = try { Enable-Skill; $G.Went = $true; & $Report } catch { Write-Out (@("$($skill): $(Get-Refusal $_)") + @(Get-DoneBefore)); $false }
+    $well = try { Enable-Skill; $G.Went = $true; & $Report } catch {
+        if ($Report -eq 'Write-Row' -and -not $G.Stopped -and (Test-AtLimit)) { Stop-Many }
+        else { $said = @($G.Whose) + (Get-Refusal $_); $said[0] = "$($skill): $($said[0])"; Write-Out ($said + @(Get-DoneBefore)) }
+        $false
+    }
     Assert-NotBroken; $well
 }
 function Write-One { Write-Answer; Test-WentThere }   # what is said of one skill. As Test-WentThere
@@ -5898,7 +5909,6 @@ function Enable-Many {
     $G.Undecided = @(); $ask = @(); $unfound = @()
     Enable-Picked
     foreach ($s in $G.NoSource) {
-        if ($G.Stopped) { break }
         $of = $G.Found[$s]
         if (-not $G.AllMeant -or $of.Proved) { $ask += $s } elseif ($of.Why) { Write-Out "$($s): $($of.Why)" } else { $unfound += $s }
     }
@@ -6010,7 +6020,7 @@ function Start-Talk {
     }
 }
 
-function Write-Refusal($Record) { Write-Out -Bad (@("$($Name): $(Get-Refusal $Record)") + @(Get-DoneBefore)) }
+function Write-Refusal($Record) { Write-Out -Bad (@($G.Whose) + "$($Name): $(Get-Refusal $Record)" + @(Get-DoneBefore)) }
 
 # ---- The start ----
 # While nothing has been enabled yet, each start has its mark; the last one of them clears up, as if there was none.
@@ -6075,7 +6085,7 @@ try {
     if ("$given" -ceq 'help' -or $given -ccontains '--help' -or $given -ccontains '-h') { Write-Out -AsItIs $usage; return }
     for ($i = 1; $i -lt $given.Count; $i++) {
         if ($given[$i] -eq '--safe-days') {
-            $i++; if (-not (Test-Days $given[$i])) { throw '--safe-days takes a number from 0 to 30. Nothing was changed.' }; $W.Days = $given[$i]
+            $i++; if (-not (Test-Days $given[$i])) { Stop-Unchanged '--safe-days takes a number from 0 to 30' }; $W.Days = $given[$i]
         }
         elseif ($given[$i] -eq '--all') { $toAll = $true }
         elseif ($given[$i] -eq '--for-all') { $forAll = $true }

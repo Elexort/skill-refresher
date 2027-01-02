@@ -17,8 +17,8 @@ the same parts.
   a command that we show nowhere.
 - **Several skills at once** go one way, by `enable --all` (`enable_all`) and in the dialogue (`enable_many`). `everyone` says who is meant by all: links to where
   somebody develops them, pinned ones and those with an odd name are left out. `enable_picked` enables whatever needs nobody: one that was not found is looked
-  for once more at the end, for it may lie in a repository that was read for another (`look_again`), and at GitHub's limit it stops; the same command goes on from
-  there. Those that it gives back without a certain source (`$T/no_source`) the command tells of, the dialogue asks about. The command says first who was left
+  for once more at the end, for it may lie in a repository that was read for another (`look_again`), and when GitHub's limit has come, only those go on that are
+  enabled already; the same command goes on from there. Those that it gives back without a certain source (`$T/no_source`) the command tells of, the dialogue asks about. The command says first who was left
   out, then how it went with each, then why the rest was not enabled.
 - **A skill that the person has pinned to a version in another installer** (`pinned`) is left out where all are meant, by `enable --all` and by "Choose
   all": the answer says to which version, and how to enable it after all. Named in a command, or chosen by its number, it is enabled, and the answer says
@@ -77,8 +77,8 @@ the same parts.
 ## The answer
 
 - `what_happened` and `tell_it` make it, for one skill and for many; `closing` only sums it up. That nothing was changed is said too.
-- What stands below every answer of `enable` and `install` comes from `ending` alone: what was finished of other skills, where to see how it goes, the program's
-  name. They return whether it went well and never leave by themselves.
+- What stands below the answer of `enable` and `install` comes from `ending` alone: what was finished of other skills, after a single one where to see how it
+  goes, the program's name. So they return whether it went well. Only a refusal leaves at once (`die`, `unchanged`).
 - `what_happened` goes by what `enable_it` has noted: what was to be done with each folder (`$T/to_do`), and where files have changed (`$T/did`).
 - What had been broken off before is said too, by whatever command has finished it, a refusal included: with its own skill (`tell_moved`),
   or apart if it was another one (`done_before`, in `ending` and `die`).
