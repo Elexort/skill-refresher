@@ -731,7 +731,7 @@ class Folders(Case):
 
     def lay_other_clone_with_worktree(self):
         g = self.clone('theirs')
-        g('worktree', 'add', '-q', '-b', 'there', str(self.h.path('dev/there')))
+        g('worktree', 'add', '-q', '-b', 'there', str(self.h.path('dev/there' if self.place_name == 'shared' else 'dev/there-too')))
 
     def lay_other_worktree(self):
         self.for_worktree('theirs')('worktree', 'add', '-q', '-b', 'here', str(self.at))
@@ -1706,10 +1706,16 @@ class Folders(Case):
         outside, beside = ({k: v for k, v in x.items() if '.skill-refresher' not in k and k not in places} for x in (self.outside(), self.beside))
         if outside != beside:
             k = sorted(k for k in {**outside, **beside} if outside.get(k) != beside.get(k))
-            ours_there = ('link to its clone' in self.kind or 'link to other clone' in self.kind and (now['demo'] or {}).get('repo') == THEIRS) and all(x.startswith('dev/demo/') for x in k)   # git updates that clone
-            ours_there = ours_there or 'link to other' in self.kind and (now['demo'] or {}).get('repo') == THEIRS and all(x.startswith('Documents/demo/') for x in k)   # a copy of the enabled skill, behind a link
-            worktree = 'worktree' in self.kind and all(x.startswith(('dev/main/.git/', 'dev/main2/.git/')) for x in k)
-            if not ours_there and not worktree and not (self.kind.startswith('link to old') or 'link to old' in self.kind) or not k:
+            theirs_on, may = (now['demo'] or {}).get('repo') == THEIRS, []
+            if 'link to its clone' in self.kind or 'link to other clone' in self.kind and theirs_on:   # git updates that clone
+                may.append('dev/demo/')
+            if 'link to other' in self.kind and theirs_on:   # a copy of the enabled skill, behind a link
+                may.append('Documents/demo/')
+            if 'worktree' in self.kind:
+                may += ['dev/main/.git/', 'dev/main2/.git/']
+            if 'link to other clone' in self.kind:   # git was asked there, and has written down that
+                may.append('dev/demo/.git/FETCH_HEAD')
+            if not all(x.startswith(tuple(may)) for x in k) and not (self.kind.startswith('link to old') or 'link to old' in self.kind) or not k:
                 self.note(f'{name}: changed what is not concerned: {k[:6]}')
             row['elsewhere'] = k[:6]
             self.beside = outside
