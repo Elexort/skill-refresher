@@ -4940,8 +4940,9 @@ function Save-Offers($Result) {
         @{ Name = Get-Label $_; Remark = $l }
     })
     $G.Found[$X.Skill] = @{ Offer = $offer; Rows = $rows; Before = $before; Proved = [bool]($G.Proved -and -not $X.Elsewhere)
-        Why = $(if ($why = Get-WhyLeft $Result) { $why } elseif ($G.GoneFrom -and -not $G.Proved) { "$(Get-HadItOnce) Your copy stays as it is." }
-            elseif ($G.Unseen -and -not $G.Proved) { "not found where it is from. $(@(Get-NotSeen) -join ' ')" })
+        Why = $(if ($why = Get-WhyLeft $Result) { $why } elseif ($G.Proved) { }
+            elseif ($G.GoneFrom) { "$(Get-HadItOnce) Your copy stays as it is. $(@(Get-NotSeen) -join ' ')".TrimEnd() }
+            elseif ($k = @(Get-NotSeen) -join ' ') { "not found where it is from. $k To enable its updates, choose it by its number." })
         Written = $G.AsWritten }
 }
 # finds out, with the person, where the skill is updated from; Skip: it is one of several. 'yes', 'back', 'skip', 'no': it cannot be done,

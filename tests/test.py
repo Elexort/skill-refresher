@@ -6234,10 +6234,18 @@ def a_repository_with_sha_256():
     h.path('.agents/.skill-lock.json').write_text(json.dumps({'skills': {'demo': {'sourceUrl': 'https://github.com/maker/skills.git', 'skillPath': 'skills/demo/SKILL.md'}}}))
     out = h.talk('1', ESC)
     check('it is written down as the source: that is said, and not that it may also be from there', f'{said}.' in out and 'It may also be from' not in out and not h.state(), out)
-    h = world_of(); author().sha256 = True; h.put(AGENTS, {'SKILL.md': md('second')}, 'second')
-    world.repo('maker/second', under('second', {'SKILL.md': md('second')}), age=100); world.catalogue.append(('second', 'maker/second', 3))
-    out = h.talk(row('Choose all'), '2')
-    check('"Choose all" names it too, with its reason', f'\ndemo: not found where it is from. {told("maker/skills")}\n' in out and h.state('second') and 'It was not found where' not in out, out)
+    lab = {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://gitlab.com/other/demo.\n'}
+    for what, copy, says in ('with its reason', V1, f'not found where it is from. {told("maker/skills")} To enable its updates, choose it by its number.'), \
+            ('beside one that had the skill once', V1, f'GitHub: old/skills had it, but has no such skill now. Your copy stays as it is. {told("maker/skills")}'), \
+            ('but another host is silent: that one is named', lab, 'GitLab did not answer, or there is no network. Try again later.'):
+        h = world_of(copy); author().sha256 = True; h.put(AGENTS, {'SKILL.md': md('second')}, 'second')
+        world.repo('maker/second', under('second', {'SKILL.md': md('second')}), age=100); world.catalogue.append(('second', 'maker/second', 3))
+        if 'once' in what:
+            author(age=200, name='old/skills').push({**under('skills/demo', {k: None for k in V1}), 'README.md': 'x'}, ago=50)
+        world.instead = lambda a: (503, b'') if a.startswith('gitlab.com/other/demo') else None
+        out = h.talk(row('Choose all'), '2')
+        check(f'"Choose all" names it too, {what}', f'\ndemo: {says}\n' in out and h.state('second') and 'It was not found where' not in out, out)
+    world.instead = None
 
 
 def asks_to_wait(site):   # the answer if one of many questions was refused, and it was said until when

@@ -1097,7 +1097,8 @@ had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 2: n
         n=100000; while read -r row; do n=$((n + 1)); head -c 64 "$T/v$n" 2>/dev/null | any_line -a PACK && echo "$row"; done < "$T/found" >> "$T/yes"
         grep '^4' "$T/codes" > "$T/refused"
         while read -r code v u; do
-            u=${u%.git/*}; [ "$code" = 429 ] || ! no_repository "$u" || continue
+            u=${u%.git/*}; ! grep -qxF "$u" "$T/sha256" || continue
+            [ "$code" = 429 ] || ! no_repository "$u" || continue
             limit_of "$v"; host=${u%%/*}; u=${u#*/}; [ "$host" != github.com ] || return 2
             # Left out, as GitLab's search is; but not one that SKILL.md links to, or that is known to have the file.
             ! grep -qixF "$host $u" "$T/by.link" "$T/by.hand" || hush "$(grep -F " $host $u" "$T/found" | R=$u awk '$8 == ENVIRON["R"]')"; limit=
@@ -4652,6 +4653,7 @@ give_skill() (   # the program's own skill for agents. In a process and a folder
 offers() {
     found=$T/found.$skill first=; mkdir -p "$found"; : > "$T/offer"; : > "$T/lead"
     case $1 in 0) first="$host $repo" ;; *) [ -z "$limit" ] && [ "$1" != 2 ] || note "$(why_not)." >> "$T/lead" ;; esac
+    why_left "$1" > "$found/why"   # before another source is taken in hand
     if [ -n "$elsewhere" ]; then capital "$(foreign)." >> "$T/lead"; : > "$T/proved"; : > "$T/similar"; : > "$T/unseen"; fi
     [ -z "$gone_from" ] || note "$(had_it_once)" >> "$T/lead"
     [ -z "$other_one" ] || note "$(not_then)" >> "$T/lead"
@@ -4674,9 +4676,12 @@ offers() {
         take "$row"; l=$(speaks_for); [ "$first" != "$host $repo" ] || l="$l: $reason"
         printf '%s\t%s\n' "$(label)" "$l"
     done 3< "$T/offer" > "$found/rows"
-    cp "$T/offer" "$T/lead" "$T/proved" "$found"; why_left "$1" > "$found/why"
-    [ -s "$found/why" ] || [ -z "$gone_from" ] || [ -s "$T/proved" ] || note "$(had_it_once) Your copy stays as it is." > "$found/why"
-    [ -s "$found/why" ] || [ -s "$T/proved" ] || [ ! -s "$T/unseen" ] || note "not found where it is from. $(not_seen | paste -sd' ' -)" > "$found/why"
+    cp "$T/offer" "$T/lead" "$T/proved" "$found"
+    [ -s "$found/why" ] || [ -s "$T/proved" ] || {
+        k=$(not_seen | paste -sd' ' -)
+        if [ -n "$gone_from" ]; then note "$(had_it_once) Your copy stays as it is.${k:+ $k}"
+        elif [ -n "$k" ]; then note "not found where it is from. $k To enable its updates, choose it by its number."; fi
+    } > "$found/why"
     echo "$as_written" > "$found/written"
 }
 # big 102078 install: ", 102,078 installs"
