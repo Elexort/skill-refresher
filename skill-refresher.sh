@@ -376,6 +376,8 @@ HOLDS="ok new all" AGREED="yes in out" TO_COME="add in" GIVING="in out"
 is() { case " $2 " in *" $1 "*) ;; *) return 1 ;; esac; }   # is WORD WORDS: one of them
 those() { W=$1 awk 'index(" " ENVIRON["W"] " ", " " $1 " ")' "$2"; }   # those WORDS FILE: the records with one of them
 unlooked() { case $with in '?'*) ;; *) return 1 ;; esac; }   # has nobody looked yet which version the folder of this record has?
+# is there a folder of which only the state of before tells the version? All that is known is still needed then
+some_unlooked() { grep -q '^[a-z]* ?[^ ]' "$T/dir"; }
 ok_ones() { sed -n 's/^ok - //p' "$T/dir"; }
 unfinished() { grep -qv '^ok ' "$T/dir"; }
 remember() { grep -q "^$1 " "$T/had" || sed "s/^[^ ]*/$1/" "$2" >> "$T/had"; }   # remember VERSION LIST
@@ -2000,9 +2002,11 @@ settle() {   # brings the folders to the version whose time has come. 2: no answ
     done < "$T/dir"
     mv "$T/dir.new" "$T/dir"
     # Of what the author had before, only what is still to be compared with stays.
-    awk -v former="$former" 'FILENAME == ARGV[1] { if ($1 != "ok" && $1 != "out") { sub(/^[?]/, "", $2); base[$2]; base["-"]; base["~-"] } next }
-        $1 in base || $1 == former || /^[+]/' "$T/dir" "$T/had" > "$T/part"
-    mv "$T/part" "$T/had"
+    some_unlooked || {
+        awk -v former="$former" 'FILENAME == ARGV[1] { if ($1 != "ok" && $1 != "out") { sub(/^[?]/, "", $2); base[$2]; base["-"]; base["~-"] } next }
+            $1 in base || $1 == former || /^[+]/' "$T/dir" "$T/had" > "$T/part"
+        mv "$T/part" "$T/had"
+    }
     save
     ! grep -q '^out ' "$T/dir" || grep -qv -e '^ok ' -e '^out ' "$T/dir" || { see_out; save; }
     sync
@@ -2115,11 +2119,11 @@ what_lies() {
         FILENAME == ARGV[1] { h = $1; sub(/^[^ ]* /, ""); is[$0] = h; lies[++many] = $0; next }
         { f = $0; sub(/^[^ ]* [^ ]* /, "", f) }
         FILENAME == ARGV[2] { asked[$2, f] = (/^[+]/ ? "later" : "edit"); next }
+        pass == 1 { if ($1 == v && !(f in has)) { name[++names] = f; has[f] } next }   # the lists come in any order, and for each these names are needed
         {
             if (/^[+]/) later[$2, f]; else old[$2, f]
             if (/^-/ || (($1, f) in text)) next
             text[$1, f] = $2; if (!($1 in same)) { same[$1] = counts[$1] = 0; list[++lists] = $1 }
-            if ($1 == v) { name[++names] = f; has[f] }
             of[$1]++; if (!(f in is) || (is[f] != $2 && is[f] != "large")) next
             same[$1]++; if ((f in has) || (waits != "" && /^[+]/ && is[f] == $2)) counts[$1]++
         }
@@ -2134,7 +2138,7 @@ what_lies() {
                 else if (is[f] != text[v, f] && is[f] != "large") print kind(is[f], f) " " is[f] " " f
             }
             for (i = 1; i <= many; i++) { f = lies[i]; k = kind(is[f], f); if (!((v, f) in text) && (k == "old" || k == "later")) print "?" k " " is[f] " " f }
-        }' "$T/part" "$T/edit" "$T/lists" > "$T/all_lies"
+        }' "$T/part" "$T/edit" pass=1 "$T/lists" pass=2 "$T/lists" > "$T/all_lies"
     grep -v '^?' "$T/all_lies" > "$T/lies"   # below: the same file by its name in the version, where a system does not tell A from a, is none of another one
     grep '^?' "$T/all_lies" | while read -r kind hash file; do listed "$1" "$file" "$T/file" || echo "${kind#?} $hash $file"; done >> "$T/lies"
 }
@@ -2217,9 +2221,9 @@ first_look() {
         echo "$was $with $its_dir" >> "$T/dir.new"
     done 4< "$T/dir"
     mv "$T/dir.new" "$T/dir"
-    # What no folder has any more need not be known: a later version that does not wait any more, unless nobody has looked yet, and the edits that have gone.
+    # What no folder has any more need not be known: a later version that does not wait any more, and the edits that have gone.
     cut -d' ' -f2 "$T/dir" >> "$T/in_use"
-    [ -z "$version" ] || { awk 'FILENAME == ARGV[1] { used[$0]; next } !/^[+]/ || $1 in used' "$T/in_use" "$T/had" > "$T/part"; mv "$T/part" "$T/had"; }
+    some_unlooked || { awk 'FILENAME == ARGV[1] { used[$0]; next } !/^[+]/ || $1 in used' "$T/in_use" "$T/had" > "$T/part"; mv "$T/part" "$T/had"; }
     awk 'FILENAME == ARGV[1] { here[$0]; next } { t = f = $0; sub(/^[^ ]* /, "", t); sub(/^[^ ]* [^ ]* /, "", f) } t in here || ("large " f) in here' \
         "$T/edits_here" "$T/edit" > "$T/part"; mv "$T/part" "$T/edit"
     [ -z "$not_all" ] || { unasked=1; return 2; }

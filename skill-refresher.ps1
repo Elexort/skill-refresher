@@ -2154,7 +2154,7 @@ function Update-Copies {   # brings the folders to the version whose time has co
     }
     # Of what the author had before, only what is still to be compared with stays.
     $of = @($X.dir | Where-Object { $_.Was -notin 'ok', 'out' } | ForEach-Object { $_.With.TrimStart('?'), '-', '~-' })
-    $X.had = @($X.had | Where-Object { $_.Version -in $of -or $_.Version -eq $X.former -or $_.Version[0] -eq '+' })
+    if (-not (Test-SomeUnlooked)) { $X.had = @($X.had | Where-Object { $_.Version -in $of -or $_.Version -eq $X.former -or $_.Version[0] -eq '+' }) }
     Save-State
     if (@($X.dir | Where-Object { $_.Was -eq 'out' }) -and -not @($X.dir | Where-Object { $_.Was -notin 'ok', 'out' })) { Switch-Out; Save-State }
     $true
@@ -2322,6 +2322,8 @@ function Find-Whose($C, $E) {
     'known'
 }
 function Test-Unlooked($Record) { "$($Record.With)".StartsWith('?') }   # has nobody looked yet which version the folder of this record has?
+# is there a folder of which only the state of before tells the version? All that is known is still needed then
+function Test-SomeUnlooked { [bool]@($X.dir | Where-Object { $_.With -match '^\?.' }) }
 # which version does each folder have, of those that are not known yet, and of those that were left with the installed one? $false: one of the first gives
 # no answer, it is left as it is today; sets Unasked
 function Find-Bases {
@@ -2345,9 +2347,9 @@ function Find-Bases {
         elseif ($there) { if ($d.Was -eq 'ok') { $d.Was = 'new' }; $d.With = $there }
         if ($d.With -eq $X.version) { Add-Had $X.version $X.file } elseif ($d.With -eq "+$($X.waiting)") { Add-Had $d.With $X.now }
     }
-    # What no folder has any more need not be known: a later version that does not wait any more, unless nobody has looked yet, and the edits that have gone.
+    # What no folder has any more need not be known: a later version that does not wait any more, and the edits that have gone.
     foreach ($d in $X.dir) { $X.InUse[$d.With] = 1 }
-    if ($X.version) { $X.had = @($X.had | Where-Object { $_.Version[0] -ne '+' -or $X.InUse[$_.Version] }) }
+    if (-not (Test-SomeUnlooked)) { $X.had = @($X.had | Where-Object { $_.Version[0] -ne '+' -or $X.InUse[$_.Version] }) }
     $X.edit = @($X.edit | Where-Object { $X.EditsHere["$($_.Hash) $($_.File)"] -or $X.EditsHere["large $($_.File)"] })
     if (-not $all) { $X.Unasked = $true }
     $all

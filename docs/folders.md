@@ -189,10 +189,11 @@ update git takes back, to be made anew (`mend`, below): what was begun is finish
 - A file may also go from the working folder while we are at it: a program against viruses takes it away. Then the rest comes all the same, the reason names the
   file, and the next check tries it again. Where a folder gives way as a whole, the former one stays until ours is whole.
 - `disable` asks no host, so there a folder may stay with files of two versions in these two cases (`mixed`): it says so, and how to have it whole.
-- After a state was lost nobody has looked yet which version a folder has: the record says `?BASE`, by the state of before. Where SKILL.md is edited, all the files tell
-  (`what_lies`): the version of then, unless the folder fits another one better that is known here. What waited then is among those (`had +…`), for the state of
-  before is mostly that of just before an update. What was noted of the folders' own files (`edit`, `former`) is not taken over. A version that nobody remembers
-  can still be the one that lies there; then the next one may move a file away that nobody has edited.
+- After a state was lost nobody has looked yet which version a folder has: the record says `?BASE`, by the state of before. Where SKILL.md is edited, all the
+  files tell (`what_lies`): the version of then, unless the folder fits another one better that is known here. What waited then is among those (`had +…`), for
+  the state of before is mostly that of just before an update. Nothing of what is known is dropped until each folder has been looked at (`some_unlooked`).
+  What was noted of the folders' own files (`edit`, `former`) is not taken over. A version that nobody remembers can still be the one that lies there; then
+  the next one may move a file away that nobody has edited.
 - **Whether a name may be used is said by `odd_names` alone** (`Test-OddName`), for a version's list and for whatever is read back from the
   disk: it leads out of the folder, or means our working folder, our note or `.git`, in whatever spelling the system takes for the same. Which spellings
   those are a list cannot tell for macOS (`ſ` is an `s` there): a name with other than plain letters is tried on the disk (`means_ours`).

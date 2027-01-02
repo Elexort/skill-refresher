@@ -8849,9 +8849,10 @@ def a_state_is_lost_where_something_else_has_put_a_version():
         wipe(h.path(AGENTS, 'demo'))
         h.put(AGENTS, {**now, 'SKILL.md': f'{now["SKILL.md"]}mine\n', **edits} if more is None else {**now, **more})
 
-    def on(then=two):
+    def on(then=two, also=None):
         h, r = Home(), world.repo('maker/skills', under('skills/demo', one), age=90)
-        h.put(AGENTS, one)
+        for where in filter(None, (AGENTS, also)):
+            h.put(where, one)
         h.do('enable', PAGE, '--safe-days', '5')
         r.push(under('skills/demo', {**then, 'only1.txt': None}))
         return h, r
@@ -8902,6 +8903,31 @@ def a_state_is_lost_where_something_else_has_put_a_version():
     h.daily()
     h.daily(5.1)
     check('the power goes on the day of an update: an edit made since then stays', h.has(AGENTS, {**two, 'a.txt': '3', 'SKILL.md': f'{two["SKILL.md"]}mine\n'}) and not h.moved(), (h.moved(), h.out, h.state()))
+
+    # The same with two folders, and the host does not answer about the edited one when the next version is put into the other.
+    h, r = on(also=CLAUDE)
+    later(h, 5.1)
+    edited = {'SKILL.md': f'{two["SKILL.md"]}mine\n', 'b.txt': 'mine'}
+    h.put(CLAUDE, edited)
+    harmed(h.root / 'demo/state', 'empty')
+    r.push({'skills/demo/a.txt': '3'})
+    h.daily()
+    world.instead = lambda a: (503, b'down') if 'SKILL.md.atom' in a or 'commits?' in a else None
+    h.daily(5.1)
+    world.instead = None
+    check('(it is in the one, and not in the other)', h.has(AGENTS, {**two, 'a.txt': '3'}) and h.has(CLAUDE, {**two, **edited}), (h.out, h.state()))
+    h.daily()
+    check('a folder that could not be looked at goes by the same versions a day later: an edit stays', h.has(CLAUDE, {**two, 'a.txt': '3', **edited}) and not h.moved(), (h.moved(), h.out, h.state()))
+
+    # None is installed yet, and one after the other is overtaken before its time.
+    h, r = Home(), world.repo('maker/skills', under('skills/demo', one), age=90)
+    r.push(under('skills/demo', two))
+    h.put(AGENTS, one)
+    h.do('enable', PAGE, '--safe-days', '5')
+    for n in '345':
+        r.push({'skills/demo/a.txt': n})
+        h.daily()
+    check('an overtaken version that lies nowhere is forgotten', h.state()['waiting'] and not h.state()['version'] and not any(x.startswith('+') for x in h.state()['had']), h.state())
 
     # SKILL.md is missing, and the state too.
     h, r = on()
