@@ -2119,7 +2119,7 @@ what_lies() {
         FILENAME == ARGV[1] { h = $1; sub(/^[^ ]* /, ""); is[$0] = h; lies[++many] = $0; next }
         { f = $0; sub(/^[^ ]* [^ ]* /, "", f) }
         FILENAME == ARGV[2] { asked[$2, f] = (/^[+]/ ? "later" : "edit"); next }
-        pass == 1 { if ($1 == v && !(f in has)) { name[++names] = f; has[f] } next }   # the lists come in any order, and for each these names are needed
+        pass == 1 { if (!/^-/ && $1 == v && !(f in has)) { name[++names] = f; has[f] } next }   # the lists come in any order, and for each these names are needed
         {
             if (/^[+]/) later[$2, f]; else old[$2, f]
             if (/^-/ || (($1, f) in text)) next
