@@ -37,16 +37,13 @@ candidates web limit
 carry_out can why
 choose by_log fork_won untold
 deleted find_now cut_short
-enable_all as_it_was skill
-enable_all enable_for_all failed result skill
-enable_all one_of_many skill
-enable_all take_up skill
 enable_it change_source until_now was_days
 enable_it ready refused
-enable_many enable_one_of_many stopped_by
-enable_many one_of_many skill
-enable_many sort_unclear stopped_by
 enable_many take_up skill
+enable_picked enable_one_of_many result stopped
+enable_picked one_of_many skill
+enable_picked stop stopped
+enable_picked take_up skill
 exchange go_on by
 files_of_rivals just_so file
 find_given moved there
@@ -62,13 +59,13 @@ in_place make_known lines_in
 learn find_now commit entry
 learn lain commit
 learn touch_of entry
+moment list fetched
 move_away send_away said
 name_new enabled_from skill
 name_new enabled_there skill
 name_new moved there
 name_new moved_to_it skill
 name_new under_another_name path
-moment list fetched
 pull go_to again why
 renew current commit
 renew lain commit
@@ -82,9 +79,6 @@ sift in_past hit
 sift locate limit path
 sift other_folders limit path
 sift proved limit
-sort_unclear enable_one_of_many result
-sort_unclear offers found
-sort_unclear take_up skill
 survey yields real
 talk enable_many count
 talk name_left left_out
@@ -426,10 +420,10 @@ def hidden(text):
         own.append((f[1], sets(f[2]) | {v.lower() for v in re.findall(r'(?:^|[,\]]) *\$(\w+)', head[1] if head else '')}, {v.lower() for v in re.findall(r'\$\{?(\w+)', f[2])}))
     shared = {v.lower() for v in re.findall(r'(?m)^\$(\w+) *=', rest)} | {v for v in sets(rest) if any(v in read and v not in has for _, has, read in own)}
     for f, has, _ in own:
-        for v in sorted(has & shared - {'erroractionpreference'}):   # that one is meant for what is called
+        for v in sorted(has & shared - {'erroractionpreference'} - ({'x', 'w'} if f == 'Invoke-Aside' else set())):   # these are meant for what is called
             yield f'{f} hides ${v}'
     keys = {}   # a hashtable does not tell NowHere from Nowhere
-    for table, key in re.findall(r'\$([GX])\.(\w+)', text):
+    for table, key in re.findall(r'\$([GWX])\.(\w+)', text):
         keys.setdefault((table, key.lower()), set()).add(key)
     for (table, _), written in keys.items():
         if len(written) > 1:
@@ -471,7 +465,7 @@ def said(text):
 
 if __name__ == '__main__':
     import sys
-    for script in sys.argv[1:]:
+    for script in sys.argv[1:] or ('skill-refresher.sh', 'skill-refresher.ps1'):   # from the root of the checkout; prints nothing if all is well
         text = open(script, encoding='utf-8').read()
         sh = [] if script.endswith('.ps1') else [*unmeant(overwritten(text), NAMES), *unmeant(rewritten(text), FILES), *kept(text), *unopened(text), *compared(text), *joined(text)]
         own = [*hidden(text), *mixed(text)] if script.endswith('.ps1') else sh

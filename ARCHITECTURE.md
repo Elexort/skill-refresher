@@ -10,13 +10,13 @@ One program, written twice: two scripts that do the same, one for each family of
   skill's folder; `terminal.py`, a person at a terminal; `real.py`, the real hosts and schedulers; `names.py`, faults that can be read off the
   scripts; the rest is started by hand (`docs/testing.md`).
 
-Both scripts are laid out alike, under the same headings (the twin has one more, "Several at once, and where a skill is from"). The names below are those of
+Both scripts are laid out alike, under the same headings. The names below are those of
 the sh script. Its twin has the same parts under Verb-Noun names, at about the same place and with nearly the same comment: search for words of the comment.
 
 Words: a *host* is GitHub, GitLab or Codeberg; a skill is *enabled* if this program updates it; the *shared folder* is `~/.agents/skills`;
 *in hand* is the skill whose state is loaded; a *clone* is a skill's folder that git has made. `$T` is the folder for the temporary files of one
 start, by which the functions of the sh script hand lists to each other; `$S` is the folder of the skill in hand under `~/.skill-refresher`. In
-the twin `$G` holds what belongs to the start, `$X` the skill in hand.
+the twin `$G` holds what belongs to the start, `$X` the skill in hand, `$W` the work on it; `Invoke-Aside` works on copies of the last two.
 
 ## Where things are on the user's machine
 
@@ -105,7 +105,8 @@ The scheduler starts `run <skill>` at login and at noon.
   alone, which starts nothing that the clone names (`just_git` asks what that would be, and whether an update of ours was broken off there). What holds for
   every call stands in `its_own_git`.
 - **Enabling and installing** (`enable_it`): one way for all commands and the dialogue. It goes through the steps of a run from `learn` to `settle` itself, so
-  a change there is one of the commands too; mostly in a subshell, out of which no variable comes back. `enable` makes no new places and replaces nothing;
+  a change there is one of the commands too; mostly in a subshell, out of which no variable comes back. Several at once go by `enable_picked` (who is meant by
+  all: `everyone`). `enable` makes no new places and replaces nothing;
   `install` puts the skill where it was told to, and what has the name there gives way. Whether a skill is enabled from this very source is
   asked by `enabled_from_here` alone, whether another installer has pinned it by `pinned`. Read `docs/commands.md` before any change.
 
@@ -116,7 +117,7 @@ The scheduler starts `run <skill>` at login and at noon.
 - **What is told** (`say`, `note`): a text for a person goes by `say`, in a question by `notice`, `remark` and `question`; nothing else writes to the screen,
   but for one sentence at the top of the `.ps1`. A paragraph is one line in the code; never break a text by hand. A command to be copied comes from `how`, a
   path goes through `short` or `whole`, a name that a repository has given to a file, a folder or a branch through `shown`.
-- **The end of a command** (`what_happened`, `tell_it`): one place makes the sentences about what has changed, what has not and why, for
+- **The end of a command** (`what_happened`, `tell_it`, `ending`): one place makes the sentences about what has changed, what has not and why, for
   `enable`, `install` and the dialogue, and whatever these do besides gets its sentence there. `disable`, `uninstall` and `status` have their own.
 - **How a skill is named** (`rows_of`) and how it stands (`outcome`, `standing`): the same words everywhere.
 - **Ctrl+C** (`hold`, `release`): whatever must not stop halfway stands between the two.
@@ -129,7 +130,7 @@ What `tests/names.py` finds by itself is marked (n).
   a longer one. A variable that only one function sets is set there before it is read: the attempts of `run` are one process, and the second would find the
   value of the first. `load` makes every key of the state a variable: a new key must not have the name of another one (not found by itself).
 - (n) In PowerShell a parameter or a variable of a function hides a constant of the same name, whatever its case, from everything that is called (`-Own` hid the
-  list `$Own`); and `-and` binds no more than `-or`: between them stand brackets.
+  list `$Own`, `$w` the table `$W`); and `-and` binds no more than `-or`: between them stand brackets.
 - In PowerShell a list that holds only the number 0 is false: ask `.Count`; and `[Array]::Sort(keys, rows)` sorts a copy of the rows: order them by
   `Get-Ordered`.
 - In the sh script 1 is "no" and 2 is "no answer", unless the comment above the function says otherwise; 3 and more are said there. Under `||`, `!` and `if`

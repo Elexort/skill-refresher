@@ -15,8 +15,11 @@ the same parts.
   no copy has the version; after `install` if the skill is in none of the programs named and will not come there by waiting; after `enable
   --all` if one of these holds for any skill, if it was stopped, or if nothing is enabled. Where PowerShell is restricted it is 1 from a file, and none from `irm … | iex`,
   a command that we show nowhere.
-- **`enable --all`** (`enable_all`) goes from skill to skill. One that was not found is looked for once more at the end, for it may lie in a
-  repository that was read for another (`look_again`). At GitHub's limit it stops, and the same command goes on from there.
+- **Several skills at once** go one way, by `enable --all` (`enable_all`) and in the dialogue (`enable_many`). `everyone` says who is meant by all: links to where
+  somebody develops them, pinned ones and those with an odd name are left out. `enable_picked` enables whatever needs nobody: one that was not found is looked
+  for once more at the end, for it may lie in a repository that was read for another (`look_again`), and at GitHub's limit it stops; the same command goes on from
+  there. Those that it gives back without a certain source (`$T/no_source`) the command tells of, the dialogue asks about. The command says first who was left
+  out, then how it went with each, then why the rest was not enabled.
 - **A skill that the person has pinned to a version in another installer** (`pinned`) is left out where all are meant, by `enable --all` and by "Choose
   all": the answer says to which version, and how to enable it after all. Named in a command, or chosen by its number, it is enabled, and the answer says
   once that it was pinned. A pin is what `gh skill install --pin` writes (`github-pinned`), or the `ref` that `npx skills add owner/repo#v1.0.0` writes down.
@@ -48,7 +51,8 @@ the same parts.
   daily check (`deleted`).
 - **To look at the state of the skill in hand without touching what is in hand**: a process of its own that begins with `aside`. Lists of
   files and what is known of repositories are handed over both ways (`pass_on`), so they are not asked for twice. In the twin, which has no
-  such processes, `$X` is cloned and put back in `finally`; `Get-Noted` only reads the state. For one value of a state `noted` is enough.
+  such processes, `Invoke-Aside` lets a block work on copies of `$X` and `$W`: what comes of it the block has to return. For one value of a state `noted` is
+  enough (`Get-Noted`).
 
 ## How a skill is named and how it stands
 
@@ -73,9 +77,11 @@ the same parts.
 ## The answer
 
 - `what_happened` and `tell_it` make it, for one skill and for many; `closing` only sums it up. That nothing was changed is said too.
-- They go by what `enable_it` has noted: what was to be done with each folder (`$T/to_do`), and where files have changed (`$T/did`).
+- What stands below every answer of `enable` and `install` comes from `ending` alone: what was finished of other skills, where to see how it goes, the program's
+  name. They return whether it went well and never leave by themselves.
+- `what_happened` goes by what `enable_it` has noted: what was to be done with each folder (`$T/to_do`), and where files have changed (`$T/did`).
 - What had been broken off before is said too, by whatever command has finished it, a refusal included: with its own skill (`tell_moved`),
-  or apart if it was another one (`done_before`, in `die`).
+  or apart if it was another one (`done_before`, in `ending` and `die`).
 - What was done for the program's own name is said once, when the first skill is enabled (`new_name`).
 - With it, at the very end and once for each repository, goes that git will show what an update changes (`git_shows`).
 - After the last skill was disabled the answer says that the program itself is still there, and how to delete it (`still_here`).

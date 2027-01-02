@@ -201,7 +201,7 @@ where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said
   that `main` does not know yet is answered by the list of commands: it is printed as `skip`, until `main` has the flag.
 - In PowerShell compare with `-cmatch` when looking for `PACK` in a host's answer: a refusal holds the words `upload-pack`.
 
-- `tests/names.py` reads the scripts themselves: names of variables that one function spoils for another (give the variable another name), and in sh
+- `tests/names.py`, by itself or in `both_scripts`, reads the scripts themselves: names of variables that one function spoils for another (give the variable another name), and in sh
   also files of `$T` that one rewrites while another reads them, and a variable that a function reads before it has set it, so that the value of the
   attempt before still stands there (set it at the start). The places where that is meant are listed there (`NAMES`, `FILES`): a line that is no
   longer true fails too. And lines of more than 160 letters: put the comment above the line and break the code; a text to people stays one line. The

@@ -27,9 +27,9 @@ has the same parts. How to try it: `testing.md`, "A person at the terminal".
   in a git folder, stands above with the reason, and on the skill's own screen. Nothing of it is said once more at the end: whoever has not
   chosen a row has seen it. If no copy is from the source, every place is a row, and there is no "Nowhere else": nothing would be left to enable. Nor is it there where it would do the same as "back": from the menu of what is enabled already
   (`where_else`). For `install` of such a skill it is: files that are missing are put back then, and copies that have come since are taken up.
-- **What was chosen** is in `$T/gives` and `bring` (`into_wanted`), so that the present version comes at once, into the folders that had the
+- **What was chosen** is in `$T/gives` (`into_wanted`), so that the present version comes at once, into the folders that had the
   skill too; else the new folder would be empty until the wait is over. "Nowhere else" and "back" leave nothing of it (`no_address`).
-- **Several at once** (`enable_many`): their sources are not known when the programs are asked about, so nothing is replaced then, and one line
+- **Several at once** (`enable_many`; the way itself, which `enable --all` goes too: `commands.md`): their sources are not known when the programs are asked about, so nothing is replaced then, and one line
   at the end says where a skill did not go. One whose source a person has to name, and of which no copy is from there, gets the question
   for itself (`source_of_one`). Those left without a source, skipped or not asked about any more, are named at the end (`undecided`).
 - **The line that moves** (`busy`, `calm`; `Show-Busy`, `Hide-Busy`): `busy` says what is being done, and

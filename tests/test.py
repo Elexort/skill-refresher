@@ -11055,7 +11055,7 @@ ONLY_SH = {'Call it by its full path', 'The name is enough once', 'comes first i
            'once this folder is in your PATH', 'It cannot be called by its name, for no link to it could be put into'}
 ONLY_PS = {'In WSL install the one for Linux', 'Automatic updates of the agent skill', 'PowerShell is restricted on this computer, so the program cannot work here', 'It is installed, but it updates nothing any more and cannot uninstall itself',
            'To delete it by hand', 'its tasks in Task Scheduler', 'Repeat the command in a few minutes', 'Task Scheduler is not running',
-           'Windows 10 version 1809 or newer is needed', 'a policy forbids scripts on this machine', 'is too long for this Windows', 'links to where somebody develops them',
+           'Windows 10 version 1809 or newer is needed', 'a policy forbids scripts on this machine', 'is too long for this Windows',
            'the address of the skill\'s page', 'the path of', 'this one is for Windows',
            # what is done for the program's name
            'by its name', 'two small starters were put into', 'was added to the PATH variable of your account'}
