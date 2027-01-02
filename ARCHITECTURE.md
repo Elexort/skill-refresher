@@ -29,11 +29,12 @@ the start, `$X` the skill in hand.
 - `~/.skill-refresher/.program/`: the program's own state; `folders`, those moved by a variable; `proxy`, one that a shell has named; `profile`, where our lines for the shell
   are. The folder `fresh` is there until the first skill is enabled, with a mark for each start that is going on; if none is enabled, the
   last of them leaves nothing.
-- `~/.skill-refresher/<skill>/`: `state`, called `leaving` while the skill's updates are being disabled; `state.before`, as the last start that wrote one had
-  found it; `SKILL.md`, the last one installed; `lock`; `plan.NUMBER`, what is being done in one folder; on macOS `<skill> updates`, a link to the
+- `~/.skill-refresher/<skill>/`: `state`, called `leaving` while the skill's updates are being disabled; `state.before`, an older one in case the power goes;
+  `SKILL.md`, the last one installed; `lock`; `plan.NUMBER`, what is being done in one folder; on macOS `<skill> updates`, a link to the
   program under the name that System Settings show. On macOS and Linux nobody else may look into `~/.skill-refresher`.
 - In a folder of skills, only while something is done there: `<skill>/.skill-refresher/NUMBER/`, the files to be put in place, and
-  `.skill-refresher.<skill>/`, beside a folder that gives way as a whole. No decision rests on what lies there: another computer may have the folder too.
+  `.skill-refresher.<skill>/`, beside a folder that gives way as a whole. Nothing is done there only because something lies there: what is to be done
+  stands in our own folder. Another computer may have the folder of skills too.
 - In the computer's folder for temporary files: `skill-refresher-<skill>-<date>-XXXXXX/`, what had to give way. The system clears it; until
   then `WHERE_ARE_MY_OLD_FILES.txt` in the skill's folder says where it is.
 - One task of the scheduler for each skill.
@@ -72,8 +73,10 @@ The scheduler starts `run <skill>` at login and at noon.
   record for each (`went_wrong`, `reasons`); `error` is only that a host gave no answer. The first line is the form: when it changes, `load` reads the former ones
   too and turns them into the present one.
 - **A state that is not whole** (`whole_state`, `restore`): a power cut may leave one empty or cut short. `whole_state` alone says whether it is, and
-  `restore` puts `state.before` in its place, before anybody reads it; then the next check looks which version each folder has. If there
-  is none either, the skill counts as not enabled everywhere, `status` says so, and `enable` begins anew.
+  before anybody reads it `restore` takes from `state.before` what a person has decided (source, folders, days) and what the author had before. Which version is
+  there and which is the latest it forgets, and the next check asks anew: an older state knows only an older version. So `save` makes `state.before`
+  from what a start has found, and at once anew when a command has changed what was decided (`decided`). If there is none either, the skill counts as not enabled
+  everywhere, `status` says so, and `enable` begins anew.
 - **Lock** (`lock`, `let_go`): one for each skill and one for the program. Whoever writes a state holds it, reading needs none. It names the
   computer and, on Linux, whose numbers of processes it means, for the home folder may be on several computers or in a sandbox: such a lock holds
   for an hour. Nothing is locked while a run waits between attempts. Work on a skill ends with `let_go`, which also does what a `disable` has left

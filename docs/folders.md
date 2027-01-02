@@ -90,8 +90,9 @@ is one that the author never had there):
   folder had gone, that would count as a failure, and all would be put back, every day anew.
 - The program reads its note again (`still_away`): what is not there any more is left out when it writes the next one, `status`
   tells the last of the rest, and when nothing is left the note goes (`note_over`). So its words `AT_NOW`, `ALL_THERE`, `ALL_IN`, `ON` have to be
-  understood by later versions too. Each entry names the computer and its system (`HERE`): of what another one has moved nobody can
-  tell here whether it is still there, so such an entry stays until that one takes it out.
+  understood by later versions too. What is there is told of, whatever computer the entry names: this one may have had another name then. What is not
+  there may be on the other computer that has this folder of skills too: an entry that names another one (`HERE`) stays for a year, or until that one takes
+  it out.
 - One folder for each start, `skill-refresher-<skill>-<date>-XXXXXX/` in `AWAY`: `%TEMP%`, or `/var/tmp`, for `/tmp` is emptied at
   a restart. In it the names of the places, without blanks and without the dots that would hide them. What was moved is touched:
   the system clears by the last use, and what is old already would be gone tomorrow.
@@ -146,11 +147,13 @@ update git takes back, to be made anew (`mend`, below): what was begun is finish
   both are thrown away. SKILL.md comes last, then the folder counts as `ok`. First it is seen whether every file can
   be replaced (`can`), or nothing is touched there. Right before a file is written over it is looked at once more (`theirs`): it may
   have been edited while others were being moved. Then it stops there, and the next start moves that one too.
-- A file in a working folder counts only if it is what the list says, by its hash (`only_ours`). A working folder that no list
-  of ours names is never acted on: one with a number may be that of another computer at work, or ours from before the state was
+- A file in a working folder counts only if it is what the list says, by its hash (`only_ours`). If one is lacking and is not in its place either, the
+  list is dropped as long as nothing of it is done; else the rest is done (`lacking`), the folder stays one that is not finished, and nobody is told that it
+  is. A working folder that no list of ours names is never acted on: one with a number may be that of another computer at work, or ours from before the state was
   lost, and goes after a day; what lies there without a number 0.8.1 or an earlier version has left, and goes at once (`clear_stages`).
   The state says that the folder is not finished, so its version is downloaded anew; if SKILL.md was on its way just then, the folder becomes one where
   the skill is still to be put (`add`), or it would pass for one whose owner has deleted the skill.
+- `disable` asks no host, so there a folder may stay with files of two versions in these two cases (`mixed`): it says so, and how to have it whole.
 - **Whether a name may be used is said by `odd_names` alone** (`Test-OddName`), for a version's list and for whatever is read back from the
   disk: it leads out of the folder, or means our working folder, our note or `.git`, in whatever spelling the system takes for the same. Which spellings
   those are a list cannot tell for macOS (`ſ` is an `s` there): a name with other than plain letters is tried on the disk (`means_ours`).
@@ -199,10 +202,12 @@ version.
 - Git is called through `clone_git` only, which writes nothing into the index while it only looks, and for the network through
   `from_remote`: no question, no window for a login.
 - **Git starts nothing there that the clone or a version of it names**, for a folder of skills may have come from anywhere, with its
-  `.git`: no hook, no monitor, no filter, no program for the network other than https and ssh, and it goes into no submodule by itself. Most of
-  it is turned off by name in `clone_git`; filters and hooks have names of their own, so `what_it_starts` asks which the clone's settings have. What
-  the person has in their own settings for all repositories, Git LFS above all, goes on. A new call of git: see whether the command can start anything
-  else (`diff` without `--name-only` starts `textconv` and `diff.external`; a merge its driver; `gc` runs by itself after some).
+  `.git`: no hook, no monitor, no filter, no tidying up, no program for the network other than https and ssh, and it goes into no submodule by itself. Nor does
+  it write where the clone says. Most of it is turned off by name in `clone_git`; filters, hooks and settings for one address have names of their own, so
+  `what_it_starts` asks which the clone's settings have. What the person has in their own settings for all repositories, Git LFS above all, goes on. A new call
+  of git: see whether the command can start anything else (`diff` without `--name-only` starts `textconv` and `diff.external`; a merge its driver).
+- Some of it cannot be turned off: a name with a `=`, what the clone tells the person's Git LFS to start, and a link within `.git`, for git writes
+  through it. Then nothing is asked of that clone but its addresses, it is left as it is, and the reason says what it is (`starts.why`).
 - So a clone with a filter of its own, such as git-crypt, looks edited to the program wherever git has to compare: it is left as it is, and the reason
   names the filter (`by_filter`).
 - Git says that all went well even where it could not replace a file: look at the files afterwards (`go_to`).
