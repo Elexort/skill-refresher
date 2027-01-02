@@ -136,8 +136,8 @@ stays when that is installed.
   it had begun to delete, and a file that is missing by then may just as well have gone by itself. Whether it is another disk only a
   hard link tells for certain (`far`): `df` does not know the subvolumes of btrfs. A folder that goes as a whole is renamed from `old` to `gone` between the
   two: whatever is left of it under this name is only to be deleted. Under the former one the half that a killed start had left would come back to its place,
-  if the rest could not be moved then, and a clone would look edited for good. `go_on` alone deletes it, also what an earlier
-  start has left; if it cannot, ours comes all the same, and `status` names the folder until it is gone.
+  if the rest could not be moved then, and a clone would look edited for good. If it cannot be deleted, ours comes all the
+  same; `left_over` tries it again at each check and names the folder until it is gone.
 - `.git` holds read-only files, and paths in the folder for temporary files may get longer than 260 letters: on Windows go through
   `Move-Folder` and `Remove-Folder`.
 

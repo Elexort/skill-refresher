@@ -1878,6 +1878,7 @@ back() {   # 0: it is, 1: it is not, or there is nothing to look for, 2: no answ
 }
 learn() {   # asks what is new. 2: no answer
     error=; : > "$T/wrong"; cp "$T/now" "$T/waited"
+    while read -r was _ d; do why=; [ "$was" != ok ] || ! left_over "$d" || went_wrong "$d"; done < "$T/dir"
     [ -z "$waiting" ] || [ -s "$T/now" ] || head= touched=   # 0.8.1 did not write down what that version has
     refs; case $? in 1) commit= ;; 2) return 2 ;; esac
     back; behind=$?; [ $behind != 2 ] || return 2
@@ -1990,7 +1991,8 @@ settle() {   # brings the folders to the version whose time has come. 2: no answ
         go_ahead; why= again=
         case $was in
             ok|out) ;;
-            in) ! { go_on "$d" && gives_way "$d" "$with" && [ -f "$T/plan.$n" ] && exchange "$d" "$T/plan.$n"; } || [ -z "$came" ] || was=ok ;;
+            in) ! { go_on "$d" && gives_way "$d" "$with" && [ -f "$T/plan.$n" ] && exchange "$d" "$T/plan.$n"; } || [ -z "$came" ] || was=ok
+                [ "$was" != ok ] || left_over "$d" ;;
             *) if [ -f "$T/plan.$n" ]; then ! place "$d" "$T/plan.$n" || was=ok; elif ! unlooked && [ -e "$d/.git" ]; then ! pull "$d" || was=ok; fi ;;
         esac
         went_wrong "$d"
@@ -2739,7 +2741,7 @@ exchange() {   # exchange FOLDER [PLAN]: ours comes in the place of what is ther
     by=$(beside "$1")
     if [ ! -L "$1" ] && [ -e "$1/.git" ]; then ! unsent "$1" || return 1; fi
     why="cannot write there" again=" "
-    mkdir "$by" 2>/dev/null || return 1
+    mkdir "$by" 2>/dev/null || { left_over "$1"; return 1; }
     if [ -n "$2" ]; then { place "$by/part" "$2" && mv "$by/part" "$by/new"; } 2>/dev/null || {
         drop_plans "$by/part"; rm -rf "${by:?}" 2>/dev/null; return 1; }; fi
     hold
@@ -2749,6 +2751,12 @@ exchange() {   # exchange FOLDER [PLAN]: ours comes in the place of what is ther
         why="it cannot be replaced: nothing may be written there, or something is at work in this folder" again=" "; false
     fi
     result=$?; release; return $result
+}
+# left_over FOLDER: is there anything still of a former folder that has been copied away? It is deleted now. 0: it cannot be, says so in why
+left_over() {
+    left_in=$(beside "$1"); there "$left_in/gone" || return 1
+    clear_away "$left_in/gone" 2>/dev/null; rmdir "$left_in" 2>/dev/null
+    there "$left_in/gone" && why="$(short "$left_in") cannot be deleted; nothing in it is needed any more" again=" "
 }
 go_on() {   # go_on FOLDER: what is left of an exchange; no host is asked. Sets came, if ours has come there. 1: says why not
     by=$(beside "$1") why= again= came=; there "$by" || return 0
@@ -2775,7 +2783,6 @@ go_on() {   # go_on FOLDER: what is left of an exchange; no host is asked. Sets 
     fi
     clear_beside "$at" || { release; return 1; }
     release
-    ! there "$by/gone" || { why="$(short "$by") cannot be deleted; nothing in it is needed any more" again=" "; return 1; }
 }
 # clear_beside FOLDER: ours in $by is not needed any more. A start that was killed may have moved a part already, and the note in ours alone
 # says to where: FOLDER has to say it before ours goes. 1: it cannot, so ours stays; says so in why
@@ -2819,6 +2826,7 @@ go_on_all() {   # whatever was broken off comes to its end; no host is asked. Wh
                     }
                 fi ;;
         esac || { came=; note "$(echo "$d" | whole): $why." >> "$T/stuck"; }
+        ! left_over "$d" || note "$(echo "$d" | whole): $why." >> "$T/stuck"
         # What a person changes there from now on is an edit of this version. If the state was lost nobody knows which it is.
         [ -z "$came" ] || { was=new; if [ -n "$version" ]; then with=$version; remember "$version" "$T/file"; else unlooked || with='?'; fi; }
         echo "$was $with $d" >> "$T/dir.new"
@@ -2830,7 +2838,7 @@ see_out() {   # what gives way with nothing in its place goes last, when ours is
     while read -r was with d <&4; do
         if [ "$was" = out ]; then
             why= again=
-            if go_on "$d"; then gives_way "$d" "$with" && ! exchange "$d" || continue; fi
+            if go_on "$d"; then { gives_way "$d" "$with" && ! exchange "$d"; } || left_over "$d" || continue; fi
             went_wrong "$d"
         fi
         echo "$was $with $d" >> "$T/dir.new"

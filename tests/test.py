@@ -1429,15 +1429,23 @@ def to_another_disk():
             h.also = {'PATH': f'{bare}:{WORK / "bin"}:{PATH}'}
         h.do('install', PAGE, 'universal')
         cannot = f'.{NAME}.demo cannot be deleted; nothing in it is needed any more'
-        check('what has been copied cannot be deleted: ours comes all the same, and it is said what is left and where the copy is', h.code == 1 and h.has(AGENTS, {**ours, 'login.txt': None}) and (by / 'gone').is_dir()
-              and cannot in h.out and f'Now in {copy_of(h)}' in h.out and 'What lies there now stays' not in h.out, (h.out, list(by.iterdir())))
+        check('what has been copied cannot be deleted: ours comes all the same, and it is said what is left and where the copy is', h.code == 0 and h.has(AGENTS, {**ours, 'login.txt': None}) and (by / 'gone').is_dir()
+              and cannot in h.out and f'Now in {copy_of(h)}' in h.out and 'What lies there now stays' not in h.out, (h.code, h.out, list(by.iterdir())))
+        world.names['github.com', 'maker/skills'].push(under('skills/demo', {**ours, 'x.sh': 'x 2'}))
         h.daily()
         check('the next start tries it again and copies nothing anew', h.has(AGENTS, ours) and cannot in h.do('status') and len(list(h.away.glob('*/agents-skills-demo'))) == 1 and h.note(AGENTS).count('is now in') == 1, (h.out, h.note(AGENTS)))
+        h.daily(2.1)
+        check('updates go on meanwhile', h.has(AGENTS, {**ours, 'x.sh': 'x 2'}) and cannot in h.do('status') and 'ENABLED' in h.out, (h.out, h.state()))
+        h.do('disable', 'demo')
+        check('disable says what is left, and not that the skill was never there', h.code == 0 and cannot in h.out and 'had not been installed' not in h.out and h.has(AGENTS, ours | {'x.sh': 'x 2'}), h.out)
+        h.do('enable', PAGE)
+        h.daily()
+        check('enabled again, the next check names it once more', cannot in h.do('status') and h.has(AGENTS, ours | {'x.sh': 'x 2'}), h.out)
         for f, _ in reversed(stays):
             subprocess.run(['icacls', str(by / 'gone' / f), '/remove:d', '*S-1-1-0'], check=True, capture_output=True)
         h.also = {}
         h.daily()
-        check('and when it can be deleted, nothing of it is left', h.has(AGENTS, ours) and [x.name for x in d.parent.iterdir()] == ['demo'] and 'up to date' in h.do('status') and 'cannot be deleted' not in h.out, (h.out, list(d.parent.iterdir())))
+        check('and when it can be deleted, nothing of it is left', h.has(AGENTS, {**ours, 'x.sh': 'x 2'}) and [x.name for x in d.parent.iterdir()] == ['demo'] and 'up to date' in h.do('status') and 'cannot be deleted' not in h.out, (h.out, list(d.parent.iterdir())))
 
         # Nothing can be written beside the place any more.
         if not WINDOWS and os.geteuid():

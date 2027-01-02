@@ -2016,6 +2016,7 @@ function Test-Back {   # $null: no answer
 }
 function Update-Knowledge {   # asks what is new. $false: no answer
     $X.error = ''; $X.wrong = @()
+    foreach ($d in $X.dir) { if ($d.Was -eq 'ok') { $why = Get-LeftOver $d.Path; if ($why) { Set-Wrong $d.Path $why } } }
     if ($X.waiting -and -not $X.now) { $X.head = ''; $X.touched = '' }   # 0.8.1 did not write down what that version has
     if (-not (Get-Refs)) { if ($G.Code -in 401, 404) { $X.Commit = '' } else { return $false } }
     $behind = Test-Back; if ($null -eq $behind) { return $false }
@@ -2142,6 +2143,7 @@ function Update-Copies {   # brings the folders to the version whose time has co
         if ($d.Was -eq 'in') {
             $why = Resume-Switch $d.Path
             if (-not $why -and $d.Plan -and (Test-GivesWay $d.Path $d.With)) { $why = Switch-Skill $d.Path $d.Plan $got; $done = -not $why -and $G.HasCome }
+            if ($done) { $why = Get-LeftOver $d.Path }
         } elseif ($d.Was -in 'ok', 'out') { }
         elseif ($d.Plan) { $why = Set-Files $d.Path $d.Plan $got; $done = -not $why }
         elseif (-not (Test-Unlooked $d) -and (Test-Path -LiteralPath "$($d.Path)\.git")) { $why = Update-Clone $d.Path; $done = -not $why }
@@ -2910,7 +2912,7 @@ function Get-Beside($Folder) { "$([IO.Path]::GetDirectoryName($Folder))\.$Name.$
 function Switch-Skill($Folder, $Plan, $Got) {   # ours comes in the place of what is there; without Plan nothing does. Returns why not
     $by = Get-Beside $Folder; $link = Test-LinkAt $Folder
     if (-not $link -and (Test-Path -LiteralPath "$Folder\.git")) { $why = Get-Unsent $Folder; if ($why) { return $why } }
-    if (Test-There $by) { return " cannot write there: $(Get-Short $by) is in the way" }
+    $why = Get-LeftOver $Folder; if ($why) { return $why }; if (Test-There $by) { return " cannot write there: $(Get-Short $by) is in the way" }
     try {
         [void][IO.Directory]::CreateDirectory($by)
         if ($Plan) {
@@ -2923,6 +2925,15 @@ function Switch-Skill($Folder, $Plan, $Got) {   # ours comes in the place of wha
         catch { try { Remove-Folder $by } catch { }; return ' it cannot be replaced: nothing may be written there, or something is at work in this folder' }
         Resume-Switch $Folder
     } finally { Resume-Break }
+}
+# is there anything still of a former folder that has been copied away? It is deleted now. Returns why it cannot be
+function Get-LeftOver($Folder) {
+    $by = Get-Beside $Folder; if (-not (Test-There "$by\gone")) { return '' }
+    try {
+        Invoke-Patiently { Remove-Folder "$by\gone" }
+        if (-not [IO.Directory]::GetFileSystemEntries($by)) { [IO.Directory]::Delete($by) }
+    } catch { }
+    if (Test-There "$by\gone") { " $(Get-Short $by) cannot be deleted; nothing in it is needed any more" } else { '' }
 }
 function Resume-Switch($Folder) {   # what is left of that; no host is asked. Sets $G.HasCome, if ours has come there. Returns why not
     $G.HasCome = $false; $by = Get-Beside $Folder; if (-not (Test-There $by)) { return '' }
@@ -2946,13 +2957,12 @@ function Resume-Switch($Folder) {   # what is left of that; no host is asked. Se
                 return "$why$(if ($kept) { "; $kept" })"
             }
         }
-        try { Invoke-Patiently { Remove-Folder "$by\gone" } } catch { }
+        $null = Get-LeftOver $Folder; if (-not (Test-There $by)) { return '' }   # there was nothing else
         if ($new -and -not $full) {   # else somebody has put something there since, and it is theirs
             if (Test-Folder $Folder) { Write-Note "$by\new" '' '' $by $Folder; [IO.File]::Delete("$Folder\$NoteName"); [IO.Directory]::Delete($Folder) }
             Move-Folder "$by\new" $Folder; $G.HasCome = $true
         }
-        $kept = Clear-Beside $by $at; if ($kept) { return " $kept" }
-        if (Test-There "$by\gone") { " $(Get-Short $by) cannot be deleted; nothing in it is needed any more" } else { '' }
+        $kept = Clear-Beside $by $at; if ($kept) { " $kept" } else { '' }
     } catch { " cannot write there: $(Get-Said $_)" } finally { Resume-Break }
 }
 # ours is not needed any more, and nothing else goes. A start that was killed may have moved a part already, and the note in ours alone says
@@ -3002,8 +3012,9 @@ function Resume-All {   # whatever was broken off comes to its end; no host is a
             }
         }
         # What a person changes there from now on is an edit of this version. If the state was lost nobody knows which it is.
-        if ($why) { "$(Get-Unbroken $d.Path): $($why.TrimStart())." }
-        elseif ($come) {
+        $left = Get-LeftOver $d.Path
+        foreach ($w in @($why, $left | Where-Object { $_ })) { "$(Get-Unbroken $d.Path): $($w.TrimStart())." }
+        if (-not $why -and $come) {
             $d.Was = 'new'
             if ($X.version) { $d.With = $X.version; Add-Had $X.version $X.file } elseif (-not (Test-Unlooked $d)) { $d.With = '?' }
         }
@@ -3013,7 +3024,8 @@ function Switch-Out {   # what gives way with nothing in its place goes last, wh
     $X.dir = @(foreach ($d in $X.dir) {
         if ($d.Was -eq 'out') {
             $why = Resume-Switch $d.Path
-            if (-not $why) { if (-not (Test-GivesWay $d.Path $d.With)) { continue }; $why = Switch-Skill $d.Path; if (-not $why) { continue } }
+            if (-not $why) { if (Test-GivesWay $d.Path $d.With) { $why = Switch-Skill $d.Path }; if (-not $why) { $why = Get-LeftOver $d.Path } }
+            if (-not $why) { continue }
             Set-Wrong $d.Path $why
         }
         $d
