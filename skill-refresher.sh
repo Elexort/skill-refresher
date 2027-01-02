@@ -1980,7 +1980,8 @@ spoilt() {   # spoilt FILE HASH: is it empty, or nothing but zero bytes, as a su
     [ "$2" != e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 ] && [ -r "$1" ] && [ "$(tr -d '\0' < "$1" | wc -c)" -eq 0 ]
 }
 # what_lies FOLDER [quick]: what lies there is held against the versions that are known here; no host is asked. Into $T/lies a line for each thing:
-#   fit VERSION        which of them has most files in common with the folder; of equals the installed one, unless another is there exactly
+#   fit VERSION        which of them has most files in common with the folder, of those that the installed one has too: another file says nothing of them.
+#                      Of equals the installed one, unless another is there exactly
 #   same NUMBER        how many those are
 #   bad - FILE         a file of the installed version is missing or empty, or nothing but zeros. The others are not as in it:
 #   old HASH FILE      as the author once had it there
@@ -2009,13 +2010,13 @@ what_lies() {
         {
             if (/^[+]/) later[$2, f]; else old[$2, f]
             if (/^-/ || (($1, f) in text)) next
-            text[$1, f] = $2; if (!($1 in same)) { same[$1] = 0; list[++lists] = $1 }
-            if ($1 == v) name[++names] = f
-            of[$1]++; if ((f in is) && (is[f] == $2 || is[f] == "large")) same[$1]++
+            text[$1, f] = $2; if (!($1 in same)) { same[$1] = in_both[$1] = 0; list[++lists] = $1 }
+            if ($1 == v) { name[++names] = f; has[f] }
+            of[$1]++; if ((f in is) && (is[f] == $2 || is[f] == "large")) { same[$1]++; if (f in has) in_both[$1]++ }
         }
         END {
             fit = v; for (i = 1; i <= lists; i++) {
-                l = list[i]; if (same[l] > same[fit] || (same[l] == same[fit] && same[l] == of[l] && same[fit] < of[fit])) fit = l
+                l = list[i]; if (in_both[l] > in_both[fit] || (in_both[l] == in_both[fit] && same[l] == of[l] && same[fit] < of[fit])) fit = l
             }
             print "fit " fit; print "same " same[fit] + 0
             for (i = 1; i <= names; i++) {
@@ -2190,12 +2191,14 @@ plain_head() {
         !NF { next }
         {
             match($0, /^ */); at = RLENGTH; t = substr($0, at + 1)
-            if (block && at > block_at) { print block ++row ": " $0; next }   # a text of several lines
+            if (block && at > block_at) {   # a text of several lines
+                if (!row) margin = at; print block ++row ": " substr($0, (at < margin ? at : margin) + 1); next
+            }
             block = ""; if (author && t ~ /^#/) next
             if (t ~ /^- /) { while (deep && column[deep] > at) deep--; entry(path[deep] "[" ++items[path[deep]] "]: ", substr(t, 3)); next }
             while (deep && column[deep] >= at) deep--
-            if (!match(t, /^[A-Za-z0-9_-]+:( |$)/)) { print "?" $0; next }
-            key = (deep ? path[deep] "." : "") substr(t, 1, index(t, ":") - 1); t = substr(t, RLENGTH + 1)
+            if (!match(t, /^[A-Za-z0-9_-]+:( |$)/)) { print "?" key ++other ": " $0; next }
+            other = 0; key = (deep ? path[deep] "." : "") substr(t, 1, index(t, ":") - 1); t = substr(t, RLENGTH + 1)
             if (t ~ /^[|>][-+0-9]* *$/) { block = key; block_at = at; row = 0 }
             if (t == "") { deep++; column[deep] = at; path[deep] = key }
             else if (t ~ /^\[[^]["]*\] *$/ && !index(t, q)) {
@@ -2251,8 +2254,8 @@ author_ever() {
         while read -r from in <&5; do
             start=$from
             while :; do
-                # where the host has dropped that commit it is not asked about it every day
-                history "$start" "${in:+$in/}$its_file" && versions "$in" "$its_file" > "$T/more" || { [ "$code" = 404 ] || return 2; break; }
+                history "$start" "${in:+$in/}$its_file" && versions "$in" "$its_file" > "$T/more" || {
+                    [ "$code" = 404 ] && [ "$from" = "${moved_from%% *}" ] || return 2; break; }   # the host has dropped that commit
                 found=$(F=$its_file awk 'FILENAME == ARGV[1] { h = $1; sub(/^[^ ]* /, ""); if ($0 == ENVIRON["F"]) its[h]; next }
                     $1 in its { print $1, newer; exit } { newer = $2 }' "$T/its" "$T/more")
                 if [ -n "$found" ]; then
@@ -3114,7 +3117,7 @@ unlike() {
                 against=HEAD; : > "$T/not_as"
                 note "In $where git has a later version than the installed one$([ "$head_has" != "$waiting" ] || echo ", for something else has put it there"). It stays until the next version is installed."
             fi
-            { names_by "$1" diff -z --name-only "$against"
+            { names_by "$1" diff -z --name-only --diff-filter=a "$against"   # not what the person has added
               passed_over "$1" | while IFS= read -r f; do [ ! -e "$1/$f" ] || same_as "$1" "$against" "$f" || printf '%s\n' "$f"; done; } | sort -u > "$T/names"
         fi
         [ ! -s "$T/names" ] || { : > "$T/not_as"
@@ -4271,7 +4274,7 @@ disable_it() {
     those "$HOLDS yes add" "$T/dir" > "$T/part"
     nowhere="It is in none of its folders any more."
     [ ! -s "$T/dir" ] || grep -qv '^add ' "$T/part" || nowhere="It had not been installed yet."; [ $was_known = 0 ] || nowhere=
-    folders_of "$T/part" > "$T/names_there"; while IFS= read -r d; do ! is_a_copy "$d" || nowhere=; done < "$T/names_there"
+    folders_of "$T/part" > "$T/names_there"; while IFS= read -r d; do { [ ! -e "$d/.git" ] && ! is_a_copy "$d"; } || nowhere=; done < "$T/names_there"
     # Not if another start has finished this meanwhile: somebody may have enabled it anew by now.
     [ -f "$S/state" ] || { [ -z "$quiet" ] && [ ! -f "$S/leaving" ]; } || unschedule "$1"
     # Where another start is still at work that one does the rest.

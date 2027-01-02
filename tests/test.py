@@ -1972,6 +1972,12 @@ def what_lies_there_is_of_which_version():
     h, r = on(first)
     now = {**first, 'conf': 'c2\n', 'old.txt': None}
     r.push(under('skills/demo', now))
+    later(h)
+    h.put(AGENTS, {'conf': 'c2\nmine\n', 'old.txt': 'old\n'})
+    h.daily()
+    check('a file that the author has dropped is put back beside an edited one: it says nothing of the other one\'s version', h.has(AGENTS, {**now, 'conf': 'c2\nmine\n'}) and not h.moved(), (h.out, h.moved(), h.state()))
+    h, r = on(first)
+    r.push(under('skills/demo', now))
     h.daily(.1)
     h.put(AGENTS, {'conf': 'c1\nmine\n'})
     h.path(AGENTS, 'demo/old.txt').unlink()
@@ -2017,11 +2023,16 @@ def what_lies_there_is_of_which_version():
     h.put(AGENTS, {f'n{i}': 'mine\n' for i in range(9)})
     a_day(h)
     check('many edited files: each is asked about once', len(a_day(h)) == idle and len(h.state()['edit']) == 9, (world.asked, h.state()))
-    h.put(AGENTS, {'conf': 'mine\n'})
+    r.push(under('skills/demo', {'n1': 'new\n'}))
+    later(h)
+    wipe(h.path(AGENTS, 'demo'))
+    h.put(AGENTS, {**many, 'n1': 'new\n', 'conf': 'mine\n'})
     world.instead = lambda a: (404, b'{"message": "Not Found"}') if 'conf' in a else None
-    a_day(h)
-    check('the host has the commit of the installed version no more: it is asked about it once', len(a_day(h)) == idle and h.has(AGENTS, {'conf': 'mine\n'}), (world.asked, h.state()))
+    h.daily()
+    check('the host knows nothing of the commit: that is no answer, and nothing is noted', h.has(AGENTS, {'conf': 'mine\n'}) and not h.state()['edit'], (h.out, h.state()))
     world.instead = None
+    h.daily()
+    check('and the next day it is asked again', len(h.state()['edit']) == 1, h.state())
 
     # One that is refused is not waited for.
     h, r = on(first)
@@ -2102,6 +2113,15 @@ def something_else_moves_a_clone():
     git(*ME, 'commit', '-q', '-a', '-m', 'mine')
     check('a commit of the person\'s that changes a file: the file is named', 'not as in the installed version: same.txt. This folder belongs to git, so they stay as they are.' in h.do('status') and NOT_ALL in h.out, h.out)
 
+    h, r, clone, git = clone_on()
+    (clone / 'mine.txt').write_text('mine')
+    git('add', 'mine.txt')
+    check('a file that the person has added is not called changed', 'up to date;' in h.do('status') and 'mine.txt' not in h.out, h.out)
+    git(*ME, 'commit', '-q', '-m', 'mine')
+    check('nor is one that they have committed', 'up to date;' in h.do('status') and 'mine.txt' not in h.out, h.out)
+    (clone / 'SKILL.md').unlink()
+    check('disabled while its SKILL.md is missing: the clone is still there', 'none of its folders' not in h.do('disable', 'demo') and clone.exists(), h.out)
+
     # Git puts some files there in another form than it keeps them, Git LFS above all.
     h, r, clone, git = clone_on()
     git('config', 'filter.other.clean', 'sed s/REAL/KEPT/')
@@ -2177,8 +2197,8 @@ name: demo
     check('a comment that the person has written into the head stays', h.has(AGENTS, {**first, 'SKILL.md': its}) and 'edited or damaged: SKILL.md.' in h.do('status'), (h.out, h.state()))
     # A text of several lines: what is in it is no comment, and the order of its lines counts.
     lines = ['name: demo', 'description: |-', '    # first', '    second', '', '    third: 3', 'license: MIT']
-    block = {'SKILL.md': '\n'.join(['---', *lines, '---', '', 'x', ''])}
-    for moved in False, True:
+    for moved, by_two in (False, False), (False, True), (True, False):   # gh sets them in by four, whatever the author does
+        block = {'SKILL.md': '\n'.join(['---', *[x[2:] if by_two and x[:1] == ' ' else x for x in lines], '---', '', 'x', ''])}
         h = Home()
         r = world.repo('maker/skills', under('skills/demo', block), age=60)
         now = by(hosts.git(r.dir, 'rev-parse', 'HEAD:skills/demo').decode().strip(), 'x\n').splitlines()
@@ -2187,7 +2207,7 @@ name: demo
             its[1], its[2] = its[2], its[1]
         h.put(AGENTS, {'SKILL.md': '\n'.join(['---', *its, '---', 'x', ''])})
         h.do('enable', 'demo')
-        check(f'a text of several lines in the head{", two of them changed about" if moved else ""}', ('edited or damaged: SKILL.md.' in h.do('status')) == moved and h.has(AGENTS, block) != moved, (h.out, h.state()))
+        check(f'a text of several lines in the head{", two of them changed about" if moved else ", set in by two" if by_two else ""}', ('edited or damaged: SKILL.md.' in h.do('status')) == moved and h.has(AGENTS, block) != moved, (h.out, h.state()))
     # Afterwards: gh update puts another version there, or the same one once more.
     h = Home()
     r = world.repo('maker/skills', under('skills/demo', first), age=60)

@@ -83,8 +83,9 @@ is one that the author never had there):
 Git, a tool for dotfiles, a backup, another installer, a second computer work on the same folders. So the folder tells what lies there, and the
 state only what was put there: a folder that is `ok` is held at every check against all versions that are known here (`strayed`), with what is on
 the disk alone. Files over 1 MB are not read for that, only by `enable` and `status`. `what_lies` finds the version that the folder fits best, and that is its
-base from then on. Of versions with equally many files in common with the folder it is the installed one, unless another is there exactly: that a file is missing
-is no sign of another version, and with a wrong base an edit of the person's would give way.
+base from then on. Only names that the installed version has too are counted, and of equals it is the installed one, unless another is there exactly: neither a file
+that is missing nor one that the author has dropped and somebody has put back is a sign of another version, and with a wrong base an edit of the person's would give
+way.
 
 | The folder fits best | What is done |
 |---|---|
@@ -95,15 +96,14 @@ is no sign of another version, and with a wrong base an edit of the person's wou
 
 - A text that is not known here is asked about (`whose`), and only such a text: as long as nothing differs the check costs no question. What the author never had is
   an edit, and stands in the state (`edit`), so that an edited file costs one question for each version that is installed and not one a day. Why asked again with the
-  next one: where a later version waits the host's history has it too, and nobody can tell then. Without an answer it counts as an edit until the next check; where
-  the host has dropped the commit itself, until the next version.
+  next one: where a later version waits the host's history has it too, and nobody can tell then. Without an answer it counts as an edit until the next check.
 - `had` keeps the version before the installed one for good (`former`), or what a copy had when the skill was enabled: it is what is put back most often, and then
   nobody has to be asked. Of any other the host tells, in the folder where the skill is now and in the one where it was before its author moved it (`moved_from`).
 - Whatever the person has agreed to, and a folder on its way to the version, is not looked at: that goes on as it was begun.
 - Nobody can tell whether the one who put an older version back wanted it so. A person who wants to stay with a version disables the updates.
 - `status` and the answers name what is not as in the installed version, without asking anybody (`unlike`): what is missing, what the host has called an
   edit, what is of a later version, and what the next check will see to. Of a clone git itself is asked (`diff` against the version, or against HEAD where that is
-  ahead): a file may lie there in another form than in the list, by Git LFS for example. Only where git is missing the list has to do.
+  ahead): a file may lie there in another form than in the list, by Git LFS for example. What the person has added is not named. Only where git is missing the list has to do.
 
 ## What is moved away
 
@@ -228,7 +228,7 @@ Found when every chain of events was tried. Nothing is lost in any of them.
 - **A clone whose skill is the whole repository** is not led on when the author moves the skill into a folder of it: `status` says that the latest version has no
   `SKILL.md`, and the one that is there stays.
 - **A later version that another computer has put there, while on this one it was never seen waiting** (the wait there is shorter, and two versions have come
-  between two checks) counts as edited until the next version is installed here. Nothing in it is touched until then.
+  between two checks) counts as edited until the next version is installed here, now and then until the day after. Nothing in it is touched until then.
 - **Another skill put by hand into a folder that is updated** is noticed at the next daily check. Until then `status` calls the skill enabled.
 - **After a start that was killed the answer may say less than usual.** If the same command with the address of another source is given again, not where the skill was
   updated from until then, for the state has the new source already; and `disable` and `uninstall` do not name a former skill that was moved away before the
