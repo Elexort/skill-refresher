@@ -6,7 +6,7 @@
                                          under the name test-skill
     AWK=mawk python3 tests/test.py       with another awk
 """
-import ast, collections, concurrent.futures, contextlib, ctypes, datetime, hashlib, json, os, pathlib, re, shlex, shutil, signal, subprocess, sys, tempfile, textwrap, threading, time, traceback, urllib.parse
+import ast, collections, concurrent.futures, contextlib, ctypes, datetime, hashlib, json, os, pathlib, plistlib, re, shlex, shutil, signal, subprocess, sys, tempfile, textwrap, threading, time, traceback, urllib.parse
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hosts, names, terminal
@@ -62,9 +62,14 @@ function New-ScheduledTaskAction { param($Execute, $Argument) "$Execute $Argumen
 function Register-ScheduledTask { param($TaskName, $Action, $Trigger, $Settings, $Principal, $Description, [switch]$Force)
     if (Test-Path -LiteralPath "$env:USERPROFILE\no-tasks") { throw 'refused' }
     if (Test-Path -LiteralPath "$env:USERPROFILE\slow-tasks") { [IO.File]::WriteAllText("$env:USERPROFILE\now", ''); [Threading.Thread]::Sleep(1500) }
-    [void][IO.Directory]::CreateDirectory($Test); [IO.File]::WriteAllText("$Test\$TaskName", "$Action"); if (Test-Path -LiteralPath "$Test-off") { [IO.File]::Delete("$Test-off\$TaskName") } }
+    [void][IO.Directory]::CreateDirectory($Test)
+    $when = @($Trigger | ForEach-Object { "$($_.CimClass.CimClassName) start=$($_.StartBoundary) delay=$($_.Delay) every=$($_.DaysInterval) within=$($_.RandomDelay)" })
+    $how = "missed=$($Settings.StartWhenAvailable) battery=$(-not $Settings.DisallowStartIfOnBatteries) $(-not $Settings.StopIfGoingOnBatteries) enabled=$($Settings.Enabled)"
+    [IO.File]::WriteAllText("$Test\$TaskName", (@("$Action") + $when + $how + "user=$($Principal.UserId)") -join "`n"); if (Test-Path -LiteralPath "$Test-off") { [IO.File]::Delete("$Test-off\$TaskName") } }
 function New-TestScheduler { $o = New-Object PSObject; $o | Add-Member ScriptMethod Connect { }; $o | Add-Member ScriptMethod GetFolder { $this }
-    $o | Add-Member ScriptMethod GetTask { if (-not (Test-Path -LiteralPath "$Test\$($args[0])")) { throw [IO.FileNotFoundException]'none' }; @{ Enabled = -not (Test-Path -LiteralPath "$Test-off\$($args[0])") } }; $o }
+    $o | Add-Member ScriptMethod GetTask { if (-not (Test-Path -LiteralPath "$Test\$($args[0])")) { throw [IO.FileNotFoundException]'none' }; @{ Enabled = -not (Test-Path -LiteralPath "$Test-off\$($args[0])") } }
+    $o | Add-Member ScriptMethod GetTasks { if (Test-Path -LiteralPath $Test) { foreach ($f in [IO.Directory]::GetFiles($Test)) {
+        @{ Name = [IO.Path]::GetFileName($f); Definition = @{ Principal = @{ UserId = ([IO.File]::ReadAllText($f) -split 'user=')[1] } } } } } }; $o }
 function Get-ScheduledTask { param($TaskName, $ErrorAction) if (Test-Path -LiteralPath "$Test\$TaskName") { @{ TaskName = $TaskName } } }
 function Unregister-ScheduledTask { param($TaskName, [switch]$Confirm, $ErrorAction)
     if (Test-Path -LiteralPath "$env:USERPROFILE\slow-tasks") { [IO.File]::WriteAllText("$env:USERPROFILE\now", ''); [Threading.Thread]::Sleep(1500) }; [IO.File]::Delete("$Test\$TaskName") }
@@ -75,17 +80,19 @@ STUBS = {
     'systemctl': '''#!/bin/sh
 shift; case $1 in
     show-environment) ;; daemon-reload) ;;
-    enable) [ ! -e "$HOME/no-tasks" ] || exit 1; [ ! -e "$HOME/slow-tasks" ] || { : > "$HOME/now"; /bin/sleep 1.5; }; mkdir -p "$HOME/.tasks"; cp "$HOME/.config/systemd/user/$3" "$HOME/.tasks/${3%.timer}"; rm -f "$HOME/.tasks-off/${3%.timer}" ;;
+    show) [ ! -e "$HOME/units" ] || cat "$HOME/units"; [ ! -e "$HOME/at" ] || echo "$XDG_RUNTIME_DIR" >> "$HOME/at" ;;
+    enable) [ ! -e "$HOME/no-tasks" ] || exit 1; [ ! -e "$HOME/slow-tasks" ] || { : > "$HOME/now"; /bin/sleep 1.5; }; mkdir -p "$HOME/.tasks"; d=$HOME/.config; [ ! -e "$HOME/units" ] || d=$HOME/"its own"; cp "$d/systemd/user/$3" "$HOME/.tasks/${3%.timer}"; rm -f "$HOME/.tasks-off/${3%.timer}" ;;
     disable) [ ! -e "$HOME/slow-tasks" ] || { : > "$HOME/now"; /bin/sleep 1.5; }; rm -f "$HOME/.tasks/${3%.timer}" ;;
     is-active) shift; code=4 quiet=; for u; do [ "$u" != -q ] || { quiet=1; continue; }; s=inactive
         [ ! -e "$HOME/.tasks/${u%.timer}" ] || { code=3; [ -e "$HOME/.tasks-off/${u%.timer}" ] || code=0 s=active; }; [ -n "$quiet" ] || echo "$s"; done; exit $code ;;
+    list-units) for u in "$HOME/.tasks"/*; do [ ! -e "$u" ] || echo "${u##*/}.timer loaded active waiting"; done ;;
 esac
 ''',
     'launchctl': '''#!/bin/sh
 case $1 in
-    bootstrap|load) [ ! -e "$HOME/no-tasks" ] || exit 1; [ ! -e "$HOME/slow-tasks" ] || { : > "$HOME/now"; /bin/sleep 1.5; }; mkdir -p "$HOME/.tasks"; n=${3##*/}; cp "$3" "$HOME/.tasks/${n%.plist}"; rm -f "$HOME/.tasks-off/${n%.plist}" ;;
+    bootstrap|load) [ ! -e "$HOME/no-tasks" ] || exit 1; [ ! -e "$HOME/slow-tasks" ] || { : > "$HOME/now"; /bin/sleep 1.5; }; mkdir -p "$HOME/.tasks"; [ ! -e "$HOME/loads" ] || echo "$3" >> "$HOME/loads"; n=${3##*/}; cp "$3" "$HOME/.tasks/${n%.plist}"; rm -f "$HOME/.tasks-off/${n%.plist}" ;;
     bootout) [ ! -e "$HOME/slow-tasks" ] || { : > "$HOME/now"; /bin/sleep 1.5; }; rm -f "$HOME/.tasks/${2##*/}" ;;
-    list) [ -e "$HOME/.tasks/$2" ] ;;
+    list) if [ -n "$2" ]; then [ -e "$HOME/.tasks/$2" ]; else for u in "$HOME/.tasks"/*; do [ ! -e "$u" ] || printf '%s\t0\t%s\n' - "${u##*/}"; done; fi ;;
     print) case $2 in gui/*/*) [ -e "$HOME/.tasks/${2##*/}" ] && [ ! -e "$HOME/.tasks-off/${2##*/}" ] ;; esac ;;
 esac
 ''',
@@ -109,6 +116,8 @@ def patched(version=None, web=None, stubs=True, wait=None, token=False):
     if stubs:
         was.update({'$SecondTry = 2 ': '$SecondTry = 0 '} if WINDOWS else {'\nSECOND_TRY=2 ': '\nSECOND_TRY=0 '})
         was.update({"$AwayTo = \"$([Environment]::GetFolderPath('LocalApplicationData'))\\Temp\"": '$AwayTo = $env:SR_AWAY'} if WINDOWS else {'\nAWAY=/var/tmp ': '\nAWAY=$SR_AWAY '})
+        if not WINDOWS:   # where the folders for a session are
+            was['\nRUNS=/run/user\n'] = '\nRUNS=${SR_RUNS-/run/user}\n'
         if not WINDOWS:   # where git may lie although PATH does not say so: see without_git
             was['PATH=$PATH:/opt/homebrew/bin:/usr/local/bin '] = 'PATH=$PATH${SR_PATH-:/opt/homebrew/bin:/usr/local/bin} '
     if wait is not None:
@@ -6768,7 +6777,7 @@ def the_name_on_windows():
         h = Home(); two_versions(5); h.put(AGENTS, V1); set_path(r'%USERPROFILE%\.local\bin')
         h.put('.local', {theirs: 'somebody else\'s'}, 'bin')
         h.do('enable', PAGE)
-        check(f'somebody else\'s {theirs} there: as if the folder was not known', h.code == 0 and [p.name for p in h.path('.local/bin').iterdir()] == [theirs] and user_path()[0] == rf'%USERPROFILE%\.local\bin;{ours}' and h.out.endswith(f'{INSTALLED_NOW}{NEW_NAME}the folder ~\\.{NAME}\\.bin was added to the PATH variable of your account.\n'), (h.out, user_path()))
+        check(f'somebody else\'s {theirs} there, which the name would start: it is said, and PATH stays as it is', h.code == 0 and [p.name for p in h.path('.local/bin').iterdir()] == [theirs] and user_path()[0] == r'%USERPROFILE%\.local\bin' and h.out.endswith(f'{INSTALLED_NOW}It cannot be called by its name, for something else is there under it: ~\\.local\\bin\\{theirs}.\n'), (h.out, user_path()))
         h.do('uninstall')
         check('and it stays', h.path('.local/bin', theirs).read_text() == 'somebody else\'s' and user_path()[0] == r'%USERPROFILE%\.local\bin', user_path())
     h = Home(); two_versions(5); h.put(AGENTS, V1); set_path(r'%USERPROFILE%\.local\bin')
@@ -6941,6 +6950,16 @@ def turning_off():
         p = subprocess.run([git_bash(), '-c', named], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
         check('in Git Bash the command it names starts it', p.returncode == 0 and b'second' in p.stdout, (named, p))
         by_its_name(names, h, 'second')
+        quoted = subprocess.run(f'cmd /d /c ""{NAME}" status"', env={**h.env(), 'PATH': f'{names};{PATH}'}, cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+        check('with the name in quotes too', quoted.returncode == 0 and b'second' in quoted.stdout, quoted)
+        h.also = {'MSYSTEM': ''}
+        named = h.do('enable', 'second').split('To see how it goes: ')[-1].strip()
+        h.also = {}
+        for shell in ['cmd', '/d', '/s', '/c'], [*POWERSHELL, '-Command'], ['pwsh', '-NoProfile', '-Command']:
+            if shutil.which(shell[0]):
+                line = f'{" ".join(shell)} "{named}"' if shell[0] == 'cmd' else [*shell, named]
+                p = subprocess.run(line, env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+                check(f'in {pathlib.Path(shell[0]).stem} the command it names starts it, whatever the name of the home folder has in it', p.returncode == 0 and b'second' in p.stdout, (named, p))
         p = subprocess.run([str(names / f'{NAME}.cmd'), 'uninstall'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
         h.out, h.code = (p.stdout + p.stderr).decode('utf-8', 'replace'), p.returncode
         check('and bears it that the program removes it', p.returncode == 0 and b'batch file' not in p.stderr + p.stdout, p)
@@ -6973,6 +6992,211 @@ def turning_off():
     world.hook = None
     started and started[0].wait()
     check('disable during a download: nothing is installed, nothing is left', started and h.has(AGENTS, {**V1, 'tool.sh': None}) and not (h.root / 'demo').exists() and not h.tasks(), h.out)
+
+
+def as_a_mac(h):
+    """The sh script takes this computer for a Mac. Only what it does with launchd can be looked at like this; where tests run on a Mac nothing is made up."""
+    if not MAC:
+        h.put('mac', {'uname': '#!/bin/sh\n[ "$1" = -sn ] || exec /bin/uname "$@"\necho "Darwin host"\n',
+                      'date': '#!/bin/sh\ncase "$1 $2" in "-j -u") exec /bin/date -u -d "$5" "$6" ;; "-r "*) exec /bin/date -d "@$2" "$3" ;; "-u -r") exec /bin/date -u -d "@$3" "$4" ;; esac\nexec /bin/date "$@"\n'}, '')
+        for f in h.path('mac').iterdir():
+            f.chmod(0o755)
+        h.also = {'PATH': f'{h.path("mac")}:{h.env()["PATH"]}'}
+
+
+@scenario
+def when_it_is_started():
+    """What the scheduler is told: at login and at noon, and a start that was missed is made up for. tests/real.py asks the real one what it has made of that."""
+    h, r = Home(), world.repo('maker/skills', {f'skills/s{i}/SKILL.md': md(f's{i}', 'x') for i in range(5)})
+    for i in range(5):
+        h.put(AGENTS, {'SKILL.md': md(f's{i}', 'x')}, f's{i}')
+        h.do('enable', f'https://github.com/maker/skills/tree/main/skills/s{i}')
+    told = lambda: [h.path('.tasks', task).read_text(encoding='utf-8') for task in h.tasks()]
+    if WINDOWS:
+        def holds(lines, i):
+            _, login, noon, how, who = lines.splitlines()
+            return (login == f'MSFT_TaskLogonTrigger start= delay=PT{20 * i}S every= within=' and
+                    re.fullmatch(r'MSFT_TaskDailyTrigger start=\d{4}-\d\d-\d\dT12:00:00 delay= every=1 within=PT15M', noon) and how == 'missed=True battery=True True enabled=True')
+        check('at login, one after another; at noon, whatever the zone; a missed start is made up for, on battery too', len(told()) == 5 and all(holds(x, i) for i, x in enumerate(told())), told())
+        for i in 3, 0, 4, 1, 2:
+            h.do('enable', f's{i}', '--safe-days', '3')
+        check('made anew in another order, each keeps its place', all(holds(x, i) for i, x in enumerate(told())), told())
+        for i in range(5):
+            h.edit(f's{i}', task='2')
+        for i in 4, 2, 0, 1, 3:
+            h.daily(name=f's{i}')
+        check('and when they are brought to the present form', all(holds(x, i) for i, x in enumerate(told())) and h.state('s4')['task'] == '3', told())
+        return
+    if not MAC:
+        timer = re.compile(r'\[Unit\]\n.*\n\n\[Timer\]\nOnStartupSec=1\nOnCalendar=\*-\*-\* 12:(0\d|1[0-4]):00\nPersistent=true\n\n\[Install\]\nWantedBy=timers.target\n')
+        check('at login and at noon; a missed start is made up for', len(told()) == 5 and all(timer.fullmatch(x) for x in told()), told())
+    h, r = Home(), two_versions(5)
+    as_a_mac(h); h.put(AGENTS, V1); h.path('loads').write_text('')
+    h.do('enable', PAGE)
+    plist = h.path(f'Library/LaunchAgents/{NAME}.demo.plist')
+    d = plistlib.loads(plist.read_bytes()) if plist.exists() else {}
+    when = d.get('StartCalendarInterval', {})
+    check('macOS: at login and at noon; launchd makes up for a missed start by itself', d.get('RunAtLoad') is True and when.get('Hour') == 12 and when.get('Minute') in range(15) and sorted(when) == ['Hour', 'Minute'] and h.code == 0, (d, h.out))
+    loads, seen = lambda: h.path('loads').read_text().count('\n'), lambda: (plist.stat().st_mtime_ns, plist.stat().st_ino, loads())
+    was = seen()
+    check('(it was loaded once)', was[2] == 1, was)
+    h.do('enable', 'demo', '--safe-days', '3'); h.do('install', PAGE, 'Universal'); h.do('enable', '--all')
+    check('macOS tells the person whenever that file is written: another wait or the same command again leaves it as it is', seen() == was and h.state()['days'] == '3', (was, seen(), h.out))
+    h.edit(task='0'); h.daily()
+    check('and so does a run that is to bring it to the present form', seen() == was and h.state()['task'] == '1', (was, seen(), h.state()))
+    h.sleeps(); h.do('enable', 'demo')
+    check('one that is switched off is loaded again when a person enables the skill, and not written', seen()[:2] == was[:2] and loads() == 2 and h.code == 0, (was, seen(), h.out))
+    h.sleeps(); h.edit(task='0'); h.daily()
+    check('a run does not switch it on', loads() == 2 and h.path('.tasks-off', f'{NAME}.demo').exists(), seen())
+    plist.write_text(plist.read_text().replace('Hour</key><integer>12<', 'Hour</key><integer>3<'))
+    h.do('enable', 'demo')
+    check('one that says something else is written and loaded', plistlib.loads(plist.read_bytes())['StartCalendarInterval'] == when and loads() == 3, plist.read_text())
+    h.do('uninstall')
+    check('and uninstall takes it away', not plist.exists() and not h.tasks(), h.out)
+
+
+@scenario
+def the_systemd_of_the_person():
+    """Linux: what this shell calls XDG_RUNTIME_DIR and XDG_CONFIG_HOME says nothing of the systemd that the person has: that one is asked."""
+    if WINDOWS or MAC:
+        return
+    h, r = Home(), two_versions(5)
+    h.put(AGENTS, V1)
+    h.path('runs', str(os.getuid()), 'systemd').mkdir(parents=True); h.path('at').write_text('')
+    at = h.path('its own/systemd/user')
+    h.path('units').write_text(f'UnitPath=/run/user/1/systemd/transient "{h.dir}/its own/systemd/user.control" "{at}" /etc/systemd/user /run/user/1/systemd/user "{h.dir}/its data/systemd/user" /usr/lib/systemd/user\n')
+    stamp = h.path('its data/systemd/timers', f'stamp-{NAME}.demo.timer'); stamp.parent.mkdir(parents=True); stamp.write_text('')
+    env = {'SR_RUNS': str(h.path('runs')), 'XDG_RUNTIME_DIR': '/somebody/else', 'XDG_CONFIG_HOME': str(h.path('another'))}
+    h.do('enable', PAGE, env=env)
+    check('the files of the task go where its systemd looks', h.code == 0 and h.tasks() and sorted(f.name for f in at.iterdir()) == [f'{NAME}.demo.service', f'{NAME}.demo.timer'] and not h.path('another/systemd').exists(), h.out)
+    check('and it is asked where it is, not where the shell says', set(h.path('at').read_text().splitlines()) == {str(h.path('runs', str(os.getuid())))}, h.path('at').read_text())
+    (at / 'timers.target.wants').mkdir(); (at / 'timers.target.wants' / f'{NAME}.demo.timer').symlink_to('nowhere')
+    h.do('disable', 'demo', env=env)
+    check('they are taken from there, with the link and the mark of the last start', h.code == 0 and not [f for f in at.rglob('*') if NAME in f.name] and not stamp.exists() and not h.tasks(), (h.out, list(at.rglob('*'))))
+
+
+@scenario
+def uninstall_of_what_is_left():
+    """Many people delete the folder of a program first. What the scheduler and the shell still have is taken away all the same."""
+    rc = {} if WINDOWS else {'SHELL': '/bin/bash', 'PATH': f'{WORK / "bin"}:/usr/bin:/bin:/usr/sbin:/sbin'}
+    lines = '.bash_profile' if MAC else '.bashrc'
+
+    def two(gone):
+        if WINDOWS:
+            set_path(r'C:\x')
+        h, r = Home(), two_versions(5)
+        h.also = rc; h.put(AGENTS, V1); h.put(AGENTS, {'SKILL.md': md('second', 'x')}, 'second')
+        r.push({'second/SKILL.md': md('second', 'x')}, ago=4)
+        h.do('enable', PAGE); h.do('enable', 'https://github.com/maker/skills/tree/main/second')
+        check('(both are on)', len(h.tasks()) == 2 and (h.path(lines).exists() if not WINDOWS else NAME in user_path()[0]), h.out)
+        shutil.rmtree(h.root / gone if gone else h.root)
+        return h
+    name = ', the folder ~\\.skill-refresher\\.bin in the PATH variable of your account' if WINDOWS else f', the link to it in ~/.local/bin, its lines in ~/{lines}'
+    clean = lambda h: not h.root.exists() and not h.tasks() and h.has(AGENTS, LATER) and (user_path()[0] == r'C:\x' if WINDOWS else not h.path('.local/bin', NAME).is_symlink() and not (h.path(lines).exists() and h.path(lines).read_bytes()))
+    h = two('')
+    h.do('status')
+    check('without the folder it is not installed', h.code == 1 and 'is not installed' in h.out, h.out)
+    h.do('uninstall')
+    check('but uninstall takes away what is left, and says what', h.code == 0 and h.out == f'The program is gone, and with it: its tasks in the system\'s scheduler{name}. The skills stay where they are.\n' and clean(h), h.out)
+    h.do('uninstall')
+    check('and a second time there is nothing', h.code == 1 and 'is not installed' in h.out and 'Nothing was changed' in h.out and not h.root.exists(), h.out)
+    h = two('demo')
+    h.do('uninstall')
+    check('only the folder of one skill is gone: its task goes too', h.code == 0 and clean(h), h.out)
+    h = two('')
+    if WINDOWS:   # only the tasks of this user
+        h.path('.tasks', f'{NAME}.demo.Somebody').write_text('x\nuser=S-1-5-21-1-2-3-4'); h.path('.tasks', f'{NAME}.demo.Nobody').write_text('x\nuser=NO\\such one')
+        h.do('uninstall')
+        check('the tasks of other users stay', h.code == 0 and h.tasks() == [f'{NAME}.demo.Nobody', f'{NAME}.demo.Somebody'], (h.tasks(), h.out))
+        for task in h.tasks():
+            h.path('.tasks', task).unlink()
+        h = two('')
+    world.repo(f'Elexort/{NAME}', {SCRIPT.name: program().read_bytes()}, id=OWN_ID)
+    address = f'{world.web}raw.githubusercontent.com/Elexort/{NAME}/main/{SCRIPT.name}'
+    world.asked.clear()
+    p = subprocess.run([*POWERSHELL, '-Command', f"Set-Location '{WORK}'; & ([scriptblock]::Create((irm {address}))) uninstall; \"at $PWD\""] if WINDOWS else ['sh', '-c', f'curl -fsSL "{address}" | sh -s -- uninstall'],
+                       env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+    out = (p.stdout + p.stderr).decode('utf-8', 'replace')
+    check('from the web too, and for that the program is not downloaded once more', p.returncode == 0 and 'The program is gone, and with it: its tasks' in out and clean(h) and len(world.asked) == 1 and (not WINDOWS or f'at {WORK}' in out), (out, world.asked))
+
+    # The installed copy is damaged
+    for what, damage in ('cut off', lambda b: b[:len(b) // 2]), ('empty', lambda b: b''):
+        h = two('demo')
+        h.installed().write_bytes(damage(h.installed().read_bytes()))
+        world.repo(f'Elexort/{NAME}', {SCRIPT.name: program().read_bytes()}, id=OWN_ID)
+        h.do('status', script=program())
+        check(f'the installed copy is {what}: the one that is started puts itself in its place', h.code == 0 and 'second (Universal) ENABLED' in h.out and h.installed().read_bytes() == program().read_bytes(), h.out)
+        h.installed().write_bytes(damage(h.installed().read_bytes()))
+        h.do('enable', PAGE, script=program())
+        check('with enable too', h.code == 0 and h.state() and h.installed().read_bytes() == program().read_bytes(), h.out)
+        h.installed().write_bytes(damage(h.installed().read_bytes()))
+        h.do('uninstall', script=program())
+        check('and uninstall needs none', h.code == 0 and clean(h), h.out)
+    if WINDOWS:
+        set_path()
+
+
+STILL_HERE = 'This program itself is still there. To delete it too: '
+
+
+@scenario
+def its_own_skill_goes_with_it():
+    """Our skill tells agents how to use the program, so it goes with the program, where it is still as it was put there. Every other skill stays."""
+    def begin():
+        h = Home(); two_versions(5); h.put(AGENTS, V1); h.path('.cursor').mkdir(); h.path('.claude').mkdir()
+        r = world.repo(f'Elexort/{NAME}', {SCRIPT.name: program().read_bytes(), f'skills/{NAME}/SKILL.md': md(NAME, 'how to'), f'skills/{NAME}/more/a b.txt': 'x'}, id=OWN_ID)
+        h.do('enable', PAGE); h.do('install', f'https://github.com/Elexort/{NAME}/tree/main/skills/{NAME}', 'Claude', 'Code', 'Universal')
+        check('(both are on)', h.code == 0 and len(h.tasks()) == 2 and h.path(AGENTS, NAME, 'more/a b.txt').exists() and h.path(CLAUDE, NAME, 'SKILL.md').exists(), h.out)
+        return h, r
+    h, r = begin()
+    h.do('uninstall')
+    check('uninstall takes it out of every program, says so, and leaves the other skill', h.code == 0 and ', its skill for agents in Universal, Claude Code. The other skills stay where they are.\n' in h.out and not h.path(AGENTS, NAME).exists() and not h.path(CLAUDE, NAME).exists() and h.has(AGENTS, LATER) and not h.root.exists(), h.out)
+    h, r = begin()
+    h.put(CLAUDE, {'SKILL.md': md(NAME, 'mine')}, NAME); h.put(AGENTS, {'notes.txt': 'mine'}, NAME)
+    h.do('uninstall')
+    check('one that was edited, or has something more, stays, and its folder is named', h.code == 0 and h.path(AGENTS, NAME, 'more/a b.txt').exists() and h.path(CLAUDE, NAME, 'SKILL.md').exists() and
+          all(f'~{os.sep}{d.replace("/", os.sep)}{os.sep}{NAME} was left: it is not as this program has put it there.' in h.out for d in (AGENTS, CLAUDE)) and h.out.endswith('The skills stay where they are.\n'), h.out)
+    h, r = begin()
+    h.do('disable', 'demo')
+    check('one is still enabled: no word of the program', STILL_HERE not in h.out, h.out)
+    h.do('disable', NAME)
+    check('the last one is disabled: it is said that the program is still there, and how to delete it', h.code == 0 and re.search(rf'(?m)^{re.escape(STILL_HERE)}.*uninstall$', h.out) and h.path(AGENTS, NAME, 'SKILL.md').exists(), h.out)
+    h.do('uninstall')
+    check('uninstall knows its skill after that too', h.code == 0 and not h.path(AGENTS, NAME).exists() and not h.path(CLAUDE, NAME).exists(), h.out)
+    h, r = begin()
+    h.do('disable', '--all')
+    check('disable --all says it once', h.out.count(STILL_HERE) == 1, h.out)
+    h.do('disable', '--all')
+    check('and not where nothing was changed', STILL_HERE not in h.out and 'Nothing was changed' in h.out, h.out)
+    h = Home(); two_versions(5); h.put(AGENTS, V1); h.put(AGENTS, {'SKILL.md': md(NAME, 'somebody else\'s')}, NAME)
+    h.do('enable', PAGE); h.do('uninstall')
+    check('one that this program has never put there stays', h.code == 0 and h.path(AGENTS, NAME, 'SKILL.md').exists() and h.has(AGENTS, LATER), h.out)
+    h, r = begin()
+    out = h.talk(row('Choose all'), row('Disable automatic updates'), ESC)
+    check('the dialogue says it too', out.count(STILL_HERE) == 1 and not h.tasks(), out)
+
+
+@scenario
+def whatever_the_language_of_windows():
+    """In Turkish "I" and "i" are two letters, to -like, -match, -replace and the tables of PowerShell too. The script sets that aside for itself, and puts it back."""
+    if not WINDOWS:
+        return
+    h = Home()
+    r = world.repo('maker/AI-skills', under('skills/demo', {**V1, 'INFO I.txt': 'I'})); r.push(under('skills/demo', {**V2, 'INFO I.txt': 'II'}), ago=5)
+    h.put(AGENTS, {**V1, 'INFO I.txt': 'mine'})
+    turkish = h.path('turkish.ps1')
+    text = program().read_text(encoding='utf-8')
+    turkish.write_text("[Threading.Thread]::CurrentThread.CurrentCulture = 'tr-TR'\n" + text, encoding='utf-8', newline='\n')
+    check('(Windows PowerShell tells the two apart there)', subprocess.run([*POWERSHELL, '-Command', "[Threading.Thread]::CurrentThread.CurrentCulture = 'tr-TR'; 'I' -match '^[a-z]$'"], capture_output=True).stdout.strip() == b'False')
+    h.installed().parent.mkdir(parents=True); h.installed().write_bytes(turkish.read_bytes())
+    h.do('enable', 'https://github.com/maker/AI-skills/tree/main/skills/demo')
+    check('an address with an I is taken, and a name with one is shown', h.code == 0 and h.state() and h.state()['repo'] == 'maker/AI-skills' and 'INFO I.txt' in h.out and '?' not in h.out, h.out)
+    h.do('disable', 'demo')
+    h.path('.agents/.skill-lock.json').write_text(json.dumps({'version': 3, 'skills': {'demo': {'source': 'maker/AI-skills', 'sourceType': 'github', 'sourceUrl': 'https://github.com/maker/AI-skills.git', 'skillPath': 'skills/demo/SKILL.md'}}}))
+    h.do('enable', 'demo')
+    check('and one that another installer has written down', h.code == 0 and h.state() and h.state()['repo'] == 'maker/AI-skills', h.out)
+    p = subprocess.run([*POWERSHELL, '-Command', f"[Threading.Thread]::CurrentThread.CurrentCulture = 'tr-TR'; & ([scriptblock]::Create([IO.File]::ReadAllText('{str(program())}'))) status; \"then $([Threading.Thread]::CurrentThread.CurrentCulture)\""], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+    check('the session from which it was started keeps its language', b'then tr-TR' in p.stdout, p)
 
 
 @scenario
@@ -7244,7 +7468,7 @@ def the_program_itself():
     world.asked.clear()
     h.daily()
     check('its new version waits too, and is not downloaded', h.installed().read_bytes() == old.read_bytes() and not [a for a in world.downloads() if NAME in a])
-    check('a task of an older form is made anew', h.state()['task'] == ('2' if WINDOWS else '1') and (MAC or task.read_text() != 'old form'), h.state())
+    check('a task of an older form is made anew', h.state()['task'] == ('3' if WINDOWS else '1') and (MAC or task.read_text() != 'old form'), h.state())
     h.daily(2.1)
     check('and after two days it renews itself', h.installed().read_bytes() == new.read_bytes())
     check('the state of the skills is untouched', h.has(AGENTS, LATER) and h.code == 0 and h.state()['version'])
@@ -7277,8 +7501,11 @@ def starters_of_before():
         h.do('enable', PAGE)
         files = [d / n for d in (h.root / '.bin', h.path('.local/bin')) for n in (NAME, f'{NAME}.cmd')]
         check('the task and all four starters ask for no more than they need', all(now in f.read_text() for f in [*files, h.path('.tasks', h.tasks()[0])]), h.out)
-        for f in files:
-            f.write_bytes(f.read_bytes().replace(now.encode(), was.encode()))
+        for f in files:   # and each found the program from its own place
+            text, home = f.read_bytes().replace(now.encode(), was.encode()), f.parent.name == 'bin'
+            text = text.replace(f'%USERPROFILE%\\.{NAME}\\'.encode(), rf'%~dp0..\..\.{NAME}'.encode() + b'\\' if home else b'%~dp0..\\')
+            f.write_bytes(text if home else text.replace(f'$USERPROFILE/.{NAME}'.encode(), b'$(dirname "$0")/..'))
+        check('(as they were)', [b'%USERPROFILE%' in f.read_bytes() or b'$USERPROFILE' in f.read_bytes() for f in files] == [False, False, True, False], [f.read_bytes() for f in files])
         h.path('.tasks', h.tasks()[0]).write_text('old form')
         h.edit(task='1')
         return h, files
@@ -7299,7 +7526,7 @@ def starters_of_before():
         time.sleep(0.1)
     check('(the starter is at work)', h.path('waits').exists() and p.poll() is None)
     h.daily()
-    check('the next run makes the task anew', h.code == 0 and h.state()['task'] == '2' and now in h.path('.tasks', h.tasks()[0]).read_text(), h.state())
+    check('the next run makes the task anew', h.code == 0 and h.state()['task'] == '3' and now in h.path('.tasks', h.tasks()[0]).read_text(), h.state())
     check('and the starters with it, but for one that a person has changed and one that they have taken away', [f.exists() and f.read_bytes().count(now.encode()) for f in files] == [1, False, 0, 1] and files[2].read_bytes() == mine, [f.exists() and f.read_bytes() for f in files])
     check('nothing else is left there', len(list(files[0].parent.iterdir())) == 1 and len(list(files[2].parent.iterdir())) == 2 and not list((h.root / '.program').glob('starter*')))
     h.path('go').write_text('')
@@ -7311,7 +7538,7 @@ def starters_of_before():
     h, files = of_before()
     with open(files[1]):   # in use: nobody can replace it
         h.do('enable', 'demo')
-    check('whoever enables a skill before the next run gets them then, but for one that is in use', h.state()['task'] == '2' and [now in f.read_text() for f in files] == [True, False, True, True] and NEW_NAME not in h.out, h.out)
+    check('whoever enables a skill before the next run gets them then, but for one that is in use', h.state()['task'] == '3' and [now in f.read_text() for f in files] == [True, False, True, True] and NEW_NAME not in h.out, h.out)
     check('of that one nothing is left behind, and it works', not list((h.root / '.program').glob('starter*')) and subprocess.run([str(files[1]), 'status'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True).returncode == 0)
     h, files = of_before()
     h.do('disable', 'demo')
@@ -9714,7 +9941,7 @@ ONLY_SH = {'s, d) in comes', 's, d) in bad', 'f) in text', 'ok new all', 'not al
            'through the proxy', 'it did not answer either', 'your terminal had a proxy with a password, which is not noted, and your shell, asked for it, did not name it',
            # what is done for the program's name
            'A link to', 'was put into', 'and a few lines at the end of', 'is called by its name', 'but your terminal does not look there, and that could not be changed', 'It can be called by its name',
-           'once this folder is in your PATH', 'It cannot be called by its name, for no link to it could be put into', 'It cannot be called by its name, for something else is there under it'}
+           'once this folder is in your PATH', 'It cannot be called by its name, for no link to it could be put into'}
 ONLY_PS = {'In WSL install the one for Linux', 'Automatic updates of the agent skill', 'PowerShell is restricted on this computer, so the program cannot work here', 'It is installed, but it updates nothing any more and cannot uninstall itself',
            'To delete it by hand', 'its tasks in Task Scheduler', 'Repeat the command in a few minutes', 'Task Scheduler is not running',
            'Windows 10 version 1809 or newer is needed', 'a policy forbids scripts on this machine', 'is too long for this Windows', 'links to where somebody develops them',

@@ -147,12 +147,13 @@ SELF=$ROOT/$NAME.sh
 ITSELF=$ROOT/.program            # the program's own state; no skill has a name that begins with a dot
 LINK=$HOME/.local/bin/$NAME
 AGENTS=$HOME/Library/LaunchAgents
-UNITS=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
-STAMPS=${XDG_DATA_HOME:-$HOME/.local/share}/systemd/timers
 OS=$(uname -sn) HOST=${OS#* } OS=${OS%% *}   # the system, and the computer's name: another one may have this home folder, or a folder of skills, too
 # This start, in a lock. In a container or a sandbox the processes have numbers of their own, often under the same name of the computer.
 NUMBERS=$HOST$(readlink /proc/self/ns/pid 2>/dev/null) ME=$$@$NUMBERS
 MONTH=2592000
+# The person's own systemd is asked where it is, whatever this shell says: after su or in cron it says nothing, or names somebody else's.
+RUNS=/run/user
+[ ! -d "$RUNS/$(id -u)/systemd" ] || export XDG_RUNTIME_DIR="$RUNS/$(id -u)"
 if command -v sha1sum >/dev/null; then SHA1=sha1sum; elif command -v openssl >/dev/null; then SHA1='openssl sha1 -r'; else SHA1=shasum; fi
 # Several questions at once only from curl 7.75 on: an older one does not say which of them broke off, so with it they go one after another.
 curl_is=$(curl --version 2>/dev/null)
@@ -3170,29 +3171,46 @@ rank() { echo "$1" | awk -F. 'NF == 3 && !/[^0-9.]/ { print $1 * 1000000 + $2 * 
 settle_in() { cp "$1" "$SELF.$$" && chmod 755 "$SELF.$$" && mv -f "$SELF.$$" "$SELF"; }
 
 # ---- The scheduler ----
+# The folders in which the person's systemd keeps what is theirs, into $T/unit_places, and the one for units into UNITS. Only systemd itself knows
+# them: it does not see what a shell calls XDG_CONFIG_HOME
+units() {
+    systemctl --user show -p UnitPath 2>/dev/null | sed 's/^UnitPath=//' | awk '{
+        while (match($0, /^ *("([^"\\]|\\.)*"|[^ "]+)/)) {   # one with a blank stands in quotes
+            d = substr($0, 1, RLENGTH); $0 = substr($0, RLENGTH + 1); sub(/^ */, "", d)
+            if (d ~ /^"/) { d = substr(d, 2, length(d) - 2); gsub(/\\/, "", d) }
+            if (d ~ /\/systemd\/user$/ && d !~ /^\/(run|etc|usr)\//) print d
+        } }' > "$T/unit_places"
+    [ -s "$T/unit_places" ] || note "$HOME/.config/systemd/user" "$HOME/.local/share/systemd/user" > "$T/unit_places"
+    UNITS=$(first_line < "$T/unit_places")
+}
 schedule() {   # schedule [quiet]: at login and at noon
     minute=$(($$ % 15)) unit=$NAME.$skill   # not everybody at the same second
     if [ "$OS" = Darwin ]; then
         # Its settings show the file name of the first argument, so each skill has a link of its own to the program.
-        ln -sfn "$SELF" "$S/$skill updates" && mkdir -p "$AGENTS" || return 1
+        plist=$AGENTS/$unit.plist rewritten=; ln -sfn "$SELF" "$S/$skill updates" && mkdir -p "$AGENTS" || return 1
         xml=$(printf %s "$S/$skill updates" | sed 's/&/\&amp;/g; s/</\&lt;/g')
-        cat > "$AGENTS/$unit.plist" <<END || return 1
+        # macOS tells the person of a new background item whenever this file is written, even with the same text: one that says what it should stays.
+        its_minute=$(sed -n 's,.*<key>Minute</key><integer>\([0-9]*\)</integer>.*,\1,p' "$plist" 2>/dev/null | first_line)
+        cat > "$T/plist" <<END || return 1
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>$unit</string>
 <key>ProgramArguments</key><array><string>$xml</string><string>run</string><string>$skill</string></array>
 <key>RunAtLoad</key><true/>
-<key>StartCalendarInterval</key><dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>$minute</integer></dict>
+<key>StartCalendarInterval</key><dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>${its_minute:-$minute}</integer></dict>
 <key>ProcessType</key><string>Background</string>
 </dict></plist>
 END
+        cmp -s "$T/plist" "$plist" || { cat "$T/plist" > "$plist" || return 1; rewritten=1; }
         [ -z "$1" ] || return 0   # to load it anew would end this very run; the next login does it
-        off_launchd
-        launchctl bootstrap "gui/$(id -u)" "$AGENTS/$unit.plist" 2>/dev/null || launchctl load -w "$AGENTS/$unit.plist" 2>/dev/null
+        [ -z "$rewritten$(asleep "$skill")" ] || {
+            off_launchd
+            launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null || launchctl load -w "$plist" 2>/dev/null
+        }
         launchctl list "$unit" >/dev/null 2>&1
     else
-        mkdir -p "$UNITS" || return 1
+        units; mkdir -p "$UNITS" || return 1
         cat > "$UNITS/$unit.service" <<END || return 1
 [Unit]
 Description=Automatic updates of the agent skill $skill
@@ -3225,15 +3243,27 @@ unschedule() {   # unschedule SKILL
     unit=$NAME.$1
     if [ "$OS" = Darwin ]; then
         rm -f "${AGENTS:?}/${unit:?}.plist"
-        [ -n "$a_run" ] || off_launchd   # a run does it at its very end
+        [ -n "$a_run" ] || off_launchd "$1"   # a run does it at its very end
     else
-        systemctl --user disable --now "$unit.timer" 2>/dev/null
-        rm -f "${UNITS:?}/${unit:?}.service" "${UNITS:?}/${unit:?}.timer" "${STAMPS:?}/stamp-${unit:?}.timer"
+        units; systemctl --user disable --now "$unit.timer" 2>/dev/null
+        # the link too: a systemd that did not answer once has left it
+        rm -f "${UNITS:?}/${unit:?}.service" "${UNITS:?}/${unit:?}.timer" "${UNITS:?}/timers.target.wants/${unit:?}.timer"
+        while IFS= read -r d; do d=${d%/user}; rm -f "${d:?}/timers/stamp-${unit:?}.timer"; done < "$T/unit_places"   # when it was last started
         systemctl --user daemon-reload 2>/dev/null
     fi
     return 0
 }
-off_launchd() { launchctl bootout "gui/$(id -u)/$NAME.$skill" 2>/dev/null; }   # if launchd has started this very run, it ends it by that
+off_launchd() { launchctl bootout "gui/$(id -u)/$NAME.${1:-$skill}" 2>/dev/null; }   # if launchd has started this very run, it ends it by that
+tasks() {   # the skills of all tasks that the scheduler has under our name, whether anything else is known of them or not
+    if [ "$OS" = Darwin ]; then
+        for f in "$AGENTS/$NAME".*.plist; do echo "${f##*/}"; done
+        launchctl list 2>/dev/null | awk -v ours="$NAME." 'index($NF, ours) == 1 { print $NF ".plist" }'
+    else
+        units
+        for f in "$UNITS/$NAME".*.timer "$UNITS/$NAME".*.service "$UNITS/timers.target.wants/$NAME".*.timer; do echo "${f##*/}"; done
+        systemctl --user list-units --all --plain --no-legend "$NAME.*.timer" 2>/dev/null | awk '{ print $1 }'
+    fi | sed -n "s/^$NAME\.\(.*\)\.[a-z]*$/\1/p" | grep -vxF '*' | sort -u
+}
 asleep() {   # asleep SKILL…: names those that the scheduler will not start. If it cannot be asked, as over ssh, nothing is claimed
     [ $# -gt 0 ] || return 0
     if [ "$OS" = Darwin ]; then   # one by one: its list of all of them has no form that one could rely on
@@ -3570,13 +3600,21 @@ standing() {
 # The name: a link in ~/.local/bin. If PATH has that folder, the name works at once. If not, a few lines in the file that the person's
 # shell reads put it there, for new windows: only when the link is made, so that whoever takes them out does not get them back.
 BEGIN="# >>> $NAME >>>" END="# <<< $NAME <<<"
+# is what lies at the place of the link ours? One that leads nowhere is, if it is to this program, in a home folder of whatever name: it may have been moved
+our_link() {
+    [ ! "$LINK" -ef "$SELF" ] || return 0
+    [ -L "$LINK" ] && [ ! -e "$LINK" ] && case $(readlink "$LINK") in */".$NAME/$NAME.sh") ;; *) return 1 ;; esac
+}
+put_link() {   # from the folder itself, so that it holds under another name of the home folder too; but that folder may be a link to elsewhere
+    mkdir -p "${LINK%/*}" && ln -sfn "../../.$NAME/$NAME.sh" "$LINK" && { [ "$LINK" -ef "$SELF" ] || ln -sfn "$SELF" "$LINK"; }
+}
 in_place() {   # the first skill is enabled: the program stays, and gets its name. What was done for that, into $T/new_name
     k= it="this program" link_at=$(short "${LINK%/*}") lines_in=
     [ ! -d "$ITSELF/fresh" ] || k="This program is installed now, in $(short "$ROOT"): once a day it looks for new versions, by a task in the system's scheduler for each skill." it=it
     rm -rf "${ITSELF:?}/fresh"
-    if [ -e "$LINK" ] || [ -L "$LINK" ]; then
-        [ -z "$k" ] || [ "$LINK" -ef "$SELF" ] || k="$k It cannot be called by its name, for something else is there under it: $(short "$LINK")."
-    elif { mkdir -p "${LINK%/*}" && ln -s "$SELF" "$LINK"; } 2>/dev/null; then
+    if [ -e "$LINK" ] || { [ -L "$LINK" ] && ! our_link; }; then
+        [ -z "$k" ] || our_link || k="$k It cannot be called by its name, for something else is there under it: $(short "$LINK")."
+    elif put_link 2>/dev/null; then
         case :$PATH: in *":${LINK%/*}:"*|*":${LINK%/*}/:"*) k="$k $(capital "$it") is called by its name, $NAME: for that a link to it was put into $link_at." ;;
             *) if make_known; then
                     k="$k In a new terminal window $it is called by its name, $NAME: for that a link to it was put into $link_at${lines_in:+, and a few lines at the end of $(short "$lines_in")}."
@@ -3600,6 +3638,16 @@ shell_file() {   # the file that the person's shell reads in every new window; n
         bash:*) echo "$HOME/.bashrc" ;;
         fish:*) echo "${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/$NAME.fish" ;;
     esac
+}
+# "made|kept FILE" for every file that may have our lines: first what is written down, then whatever file shell_file could have named for any shell
+may_have_lines() {
+    {
+        cat "$ITSELF/profile" 2>/dev/null
+        for d in "$HOME" "${ZDOTDIR:-$HOME}"; do
+            for f in .zprofile .zshrc .bash_profile .bash_login .profile .bashrc; do echo "kept $d/$f"; done
+        done
+        for d in "$HOME/.config" "${XDG_CONFIG_HOME:-$HOME/.config}"; do echo "made $d/fish/conf.d/$NAME.fish"; done
+    } | awk '{ f = $0; sub(/^[^ ]* /, "", f) } !was[f]++'
 }
 # block FILE: our lines. If they are ever changed, take_out has to know the earlier ones too. The empty one before them stands for an end of
 # line that the last line of the file may not have
@@ -3639,11 +3687,11 @@ note_profile() {   # writes down where our lines are: $made is made if the file 
     grep -qxF -e "made $file" -e "kept $file" "$ITSELF/profile" 2>/dev/null || { echo "$made $file" >> "$ITSELF/profile"; } 2>/dev/null
 }
 make_unknown() {   # takes our lines out of every file that has them; where they are still, into $T/left, where they were, into $T/cleared
-    : > "$T/left"; : > "$T/cleared"; [ -f "$ITSELF/profile" ] || return 0
+    : > "$T/left"; : > "$T/cleared"; may_have_lines > "$T/may_have"
     while read -r made file <&4; do
         k=; [ ! -f "$file" ] || k=$(marks "$file" "$BEGIN")
         if ! take_out "$made" "$file"; then echo "$file" >> "$T/left"; elif [ -n "$k" ]; then echo "$file" >> "$T/cleared"; fi
-    done 4< "$ITSELF/profile"
+    done 4< "$T/may_have"
 }
 take_out() {   # take_out made|kept FILE: exactly our lines. 1: they are still there
     [ -f "$2" ] || return 0
@@ -4611,6 +4659,9 @@ disable_it() {
         folders_of "$T/dir" | while IFS= read -r d; do [ ! -e "$d/.git" ] || [ -z "$(begun_at "$d")" ] ||
             say "$1: some of the files in $(short "$d") may be of the new version already. To have all of one version, enable the updates once more when nothing is in the way any longer, or see what git status says there."
             done; }
+    # Of the program's own skill it stays known what was put where: by that uninstall knows it again, after a disable too
+    [ "$1" != "$NAME" ] || [ "$id" != $NUMBER ] || [ $was_known != 0 ] || {
+        mkdir -p "$ITSELF" && { sed 's/^/file /' "$T/file"; folders_of "$T/dir" | sed 's/^/dir /'; } > "$ITSELF/own_skill"; } 2>/dev/null
     [ -z "$quiet" ] || { drop_plans; folders_of "$T/dir" | while IFS= read -r d; do [ -e "$d/.git" ] || { clear_stages "$d"; rmdir "$d" 2>/dev/null; }; done; }
     those "$HOLDS yes add" "$T/dir" > "$T/part"
     nowhere="It is in none of its folders any more."
@@ -4652,25 +4703,54 @@ disable_one() {
         [ -s "$T/names" ] || die "automatic updates are not enabled for any skill."
         die "${1:+automatic updates of $1 are not enabled. }Say which one: $(how disable "<skill>"). They are enabled for: $(paste -sd' ' "$T/names")"
     fi
-    disable_it "$1"; say "Automatic updates of $1 are disabled. $(how_it_stays)"; tell_moved | say_all
+    disable_it "$1"; say "Automatic updates of $1 are disabled. $(how_it_stays)"; tell_moved | say_all; still_here
 }
+still_here() { [ -n "$(enabled_ones)" ] || say "This program itself is still there. To delete it too: $(how uninstall)"; }   # when the last one was disabled
 disable_all() {
     enabled_ones > "$T/names"; [ -s "$T/names" ] || [ "$command" != disable ] || say "Nothing was changed: automatic updates are not enabled for any skill."
     while read -r one_of_all; do
         disable_it "$one_of_all"
         say "Automatic updates of $one_of_all are disabled.$([ -z "$nowhere$finished" ] || echo " $(how_it_stays)")"; tell_moved | say_all
     done < "$T/names"
+    [ ! -s "$T/names" ] || [ "$command" != disable ] || still_here
 }
-uninstall() {
-    disable_all; went_too=; [ ! -s "$T/names" ] || went_too=", its tasks in the system's scheduler"
-    [ ! "$LINK" -ef "$SELF" ] || { rm -f "${LINK:?}"; went_too="$went_too, the link to it in $(short "${LINK%/*}")"; rmdir "$(dirname "$LINK")" 2>/dev/null; }
+# The program's own skill for agents goes with it where it is still as this program has put it there, file by file. Where it went from into
+# $T/own_gone, where it still is into $T/own_left
+take_own_skill() {
+    skill=$NAME host= repo=; : > "$T/own_gone"; : > "$T/own_left"
+    sed -n 's/^file //p' "$ITSELF/own_skill" 2>/dev/null > "$T/file"; cut -d' ' -f3- "$T/file" | sort > "$T/its_names"
+    copies_of "$NAME" own | while IFS= read -r d; do
+        if grep -qxF "dir $d" "$ITSELF/own_skill" 2>/dev/null && as_put_there "$d"; then
+            while IFS= read -r f; do rm -f "${d:?}/${f:?}"; done < "$T/its_names"
+            find "$d" -depth -type d -exec rmdir {} \; 2>/dev/null
+        fi
+        if there "$d"; then echo "$d" >> "$T/own_left"; else echo "$d" >> "$T/own_gone"; fi
+    done
+}
+as_put_there() {   # as_put_there FOLDER: has it all the files of $T/file, as they are there, and no other?
+    (cd "$1" && find . ! -type d -print) 2>/dev/null | sed 's,^\./,,' | sort > "$T/its_own"; cmp -s "$T/its_own" "$T/its_names" || return 1
+    k=$(while read -r _ h f; do [ ! -L "$1/$f" ] && same "$1/$f" "$h" || echo 1; done < "$T/file"); [ -z "$k" ]
+}
+NOT_HERE="the program is not installed, so automatic updates are not enabled for any skill. Nothing was changed."
+uninstall() {   # of all that may be there, whatever of it is missing: many people delete the folder first
+    was_here=; ! there "$ROOT" || was_here=1
+    disable_all; tasks > "$T/tasks"; went_too=; [ ! -s "$T/names" ] && [ ! -s "$T/tasks" ] || went_too=", its tasks in the system's scheduler"
+    while IFS= read -r one_of_all; do unschedule "$one_of_all"; done < "$T/tasks"
+    ! our_link || { rm -f "${LINK:?}"; went_too="$went_too, the link to it in $(short "${LINK%/*}")"; rmdir "$(dirname "$LINK")" 2>/dev/null; }
     make_unknown; while IFS= read -r file; do went_too="$went_too, its lines in $(short "$file")"; done < "$T/cleared"
     while IFS= read -r file; do
         say "The lines between \"$BEGIN\" and \"$END\" in $(short "$file") were left: they have been changed, or the file cannot be written to. They do no harm; delete them by hand if you like."
     done < "$T/left"
+    [ -n "$was_here$went_too" ] || die "$NOT_HERE"
+    take_own_skill; stay="The skills stay where they are."
+    [ ! -s "$T/own_gone" ] || {
+        went_too="$went_too, its skill for agents in $(programs_with < "$T/own_gone" | listed_in -)" stay="The other skills stay where they are."; }
+    while IFS= read -r d; do
+        say "$(short "$d") was left: it is not as this program has put it there. If it is the skill about this program, agents still read there of a program that is gone; delete it by hand then."
+    done < "$T/own_left"
     rm -rf "${ROOT:?}" 2>/dev/null
-    [ ! -e "$ROOT" ] || die "not all of this program could be deleted: $(short "$ROOT") is still there, for nothing may be written in it${went_too:+. Gone are:${went_too#,}}. The skills stay where they are."
-    say "The program is gone${went_too:+, and with it:${went_too#,}}. The skills stay where they are."
+    [ ! -e "$ROOT" ] || die "not all of this program could be deleted: $(short "$ROOT") is still there, for nothing may be written in it${went_too:+. Gone are:${went_too#,}}. $stay"
+    say "The program is gone${went_too:+, and with it:${went_too#,}}. $stay"
 }
 
 # ---- The screen. Only the dialogue and install without programs draw on it: whatever is started by an agent neither asks nor moves ----
@@ -4958,6 +5038,7 @@ disable_many() {   # disable_many FILE: the skills named in it, those that are e
     [ ! -s "$T/never" ] || if [ "$(grep -c . "$T/gone")" = 1 ]; then stay=$(cut -d' ' -f2- "$T/never"); else stay="$stay $(paste -sd' ' "$T/never")"; fi
     [ ! -s "$T/gone" ] || say "Done. Automatic updates are disabled: $(listed_in "$T/gone"). $stay$([ ! -s "$T/first" ] || echo " What had been broken off was finished first: $(listed_in "$T/first").")"
     [ ! -s "$T/told_then" ] || { cut -f2- "$T/told_then" | say_all; : > "$T/told_then"; }
+    [ ! -s "$T/gone" ] || still_here
     heed_break
 }
 one() {   # one skill, which is not enabled. 1: back
@@ -5209,8 +5290,8 @@ parse() {
     [ -z "$for_all" ] || [ "$command" = install ] || misused
 }
 mark() { [ ! -d "$ITSELF/fresh" ] || : > "$ITSELF/fresh/$$"; }
-bring_itself() {   # the program goes into its folder, if there is none there or an older one
-    n=$(number "$SELF") && [ "$n" -ge "$(rank $VERSION)" ] && { mark; return 0; }
+bring_itself() {   # the program goes into its folder, if there is none there, an older one or a damaged one
+    ! sound "$SELF" $VERSION || { mark; return 0; }
     from=$0
     if ! sound "$from" $VERSION; then   # it came through a pipe: there is no file to copy
         from=$T/program; web "$from" "raw.githubusercontent.com/$OWNER/$NAME/main/$NAME.sh" && sound "$from" ||
@@ -5231,7 +5312,7 @@ T=${TMPDIR:-/tmp}; T=$(mktemp -d "${T%/}/$NAME.XXXXXX" 2>/dev/null || mktemp -d)
 TOP=$T   # for what holds for the whole start, where a part of it has a $T of its own
 trap leave EXIT; trap 'exit 1' HUP INT TERM
 : > "$T/into"; : > "$T/did"
-starts=; case $command in enable|install|'') starts=1 ;; *) [ -f "$SELF" ] || die "the program is not installed, so automatic updates are not enabled for any skill. Nothing was changed." ;; esac
+starts=; case $command in enable|install|'') starts=1 ;; uninstall) ;; *) [ -f "$SELF" ] || die "$NOT_HERE" ;; esac
 case $command:$programs_given$for_all in
     :|install:)
         if terminal; then
@@ -5244,8 +5325,9 @@ esac
 [ -n "$command" ] || [ ! "$0" -ef "$SELF" ] || say "$NAME $VERSION"
 busy "Getting ready"
 if [ -n "$starts" ]; then able; mark; [ ! "$0" -ef "$SELF" ] || note_moved; fi
-if [ ! "$0" -ef "$SELF" ]; then
-    [ -z "$starts" ] || bring_itself
+# To take it all off needs no copy in its place: that one may be gone, damaged, or too old to know all that there can be.
+if [ ! "$0" -ef "$SELF" ] && { [ "$command" != uninstall ] || sound "$SELF" $VERSION; }; then
+    [ -z "$starts" ] && sound "$SELF" || bring_itself
     calm; rm -rf "${T:?}"; exec sh "$SELF" "$@"
 fi
 [ "$command" = run ] || { restore_all; finish_leaving; note_proxy; }

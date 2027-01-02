@@ -21,9 +21,13 @@ try { [void][IO.Path]::GetFullPath('x') } catch {
     }
     if ($MyInvocation.MyCommand.ScriptBlock.File) { exit 1 } else { return }
 }
+# The language of Windows must not matter: to -like, -match, -replace and the tables "i" and "I" are two letters in Turkish. As LC_ALL=C in the sh script.
+# It stands before the first table, which keeps the language it was made in; the end of the script puts it back, for the session of whoever typed irm | iex
+$language = [Threading.Thread]::CurrentThread.CurrentCulture
+[Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::InvariantCulture
 $Owner = 'Elexort'; $Number = 1513520631   # the repository the program renews itself from; the number outlives a renaming
 $Web = 'https://'
-$Task = '2'                                # the form of the scheduler's task; another number has every task made anew
+$Task = '3'                                # the form of the scheduler's task; another number has every task made anew
 $SecondTry = 2                             # seconds until a question that got no answer is asked once more
 $Pauses = 60, 600                          # seconds before the second and the third attempt of a background run
 
@@ -237,10 +241,13 @@ function Get-How {
         $from = "${Web}raw.githubusercontent.com/$Owner/$Name/main/$Name.ps1"
         return Get-Unbroken "powershell -NoProfile -Command `"& ([scriptblock]::Create((irm $from)))$with`""
     }
-    $c = if ((Test-InPath $env:Path $Bin) -or ((Test-InPath $env:Path $HomeBin) -and (Test-Starter "$HomeBin\$Name.cmd"))) { $Name }
+    $called = Get-NameIn $env:Path
+    $c = if ($called -and -not $called.Theirs) { $Name }
         # it is Git Bash that will read it
         elseif ($env:MSYSTEM) { $p = $BashStarter -replace '\\', '/'; if ($p -match '^[\w:/.-]+$') { $p } else { "'$($p -replace "'", "'\''")'" } }
-        elseif ($Starter -match '^[\w:\\.-]+$') { $Starter } else { "& `"$Starter`"" }
+        elseif ($Starter -match '^[\w:\\.-]+$') { $Starter }
+        # a path in quotes: PowerShell wants a "&" before it, which the command prompt does not take. This form both do
+        else { "powershell -NoProfile -ExecutionPolicy $Policy -File `"$Self`"" }
     Get-Unbroken "$c$with"
 }
 # Get-HowAgain enable|install ...: a command to be given in place of this one, with the same wait
@@ -3412,6 +3419,12 @@ function Install-Program([byte[]]$Bytes) { [void][IO.Directory]::CreateDirectory
 
 # ---- The scheduler ----
 function Get-TaskName($Skill) { "$Name.$Skill.$env:USERNAME" }   # task names are shared by all users of the machine
+# The place of the skill in hand among the enabled ones, by when they were enabled: so it stays the same when a task is made anew. From the 16th on they
+# share the places: a computer that is on for a short time only has to get to every one of them
+function Get-PlaceInLine {
+    $all = @(@(Get-Enabled) + $X.Skill | Select-Object -Unique | Sort-Object { [IO.Directory]::GetCreationTimeUtc("$Root\$_") }, { $_ })
+    [Math]::Max(0, [Array]::IndexOf($all, $X.Skill)) % 15
+}
 function Register-Task {   # at login and at noon
     $system = [Environment]::SystemDirectory
     # conhost --headless: without it a console window flashes at every start.
@@ -3419,8 +3432,9 @@ function Register-Task {   # at login and at noon
         "--headless `"$Shell`" -NoProfile -NonInteractive -ExecutionPolicy $Policy -File `"$Self`" run $($X.Skill)"
     $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     $logon = New-ScheduledTaskTrigger -AtLogOn -User $user
-    $logon.Delay = "PT$(20 * @(Get-Enabled | Where-Object { $_ -ne $X.Skill }).Count)S"   # not all at once: each start costs a second of the processor
+    $logon.Delay = "PT$(20 * (Get-PlaceInLine))S"   # not all at once: each start costs a second of the processor
     $daily = New-ScheduledTaskTrigger -Daily -At '12:00' -RandomDelay (New-TimeSpan -Minutes 15)
+    $daily.StartBoundary = "$(Get-Today)T12:00:00"   # it comes with the zone of today: elsewhere, and in summer, that is another hour
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
         -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)
     $who = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
@@ -3433,10 +3447,23 @@ function Unregister-Task($Skill) {
         Unregister-ScheduledTask -TaskName (Get-TaskName $Skill) -Confirm:$false
     }
 }
+function Get-Scheduler { if (-not $G.Tasks) { $s = New-Object -ComObject Schedule.Service; $s.Connect(); $G.Tasks = $s.GetFolder('\') }; $G.Tasks }
+# The names of all tasks that the scheduler has under our name, whether anything else is known of them or not. Other users' are not ours: it tells by whom
+# each is started, as a name or as a number
+function Get-Tasks {
+    $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    try { $all = @((Get-Scheduler).GetTasks(1)) } catch { return }   # the hidden ones too
+    foreach ($t in $all | Where-Object { $_.Name -like "$Name.*" }) {
+        try {
+            $who = $t.Definition.Principal.UserId
+            if ($who -ne $user.Value) { $who = (New-Object Security.Principal.NTAccount $who).Translate([Security.Principal.SecurityIdentifier]).Value }
+            if ($who -eq $user.Value) { $t.Name }
+        } catch { }
+    }
+}
 function Test-Asleep($Skill) {   # will the scheduler not start it? If it cannot be asked, nothing is claimed. Get-ScheduledTask would take half a second
     try {
-        if (-not $G.Tasks) { $s = New-Object -ComObject Schedule.Service; $s.Connect(); $G.Tasks = $s.GetFolder('\') }
-        -not $G.Tasks.GetTask((Get-TaskName $Skill)).Enabled
+        -not (Get-Scheduler).GetTask((Get-TaskName $Skill)).Enabled
     } catch { $_.Exception.GetBaseException().HResult -eq 0x80070002 }   # there is none
 }
 
@@ -3765,11 +3792,16 @@ function Set-InPlace {   # the first skill is enabled: the program stays, and ge
     Remove-Folder "$Itself\fresh"
     $new = Write-Starters $Bin
     # The PATH that new windows get. What only this process has may come from a profile of PowerShell, which cmd does not read.
-    $old = Get-UserPath; $all = "$old;$((Get-ItemProperty $MachineKey -ErrorAction SilentlyContinue).Path)"
+    $old = Get-UserPath; $all = "$((Get-ItemProperty $MachineKey -ErrorAction SilentlyContinue).Path);$old"   # in this order
     if (-not $new) { return }   # only with new starters: whoever takes the entry out does not get it back
+    $called = Get-NameIn $all
+    if ($called.Theirs) {
+        if ($first) { $G.NewName += " It cannot be called by its name, for something else is there under it: $(Get-Short $called.Theirs)." }
+        return
+    }
     $where = $Bin; $did = ''
     if (-not (Test-InPath $all $Bin)) {
-        if ((Test-InPath $all $HomeBin) -and -not (Get-ForeignStarters)) { try { [void](Write-Starters $HomeBin); $where = $HomeBin } catch { } }
+        if (Test-InPath $all $HomeBin) { try { [void](Write-Starters $HomeBin); $where = $HomeBin } catch { } }
         if ($where -eq $Bin) {
             Set-UserPath $(if ($old) { $old.TrimEnd(';') + ";$PathEntry" } else { $PathEntry })
             $did = "the folder $(Get-Short $Bin) was added to the PATH variable of your account."
@@ -3781,20 +3813,18 @@ function Set-InPlace {   # the first skill is enabled: the program stays, and ge
     $G.NewName = "$(if ($first) { "$($G.NewName) " })$called by its name, $($Name): for that $did"
 }
 function Write-NewName { if ($G.NewName) { Write-Out $G.NewName }; $G.NewName = '' }   # said once, when the first skill has been enabled
-# the text of ours at this place; if it is ever changed, Test-Starter has to know the earlier one too, and $Task to go up. "(goto)" ends the file before the
-# program starts, so it may be deleted meanwhile
+# the text of ours; if it is ever changed, Test-Starter has to know the earlier one too, and $Task to go up. "(goto)" ends the file before the program
+# starts, so it may be deleted meanwhile. Both name the home folder: where they lie themselves cmd does not know if their name was typed in quotes, and
+# Git Bash follows a link before it goes up
 function Get-Starter($File) {
-    $atHome = [IO.Path]::GetDirectoryName($File) -eq $HomeBin
     if ($File -like '*.cmd') {
-        return "@(goto) 2>nul & `"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy $Policy -File `"%~dp0..\$(if ($atHome) { "..\.$Name\" }).program\$Name.ps1`" %*`r`n"
+        return "@(goto) 2>nul & `"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy $Policy -File `"%USERPROFILE%\.$Name\.program\$Name.ps1`" %*`r`n"
     }
     (@('#!/bin/sh'
         # Windows's PATH is seen there too
         'command -v cygpath >/dev/null || { echo "NAME: this one is for Windows. In WSL install the one for Linux." >&2; exit 1; }'
-        'exec "$SYSTEMROOT/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy POLICY -File "$(cygpath -w "PLACE/.program/NAME.ps1")" "$@"'
-        # Git Bash follows a link before it goes up: from ~/.local/bin, which may be one, the way goes by the home folder.
-        '') -join "`n").Replace('PLACE', $(if ($atHome) { '$USERPROFILE/.NAME' } else { '$(dirname "$0")/..' })).
-        Replace('NAME', $Name).Replace('POLICY', $Policy)
+        'exec "$SYSTEMROOT/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy POLICY -File "$(cygpath -w "$USERPROFILE/.NAME/.program/NAME.ps1")" "$@"'
+        '') -join "`n").Replace('NAME', $Name).Replace('POLICY', $Policy)
 }
 function Write-Starters($Folder) {   # both or none; $true if there is a new one
     [void][IO.Directory]::CreateDirectory($Folder); $made = @()
@@ -3803,10 +3833,11 @@ function Write-Starters($Folder) {   # both or none; $true if there is a new one
     } catch { foreach ($f in $made) { try { [IO.File]::Delete($f) } catch { } }; throw }
     [bool]$made
 }
-# is it one of ours? One that a person has written or changed is theirs. Those up to 0.8.0 have Bypass everywhere
+# is it one of ours? One that a person has written or changed is theirs. Those up to 0.8.1 have Bypass everywhere, and mostly go by their own place
 function Test-Starter($File) {
     try { $now = [IO.File]::ReadAllText($File) -creplace '(?<= -ExecutionPolicy )(Bypass|RemoteSigned) ', "$Policy " } catch { return $false }
-    $now -ceq (Get-Starter $File)
+    foreach ($place in "%~dp0..\..\.$Name\", '%~dp0..\') { $now = $now.Replace("`"$place.program\", "`"%USERPROFILE%\.$Name\.program\") }
+    $now.Replace('$(dirname "$0")/..', "`$USERPROFILE/.$Name") -ceq (Get-Starter $File)
 }
 # Ours that are there get the present text. A missing one stays so: whoever has taken it away does not get it back. One that is in use stays as it
 # is: it works too
@@ -3819,17 +3850,17 @@ function Update-Starters {
         } catch { try { Invoke-Patiently { [IO.File]::Delete("$Itself\starter.$PID") } } catch { } }   # no fault of a starter may stop what makes the task
     }
 }
-# somebody else's of our name, which must not be touched, and may win over ours
-function Get-ForeignStarters {
-    try {
-        [IO.Directory]::GetFiles($HomeBin) | Where-Object { $n = [IO.Path]::GetFileName($_); ($n -eq $Name -or $n -like "$Name.*") -and -not (Test-Starter $_) }
-    } catch { }
+function Get-PathFolder($Entry) {   # with variables, quotes, slashes of the other kind and one at the end
+    [Environment]::ExpandEnvironmentVariables($Entry).Trim(' "').Replace('/', '\').TrimEnd('\')
 }
-function Test-InPath($Paths, $Folder) {   # with variables, quotes, slashes of the other kind and one at the end
+function Test-InPath($Paths, $Folder) { @("$Paths" -split ';' | ForEach-Object { Get-PathFolder $_ }) -contains $Folder }
+# What does our name start where PATH is this? Nothing if it starts nothing; else Theirs is the file, if that is somebody else's
+function Get-NameIn($Paths) {
     foreach ($p in "$Paths" -split ';') {
-        if ([Environment]::ExpandEnvironmentVariables($p).Trim(' "').Replace('/', '\').TrimEnd('\') -eq $Folder) { return $true }
+        $folder = Get-PathFolder $p; if (-not $folder -or -not (Test-Folder $folder)) { continue }
+        $there = @('', '.ps1' + "$env:PATHEXT".ToLowerInvariant() -split ';' | ForEach-Object { "$folder\$Name$_" } | Where-Object { Test-File $_ })
+        if ($there) { return @{ Theirs = $there | Where-Object { -not (Test-Starter $_) } | Select-Object -First 1 } }
     }
-    $false
 }
 function Get-UserPath { "$((Get-Item $EnvKey -ErrorAction SilentlyContinue | ForEach-Object { $_.GetValue('Path', '', 'DoNotExpandEnvironmentNames') }))" }
 function Set-UserPath($Value) {
@@ -4805,6 +4836,11 @@ function Disable-Skill($Skill, [switch]$Begun) {
                     Write-Out "$($Skill): some of the files in $(Get-Short $d.Path) may be of the new version already. To have all of one version, enable the updates once more when nothing is in the way any longer, or see what git status says there."
                 }
             }
+            # Of the program's own skill it stays known what was put where: by that Uninstall-Program knows it again, after a disable too
+            if ($known -and $Skill -eq $Name -and "$($X.id)" -eq $Number) {
+                $put = @($X.file | ForEach-Object { "file $($_.Mode) $($_.Hash) $($_.File)" }) + @($X.dir | ForEach-Object { "dir $($_.Path)" })
+                try { Write-Bytes "$Itself\own_skill" $Utf8.GetBytes(($put -join "`n") + "`n") } catch { }
+            }
             try { Remove-Plans } catch { }
             foreach ($d in $X.dir) { if (-not (Test-Path -LiteralPath "$($d.Path)\.git")) { try { Clear-Stages $d.Path; Remove-Empty $d.Path } catch { } } }
         }
@@ -4856,7 +4892,10 @@ function Disable-One($Skill) {
     }
     $nowhere = Disable-Skill $Skill
     Write-Out "Automatic updates of $Skill are disabled. $(Get-HowItStays $nowhere)"
-    Write-Out @(Get-ToldThen)
+    Write-Out @(Get-ToldThen); Write-StillHere
+}
+function Write-StillHere {   # when the last one was disabled
+    if (-not @(Get-Enabled)) { Write-Out "This program itself is still there. To delete it too: $(Get-How uninstall)" }
 }
 function Disable-All {
     $on = @(Get-Enabled); if (-not $on -and $command -eq 'disable') { Write-Out 'Nothing was changed: automatic updates are not enabled for any skill.' }
@@ -4864,19 +4903,48 @@ function Disable-All {
         $nowhere = Disable-Skill $s
         Write-Out "Automatic updates of $s are disabled.$(if ($nowhere -or $G.Finished) { " $(Get-HowItStays $nowhere)" })"; Write-Out @(Get-ToldThen)
     }
+    if ($on -and $command -eq 'disable') { Write-StillHere }
 }
-function Uninstall-Program {
-    $went = @(if (@(Get-Enabled)) { "its tasks in the system's scheduler" }); Disable-All
-    $old = Get-UserPath; $new = @($old -split ';' | Where-Object { $_ -ne $PathEntry }) -join ';'
+# The program's own skill for agents goes with it where it is still as this program has put it there, file by file. Returns where it went from (Gone) and
+# where it still is (Left)
+function Remove-OwnSkill {
+    $put = @(try { Read-Lines "$Itself\own_skill" } catch { }); $X.Skill = $Name
+    $its = @($put -cmatch '^file ' | ForEach-Object { $k = $_ -split ' ', 4; @{ Hash = $k[2]; File = $k[3] } }); $gone = @(); $left = @()
+    foreach ($d in @(Get-Copies $Name -Straight)) {
+        if ($put -contains "dir $d" -and (Test-AsPutThere $d $its)) {
+            foreach ($f in $its) { try { Invoke-Patiently { [IO.File]::Delete((Join-File $d $f.File)) } } catch { } }
+            foreach ($in in @([IO.Directory]::GetDirectories($d, '*', 'AllDirectories') | Sort-Object Length -Descending) + $d) { Remove-Empty $in }
+        }
+        if (Test-Path -LiteralPath $d) { $left += $d } else { $gone += $d }
+    }
+    @{ Gone = $gone; Left = $left }
+}
+function Test-AsPutThere($Folder, $Its) {   # has it all these files, as they are there, and no other?
+    try { if (@([IO.Directory]::GetFiles($Folder, '*', 'AllDirectories')).Count -ne $Its.Count) { return $false } } catch { return $false }
+    -not @($Its | Where-Object { $f = Join-File $Folder $_.File; (Test-LinkAt $f) -or (Test-Behind $Folder $_.File) -or -not (Test-Same $f $_.Hash) })
+}
+$NotHere = 'the program is not installed, so automatic updates are not enabled for any skill. Nothing was changed.'
+function Uninstall-Program {   # of all that may be there, whatever of it is missing: many people delete the folder first
+    $wasHere = Test-Path -LiteralPath $Root; $on = @(Get-Enabled); Disable-All
+    $tasks = @(Get-Tasks); $went = @(if ($on -or $tasks) { "its tasks in the system's scheduler" })
+    foreach ($t in $tasks) { Unregister-ScheduledTask -TaskName $t -Confirm:$false }
+    $old = Get-UserPath; $new = @($old -split ';' | Where-Object { (Get-PathFolder $_) -ne $Bin }) -join ';'
     if ($new -cne $old) { Set-UserPath $new; $went += "the folder $(Get-Short $Bin) in the PATH variable of your account" }
+    $skill = Remove-OwnSkill
     try { Invoke-Patiently { Remove-Folder $Itself } 10 } catch { }
     if (Test-Folder $Itself) { throw "$(Get-Unbroken $Itself) is in use and could not be deleted. Repeat the command in a few minutes." }
     Remove-Folder $Bin
     $took = $false; foreach ($f in "$HomeBin\$Name.cmd", "$HomeBin\$Name") { if (Test-Starter $f) { [IO.File]::Delete($f); $took = $true } }
     if ($took) { $went += "its starters in $(Get-Short $HomeBin)" }
     if ($took -and -not (Test-LinkAt $HomeBin)) { try { [IO.Directory]::Delete($HomeBin) } catch { } }   # if it is empty; of a link it would delete the link
+    if (-not $wasHere -and -not $went) { throw $NotHere }
+    $stay = 'The skills stay where they are.'
+    if ($skill.Gone) { $went += "its skill for agents in $(@(Get-ProgramsWith $skill.Gone) -join ', ')"; $stay = 'The other skills stay where they are.' }
+    foreach ($d in $skill.Left) {
+        Write-Out "$(Get-Short $d) was left: it is not as this program has put it there. If it is the skill about this program, agents still read there of a program that is gone; delete it by hand then."
+    }
     Remove-Empty $Root
-    Write-Out "The program is gone$(if ($went) { ", and with it: $($went -join ', ')" }). The skills stay where they are."
+    Write-Out "The program is gone$(if ($went) { ", and with it: $($went -join ', ')" }). $stay"
 }
 
 # ---- The screen. Only the dialogue and install without programs draw on it: whatever is started by an agent neither asks nor moves ----
@@ -5175,6 +5243,7 @@ function Disable-Many($Skills) {
         )$(if ($ended) { " $($EndedFirst): $($ended -join ', ')." })"
     }
     Write-Out @(Get-ToldThen)
+    if ($gone) { Write-StillHere }
     Assert-NotBroken
 }
 function Set-One {   # one skill, which is not enabled. $false: back
@@ -5399,9 +5468,10 @@ function Remove-Mark {
     try { [IO.Directory]::Delete("$Itself\fresh") } catch { return }
     if (-not @(Get-Enabled)) { Remove-Folder $Root }
 }
-function Install-Itself {   # the program goes into its folder, if there is none there or an older one
-    $have = try { Get-Number ([IO.File]::ReadAllBytes($Self)) } catch { }
-    if ($have -ge $Version) { Set-Mark; return }
+# the version of the copy in its folder; nothing if that is none, or damaged
+function Get-Installed { try { Get-Number ([IO.File]::ReadAllBytes($Self)) } catch { } }
+function Install-Itself {   # the program goes into its folder, if there is none there, an older one or a damaged one
+    if ((Get-Installed) -ge $Version) { Set-Mark; return }
     if ($Me) { $b = [IO.File]::ReadAllBytes($Me) }
     else {   # it came through a pipe: there is no file to copy
         $r = Send-One "raw.githubusercontent.com/$Owner/$Name/main/$Name.ps1"
@@ -5475,16 +5545,19 @@ try {
         $G.Asking = $Terminal -and (-not $command -or ($command -eq 'install' -and -not $programs -and -not $forAll))
         if (-not $command -and $Me -eq $Self) { Write-Out "$Name $Version" }
         Show-Busy 'Getting ready'; Test-Machine; Set-Mark
-    } elseif (-not (Test-File $Self)) { throw 'the program is not installed, so automatic updates are not enabled for any skill. Nothing was changed.' }
+    } elseif ($command -ne 'uninstall' -and -not (Test-File $Self)) { throw $NotHere }
     # The mark: whatever name PowerShell has for its file, the copy never hands over again. That would go on without end.
-    if ($Me -ne $Self -and -not $env:SKILL_REFRESHER_COPY) {
-        if ($starts) { Install-Itself }
+    # To take it all off needs no copy in its place: that one may be gone, damaged, or too old to know all that there can be.
+    $elsewhere = $Me -ne $Self -and -not $env:SKILL_REFRESHER_COPY
+    if ($elsewhere -and ($command -ne 'uninstall' -or (Get-Installed) -ge $Version)) {
+        if ($starts -or -not (Get-Installed)) { Install-Itself }
         Stop-Screen; $env:SKILL_REFRESHER_COPY = 1
         try { if ($G.Asking) { $G.Exit = Start-Copy $given } else { & $Shell -NoProfile -ExecutionPolicy $Policy -File $Self @given; $G.Exit = $LASTEXITCODE } }
         finally { $env:SKILL_REFRESHER_COPY = $null }
         return
     }
-    [Environment]::CurrentDirectory = $env:SystemRoot; Set-Location -LiteralPath $env:SystemRoot   # not to hold a folder that may have to go
+    # not to hold a folder that may have to go; but not in the session of whoever takes it all off from the web
+    if (-not $elsewhere) { [Environment]::CurrentDirectory = $env:SystemRoot; Set-Location -LiteralPath $env:SystemRoot }
     if ($starts) { Save-Moved }
     if ($command -ne 'run') { Restore-All; Complete-Leaving }
     switch ($command) {
@@ -5501,7 +5574,7 @@ try {
 } catch {
     Write-Refusal $_; $G.Exit = 1
 } finally {
-    Stop-Screen; if ($Itself) { try { Remove-Mark } catch { } }; $env:PSModulePath = $modules
+    Stop-Screen; if ($Itself) { try { Remove-Mark } catch { } }; $env:PSModulePath = $modules; [Threading.Thread]::CurrentThread.CurrentCulture = $language
     if ($Me) { exit $G.Exit }
     # From the web it runs inside a session that must not be closed. Only one that was started for this command, so that its own
     # command line names the script, is told of a refusal: it ends by itself.
