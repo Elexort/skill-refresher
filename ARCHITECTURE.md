@@ -27,7 +27,7 @@ the start, `$X` the skill in hand.
   `.program\skill-refresher.ps1`, and `.bin\` has the starters, `skill-refresher.cmd` and, for Git Bash, `skill-refresher`; both are in
   `~\.local\bin` too if the terminal knows that folder, else `.bin\` is in the user's PATH.
 - `~/.skill-refresher/.program/`: the program's own state; `folders`, those moved by a variable; `proxy`, one that a shell has named; `profile`, where our lines for the shell
-  are. The folder `fresh` is there until the first skill is enabled, with a mark for each start that is going on; if none is enabled, the
+  are; `own_skill`, what our own skill for agents was when its updates were disabled, for `uninstall`. The folder `fresh` is there until the first skill is enabled, with a mark for each start that is going on; if none is enabled, the
   last of them leaves nothing.
 - `~/.skill-refresher/<skill>/`: `state`, called `leaving` while the skill's updates are being disabled; `state.before`, an older one in case the power goes;
   `SKILL.md`, the last one installed; `lock`; `plan.NUMBER`, what is being done in one folder; on macOS `<skill> updates`, a link to the

@@ -21,9 +21,13 @@ try { [void][IO.Path]::GetFullPath('x') } catch {
     }
     if ($MyInvocation.MyCommand.ScriptBlock.File) { exit 1 } else { return }
 }
+# The language of Windows must not matter: to -like, -match, -replace and the tables "i" and "I" are two letters in Turkish. As LC_ALL=C in the sh script.
+# It stands before the first table, which keeps the language it was made in; the end of the script puts it back, for the session of whoever typed irm | iex
+$language = [Threading.Thread]::CurrentThread.CurrentCulture
+[Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::InvariantCulture
 $Owner = 'Elexort'; $Number = 1513520631   # the repository the program renews itself from; the number outlives a renaming
 $Web = 'https://'
-$Task = '2'                                # the form of the scheduler's task; another number has every task made anew
+$Task = '3'                                # the form of the scheduler's task; another number has every task made anew
 $SecondTry = 2                             # seconds until a question that got no answer is asked once more
 $Pauses = 60, 600                          # seconds before the second and the third attempt of a background run
 
@@ -181,7 +185,7 @@ $Latin = [Text.Encoding]::GetEncoding(28591)  # a letter for a byte
 $Me = $MyInvocation.MyCommand.ScriptBlock.File # empty when it came from the web
 $G = @{ Limit = $null; Code = 0; Cannot = ''; Lock = $null; Exit = 0; Asking = $false; Days = $null; Into = @(); Broken = $false
     Found = @{}; Kept = @{}; ARun = $false; NoLock = ''; Starts = $null
-    Held = 0; Moving = $null; Waiting = $false; Asked = @{}; ToAsk = @(); Nowhere = @(); NewName = ''
+    Held = 0; Moving = $null; Waiting = $false; Asked = @{}; ToAsk = @(); Nowhere = @(); NewName = ''; GitShows = @(); StateWas = @(); NameIn = @{}
     ToldThen = @(); MovedHere = @{}; NowCut = $false; Ended = $false
     Did = @(); Mixed = @(); Incomplete = ''; ToDo = @(); Former = @(); GaveWay = @(); Finished = $false; AnyMoved = $false; Something = $false
     AllMeant = $false; Replacing = $false; Everywhere = $false; Gives = @(); Copies = @(); WasThere = @(); Notes = @()
@@ -238,10 +242,13 @@ function Get-How {
         $from = "${Web}raw.githubusercontent.com/$Owner/$Name/main/$Name.ps1"
         return Get-Unbroken "powershell -NoProfile -Command `"& ([scriptblock]::Create((irm $from)))$with`""
     }
-    $c = if ((Test-InPath $env:Path $Bin) -or ((Test-InPath $env:Path $HomeBin) -and (Test-Starter "$HomeBin\$Name.cmd"))) { $Name }
+    $called = Get-NameIn $env:Path
+    $c = if ($called -and -not $called.Theirs) { $Name }
         # it is Git Bash that will read it
         elseif ($env:MSYSTEM) { $p = $BashStarter -replace '\\', '/'; if ($p -match '^[\w:/.-]+$') { $p } else { "'$($p -replace "'", "'\''")'" } }
-        elseif ($Starter -match '^[\w:\\.-]+$') { $Starter } else { "& `"$Starter`"" }
+        elseif ($Starter -match '^[\w:\\.-]+$') { $Starter }
+        # a path in quotes: PowerShell wants a "&" before it, which the command prompt does not take. This form both do
+        else { "powershell -NoProfile -ExecutionPolicy $Policy -File `"$Self`"" }
     Get-Unbroken "$c$with"
 }
 # Get-HowAgain enable|install ...: a command to be given in place of this one, with the same wait
@@ -331,16 +338,16 @@ function Join-File($Folder, $File) { "$($Folder.TrimEnd('\'))\$($File -replace '
 # change of the author's. Kept while a folder is not ok, or has a version with +; that of the former version always.
 # edit: "version hash file", a text that lies somewhere and that the author never had, as the host said when this version was the installed one; with + before
 # the version: nobody can tell while that one waits.
-# other: a folder left alone, with the hash of its SKILL.md, or "link".
+# other: a folder left alone, with the hash of its SKILL.md, or with why somebody develops the skill there: "link", "source", "unsure" (Get-WhyApart).
 # wrong: why a folder has not got the version yet, "word folder<TAB>why". The word: again, if trying again may help, else self: only the person can put it
 # right. Without a folder it holds for all of them.
 $Lists = 'dir', 'other', 'file', 'now', 'had', 'edit', 'wrong'
-# id: the repository's number at the host, by which one that was renamed is known again. days: how long a version waits. task: the form of the scheduler's
-# task that this skill has. head: the latest commit when we last asked. refused: why the version that waits cannot be installed. gone: why there is none any
-# more. missing: since when the skill is in no folder, in seconds of the host's clock; after a month its updates are disabled. error: why the host gave no
-# answer. checked: when we last got one.
+# id: the repository's number at the host, by which one that was renamed is known again. renamed_from: its former names, as far as we have seen. days: how
+# long a version waits. task: the form of the scheduler's task that this skill has. head: the latest commit when we last asked. refused: why the version that
+# waits cannot be installed. gone: why there is none any more. missing: since when the skill is in no folder, in seconds of the host's clock; after a month
+# its updates are disabled. error: why the host gave no answer. checked: when we last got one.
 $Keys =
-    'host repo id path there moved_from touched days task day main head version version_at waiting waiting_at seen refused former gone missing error changed checked' -split ' '
+    'host repo id renamed_from path there moved_from touched days task day main head version version_at waiting waiting_at seen refused former gone missing error changed checked' -split ' '
 # Is it a state as Save-State writes it, from the first line to the last? The power may have gone while it was written. Whoever reads one without
 # Read-State looks for its last line too.
 function Test-Whole($Lines) { [bool]($Lines -and $Lines[0] -ceq '2' -and $Lines[-1] -ceq 'end') }
@@ -713,6 +720,7 @@ function Get-About([switch]$Known) {   # sets id, repo, its present name, Create
     $now, $repo, $born, $forked = $G.Repos[$key]
     # Codeberg cannot be asked by number: another repository may stand under the name by now.
     if ($X.id -and $X.id -ne $now) { $G.Code = 404; return $false }
+    if ($X.id -and $X.repo -ne $repo -and $X.repo -notin "$($X.renamed_from)" -split ' ') { $X.renamed_from = "$($X.renamed_from) $($X.repo)".Trim() }
     $X.id = $now; $X.repo = $repo; $X.Created = $born; $X.Forked = $forked
     $true
 }
@@ -1141,6 +1149,7 @@ function Get-Pin($Folders, $Of) {
                 elseif (-not (Test-Path -LiteralPath "$d\.git") -and (Test-File "$d\SKILL.md")) { Get-InstallerSays 'ref' }
             # what is from none of the three hosts cannot be updated anyway
             if (-not $ref -or -not (Get-Recorded $d) -or ($Of -and "$($X.host)/$($X.repo)" -notin $Of)) { continue }
+            $X.id = ''; $X.renamed_from = ''; if (Get-Apart $d $X.Skill) { continue }   # it is left alone for that, pinned or not
             $is = 'tag'; $silent = @{}
             if (-not $byGh) {
                 $silent = $G.Unheard[$X.host]; $is = if (-not $silent) { Get-BranchOrTag $ref }   # it is not waited for with each skill
@@ -1804,9 +1813,8 @@ function Get-Shown($File) {
     $f = ($File -replace '[^ -~]+', '?').Replace('"', "'"); if ($f.Length -gt 120) { $f = "$($f.Substring(0, 80))...$($f.Substring($f.Length - 37))" }
     Get-Unbroken $(if ($f -match '^[A-Za-z0-9._/@+~:\\-]*$') { $f } else { "`"$f`"" })
 }
-function Test-InGit($Path) {   # is it inside a git checkout?
-    for ($p = $Path; $p; $p = [IO.Path]::GetDirectoryName($p)) { if (Test-Path -LiteralPath (Join-Path $p '.git')) { return $true } }
-    $false
+function Get-GitTop($Path) {   # the git checkout that it is in; nothing if it is in none
+    for ($p = $Path; $p; $p = [IO.Path]::GetDirectoryName($p)) { if (Test-Path -LiteralPath (Join-Path $p '.git')) { return $p } }
 }
 # by type: files kept in a cloud folder have the reparse attribute too
 function Test-Link($Item) { $Item.Attributes -band [IO.FileAttributes]::ReparsePoint -and $Item.LinkType -in 'Junction', 'SymbolicLink' }
@@ -1881,18 +1889,30 @@ function Get-Folders {   # every folder that skills may be in
     foreach ($d in @("$Shared ") + $Own + $Also) { $d = ($d -split ' ')[0]; if ($d -ne '-') { "$UserHome\$($d -replace '/', '\')" } }
     Get-Moved | ForEach-Object { ($_ -split ' ', 3)[2] }
 }
-function Get-Places($Skill) {   # where the skill is or could be: At, and Straight, the same without links above the home folder
-    $straight = Get-RealPath $UserHome
-    foreach ($d in Get-Folders) {
-        @{ At = "$d\$Skill"; Straight = "$(if ($d.StartsWith("$UserHome\")) { $straight + $d.Substring($UserHome.Length) } else { $d })\$Skill" }
-    }
+# the same place without the links above the home folder
+function Get-Straight($Path) { if ($Path.StartsWith("$UserHome\")) { "$(Get-RealPath $UserHome)$($Path.Substring($UserHome.Length))" } else { $Path } }
+# Does this folder of skills lead, by a link, into a checkout of the very repository that the skill in hand is from? 'source'; 'unsure' if git does not tell;
+# nothing if not: any other repository there is the person's own, and the folder is one like all others
+function Get-OfTheSource($Folder) {
+    $is = Get-RealPath $Folder; if (-not $is -or -not $X.host -or $is -eq (Get-Straight $Folder)) { return }
+    $top = Get-GitTop $is; if (-not $top) { return }
+    if (-not (Test-Git) -or ($r = Invoke-Git $top 'remote -v').Code) { return 'unsure' }
+    # By all the names that we know of it: what is in hand may come from an address, and the former ones stand in the state.
+    $names = "$($X.repo) $($X.renamed_from)"; $noted = Get-Noted; $itsNames = "$($noted.repo) $($noted.renamed_from)"
+    # Is it that repository? By its number; while nobody has asked for that, by any of those names.
+    if ($noted -and $(if ($X.id) { $noted.id -eq $X.id } else { $noted.host -eq $X.host -and $X.repo -in ($itsNames -split ' ') })) { $names += " $itsNames" }
+    # Whatever the host is called there: with two accounts people give it other names in the settings of ssh.
+    $names = @($names -split ' ' | Where-Object { $_ } | ForEach-Object { [regex]::Escape($_) }) -join '|'
+    if ($r.Out -split '\n' -replace '^[^\t]*\t' -replace ' \((fetch|push)\).*$' -match "[/:]($names)(\.git)?/*$") { 'source' }
 }
-function Test-ByLink($Real, $Straight) {   # is it in a checkout behind a link, or is its SKILL.md a link? Somebody develops the skill there
-    (Test-LinkAt "$Real\SKILL.md") -or ($Real -ne $Straight -and -not (Test-Path -LiteralPath "$Real\.git") -and (Test-InGit $Real))
-}
-function Test-LiesApart($Real, $Skill) {   # does it lie where somebody develops it, seen from every folder of skills? As Test-ByLink for one of them
-    if (Test-LinkAt "$Real\SKILL.md") { return $true }
-    -not (Test-Path -LiteralPath "$Real\.git") -and (Test-InGit $Real) -and $Real -notin @(Get-Places $Skill | ForEach-Object { $_.Straight })
+# Is it left alone, for somebody develops the skill there? Returns why: 'link' if it is a link out of the folders of skills into a checkout, or its SKILL.md is
+# one; else as Get-OfTheSource, but not with AnySource. Folder: the folder of skills where it was found
+function Get-Apart($Real, $Skill, $Folder, [switch]$AnySource) {
+    if (Test-LinkAt "$Real\SKILL.md") { return 'link' }
+    if ((Test-Path -LiteralPath "$Real\.git") -or -not (Get-GitTop $Real)) { return }
+    $in = @(if ($Folder -and -not (Test-LinkAt "$Folder\$Skill")) { $Folder } else { Get-Folders }) |
+        Where-Object { "$(Get-RealPath $_)\$Skill" -eq $Real } | Select-Object -First 1
+    if (-not $in) { 'link' } elseif (-not $AnySource) { Get-OfTheSource $in }
 }
 function Get-Skills {   # the names of all skills in the folders
     $names = @{}
@@ -1912,11 +1932,12 @@ function Get-Skills {   # the names of all skills in the folders
 # its copies, in the order of the folders. One that somebody develops behind a link only if there is no other, and never with Straight
 function Get-Copies($Skill, [switch]$Straight) {
     $linked = $null; $was = @{}
-    foreach ($p in Get-Places $Skill) {
-        if (-not (Test-File "$($p.At)\SKILL.md")) { continue }
-        $r = Get-RealPath $p.At
+    foreach ($d in Get-Folders) {
+        if (-not (Test-File "$d\$Skill\SKILL.md")) { continue }
+        $r = Get-RealPath "$d\$Skill"
         if (-not $r -or $was[$r]) { continue }
-        if (-not (Test-ByLink $r $p.Straight)) { $was[$r] = 1; $r } elseif (-not $linked) { $linked = $r }
+        # where the skill is from is another question: Update-Folders asks it
+        if (-not (Get-Apart $r $Skill $d -AnySource)) { $was[$r] = 1; $r } elseif (-not $linked) { $linked = $r }
     }
     if ($linked -and -not $was.Count -and -not $Straight) { $linked }
 }
@@ -1965,7 +1986,9 @@ function Find-WhereTheyLie($Skill) {
         $good = @($G.Lie[$s] | Where-Object { $_.Word -eq 'updated' })
         # Somebody has copied the folder of one that is updated: the next check takes it in.
         foreach ($c in @($G.Lie[$s] | Where-Object { $_.Word -eq 'unseen' })) {
-            if (Test-LiesApart $c.Real $s) { continue }
+            $keep = $X.Clone()
+            try { [void](Read-State "$Root\$s"); $apart = Get-Apart $c.Real $s } finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }
+            if ($apart) { continue }
             try {
                 $text = @(Get-Hashes "$($c.Real)\SKILL.md")[0]
                 if (@($good | Where-Object { @(Get-Hashes "$($_.Real)\SKILL.md")[0] -eq $text })) { $c.Word = 'updated' }
@@ -1978,6 +2001,16 @@ function Find-WhereTheyLie($Skill) {
     }
 }
 $Another = 'another skill of this name or one changed by hand'; $Developed = 'a link to where somebody develops it'
+function Get-WhyApart($Word) {   # by the word in a record of other
+    switch ($Word) {
+        'link' { $Developed }
+        'source' { 'in a git checkout of the very repository that the skill comes from' }
+        'unsure' {
+            if (Test-Git) { 'in a git repository, and git does not tell whether the skill is developed there' }
+            else { 'in a git repository, and git is not installed, so nobody can tell whether the skill is developed there' }
+        }
+    }
+}
 # each of the skills as a person sees it everywhere, by $G.Lie: with the programs in whose folders it is updated. What else lies under its name is not said
 # here. Short: of more than ten programs nine are named; Updated: for a sentence that says itself that it is
 function Get-Rows($Skills, [switch]$Short, [switch]$Updated) {
@@ -2009,14 +2042,15 @@ function Update-Folders {   # sets Unasked, if there was no answer about a new o
         else { continue }
         $seen[$d.Path] = 1
     }
-    foreach ($p in Get-Places $X.Skill) {
-        if (-not $adding -and -not (Test-There $p.At)) { continue }
-        $real = Get-RealPath $p.At
-        if (-not $real -or $seen[$real] -or $seen["$(Get-RealPath ([IO.Path]::GetDirectoryName($p.At)))\$($X.Skill)"]) { continue }
+    foreach ($folder in Get-Folders) {
+        $at = "$folder\$($X.Skill)"; if (-not $adding -and -not (Test-There $at)) { continue }
+        $real = Get-RealPath $at
+        if (-not $real -or $seen[$real] -or $seen["$(Get-RealPath $folder)\$($X.Skill)"]) { continue }
         $was = @($X.dir | Where-Object { $_.Path -eq $real })[0]; $text = Test-File "$real\SKILL.md"
         if (-not $text -and $was.Was -ne 'add' -and -not ($was -and (Test-IsCopy $real))) { continue }
         $seen[$real] = 1
-        if (Test-ByLink $real $p.Straight) { $other += @{ Was = 'link'; Path = $real }; continue }
+        # one that is updated already stays so while git is silent
+        $why = Get-Apart $real $X.Skill $folder; if ($why -and ($why -ne 'unsure' -or -not $was)) { $other += @{ Was = $why; Path = $real }; continue }
         if ($was.Was -in $Agreed -or ($was.Was -eq 'add' -and $text)) { $was = $null }   # something else than what was agreed to
         $mine = Test-Ours $real $was
         if ($null -eq $mine) { $X.Unasked = $true; continue }
@@ -2085,10 +2119,7 @@ function Get-NoRoom($Skills) {   # why the skill cannot be put into this folder 
     # Windows does not tell in any other way whether one may write there
     if ($p -and (Test-Folder $p)) { try { $probe = [IO.Directory]::CreateDirectory("$p\.$Name-$PID"); $can = $true; $probe.Delete() } catch { } }
     if (-not $can) { return "$(Get-Short $Skills) cannot be written to, so $($X.Skill) is not there." }
-    $t = @(Get-Places $X.Skill | Where-Object { $_.At -eq "$Skills\$($X.Skill)" })[0]
-    if ($t -and (Test-ByLink (Get-RealPath $t.At) $t.Straight)) {
-        "$(Get-Short $Skills) is a link into a git checkout, so it is left alone and $($X.Skill) is not there."
-    }
+    $why = Get-OfTheSource $Skills; if ($why) { "$(Get-Short $Skills) is $(Get-WhyApart $why), so it is left alone and $($X.Skill) is not there." }
 }
 function Test-There($Path) { (Test-File $Path) -or (Test-Folder $Path) -or (Test-LinkAt $Path) }
 # is there nothing, or an empty folder? What is ours does not count: the note, and the working folder of a start that was killed
@@ -3608,6 +3639,12 @@ function Install-Program([byte[]]$Bytes) { [void][IO.Directory]::CreateDirectory
 
 # ---- The scheduler ----
 function Get-TaskName($Skill) { "$Name.$Skill.$env:USERNAME" }   # task names are shared by all users of the machine
+# The place of the skill in hand among the enabled ones, by when they were enabled: so it stays the same when a task is made anew. From the 16th on they
+# share the places: a computer that is on for a short time only has to get to every one of them
+function Get-PlaceInLine {
+    $all = @(@(Get-Enabled) + $X.Skill | Select-Object -Unique | Sort-Object { [IO.Directory]::GetCreationTimeUtc("$Root\$_") }, { $_ })
+    [Math]::Max(0, [Array]::IndexOf($all, $X.Skill)) % 15
+}
 function Register-Task {   # at login and at noon
     $system = [Environment]::SystemDirectory
     # conhost --headless: without it a console window flashes at every start.
@@ -3615,8 +3652,9 @@ function Register-Task {   # at login and at noon
         "--headless `"$Shell`" -NoProfile -NonInteractive -ExecutionPolicy $Policy -File `"$Self`" run $($X.Skill)"
     $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     $logon = New-ScheduledTaskTrigger -AtLogOn -User $user
-    $logon.Delay = "PT$(20 * @(Get-Enabled | Where-Object { $_ -ne $X.Skill }).Count)S"   # not all at once: each start costs a second of the processor
+    $logon.Delay = "PT$(20 * (Get-PlaceInLine))S"   # not all at once: each start costs a second of the processor
     $daily = New-ScheduledTaskTrigger -Daily -At '12:00' -RandomDelay (New-TimeSpan -Minutes 15)
+    $daily.StartBoundary = "$(Get-Today)T12:00:00"   # it comes with the zone of today: elsewhere, and in summer, that is another hour
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
         -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)
     $who = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
@@ -3629,10 +3667,23 @@ function Unregister-Task($Skill) {
         Unregister-ScheduledTask -TaskName (Get-TaskName $Skill) -Confirm:$false
     }
 }
+function Get-Scheduler { if (-not $G.Tasks) { $s = New-Object -ComObject Schedule.Service; $s.Connect(); $G.Tasks = $s.GetFolder('\') }; $G.Tasks }
+# The names of all tasks that the scheduler has under our name, whether anything else is known of them or not. Other users' are not ours: it tells by whom
+# each is started, as a name or as a number
+function Get-Tasks {
+    $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    try { $all = @((Get-Scheduler).GetTasks(1)) } catch { return }   # the hidden ones too
+    foreach ($t in $all | Where-Object { $_.Name -like "$Name.*" }) {
+        try {
+            $who = $t.Definition.Principal.UserId
+            if ($who -ne $user.Value) { $who = (New-Object Security.Principal.NTAccount $who).Translate([Security.Principal.SecurityIdentifier]).Value }
+            if ($who -eq $user.Value) { $t.Name }
+        } catch { }
+    }
+}
 function Test-Asleep($Skill) {   # will the scheduler not start it? If it cannot be asked, nothing is claimed. Get-ScheduledTask would take half a second
     try {
-        if (-not $G.Tasks) { $s = New-Object -ComObject Schedule.Service; $s.Connect(); $G.Tasks = $s.GetFolder('\') }
-        -not $G.Tasks.GetTask((Get-TaskName $Skill)).Enabled
+        -not (Get-Scheduler).GetTask((Get-TaskName $Skill)).Enabled
     } catch { $_.Exception.GetBaseException().HResult -eq 0x80070002 }   # there is none
 }
 
@@ -3735,10 +3786,10 @@ function Get-GoesOver($Folder) {
 # it is one of the known folders, or a link leads there from one: it gives way as a whole, but of a link only
 # the link goes, and that is told
 function Get-LetsGo($Folder) {
-    foreach ($p in Get-Places $X.Skill) {
-        if ((Get-RealPath $p.At) -ne $Folder) { continue }
-        if (-not (Test-LinkAt $p.At)) { New-Dir 'in' @(Get-Hashes "$Folder\SKILL.md")[0] $Folder; continue }
-        $at = "$(Get-RealPath ([IO.Path]::GetDirectoryName($p.At)))\$($X.Skill)"
+    foreach ($d in Get-Folders) {
+        $at = "$d\$($X.Skill)"; if ((Get-RealPath $at) -ne $Folder) { continue }
+        if (-not (Test-LinkAt $at)) { New-Dir 'in' @(Get-Hashes "$Folder\SKILL.md")[0] $Folder; continue }
+        $at = "$(Get-RealPath $d)\$($X.Skill)"
         if (-not @($G.WasThere | Where-Object { $_.Led -and $_.Folder -eq $at })) { $G.WasThere += @{ Folder = $at; Led = $Folder } }
         New-Dir 'in' 'link' $at
     }
@@ -3746,8 +3797,10 @@ function Get-LetsGo($Folder) {
 function Stop-NoneThere {   # none of the copies is from the source: says whose they are, and ends
     $held = @()
     foreach ($o in $X.other) {
-        $at = Get-Unbroken $o.Path; $why = if ($o.Was -ne 'link') { Get-HeldByGit $o.Path }; if ($why) { $held += $o.Path }
-        Write-Out -Bad $(if ($o.Was -eq 'link') { "$at is a link to where somebody develops the skill." } elseif ($why) { "$($at): $why." }
+        $at = Get-Unbroken $o.Path; $apart = Get-WhyApart $o.Was; $why = if (-not $apart) { Get-HeldByGit $o.Path }
+        if ($why -or ($apart -and $o.Was -ne 'link')) { $held += $o.Path }
+        Write-Out -Bad $(if ($o.Was -eq 'link') { "$at is a link to where somebody develops the skill." }
+            elseif ($apart) { "$at is $apart, so it is left alone." } elseif ($why) { "$($at): $why." }
             elseif ($X.UntilNow -and $o.Path -in $G.Former) { "$at is the skill from $($X.UntilNow), and stays so." }
             else { "$at is another skill of the same name, or somebody has changed it by hand: its SKILL.md was never published there." })
     }
@@ -3961,11 +4014,16 @@ function Set-InPlace {   # the first skill is enabled: the program stays, and ge
     Remove-Folder "$Itself\fresh"
     $new = Write-Starters $Bin
     # The PATH that new windows get. What only this process has may come from a profile of PowerShell, which cmd does not read.
-    $old = Get-UserPath; $all = "$old;$((Get-ItemProperty $MachineKey -ErrorAction SilentlyContinue).Path)"
+    $old = Get-UserPath; $all = "$((Get-ItemProperty $MachineKey -ErrorAction SilentlyContinue).Path);$old"   # in this order
     if (-not $new) { return }   # only with new starters: whoever takes the entry out does not get it back
+    $called = Get-NameIn $all
+    if ($called.Theirs) {
+        if ($first) { $G.NewName += " It cannot be called by its name, for something else is there under it: $(Get-Short $called.Theirs)." }
+        return
+    }
     $where = $Bin; $did = ''
     if (-not (Test-InPath $all $Bin)) {
-        if ((Test-InPath $all $HomeBin) -and -not (Get-ForeignStarters)) { try { [void](Write-Starters $HomeBin); $where = $HomeBin } catch { } }
+        if (Test-InPath $all $HomeBin) { try { [void](Write-Starters $HomeBin); $where = $HomeBin } catch { } }
         if ($where -eq $Bin) {
             Set-UserPath $(if ($old) { $old.TrimEnd(';') + ";$PathEntry" } else { $PathEntry })
             $did = "the folder $(Get-Short $Bin) was added to the PATH variable of your account."
@@ -3973,24 +4031,36 @@ function Set-InPlace {   # the first skill is enabled: the program stays, and ge
     }
     if (-not $did) { $did = "two small starters were put into $(Get-Short $where)." }
     # does this window know the name already?
+    $G.NameIn = @{}
     $called = if ((Get-How) -eq $Name) { "$(Get-Capital $it) is called" } else { "In a new terminal window $it is called" }
     $G.NewName = "$(if ($first) { "$($G.NewName) " })$called by its name, $($Name): for that $did"
 }
-function Write-NewName { if ($G.NewName) { Write-Out $G.NewName }; $G.NewName = '' }   # said once, when the first skill has been enabled
-# the text of ours at this place; if it is ever changed, Test-Starter has to know the earlier one too, and $Task to go up. "(goto)" ends the file before the
-# program starts, so it may be deleted meanwhile
+function Write-NewName {   # said once, when the first skill has been enabled; and of the repositories of Add-GitShows
+    Write-Out $G.GitShows; $G.GitShows = @(); if ($G.NewName) { Write-Out $G.NewName }; $G.NewName = ''
+}
+# A skill that is new in a folder within a repository of the person's: what an update changes there git shows as a change. Into $G.GitShows, a line for each
+# repository. Not where git is told to pass the folder over
+function Add-GitShows {
+    $were = @($G.StateWas -cmatch '^dir ' -replace '^dir \S* \S* ')
+    foreach ($d in $X.dir | Where-Object { $_.Was -ne 'out' -and $_.Path -notin $were }) {
+        $top = if (-not (Test-Path -LiteralPath "$($d.Path)\.git")) { Get-GitTop $d.Path }; if (-not $top) { continue }
+        if ((Test-Git) -and -not (Invoke-Git $top "check-ignore -q $(Join-Arguments "$($d.Path)\SKILL.md")").Code) { continue }
+        $line = "Updates will change files in the git repository $(Get-Short $top), and git will show them as changed."
+        if ($line -notin $G.GitShows) { $G.GitShows += $line }
+    }
+}
+# the text of ours; if it is ever changed, Test-Starter has to know the earlier one too, and $Task to go up. "(goto)" ends the file before the program
+# starts, so it may be deleted meanwhile. Both name the home folder: where they lie themselves cmd does not know if their name was typed in quotes, and
+# Git Bash follows a link before it goes up
 function Get-Starter($File) {
-    $atHome = [IO.Path]::GetDirectoryName($File) -eq $HomeBin
     if ($File -like '*.cmd') {
-        return "@(goto) 2>nul & `"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy $Policy -File `"%~dp0..\$(if ($atHome) { "..\.$Name\" }).program\$Name.ps1`" %*`r`n"
+        return "@(goto) 2>nul & `"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy $Policy -File `"%USERPROFILE%\.$Name\.program\$Name.ps1`" %*`r`n"
     }
     (@('#!/bin/sh'
         # Windows's PATH is seen there too
         'command -v cygpath >/dev/null || { echo "NAME: this one is for Windows. In WSL install the one for Linux." >&2; exit 1; }'
-        'exec "$SYSTEMROOT/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy POLICY -File "$(cygpath -w "PLACE/.program/NAME.ps1")" "$@"'
-        # Git Bash follows a link before it goes up: from ~/.local/bin, which may be one, the way goes by the home folder.
-        '') -join "`n").Replace('PLACE', $(if ($atHome) { '$USERPROFILE/.NAME' } else { '$(dirname "$0")/..' })).
-        Replace('NAME', $Name).Replace('POLICY', $Policy)
+        'exec "$SYSTEMROOT/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy POLICY -File "$(cygpath -w "$USERPROFILE/.NAME/.program/NAME.ps1")" "$@"'
+        '') -join "`n").Replace('NAME', $Name).Replace('POLICY', $Policy)
 }
 function Write-Starters($Folder) {   # both or none; $true if there is a new one
     [void][IO.Directory]::CreateDirectory($Folder); $made = @()
@@ -3999,10 +4069,11 @@ function Write-Starters($Folder) {   # both or none; $true if there is a new one
     } catch { foreach ($f in $made) { try { [IO.File]::Delete($f) } catch { } }; throw }
     [bool]$made
 }
-# is it one of ours? One that a person has written or changed is theirs. Those up to 0.8.0 have Bypass everywhere
+# is it one of ours? One that a person has written or changed is theirs. Those up to 0.8.1 have Bypass everywhere, and mostly go by their own place
 function Test-Starter($File) {
     try { $now = [IO.File]::ReadAllText($File) -creplace '(?<= -ExecutionPolicy )(Bypass|RemoteSigned) ', "$Policy " } catch { return $false }
-    $now -ceq (Get-Starter $File)
+    foreach ($place in "%~dp0..\..\.$Name\", '%~dp0..\') { $now = $now.Replace("`"$place.program\", "`"%USERPROFILE%\.$Name\.program\") }
+    $now.Replace('$(dirname "$0")/..', "`$USERPROFILE/.$Name") -ceq (Get-Starter $File)
 }
 # Ours that are there get the present text. A missing one stays so: whoever has taken it away does not get it back. One that is in use stays as it
 # is: it works too
@@ -4015,17 +4086,22 @@ function Update-Starters {
         } catch { try { Invoke-Patiently { [IO.File]::Delete("$Itself\starter.$PID") } } catch { } }   # no fault of a starter may stop what makes the task
     }
 }
-# somebody else's of our name, which must not be touched, and may win over ours
-function Get-ForeignStarters {
-    try {
-        [IO.Directory]::GetFiles($HomeBin) | Where-Object { $n = [IO.Path]::GetFileName($_); ($n -eq $Name -or $n -like "$Name.*") -and -not (Test-Starter $_) }
-    } catch { }
+function Get-PathFolder($Entry) {   # with variables, quotes, slashes of the other kind and one at the end
+    [Environment]::ExpandEnvironmentVariables($Entry).Trim(' "').Replace('/', '\').TrimEnd('\')
 }
-function Test-InPath($Paths, $Folder) {   # with variables, quotes, slashes of the other kind and one at the end
+function Test-InPath($Paths, $Folder) { @("$Paths" -split ';' | ForEach-Object { Get-PathFolder $_ }) -contains $Folder }
+# What does our name start where PATH is this? Nothing if it starts nothing; else Theirs is the file, if that is somebody else's
+function Get-NameIn($Paths) {
+    if (-not $G.NameIn.ContainsKey("$Paths")) { $G.NameIn["$Paths"] = Find-NameIn $Paths }   # a command may be shown many times
+    $G.NameIn["$Paths"]
+}
+function Find-NameIn($Paths) {
     foreach ($p in "$Paths" -split ';') {
-        if ([Environment]::ExpandEnvironmentVariables($p).Trim(' "').Replace('/', '\').TrimEnd('\') -eq $Folder) { return $true }
+        $folder = Get-PathFolder $p
+        if (-not $folder -or -not (Test-Folder $folder)) { continue }
+        $there = @('', '.ps1' + "$env:PATHEXT".ToLowerInvariant() -split ';' | ForEach-Object { "$folder\$Name$_" } | Where-Object { Test-File $_ })
+        if ($there) { return @{ Theirs = $there | Where-Object { -not (Test-Starter $_) } | Select-Object -First 1 } }
     }
-    $false
 }
 function Get-UserPath { "$((Get-Item $EnvKey -ErrorAction SilentlyContinue | ForEach-Object { $_.GetValue('Path', '', 'DoNotExpandEnvironmentNames') }))" }
 function Set-UserPath($Value) {
@@ -4061,7 +4137,8 @@ function Stop-NotInstalled($Skill, $Address, $Into) {
 }
 # as its folder has it
 function Get-WrittenName($Skill) {
-    [IO.Path]::GetFileName((Get-Item -LiteralPath (Get-Places $Skill | Where-Object { Test-File "$($_.At)\SKILL.md" } | Select-Object -First 1).At).FullName)
+    $at = Get-Folders | ForEach-Object { "$_\$Skill" } | Where-Object { Test-File "$_\SKILL.md" } | Select-Object -First 1
+    [IO.Path]::GetFileName((Get-Item -LiteralPath $at).FullName)
 }
 function Find-OtherName($Now) {   # a skill may be installed under another name than its folder has: looks for the same file, now or ever. Sets Skill
     foreach ($s in Get-Skills) {
@@ -4212,8 +4289,20 @@ function Get-WhatHappened([switch]$Many) {
 # the whole answer about the skill in hand. Many: it is one of many. What was only there to be chosen is not said to a person
 function Write-Answer([switch]$Many) {
     $in = if ($Many) { '    ' }; Find-WhereTheyLie $X.Skill; Write-Out (Get-Rows $X.Skill), "$in$(Get-WhatHappened -Many:$Many)"
-    $more = @(Get-Change) + @(Get-ToCome) + @(Get-LinksGone) + @(Get-StillThere) + $G.Notes + $G.Odd + @(if (-not $G.Asking) { Get-LeftAlone })
-    Write-Out @($more | Where-Object { $_ } | ForEach-Object { "$in$_" })
+    $more = @(Get-Change) + @(Get-ToCome) + @(Get-LinksGone) + @(Get-StillThere) + @(Get-Deeper) + $G.Notes + $G.Odd + @(if (-not $G.Asking) { Get-LeftAlone })
+    Write-Out @($more | Where-Object { $_ } | ForEach-Object { "$in$_" }); Add-GitShows
+}
+# Some programs look for skills one folder deeper too. Where this command has put the skill and one of its name lies there already, a person has to know;
+# nobody else looks there
+function Get-Deeper {
+    foreach ($one in $G.Gives | Where-Object { $_.Was -ne 'all' }) {   # all: it was there before
+        if (-not (Test-File "$($one.Path)\SKILL.md") -or -not @($X.dir | Where-Object { $_.Path -eq $one.Path -and $_.Was -in $Holds })) { continue }
+        foreach ($d in [IO.Directory]::GetDirectories([IO.Path]::GetDirectoryName($one.Path))) {
+            $n = [IO.Path]::GetFileName($d); if ($n -eq '.git' -or $n -like ".$Name*" -or $n -eq $X.Skill) { continue }   # within the skill: its author's
+            if (-not (Test-File "$d\$($X.Skill)\SKILL.md")) { continue }
+            "A skill of this name lies one folder deeper too, in $(Get-Short "$d\$($X.Skill)"). A program that looks there as well may show it twice or refuse both, so one of the two should go."
+        }
+    }
 }
 function Test-WentThere {   # $false: it was to go into other programs and is in none of them, nor will it be as soon as its version has waited
     -not $G.NamedFor -or @(Get-Placed).Count -gt 0 -or
@@ -4248,9 +4337,9 @@ function Get-HeldByGit($Folder) {
 function Get-LeftAlone([switch]$Held) {
     foreach ($o in $X.other) {
         if ($X.UntilNow -and $o.Path -in $G.Former) { continue }   # that has been said (Get-Change)
-        $why = if ($o.Was -ne 'link') { Get-HeldByGit $o.Path }
-        if ($why) { "Left alone: $(Get-Short $o.Path). $(Get-Capital $why)." }
-        elseif (-not $Held) { "Left alone: $(Get-Short $o.Path), $(if ($o.Was -eq 'link') { $Developed } else { $Another })." }
+        if (Get-WhyApart $o.Was) { if (-not $Held -or $o.Was -ne 'link') { "Left alone: $(Get-Short $o.Path), $(Get-WhyApart $o.Was)." }; continue }
+        $why = Get-HeldByGit $o.Path
+        if ($why) { "Left alone: $(Get-Short $o.Path). $(Get-Capital $why)." } elseif (-not $Held) { "Left alone: $(Get-Short $o.Path), $Another." }
     }
 }
 
@@ -4485,7 +4574,7 @@ function Test-Targets {
         [void](Read-State $folder); $G.EnabledIn = @($X.dir | ForEach-Object { $_.Path }); if (-not $here) { [void](Read-State "$folder\none") }
         foreach ($k in 'Skill', 'host', 'repo', 'path', 'id', 'Now') { $X[$k] = $keep[$k] }
         $X.Adding = $true; Update-Folders
-        $dir = @($X.dir); $links = @($X.other | Where-Object { $_.Was -eq 'link' } | ForEach-Object { $_.Path }); $silent = $X.Unasked
+        $dir = @($X.dir); $links = @($X.other | Where-Object { Get-WhyApart $_.Was } | ForEach-Object { $_.Path }); $silent = $X.Unasked
     } finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }
     if ($silent) { return $false }
     $G.Looked = $dir; $G.Free = @(); $G.Taken = @(); $G.Odd = @(); $G.Gives = @(); $ours = @($dir | Where-Object { $_.Was -in $Holds + 'add' })
@@ -4554,20 +4643,17 @@ function Test-Targets {
     $G.WasThere = @(Get-WhatWasThere)
     $true
 }
-# may the other skill in this folder of skills be put out of the way? Into $G.Gives, or into $G.Taken why not. Links: those that lead into a
-# checkout; Meant: where ours is to come
+# may the other skill in this folder of skills be put out of the way? Into $G.Gives, or into $G.Taken why not. Links: those where somebody
+# develops it; Meant: where ours is to come
 function Add-Way($To, $Folder, $Links, $Meant) {
     $t = "$Folder\$($X.Skill)"; $real = Get-RealPath $t
-    $straightOne = @(Get-Places $X.Skill | Where-Object { $_.At -eq $t } | ForEach-Object { [IO.Path]::GetDirectoryName($_.Straight) })[0]
-    if ((Get-RealPath $Folder) -ne $straightOne -and (Test-InGit (Get-RealPath $Folder))) {
-        $G.Taken += "$(Get-Short $Folder) leads into a git checkout: left alone."; return $false
-    }
+    $why = Get-OfTheSource $Folder; if ($why) { $G.Taken += "$(Get-Short $Folder) is $(Get-WhyApart $why): left alone."; return $false }
     # the link goes, what it leads to is not touched
     if ((Test-LinkAt $t) -and ($To -eq 'out' -or $real -notin $Meant -or -not (Test-Path -LiteralPath $real))) {
         $w = New-Dir $To 'link' "$(Get-RealPath $Folder)\$($X.Skill)"
     }
-    elseif ($real -in $Links -and -not (Test-LinkAt "$real\SKILL.md")) {
-        $G.Taken += "$(Get-Short $Folder) leads into a git checkout: left alone."; return $false
+    elseif ((Test-LinkAt $t) -and $real -in $Links -and -not (Test-LinkAt "$real\SKILL.md")) {
+        $G.Taken += "$(Get-Short $t) leads into a git checkout: left alone."; return $false
     }
     else {
         $why = if (Test-Path -LiteralPath "$real\.git") { Get-Unsent $real }; if ($why) { $G.Taken += "$(Get-Short $t): $why."; return $false }
@@ -5119,14 +5205,19 @@ function Start-OneOf($Skill, $Nth) {
     if (-not (Get-Copy $Skill -Straight)) { Write-Out "$($Skill): left out, it is a link to where somebody develops it."; return 'link' }
     Show-Busy "$($Skill): looking for where to update it from$Nth"
     $G.Source = Find-Source
+    $why = if ($G.Source) { Get-AllApart }; if ($why) { Write-Out "$($Skill): left out, it is $(Get-WhyApart $why)."; return 'link' }
     if ($G.Source) { 'yes' } elseif (Test-Hourly $X.host $G.Limit) { 'limit' } else { 'no' }
+}
+function Get-AllApart {   # do all copies of the skill in hand lie in checkouts of its source, which is in hand too? Returns why they are left alone
+    $why = ''; foreach ($d in @(Get-Copies $X.Skill -Straight)) { $why = Get-Apart $d $X.Skill; if (-not $why) { return } }; $why
 }
 # one that is enabled, in hand as if it had been enabled anew and nothing had been done. $false: that would do something
 function Test-AsItWas($Skill) {
     Start-Skill $Skill; if (-not (Read-State "$Root\$Skill")) { return $false }
+    $G.StateWas = @(Read-Lines "$Root\$Skill\state")
     $X.WasEnabled = $true; $X.Given = $X.there; $G.DaysBefore = ''; $G.Woken = $false; $G.Finished = $false; $G.AnyMoved = $false
     $G.Odd = @(Get-AllUnlike)
-    if ("$($G.Days)" -or $X.ToMend -or (Test-Asleep $Skill)) { return $false }
+    if ("$($G.Days)" -or $X.ToMend -or (Test-Asleep $Skill) -or (Test-OverAWeek $(if ($X.checked) { $X.checked } else { $X.day }))) { return $false }
     if (@($X.dir | Where-Object { $_.Was -ne 'ok' }) -and (-not $X.waiting -or "$($X.seen)" -eq '0')) { return $false }   # it was broken off
     Find-WhereTheyLie $Skill; -not @($G.Lie[$Skill] | Where-Object { $_.Word -eq 'unseen' })
 }
@@ -5203,10 +5294,11 @@ function Show-Status {
     $awake = @($on | Where-Object { -not (Test-Asleep $_) })   # where the scheduler starts none of them there is no next check
     Write-Out '', "$Name $Version$(if ($awake) { Get-OwnNews })"
 }
+function Test-OverAWeek($Date) { $Date -and [string]::CompareOrdinal($Date, (Get-Text ((Get-Now) - 7 * $Day) 'yyyy-MM-dd')) -lt 0 }   # ago
 # the remark on a last check more than a week ago. Of a task that is off the row says it, and unless the author has removed the skill, what helps
 function Get-LongAgo {
     $seen = if ($X.checked) { $X.checked } else { $X.day }; $sleeps = Test-Asleep $X.Skill
-    if (-not $seen -or [string]::CompareOrdinal($seen, (Get-Text ((Get-Now) - 7 * $Day) 'yyyy-MM-dd')) -ge 0 -or ($sleeps -and -not $X.gone)) { return }
+    if (-not (Test-OverAWeek $seen) -or ($sleeps -and -not $X.gone)) { return }
     # else the reason stands there already: no answer, or the task
     $known = $sleeps -or $X.error -or @($X.wrong | Where-Object { $_.Word -eq 'again' })
     $why = if (-not $known) { ' Perhaps this computer has been off since, or the scheduler does not start its task.' }
@@ -5252,6 +5344,11 @@ function Disable-Skill($Skill, [switch]$Begun) {
                 } else {
                     Write-Out "$($Skill): some of the files in $(Get-Short $d.Path) may be of the new version already. To have all of one version, enable the updates once more when nothing is in the way any longer, or see what git status says there."
                 }
+            }
+            # Of the program's own skill it stays known what was put where: by that Uninstall-Program knows it again, after a disable too
+            if ($known -and $Skill -eq $Name -and "$($X.id)" -eq $Number) {
+                $put = @($X.file | ForEach-Object { "file $($_.Mode) $($_.Hash) $($_.File)" }) + @($X.dir | ForEach-Object { "dir $($_.Path)" })
+                try { Write-Bytes "$Itself\own_skill" $Utf8.GetBytes(($put -join "`n") + "`n") } catch { }
             }
             try { Remove-Plans } catch { }
             foreach ($d in $X.dir) { if (-not (Test-Path -LiteralPath "$($d.Path)\.git")) { try { Clear-Stages $d.Path; Remove-Empty $d.Path } catch { } } }
@@ -5304,7 +5401,10 @@ function Disable-One($Skill) {
     }
     $nowhere = Disable-Skill $Skill
     Write-Out "Automatic updates of $Skill are disabled. $(Get-HowItStays $nowhere)"
-    Write-Out @(Get-ToldThen)
+    Write-Out @(Get-ToldThen); Write-StillHere
+}
+function Write-StillHere {   # when the last one was disabled
+    if (-not @(Get-Enabled)) { Write-Out "This program itself is still there. To delete it too: $(Get-How uninstall)" }
 }
 function Disable-All {
     $on = @(Get-Enabled); if (-not $on -and $command -eq 'disable') { Write-Out 'Nothing was changed: automatic updates are not enabled for any skill.' }
@@ -5312,19 +5412,54 @@ function Disable-All {
         $nowhere = Disable-Skill $s
         Write-Out "Automatic updates of $s are disabled.$(if ($nowhere -or $G.Finished) { " $(Get-HowItStays $nowhere)" })"; Write-Out @(Get-ToldThen)
     }
+    if ($on -and $command -eq 'disable') { Write-StillHere }
 }
-function Uninstall-Program {
-    $went = @(if (@(Get-Enabled)) { "its tasks in the system's scheduler" }); Disable-All
-    $old = Get-UserPath; $new = @($old -split ';' | Where-Object { $_ -ne $PathEntry }) -join ';'
+# The program's own skill for agents goes with it where it is still as this program has put it there, file by file. Returns where it went from (Gone) and
+# where it still is (Left)
+function Remove-OwnSkill {
+    $put = @(try { Read-Lines "$Itself\own_skill" } catch { }); $X.Skill = $Name
+    $its = @($put -cmatch '^file ' | ForEach-Object { $k = $_ -split ' ', 4; @{ Hash = $k[2]; File = $k[3] } })
+    $gone = @(); $left = @(); $unknown = @(); $notes = @()
+    foreach ($d in @(Get-Copies $Name -Straight)) {
+        if ($put -notcontains "dir $d") { $unknown += $d; continue }
+        if (Test-AsPutThere $d $its) {
+            Clear-Note $d   # else it stays there alone, for it says where files of the person's are
+            foreach ($f in $its) { try { Invoke-Patiently { [IO.File]::Delete((Join-File $d $f.File)) } } catch { } }
+            foreach ($in in @([IO.Directory]::GetDirectories($d, '*', 'AllDirectories') | Sort-Object Length -Descending) + $d) { Remove-Empty $in }
+            if ((Test-File "$d\$NoteName") -and -not (Test-File "$d\SKILL.md")) { $notes += "$d\$NoteName" }
+        }
+        if (Test-There "$d\SKILL.md") { $left += $d } else { $gone += $d }
+    }
+    @{ Gone = $gone; Left = $left; Unknown = $unknown; Notes = $notes }
+}
+function Test-AsPutThere($Folder, $Its) {   # has it all these files, as they are there, and no other but our note?
+    try { $all = @([IO.Directory]::GetFiles($Folder, '*', 'AllDirectories') | Where-Object { $_ -ne "$Folder\$NoteName" }) } catch { return $false }
+    if ($all.Count -ne $Its.Count) { return $false }
+    -not @($Its | Where-Object { $f = Join-File $Folder $_.File; (Test-LinkAt $f) -or (Test-Behind $Folder $_.File) -or -not (Test-Same $f $_.Hash) })
+}
+$NotHere = 'the program is not installed, so automatic updates are not enabled for any skill. Nothing was changed.'
+function Uninstall-Program {   # of all that may be there, whatever of it is missing: many people delete the folder first
+    $wasHere = Test-Path -LiteralPath $Root; $on = @(Get-Enabled); Disable-All
+    $tasks = @(Get-Tasks); $went = @(if ($on -or $tasks) { "its tasks in the system's scheduler" })
+    foreach ($t in $tasks) { Unregister-ScheduledTask -TaskName $t -Confirm:$false }
+    $old = Get-UserPath; $new = @($old -split ';' | Where-Object { (Get-PathFolder $_) -ne $Bin }) -join ';'
     if ($new -cne $old) { Set-UserPath $new; $went += "the folder $(Get-Short $Bin) in the PATH variable of your account" }
+    $skill = Remove-OwnSkill
     try { Invoke-Patiently { Remove-Folder $Itself } 10 } catch { }
     if (Test-Folder $Itself) { throw "$(Get-Unbroken $Itself) is in use and could not be deleted. Repeat the command in a few minutes." }
     Remove-Folder $Bin
     $took = $false; foreach ($f in "$HomeBin\$Name.cmd", "$HomeBin\$Name") { if (Test-Starter $f) { [IO.File]::Delete($f); $took = $true } }
     if ($took) { $went += "its starters in $(Get-Short $HomeBin)" }
     if ($took -and -not (Test-LinkAt $HomeBin)) { try { [IO.Directory]::Delete($HomeBin) } catch { } }   # if it is empty; of a link it would delete the link
+    if (-not $wasHere -and -not $went) { throw $NotHere }
+    $stay = 'The skills stay where they are.'
+    if ($skill.Gone) { $went += "its skill for agents in $(@(Get-ProgramsWith $skill.Gone) -join ', ')"; $stay = 'The other skills stay where they are.' }
+    $read = ' If it is the skill about this program, agents still read there of a program that is gone; delete it by hand then.'
+    foreach ($d in $skill.Left) { Write-Out "$(Get-Short $d) was left: it is not as this program has put it there.$read" }
+    foreach ($d in $skill.Unknown) { Write-Out "$(Get-Short $d) was left: nothing tells any more whether this program has put it there.$read" }
+    foreach ($f in $skill.Notes) { Write-Out "$(Get-Short $f) was left: it says where your former files are." }
     Remove-Empty $Root
-    Write-Out "The program is gone$(if ($went) { ", and with it: $($went -join ', ')" }). The skills stay where they are."
+    Write-Out "The program is gone$(if ($went) { ", and with it: $($went -join ', ')" }). $stay"
 }
 
 # ---- The screen. Only the dialogue and install without programs draw on it: whatever is started by an agent neither asks nor moves ----
@@ -5622,12 +5757,14 @@ function Disable-Many($Skills) {
         )$(if ($ended) { " $($EndedFirst): $($ended -join ', ')." })"
     }
     Write-Out @(Get-ToldThen)
+    if ($gone) { Write-StillHere }
     Assert-NotBroken
 }
 function Set-One {   # one skill, which is not enabled. $false: back
     if (-not (Get-Copy $X.Skill -Straight)) { Write-Out "$($X.Skill) is a link to where somebody develops it, so it is left alone."; return $false }
     while ($true) {
         if ((Select-Source) -ne 'yes') { return $false }
+        $why = Get-AllApart; if ($why) { Write-Out "$($X.Skill) is $(Get-WhyApart $why), so it is left alone."; return $false }
         if (Read-WhereAndDays) { break }
         if (-not $G.AskedSource) { return $false }   # there was no question before
     }
@@ -5857,9 +5994,10 @@ function Remove-Mark {
     try { [IO.Directory]::Delete("$Itself\fresh") } catch { return }
     if (-not @(Get-Enabled)) { Remove-Folder $Root }
 }
-function Install-Itself {   # the program goes into its folder, if there is none there or an older one
-    $have = try { Get-Number ([IO.File]::ReadAllBytes($Self)) } catch { }
-    if ($have -ge $Version) { Set-Mark; return }
+# the version of the copy in its folder; nothing if that is none, or damaged
+function Get-Installed { try { Get-Number ([IO.File]::ReadAllBytes($Self)) } catch { } }
+function Install-Itself {   # the program goes into its folder, if there is none there, an older one or a damaged one
+    if ((Get-Installed) -ge $Version) { Set-Mark; return }
     if ($Me) { $b = [IO.File]::ReadAllBytes($Me) }
     else {   # it came through a pipe: there is no file to copy
         $r = Send-One "raw.githubusercontent.com/$Owner/$Name/main/$Name.ps1"
@@ -5933,16 +6071,19 @@ try {
         $G.Asking = $Terminal -and (-not $command -or ($command -eq 'install' -and -not $programs -and -not $forAll))
         if (-not $command -and $Me -eq $Self) { Write-Out "$Name $Version" }
         Show-Busy 'Getting ready'; Test-Machine; Set-Mark
-    } elseif (-not (Test-File $Self)) { throw 'the program is not installed, so automatic updates are not enabled for any skill. Nothing was changed.' }
+    } elseif ($command -ne 'uninstall' -and -not (Test-File $Self)) { throw $NotHere }
     # The mark: whatever name PowerShell has for its file, the copy never hands over again. That would go on without end.
-    if ($Me -ne $Self -and -not $env:SKILL_REFRESHER_COPY) {
-        if ($starts) { Install-Itself }
+    # To take it all off needs no copy in its place: that one may be gone, damaged, or too old to know all that there can be.
+    $elsewhere = $Me -ne $Self -and -not $env:SKILL_REFRESHER_COPY
+    if ($elsewhere -and ($command -ne 'uninstall' -or (Get-Installed) -ge $Version)) {
+        if ($starts -or -not (Get-Installed)) { Install-Itself }
         Stop-Screen; $env:SKILL_REFRESHER_COPY = 1
         try { if ($G.Asking) { $G.Exit = Start-Copy $given } else { & $Shell -NoProfile -ExecutionPolicy $Policy -File $Self @given; $G.Exit = $LASTEXITCODE } }
         finally { $env:SKILL_REFRESHER_COPY = $null }
         return
     }
-    [Environment]::CurrentDirectory = $env:SystemRoot; Set-Location -LiteralPath $env:SystemRoot   # not to hold a folder that may have to go
+    # not to hold a folder that may have to go; but not in the session of whoever takes it all off from the web
+    if (-not $elsewhere) { [Environment]::CurrentDirectory = $env:SystemRoot; Set-Location -LiteralPath $env:SystemRoot }
     if ($starts) { Save-Moved }
     if ($command -ne 'run') { Restore-All; Complete-Leaving }
     switch ($command) {
@@ -5959,7 +6100,7 @@ try {
 } catch {
     Write-Refusal $_; $G.Exit = 1
 } finally {
-    Stop-Screen; if ($Itself) { try { Remove-Mark } catch { } }; $env:PSModulePath = $modules
+    Stop-Screen; if ($Itself) { try { Remove-Mark } catch { } }; $env:PSModulePath = $modules; [Threading.Thread]::CurrentThread.CurrentCulture = $language
     if ($Me) { exit $G.Exit }
     # From the web it runs inside a session that must not be closed. Only one that was started for this command, so that its own
     # command line names the script, is told of a refusal: it ends by itself.

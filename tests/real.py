@@ -217,6 +217,29 @@ def task(start=False):
     return quiet('systemctl', '--user', *(['start', f'{unit}.service'] if start else ['is-active', f'{unit}.timer'])).returncode == 0
 
 
+def planned(check):
+    """When will the real scheduler start it? At login, at noon, and does it make up for a start that was missed? In its own words, not in those we gave it."""
+    if t.WINDOWS:
+        name = f'{t.NAME}.{SKILL}.{os.environ["USERNAME"]}'
+        p = quiet(*t.POWERSHELL, '-Command', f"""$t = Get-ScheduledTask -TaskName '{name}'; $next = ($t | Get-ScheduledTaskInfo).NextRunTime
+            foreach ($x in $t.Triggers) {{ "$($x.CimClass.CimClassName) enabled=$($x.Enabled) delay=$($x.Delay) start=$($x.StartBoundary) every=$($x.DaysInterval) within=$($x.RandomDelay)" }}
+            "missed=$($t.Settings.StartWhenAvailable) no battery=$($t.Settings.DisallowStartIfOnBatteries) stop on battery=$($t.Settings.StopIfGoingOnBatteries) enabled=$($t.Settings.Enabled)"
+            "next=$($next.ToString('HH:mm'))"
+            """)
+        checks = {'at login': r'(?m)^MSFT_TaskLogonTrigger enabled=True delay=(PT\d+S)? ', 'at noon': r'(?m)^MSFT_TaskDailyTrigger enabled=True delay= start=\d{4}-\d\d-\d\dT12:00:00 every=1 within=PT15M',
+                  'next at noon by the clock of this place': r'(?m)^next=12:(0\d|1[0-5])', 'and makes up for a missed start': '(?m)^missed=True ', 'on battery too': 'no battery=False stop on battery=False enabled=True'}
+    elif t.MAC:
+        p = quiet('launchctl', 'print', f'gui/{os.getuid()}/{t.NAME}.{SKILL}')
+        # A start that was missed in sleep launchd makes up for by itself, one while the computer was off comes at login.
+        checks = {'at login': r'(?m)^\s*properties = .*\brunatload\b', 'at noon': r'(?s)calendarinterval.*"Hour" => 12\b', 'within the first quarter of it': r'(?s)calendarinterval.*"Minute" => (\d|1[0-4])\b'}
+    else:
+        p = quiet('systemctl', '--user', 'show', f'{t.NAME}.{SKILL}.timer', '-p', 'TimersCalendar', '-p', 'TimersMonotonic', '-p', 'Persistent', '-p', 'NextElapseUSecRealtime', '-p', 'UnitFileState')
+        checks = {'at login': r'(?m)^TimersMonotonic=.*OnStartupUSec=1s\b', 'at noon': r'(?m)^TimersCalendar=.*OnCalendar=\*-\*-\* 12:(0\d|1[0-4]):00 ', 'next at noon by the clock of this place': r'(?m)^NextElapseUSecRealtime=.* 12:(0\d|1[0-4]):00\b',
+                  'and makes up for a missed start': '(?m)^Persistent=yes$', 'after the next login too': '(?m)^UnitFileState=enabled$'}
+    for what, sign in checks.items():
+        check(f'the scheduler starts it {what}' if what[:3] != 'and' else f'the scheduler starts it at these times, {what}', bool(re.search(sign, p.stdout)), p.stdout + p.stderr)
+
+
 def left():
     """What the program could leave behind."""
     p = [HOME / f'.{t.NAME}']
@@ -254,13 +277,16 @@ def the_scheduler(check):
     bare = {} if t.WINDOWS else {'SHELL': shell, 'PATH': ':'.join(p for p in os.environ['PATH'].split(':') if p.rstrip('/') != str(names))}
     profile = HOME / ('.zprofile' if t.MAC else '.bashrc')
     profile_was = profile.read_bytes() if profile.exists() else None
-    h.env = lambda: {**os.environ, **bare}
+    # Linux: as in a shell after su, which does not know where the person's systemd is, or takes another place for it
+    nowhere = {} if t.WINDOWS or t.MAC else {'XDG_RUNTIME_DIR': None, 'DBUS_SESSION_BUS_ADDRESS': None, 'XDG_CONFIG_HOME': '/nowhere/config', 'XDG_DATA_HOME': '/nowhere/data'}
+    h.env = lambda: {k: v for k, v in {**os.environ, **bare, **nowhere}.items() if v is not None}
     r = t.world.repo('maker/skills', t.under(f'skills/{SKILL}', {**t.V1, 'SKILL.md': t.md(SKILL, 'one')}))
     r.push(t.under(f'skills/{SKILL}', {**t.V2, 'SKILL.md': t.md(SKILL, 'one', 'two')}))
     try:
         h.put(t.AGENTS, {**t.V1, 'SKILL.md': t.md(SKILL, 'one')}, SKILL)
         h.do('enable', f'https://github.com/maker/skills/tree/main/skills/{SKILL}', script=script)
         check('the scheduler has taken the task', h.code == 0 and task(), h.out)
+        planned(check)
         time.sleep(3)
         t.world.later(4)
         h.edit(SKILL, day='2000-01-01')

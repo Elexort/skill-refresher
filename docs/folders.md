@@ -37,8 +37,17 @@ Above all else:
   is left there: somebody may have deleted the skill, or switched it off by renaming its SKILL.md. When that is there again, the next check finds the
   copy, unless that SKILL.md was edited: without a record nobody knows it then (`ours`). An empty SKILL.md is mended, and one that a broken-off update
   of ours has still to bring comes (`is_a_copy`, `add`).
-- Behind a link into a checkout (`by_link`) somebody develops skills. A skill's own link goes when `install` is to put the skill
-  there (`leads_out`); if the whole folder of skills leads into a checkout, it is left alone then too.
+- **Links into a git checkout** (`lies_apart`). Two things that look alike are told apart:
+  - A link of the skill's own, out of the folders of skills into a checkout: somebody develops the skill there, and it is left alone. Only the link goes, when `install` is to put the skill
+    there (`leads_out`).
+  - A folder of skills that is a link into a repository, as a whole or with the folder above it: many people keep their settings in a repository of their own ("dotfiles"). It is a folder like any other. Git shows there what an update changes, and the answer
+    says so once (`git_shows`), for the person may wonder where the changes come from. By the developer's word (January 2027) only one thing makes a difference: if one of the remotes of that repository is the skill's own source, the
+    skill is developed or cloned there, and is left alone, as `git pull` is what updates it (`of_the_source`). The addresses of the remotes are compared by owner and name alone, whatever the host, for people give it other names in the settings of ssh, and with the repository's former names too, as far as we have seen it renamed (`renamed_from`). A checkout of a fork whose remotes name only the fork is not known as one of the source. Where git gives no answer a folder that is new is left alone, with that
+    reason; one that is updated already stays so, for the scheduler may not find a git that the terminal has. Where no link leads there nobody asks: then it is a folder within a repository, and has always been updated.
+  - Where the remote of a clone is to say which source a skill has, the host counts too (`recorded`, `remotes_there`): to leave a folder alone by mistake costs less than to take a stranger for the source.
+  - The same folder may be reached in both ways, from one program by a link of the skill's own and from another by its folder of skills: then the second counts.
+  - The reason stands in the record of the folder, in place of a hash: `other link|source|unsure FOLDER`.
+- One folder deeper, in `skills/group/demo`, nothing is searched, updated or listed, though some programs (Hermes) find skills there. Only where `install` has just put a skill does it look whether one of the name lies there already, and says so (`tell_deeper`).
 
 ## What is the person's in it: the base
 
