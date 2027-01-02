@@ -77,6 +77,9 @@ the same parts.
   is written by `note`.
 - A command or a path goes through `how`, `short`, `shown` or `whole` (`Get-How`, `Get-Short`, `Get-Shown`, `Get-Unbroken`), which set these
   marks.
+- **A name that somebody else has chosen**, of a file, a folder or a branch in a repository, goes through `shown`: one line of a sensible length, without
+  colours or the like, and in quotes unless it is one plain word, for it could read like a sentence of ours. Behind a reason it stands after a comma: `it has a
+  link in it, more`.
 - Where a skill is updated is told by programs, not by folders (`programs_with`). A folder is named where somebody has to look or to do something there: files that are
   missing or differ, a copy that was left alone, the place to which something was moved.
 - What the system itself says never stands alone: in the ps1 `Get-Refusal` says what ended a command, `Get-Said` a reason inside a sentence.
