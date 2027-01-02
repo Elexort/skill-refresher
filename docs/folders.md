@@ -111,7 +111,7 @@ stays when that is installed.
 - Nobody can tell whether the one who put an older version back wanted it so. A person who wants to stay with a version disables the updates.
 - `status` and the answers name what is not as in the installed version, without asking anybody (`unlike`): what is missing, what the host has called an
   edit, what is of a later version, and what the next check will see to. Of a clone git itself is asked (`diff` against the version, or against HEAD where that is
-  ahead): a file may lie there in another form than in the list, by Git LFS for example. What the person has added is not named. Only where git is missing the list has to do.
+  ahead): a file may lie there in another form than in the list, by Git LFS for example. What the person has added is not named. Only where git is missing, gives no answer or may not be asked the list has to do.
 
 ## What is moved away
 
@@ -188,10 +188,11 @@ update git takes back, to be made anew (`mend`, below): what was begun is finish
   the skill is still to be put (`add`), or it would pass for one whose owner has deleted the skill.
 - A file may also go from the working folder while we are at it: a program against viruses takes it away. Then the rest comes all the same, the reason names the
   file, and the next check tries it again. Where a folder gives way as a whole, the former one stays until ours is whole.
-- After a state was lost a folder with an edited SKILL.md has as its base the version of then (`?BASE`), unless by all its files it fits another one better that is
-  known here (`what_lies`). If it has a later one that nobody remembers, the next version may move a file away that nobody has edited. What the state of before says of
-  the folders themselves and of what waited then (`now`, `edit`, `former`) is not taken over: with the version it is asked anew.
 - `disable` asks no host, so there a folder may stay with files of two versions in these two cases (`mixed`): it says so, and how to have it whole.
+- After a state was lost nobody has looked yet which version a folder has: the record says `?BASE`, by the state of before. Where SKILL.md is edited, all the files tell
+  (`what_lies`): the version of then, unless the folder fits another one better that is known here. What waited then is among those (`had +…`), for the state of
+  before is mostly that of just before an update. What was noted of the folders' own files (`edit`, `former`) is not taken over. A version that nobody remembers
+  can still be the one that lies there; then the next one may move a file away that nobody has edited.
 - **Whether a name may be used is said by `odd_names` alone** (`Test-OddName`), for a version's list and for whatever is read back from the
   disk: it leads out of the folder, or means our working folder, our note or `.git`, in whatever spelling the system takes for the same. Which spellings
   those are a list cannot tell for macOS (`ſ` is an `s` there): a name with other than plain letters is tried on the disk (`means_ours`).

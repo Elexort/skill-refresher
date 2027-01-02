@@ -333,13 +333,13 @@ restore() {
     for f in state leaving; do
         [ -f "$1/$f" ] && ! whole_state "$1/$f" && whole_state "$1/state.before" || continue
         awk '
-            $1 == "version" { v = $2 }
+            $1 == "version" { v = $2 } $1 == "waiting" { w = $2 }
             /^(version|version_at|waiting|waiting_at|seen|refused|former|gone|error|changed|head|touched|day) / { print $1 " "; next }
-            /^(now|edit|wrong) / { next }
-            /^had [+]/ { sub(/[+]/, "") }   # where none is installed none is later than that one
+            /^(edit|wrong) / { next }
+            /^now / { sub(/^now [^ ]* /, ""); print "had +" w " " $0; next }   # it may have been installed since then
             /^file / { sub(/^file [^ ]* /, ""); print "had " v " " $0; print "had - " $0; next }
             /^dir (ok|new|all) / {
-                base = $2 == "ok" ? v : $3; sub(/^[?+]/, "", base); if (base !~ /^[0-9a-f]+$/) base = ""
+                base = $2 == "ok" ? v : $3; sub(/^[?]/, "", base); if (base !~ /^[+]?[0-9a-f]+$/) base = ""
                 sub(/^dir [^ ]* [^ ]* /, ""); print "dir new ?" base " " $0; next
             }
             { print }' "$1/state.before" > "$1/state.new" 2>/dev/null
@@ -1972,7 +1972,7 @@ settle() {   # brings the folders to the version whose time has come. 2: no answ
         # even if a newer version has come out by then.
         cp "$T/now" "$T/file" && [ "$(version_of "$T/file")" = "$waiting" ] || die "there is no room for temporary files."
         # From now on whatever came before this version is an earlier one.
-        sed -e "s/^ok -/new $version/" -e 's/^\([a-z]* \)[+]/\1/' "$T/dir" > "$T/dir.new"; mv "$T/dir.new" "$T/dir"
+        sed -e "s/^ok -/new $version/" -e 's/^\([a-z]* ?*\)[+]/\1/' "$T/dir" > "$T/dir.new"; mv "$T/dir.new" "$T/dir"
         sed 's/^[+]//' "$T/had" > "$T/part"; mv "$T/part" "$T/had"
         now_there
         was_at=${version_at:-$proof} former=$version version=$waiting version_at=$waiting_at waiting= waiting_at=; : > "$T/now"
@@ -2202,7 +2202,9 @@ first_look() {
                 what_it_has "$its_dir"; case $? in
                     0)  # SKILL.md was edited: if the state was lost, all the files have to tell whether it is still the one of then
                         found_there=$its_base had_once=${with#?}
-                        [ "$found_there" != - ] || [ -z "$had_once" ] || { what_lies "$its_dir" '' "$had_once"; found_there=$(lying fit); } ;;
+                        if [ "$found_there" = - ] && [ -n "$had_once" ]; then
+                            what_lies "$its_dir" '' "$had_once"; found_there=$(lying fit); echo "$found_there" >> "$T/in_use"
+                        fi ;;
                     2) not_all=1 ;;
                 esac
             fi
@@ -2215,9 +2217,9 @@ first_look() {
         echo "$was $with $its_dir" >> "$T/dir.new"
     done 4< "$T/dir"
     mv "$T/dir.new" "$T/dir"
-    # What no folder has any more need not be known: a later version that does not wait any more, and the edits that have gone.
+    # What no folder has any more need not be known: a later version that does not wait any more, unless nobody has looked yet, and the edits that have gone.
     cut -d' ' -f2 "$T/dir" >> "$T/in_use"
-    awk 'FILENAME == ARGV[1] { used[$0]; next } !/^[+]/ || $1 in used' "$T/in_use" "$T/had" > "$T/part"; mv "$T/part" "$T/had"
+    [ -z "$version" ] || { awk 'FILENAME == ARGV[1] { used[$0]; next } !/^[+]/ || $1 in used' "$T/in_use" "$T/had" > "$T/part"; mv "$T/part" "$T/had"; }
     awk 'FILENAME == ARGV[1] { here[$0]; next } { t = f = $0; sub(/^[^ ]* /, "", t); sub(/^[^ ]* [^ ]* /, "", f) } t in here || ("large " f) in here' \
         "$T/edits_here" "$T/edit" > "$T/part"; mv "$T/part" "$T/edit"
     [ -z "$not_all" ] || { unasked=1; return 2; }
@@ -3025,7 +3027,8 @@ time_of() { clone_git "$1" log --no-show-signature -1 --format=%ct "$2"; }   # t
 has_version() {
     clone_git "$1" rev-parse -q --verify HEAD >/dev/null || return 2
     head_has=$(version_in "$1" HEAD); [ "$head_has" != "$version" ] && [ "$head_has" != "${waiting:-$version}" ] && ! goes_on "$1" || return 0
-    clone_git "$1" cat-file -e "$version_at^{commit}" && ! clone_git "$1" merge-base --is-ancestor HEAD "$version_at" && ! own_commits "$1" && is_later "$1"
+    clone_git "$1" cat-file -e "$version_at^{commit}" && ! clone_git "$1" merge-base --is-ancestor HEAD "$version_at" && ! own_commits "$1" && is_later "$1" ||
+        return 1
 }
 pull() {   # pull CLONE: a clone belongs to git: it brings the version, and what the person has edited stays, or it is refused
     git_works || { unsent "$1"; return 1; }
@@ -3540,8 +3543,13 @@ outcome() {   # what a person wants to know about a skill, in a line
     else echo "up to date"; fi
 }
 # Is a copy in the state still one? Somebody may have taken the skill away since the last check: the next one forgets it. Without a SKILL.md it is none,
-# unless an update was broken off there, or another file of the author's is left: then SKILL.md is only missing, as any other may be
-is_a_copy() { [ -f "$1/SKILL.md" ] || planned "$1" || { [ -n "$version" ] && [ ! -e "$1/.git" ] && what_lies "$1" quick && [ "$(lying same)" != 0 ]; }; }
+# unless an update was broken off there, or another file of the author's is left: then SKILL.md is only missing, as any other may be. After the state was lost
+# the version of then tells it
+is_a_copy() {
+    [ ! -f "$1/SKILL.md" ] && ! planned "$1" || return 0
+    as_then=$version; [ -n "$as_then" ] || { as_then=$(record_of "$T/dir" "$1"); as_then=${as_then##*[ ?]}; }
+    [ -n "$as_then" ] && [ ! -e "$1/.git" ] && what_lies "$1" quick "$as_then" && [ "$(lying same)" != 0 ]
+}
 some_left() { those "$HOLDS" "$T/dir" | folders_of | while IFS= read -r d; do ! is_a_copy "$d" || echo 1; done | any_line 1; }
 none_left() { [ -s "$T/dir" ] && ! unfinished && ! some_left; }
 what_waits() {   # how it stands with the version that waits, be it of a skill or of the program itself

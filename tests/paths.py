@@ -704,13 +704,13 @@ class Case:
 
     def killed_in_git(self, at=None):
         """git comes to the tool, the last of the files, and stops at a filter; then the program is killed with all that it has started. at: to this file, and half of it is written"""
-        here, attributes = WORK / f'here{Home.count}', self.main / '.git/info/attributes'
-        self.git('config', 'filter.stop.smudge', f"sh -c 'touch {here.as_posix()}; sleep 20'")
+        here, attributes, persons = WORK / f'here{Home.count}', self.main / '.git/info/attributes', WORK / f'gitconfig{Home.count}'
+        persons.write_text(f'[filter "stop"]\n\tsmudge = "sh -c \'touch {here.as_posix()}; sleep 20\'"\n', newline='\n')   # one of the clone's own the program does not start
         attributes.parent.mkdir(exist_ok=True)
         attributes.write_text(f'{at or "tool.sh"} filter=stop\n')
         world.later(2.1)
         self.h.edit(day='2000-01-01')
-        p = subprocess.Popen(self.h.cmd('run', 'demo'), env=self.h.env(), cwd=WORK, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **({} if WINDOWS else {'start_new_session': True}))
+        p = subprocess.Popen(self.h.cmd('run', 'demo'), env={**self.h.env(), 'GIT_CONFIG_GLOBAL': str(persons)}, cwd=WORK, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **({} if WINDOWS else {'start_new_session': True}))
         while not here.exists() and p.poll() is None:
             time.sleep(.1)
         if p.poll() is not None:
@@ -721,7 +721,7 @@ class Case:
             os.killpg(p.pid, signal.SIGKILL)
         p.wait()
         time.sleep(.5)
-        self.git('config', '--remove-section', 'filter.stop')
+        persons.unlink()
         if at and here.exists():   # git asks the filter first and opens the file then
             text = data(self.versions[-1][1][at])
             (self.main / at).parent.mkdir(exist_ok=True)

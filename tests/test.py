@@ -2346,6 +2346,19 @@ def something_else_moves_a_clone():
     h.daily()
     check('and nothing is done about it', (clone / 'big.txt').read_text() == 'REAL\n' and h.state()['dir'][0].startswith('ok - '), (h.out, h.state()['dir']))
 
+    # The clone as it was, its .git too: it never had the commit of the installed version.
+    h, r, clone, git = clone_on()
+    copy = h.path('copy')
+    shutil.copytree(clone, copy, symlinks=True)
+    r.push(V2)
+    later(h)
+    check('(the next version is there)', fine(h, r, git), h.out)
+    wipe(clone)
+    shutil.copytree(copy, clone, symlinks=True)
+    check('a backup has put the whole clone back: status says so', 'git has an earlier version than the installed one.' in h.do('status') and NOT_ALL in h.out, h.out)
+    h.daily()
+    check('and the next check brings it on', fine(h, r, git), h.out)
+
     # No answer of git is not a no: here it may not even be asked.
     h, r, clone, git = clone_on()
     git('config', 'include.path', '../.gitconfig')
@@ -8836,11 +8849,11 @@ def a_state_is_lost_where_something_else_has_put_a_version():
         wipe(h.path(AGENTS, 'demo'))
         h.put(AGENTS, {**now, 'SKILL.md': f'{now["SKILL.md"]}mine\n', **edits} if more is None else {**now, **more})
 
-    def on():
+    def on(then=two):
         h, r = Home(), world.repo('maker/skills', under('skills/demo', one), age=90)
         h.put(AGENTS, one)
         h.do('enable', PAGE, '--safe-days', '5')
-        r.push(under('skills/demo', {**two, 'only1.txt': None}))
+        r.push(under('skills/demo', {**then, 'only1.txt': None}))
         return h, r
 
     def then(h, r, now, was, late=None):   # the power goes when the next version has come, and its time comes. late: what is put there just before
@@ -8865,6 +8878,39 @@ def a_state_is_lost_where_something_else_has_put_a_version():
     h.daily()
     check('(it is ahead)', 'later version' in h.do('status') and h.has(AGENTS, {'a.txt': '2', 'only1.txt': None, **edits}), (h.out, h.state()))
     then(h, r, {**three, 'b.txt': '2'}, two)   # the one that waited had been brought, and did not come to its turn
+
+    # It has most files in common with that one, if what came new with it counts too.
+    like_one = {**two, 'a.txt': '1', 'b.txt': '1'}
+    h, r = on(like_one)
+    h.daily()
+    put(h, like_one, {'SKILL.md': f'{two["SKILL.md"]}mine\n'})
+    h.daily()
+    r.push(under('skills/demo', {'a.txt': '3'}))
+    h.daily()
+    h.daily()
+    harmed(h.root / 'demo/state', 'empty')
+    h.daily()
+    h.daily(5.1)
+    check('a later version had been put there, in most files as the former one: an edit made on it stays', h.has(AGENTS, {**like_one, 'a.txt': '3', 'SKILL.md': f'{two["SKILL.md"]}mine\n'}) and not h.moved(), (h.moved(), h.out, h.state()))
+
+    # The state of before is mostly that of just before an update, and what waited then is there now.
+    h, r = on()
+    later(h, 5.1)
+    put(h, two, {'SKILL.md': f'{two["SKILL.md"]}mine\n'})
+    harmed(h.root / 'demo/state', 'empty')
+    r.push({'skills/demo/a.txt': '3'})
+    h.daily()
+    h.daily(5.1)
+    check('the power goes on the day of an update: an edit made since then stays', h.has(AGENTS, {**two, 'a.txt': '3', 'SKILL.md': f'{two["SKILL.md"]}mine\n'}) and not h.moved(), (h.moved(), h.out, h.state()))
+
+    # SKILL.md is missing, and the state too.
+    h, r = on()
+    later(h, 5.1)
+    h.daily()
+    h.path(AGENTS, 'demo/SKILL.md').unlink()
+    harmed(h.root / 'demo/state', 'empty')
+    h.daily()
+    check('a folder that only lacks its SKILL.md is not forgotten', h.has(AGENTS, {**two, 'only1.txt': None}) and not h.moved() and 'up to date' in h.do('status'), (h.out, h.state()))
 
     # The one that waits, and it still does when the power goes.
     h, r = on()

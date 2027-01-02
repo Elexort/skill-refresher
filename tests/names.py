@@ -104,7 +104,7 @@ enable_it first_look dir not_sure
 enable_it learn dir
 enable_it settle dir
 find_given moved ranked
-first_look strayed edit
+first_look strayed edit in_use
 first_look what_it_has edit
 go_on_all finish did mixed
 go_on_all mend did mixed

@@ -345,14 +345,15 @@ function Restore-State($Folder) {
         try {
             if (-not (Test-File $f) -or (Test-Whole @(Read-Lines $f))) { continue }
             $lines = @(Read-Lines "$Folder\state.before"); if (-not (Test-Whole $lines)) { continue }
-            $then = ''; $lines = foreach ($line in $lines) {
-                if ($line -cmatch '^version (.*)$') { $then = $Matches[1] }
+            $then = $waits = ''; $lines = foreach ($line in $lines) {
+                if ($line -cmatch '^version (.*)$') { $then = $Matches[1] } elseif ($line -cmatch '^waiting (.*)$') { $waits = $Matches[1] }
                 if ($line -cmatch '^(version|version_at|waiting|waiting_at|seen|refused|former|gone|error|changed|head|touched|day) ') { $Matches[0] }
                 elseif ($line -cmatch '^file \S* (.*)$') { "had $then $($Matches[1])", "had - $($Matches[1])" }
-                elseif ($line -cmatch '^dir (ok|new|all) [?+]{0,2}(\S*) (.*)$') {
+                elseif ($line -cmatch '^now \S* (.*)$') { "had +$waits $($Matches[1])" }   # it may have been installed since then
+                elseif ($line -cmatch '^dir (ok|new|all) \??(\S*) (.*)$') {
                     $base = if ($Matches[1] -ceq 'ok') { $then } else { $Matches[2] }; $path = $Matches[3]
-                    "dir new ?$(if ($base -cmatch '^[0-9a-f]+$') { $base }) $path"
-                } elseif ($line -cnotmatch '^(now|edit|wrong) ') { $line -creplace '^had \+', 'had ' }   # where none is installed none is later than that one
+                    "dir new ?$(if ($base -cmatch '^\+?[0-9a-f]+$') { $base }) $path"
+                } elseif ($line -cnotmatch '^(edit|wrong) ') { $line }
             }
             Write-Bytes "$Folder\state.new" $Utf8.GetBytes(($lines -join "`n") + "`n")
             Move-Over "$Folder\state.new" $f
@@ -2124,7 +2125,7 @@ function Update-Copies {   # brings the folders to the version whose time has co
         # even if a newer version has come out by then.
         $from = if ($X.version_at) { $X.version_at } else { $X.Proof }; $X.changed = if ($from) { "$from...$($X.waiting_at)" }
         # From now on whatever came before this version is an earlier one.
-        foreach ($d in $X.dir) { if ($d.Was -eq 'ok') { $d.Was = 'new'; $d.With = $X.version } else { $d.With = $d.With.TrimStart('+') } }
+        foreach ($d in $X.dir) { if ($d.Was -eq 'ok') { $d.Was = 'new'; $d.With = $X.version } else { $d.With = $d.With -replace '^(\??)\+', '$1' } }
         foreach ($e in $X.had) { $e.Version = $e.Version.TrimStart('+') }
         Set-NowThere; $X.former = $X.version; $X.file = $X.now; $X.now = @()
         $X.version = $X.waiting; $X.version_at = $X.waiting_at; $X.waiting = ''; $X.waiting_at = ''
@@ -2336,7 +2337,7 @@ function Find-Bases {
             elseif (-not $careful -or $X.version) {   # else there is nothing yet that could be put there
                 $there = Find-Base $d.Path -Careful:$careful; if ($null -eq $there) { $all = $false }
                 # SKILL.md was edited: if the state was lost, all the files have to tell whether it is still the one of then
-                elseif ($there -eq '-' -and $d.With -ne '?') { $there = (Get-WhatLies $d.Path -As $d.With.Substring(1)).Fit }
+                elseif ($there -eq '-' -and $d.With -ne '?') { $there = (Get-WhatLies $d.Path -As $d.With.Substring(1)).Fit; $X.InUse[$there] = 1 }
             }
         }
         # it is ahead, and left alone until the wait is over
@@ -2344,9 +2345,9 @@ function Find-Bases {
         elseif ($there) { if ($d.Was -eq 'ok') { $d.Was = 'new' }; $d.With = $there }
         if ($d.With -eq $X.version) { Add-Had $X.version $X.file } elseif ($d.With -eq "+$($X.waiting)") { Add-Had $d.With $X.now }
     }
-    # What no folder has any more need not be known: a later version that does not wait any more, and the edits that have gone.
+    # What no folder has any more need not be known: a later version that does not wait any more, unless nobody has looked yet, and the edits that have gone.
     foreach ($d in $X.dir) { $X.InUse[$d.With] = 1 }
-    $X.had = @($X.had | Where-Object { $_.Version[0] -ne '+' -or $X.InUse[$_.Version] })
+    if ($X.version) { $X.had = @($X.had | Where-Object { $_.Version[0] -ne '+' -or $X.InUse[$_.Version] }) }
     $X.edit = @($X.edit | Where-Object { $X.EditsHere["$($_.Hash) $($_.File)"] -or $X.EditsHere["large $($_.File)"] })
     if (-not $all) { $X.Unasked = $true }
     $all
@@ -3738,10 +3739,12 @@ function Get-Outcome {   # what a person wants to know about a skill, in a line
     else { 'up to date' }
 }
 # Is a copy in the state still one? Somebody may have taken the skill away since the last check: the next one forgets it. Without a SKILL.md it is none,
-# unless an update was broken off there, or another file of the author's is left: then SKILL.md is only missing, as any other may be
+# unless an update was broken off there, or another file of the author's is left: then SKILL.md is only missing, as any other may be. After the state was lost
+# the version of then tells it
 function Test-IsCopy($Folder) {
-    (Test-File "$Folder\SKILL.md") -or (& { try { [bool](Get-Planned $Folder) } catch { $true } }) -or
-        ($X.version -and -not (Test-Path -LiteralPath "$Folder\.git") -and (Get-WhatLies $Folder -Quick).Same)
+    if ((Test-File "$Folder\SKILL.md") -or (& { try { [bool](Get-Planned $Folder) } catch { $true } })) { return $true }
+    $as = if ($X.version) { $X.version } else { "$(@($X.dir | Where-Object { $_.Path -eq $Folder })[0].With)".TrimStart('?') }
+    $as -and -not (Test-Path -LiteralPath "$Folder\.git") -and (Get-WhatLies $Folder -Quick -As $as).Same
 }
 function Test-SomeLeft { [bool]@($X.dir | Where-Object { $_.Was -in $Holds -and (Test-IsCopy $_.Path) }) }
 function Test-NoneLeft { $X.dir -and -not (Get-Unfinished) -and -not (Test-SomeLeft) }
