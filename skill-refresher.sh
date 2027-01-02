@@ -3576,7 +3576,7 @@ reach() {
 }
 in_branch() {   # the folder that the address names, into path. 1: it cannot be followed, says in wrong why
     case $ref/ in "$branch"/*) path=${ref#"$branch"} ;; HEAD/*) path=${ref#HEAD} ;;
-        *) wrong="this address is of another branch or of one commit, and only the main branch, $branch, is followed"; return 1 ;; esac
+        *) wrong="this address is of another branch or of one commit, and only the main branch, $(shown "$branch"), is followed"; return 1 ;; esac
     path=/$path; path=${path%/SKILL.md}; while [ "$path" != "${path#/}" ]; do path=${path#/}; done
 }
 not_told() { kind=later wrong=$(why_not); [ -z "$cannot" ] || kind=other; return 1; }   # trying later would not help
@@ -4018,7 +4018,7 @@ what_was_there() {
                     if ! alike_names "$now" "$host $repo"; then label=$(source_in_full)
                     elif [ -e "$d/.git" ]; then echo "a git clone of this very skill"; exit
                     else exit; fi ;;
-                (2) label=$elsewhere ;;
+                (2) label=$(shown_address) ;;
                 (*) exit ;;
             esac
             # An installer's record is one of the past: nobody has looked since whether the skill is still from there.
@@ -4249,10 +4249,10 @@ placed() {   # the programs of $T/named_for that have the skill now, into $T/nam
     done < "$T/named_for" | awk '!was[$0]++' > "$T/names"
     [ -s "$T/names" ]
 }
-foreign() {   # somebody else may have written the address; one that is a single word needs no quotes
-    k=$(shown "$elsewhere"); case $elsewhere in *[!!-~]*) ;; *) k=${k#\"} k=${k%\"} ;; esac
-    echo "it was installed from $k, which is not on GitHub, GitLab or Codeberg"
+shown_address() {   # $elsewhere: somebody else may have written it; one that is a single word needs no quotes
+    k=$(shown "$elsewhere"); case $elsewhere in *[!!-~]*) ;; *) k=${k#\"} k=${k%\"} ;; esac; echo "$k"
 }
+foreign() { echo "it was installed from $(shown_address), which is not on GitHub, GitLab or Codeberg"; }
 # unknown [partly]: why no source was chosen, and what to do: all that a person in the dialogue is told (offers). partly: some host could not be
 # asked
 unknown() {
@@ -4434,7 +4434,7 @@ lies_in() {   # the programs in which the copies lie that are from the source in
 from_record() {
     by_remote=; recorded "$copy" || return 1
     if [ -e "$copy/.git" ]; then by_remote=1
-        if may_ask; then clone_git "$copy" cat-file blob HEAD:SKILL.md; else cat "$copy/SKILL.md"; fi > "$T/its_text" && textless "$T/its_text" && return 1
+        its_text HEAD > "$T/its_text" && textless "$T/its_text" && return 1
     elif textless "$copy/SKILL.md"; then   # whether the repository had the skill then the log can tell all the same
         no_text_of=$(label) hint=$path; echo SKILL.md > "$T/its_files"; [ -n "$path" ] || return 1
         held_then; case $? in 0) no_text_at=$(address) ;; 1) another_one; no_text_of= ;; esac
@@ -4458,7 +4458,8 @@ from_record() {
 }
 # May git be asked about the clone $copy (what_it_starts)? If not, what lies there tells where it is from: its SKILL.md, and when .git was written
 may_ask() ( in=$copy; what_it_starts; )
-its_git_file() { git_file "$copy" "$1" || echo "$copy/.git/$1"; }
+its_text() { if may_ask; then clone_git "$copy" cat-file blob "$1:SKILL.md"; else cat "$copy/SKILL.md" 2>/dev/null; fi; }   # its_text COMMIT
+its_git_file() ( in=$copy; k=$(just_git rev-parse --git-path "$1") || exit 1; case $k in /*) echo "$k" ;; *) echo "$in/$k" ;; esac )
 another_one() { other_one=$(label); echo "$other_is" >> "$T/others_known"; }   # the repository in hand is not the one that was written down
 # Sets all, the texts by which the copy shows that it is from the source in hand, as proved takes them. gh has written into the file, so its text is
 # asked for in the folder that its lines name; of a clone it is what git knows from there, and its latest commit. 2: no answer
@@ -4488,8 +4489,12 @@ noted_when() {
         fi
         first_noted=${k%% *}; k=${k#* }; at_first=${k%% *}
         (from="$host $repo"; understand "$(echo "${k#* }" | as_page)" >/dev/null && alike_names "$from" "$host $repo") || first_noted=
-        [ -n "$first_noted" ] && clone_git "$copy" rev-parse -q --verify "$at_first:SKILL.md" >/dev/null &&
-            clone_git "$copy" merge-base --is-ancestor "$at_first" refs/remotes/origin/HEAD && last_noted=$first_noted
+        [ -n "$first_noted" ] && if may_ask; then
+            clone_git "$copy" rev-parse -q --verify "$at_first:SKILL.md" >/dev/null &&
+                clone_git "$copy" merge-base --is-ancestor "$at_first" refs/remotes/origin/HEAD
+        else   # was it cloned from the main branch?
+            [ "$(sed -n '1s/^[0-9a-f]* \([0-9a-f]*\) .*/\1/p' "$(its_git_file logs/refs/remotes/origin/HEAD)" 2>/dev/null)" = "$at_first" ]
+        fi && last_noted=$first_noted
     else
         last_noted=$(installer_says updatedAt | awk "$SECS"'{ print secs($0) }')
         first_noted=$(installer_says installedAt | awk "$SECS"'{ print secs($0) }'); first_noted=${first_noted:-$last_noted}
@@ -4516,7 +4521,7 @@ held_by_log() {   # for held_then, with its one row in $T/pool. It stood then wh
     [ "$hint" = "$path" ] || [ -z "$hint$(installer_says skillPath)" ] || echo "0 0 0 $born 0 0 $host $repo $hint" >> "$T/pool"
     awk -v m=$m '{ print NR, m, "then" }' "$T/pool" > "$T/questions"
     [ "$host" != gitlab.com ] || { pushed $((now - m * 60)) || return 2; [ -n "$logged" ] || return 0; }
-    [ ! -e "$copy/.git" ] || { clone_git "$copy" cat-file blob "$at_first:SKILL.md" > "$T/want.a"; cp "$T/want.a" "$T/want.b"; }
+    [ ! -e "$copy/.git" ] || { its_text "$at_first" > "$T/want.a"; cp "$T/want.a" "$T/want.b"; }
     had_then || { [ -n "$untold" ] && return 0; return 2; }
     grep -q ' [12]$' "$T/told" || return 1
     [ ! -e "$copy/.git" ] || ! grep -q ' 2$' "$T/told" || had_this=1

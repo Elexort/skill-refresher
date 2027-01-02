@@ -5957,15 +5957,21 @@ def what_is_written_down_must_have_been_so():
     picks(h, None, 'a clone of a skill without a text', 'its SKILL.md has no text of its own')
     # Where git could not be kept from something that the clone names nothing is asked of it: then what lies there counts.
     for what, age, left, name in ('it has the text of the remote', 100, None, 'maker/demo'), ('the repository of this name is younger', 20, None, None), \
+            ('the same, and its .git is elsewhere', 20, None, None), ('the repository of this name has had the skill only since later', 300, None, None), \
             ('its SKILL.md has no text', 100, '\0' * 200, None), ('its text was never there', 100, md('demo', 'mine'), None):
         h, r, git = cloned(); git('config', 'lfs.extension.x.clean', 'cat')
-        world.delete(r); world.repo('maker/demo', V1, age=age)
+        world.delete(r); r = world.repo('maker/demo', V1 if age < 300 else {'README.md': 'x'}, age=age)
+        if age == 300: r.push(V1, ago=20)
+        if 'elsewhere' in what: git('init', '-q', '--separate-git-dir', str(h.path('a.git')))
         if left: h.put(AGENTS, {'SKILL.md': left})
-        says = 'its own git settings name a program' if name else other('GitHub: maker/demo') if age == 20 else 'its SKILL.md has no text of its own' if '\0' in left else UNLIKE
+        says = 'its own git settings name a program' if name else other('GitHub: maker/demo') if age in (20, 300) else 'its SKILL.md has no text of its own' if '\0' in left else UNLIKE
         picks(h, name, f'a clone of which nothing may be asked: {what}', says)
     h, r, git = cloned(); git('config', 'remote.origin.url', 'https://x.dev/a\x1b[31m b. All is well')
     h.do('enable', 'demo')
     check('an address from the settings of a clone stays one that somebody else has written', 'it was installed from "https://x.dev/a?[31m b. All is well", which is not on GitHub' in h.out and '\x1b' not in h.out and not h.state(), h.out)
+    world.repo('maker/other', {'SKILL.md': md('demo', 'quite', 'another')}, age=50)
+    h.do('install', 'https://github.com/maker/other', 'universal')
+    check('so it does where another skill is put in its place', 'the skill from "https://x.dev/a?[31m b. All is well"' in h.out and '\x1b' not in h.out and h.state(), h.out)
     h = world_of(); r = world.repo('maker/demo', V1, age=100); r.push({'SKILL.md': md('demo', 'of', 'the', 'branch')}, ago=80, to='dev')
     clone = h.path(AGENTS, 'demo'); wipe(clone)
     world.clone('-b', 'dev', '--single-branch', f'{world.web}github.com/maker/demo.git', str(clone), ago=AGO)
@@ -9691,7 +9697,7 @@ def both_scripts():
     check('and none reads one that only its own last call can have set', not list(names.kept(sh)), list(names.kept(sh)))
     check('which that check finds', [w.split(': ')[1] for w in names.kept(sh.replace('lists=0 all_read=', 'lists=0'))] == ['$all_read is what the last call has left'])
     check('in $( ) every pattern of case has its opening bracket: the sh of macOS needs it', not list(names.unopened(sh)), list(names.unopened(sh)))
-    check('and that check finds one', list(names.unopened(sh.replace('(2) label=$elsewhere', '2) label=$elsewhere')))[0].endswith(': 2)'), list(names.unopened(sh.replace('(2) label=$elsewhere', '2) label=$elsewhere'))))
+    check('and that check finds one', list(names.unopened(sh.replace('(2) label=$(shown_address)', '2) label=$(shown_address)')))[0].endswith(': 2)'), list(names.unopened(sh.replace('(2) label=$(shown_address)', '2) label=$(shown_address)'))))
     check('in awk a print has its comparisons in brackets: the awk of macOS needs it', not list(names.compared(sh)), list(names.compared(sh)))
     check('and that check finds one', len(list(names.compared("""awk '{ print $1 == 2 ? 3 : 4 }'\nawk '{ print ($1 == 2), "a == b" > "x" }'"""))) == 1)
     plainly = lambda t: re.findall(r'.*\[IO\.File\]::(?:ReadAll|Open|Replace|Move|WriteAll)\w*\(.*(?:\\(?:state|leaving|folders)|\$file)\b.*', t)

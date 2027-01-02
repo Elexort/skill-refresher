@@ -44,7 +44,8 @@ clone, a file with gh's lines) are asked whether that is so: a repository that o
      was changed by hand or has got another name: it is only said where it is from, or asked about in the dialogue (result 5).
    - **For a clone nobody else is searched for** (`by_remote`): it can only be updated from its remote.
    - **Of a clone that git could not be kept from starting something in** nothing is asked (`may_ask`; `docs/folders.md`). Then what lies there counts:
-     its SKILL.md as it is, and the files that git wrote when it was cloned. If all that fits, the skill is enabled from there, and the folder is left as it is.
+     its SKILL.md as it is, and the files that git wrote when it was cloned; if that was from the main branch, the log is asked about that day too. If all
+     that fits, the skill is enabled from there, and the folder is left as it is.
 
    What this refuses though it is honest: a repository that was deleted and made anew, or whose main branch was, after the skill was installed.
    So is one that was begun on this computer and published later, once git has cleared the clone's journal.

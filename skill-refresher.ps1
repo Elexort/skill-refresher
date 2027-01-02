@@ -3756,7 +3756,7 @@ function Test-Reach {
 function Set-PathOfRef {   # the folder that the address names, into path. $false: it cannot be followed, says in $G.Wrong why
     $r = "$($X.Ref)/"
     if ($r.StartsWith("$($X.Branch)/", 'Ordinal')) { $r = $r.Substring($X.Branch.Length) } elseif ($r.StartsWith('HEAD/', 'Ordinal')) { $r = $r.Substring(4) }
-    else { $G.Wrong = "this address is of another branch or of one commit, and only the main branch, $($X.Branch), is followed"; return $false }
+    else { $G.Wrong = "this address is of another branch or of one commit, and only the main branch, $(Get-Shown $X.Branch), is followed"; return $false }
     $X.path = ($r.TrimEnd('/') -creplace '/SKILL\.md$').Trim('/')
     $true
 }
@@ -4292,7 +4292,7 @@ function Get-WhatWasThere {
         if ($one.Path -in $G.EnabledIn -and -not (Test-EnabledFromHere)) { continue }   # what was enabled until now is said by itself
         $keep = $X.Clone(); $whose = ''; $clone = Test-Path -LiteralPath "$($one.Path)\.git"
         try {
-            $told = Get-Recorded $one.Path; $label = if ($told) { Get-SourceInFull } else { $X.Elsewhere }
+            $told = Get-Recorded $one.Path; $label = if ($told) { Get-SourceInFull } elseif ($X.Elsewhere) { Get-ShownAddress }
             if ($told -and "$($X.host) $($X.repo)" -eq "$($keep.host) $($keep.repo)") { if ($clone) { $whose = 'a git clone of this very skill' } }
             elseif ($label -and $clone) { $whose = "the skill from $label" }
             # An installer's record is one of the past: nobody has looked since whether the skill is still from there.
@@ -4442,10 +4442,10 @@ function Get-Placed {   # the programs of $G.NamedFor that have the skill now
 }
 
 # ---- Several at once, and where a skill is from ----
-function Get-Foreign {   # somebody else may have written the address; one that is a single word needs no quotes
-    $k = Get-Shown $X.Elsewhere; if ($X.Elsewhere -cmatch '^[!-~]+$') { $k = $k.Trim('"') }
-    "it was installed from $k, which is not on GitHub, GitLab or Codeberg"
+function Get-ShownAddress {   # $X.Elsewhere: somebody else may have written it; one that is a single word needs no quotes
+    $k = Get-Shown $X.Elsewhere; if ($X.Elsewhere -cmatch '^[!-~]+$') { $k.Trim('"') } else { $k }
 }
+function Get-Foreign { "it was installed from $(Get-ShownAddress), which is not on GitHub, GitLab or Codeberg" }
 # Why no source was chosen, and what to do: all that a person in the dialogue is told (Save-Offers). Partly: some host could not be asked.
 function Get-Unknown([switch]$Partly) {
     # $G.Doubt is a reason found among those that could be asked.
@@ -4641,7 +4641,10 @@ function Find-Recorded($Copy) {
 }
 # May git be asked about this clone (Set-Starts)? If not, what lies there tells where it is from: its SKILL.md, and when .git was written
 function Test-MayAsk($Clone) { Set-Starts $Clone; -not $G.Starts.Why }
-function Get-ItsGitFile($Clone, $Kept) { $f = Get-GitFile $Clone $Kept; if ($f) { $f } else { "$Clone\.git\$($Kept -replace '/', '\')" } }
+function Get-ItsGitFile($Clone, $Kept) {
+    $r = Start-Git $Clone "rev-parse --git-path $Kept"
+    if (-not $r.Code) { $f = $r.Out.Trim() -replace '/', '\'; if ([IO.Path]::IsPathRooted($f)) { $f } else { "$Clone\$f" } }
+}
 function Set-AnotherOne { $G.OtherOne = Get-Label; $G.OthersKnown += $G.OtherIs }   # the repository in hand is not the one that was written down
 # The texts by which the copy shows that it is from the source in hand, as Find-Proof takes them. gh has written into the file, so its text is
 # asked for in the folder that its lines name; of a clone it is what git knows from there, and its latest commit. $null: no answer
@@ -4673,7 +4676,12 @@ function Get-NotedWhen($Copy) {
             $at = $Matches[1]; $when = [long]$Matches[2]; $from = $Matches[3]; $was = Get-SourceRow
             try { Read-Address (Get-AsPage $from); if ("$($X.host) $($X.repo)" -eq "$($was.host) $($was.repo)") { $first = $when } } catch { }
             Use-Source $was
-            if ($first -and -not (Invoke-Git $Copy "rev-parse -q --verify ${at}:SKILL.md").Code -and
+            if ($first -and -not (Test-MayAsk $Copy)) {   # was it cloned from the main branch?
+                $line = try { @([IO.File]::ReadAllLines((Get-ItsGitFile $Copy 'logs/refs/remotes/origin/HEAD')))[0] } catch { }
+                if ("$line" -match '^[0-9a-f]* ([0-9a-f]*) ' -and $Matches[1] -eq $at) {
+                    $last = $first; $text = @(try { Get-Hashes "$Copy\SKILL.md" } catch { })
+                }
+            } elseif ($first -and -not (Invoke-Git $Copy "rev-parse -q --verify ${at}:SKILL.md").Code -and
                 -not (Invoke-Git $Copy "merge-base --is-ancestor $at refs/remotes/origin/HEAD").Code) {
                 $last = $first; $text = @(Get-GitLines $Copy "rev-parse -q --verify ${at}:SKILL.md")
             }
