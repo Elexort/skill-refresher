@@ -5,12 +5,11 @@ GitHub's run 53103209068 on all systems, README's commands with Windows Defender
 
 **In progress** (0.8.1; the branch `next`, in this checkout):
 - **The mending of what the critics have found** (since 2 January, 01:08): which finding goes where, what is merged and what each piece leaves for others: `work/critics/mending/plan.md`; how it is done: `common.md` beside it; what is decided about the findings with S: `local/critics/mending-security.md`. Each piece has a worktree `~/source/repos/skr-<name>` on a branch `mend-<name>`, its own reviewer and a whole run on GitHub's machines; then the lead merges.
-  - Merged into `next`: `hosts` (05:16), `tests` (07:01), `memory` (08:33), `drift` (11:38, and its last word on folders without a SKILL.md at 13:41). The worktrees and reports of the last two stay until what follows is done, and until `answers` and `documents` have used the reports.
-  - At work since 10:19: the mender of `memory`, on 20 chains with a broken-off update that were odd on `next` (GitHub's run 53248883657; the jobs were green, for `paths.py` ends with 0 whatever it finds). It runs all `broken-…` groups again on the trial branch `probe-broken`, makes `paths.py` end with 1 for an odd chain, then a whole run that counts for `drift` too.
-  - At work: `source` (Opus): all mended and reviewed; it solves the conflicts with `drift`, takes in N-6 (pinned skills) and runs once more as a whole.
-  - At work since 11:59: `computer` (Opus), worktree `~/source/repos/skr-computer`.
-  - On GitHub the real hosts are jobs of their own since 11:38 (`--only-real`, `test.yml`): not seen running yet.
-  - Then `answers` with the roadmap's `skill-offer` (its brief is ready; begun when `source` is merged), and last `documents`.
+  - Merged into `next`: `hosts` (05:16), `tests` (07:01), `memory` (08:33), `drift` (11:38, and its last word on folders without a SKILL.md at 13:41), `source` (16:39). The worktrees and reports of the last three stay until what follows is done, and until `answers` and `documents` have used the reports.
+  - At work since 10:19: the mender of `memory`, on 20 chains with a broken-off update that were odd on `next`: mended, and more that random chains brought out. Its whole run 53284655565 waits for the last macOS machine; then it takes in `source` and is merged.
+  - At work since 11:59: `computer` (Opus), worktree `~/source/repos/skr-computer`: mended and reviewed; its whole run 53287707567 waits for the last macOS machine; then it takes in `source` and is merged.
+  - At work since 16:42: `answers` (Opus) with the roadmap's `skill-offer`, worktree `~/source/repos/skr-answers`.
+  - Last `documents`; begun when `answers` has settled its texts.
 - **The findings themselves**: `work/critics/report.md`; the whole of it, with what could be used against somebody, only in `local/critics/`. Each can be brought about again by `local/critics/tools/check.py local/critics/checks/wave1.py|wave23.py NAME`, on the worktree `skr-critics` (`critics`, 0.8.1 before `--for-all`), which stays until the mending is done; with `SR_OF=<branch>` on another branch.
 - **Before 0.8.1 goes into `main`**: the whole suites here on Windows and in WSL with both shells, and GitHub's run without `[skip ci]`, on the state that is to go in; then the developer is asked. The last state seen whole was the one with `--for-all` (1 January: Windows 2087, WSL 2111, GitHub's run 53149108894).
 

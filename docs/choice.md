@@ -100,9 +100,8 @@ place that gives up sets `doubt`, a whole sentence, for the dialogue and for the
   had this version is not asked. If more than three are left, nobody is chosen, unless the rest are forks: the quick question says yes for a fork if
   a relative has the file. It says so for a collection whose fork has it as well, but that cannot be told apart from one that had it; of 202 cases
   none was refused for this. Where nobody would be chosen anyway, whoever had it before all the proved ones is looked for too (`had_first`), only to be
-  named, so without a counted question. **What is not seen**: who had it in an unusual folder and had removed it before the winner got it. The list
-  of that time does not show it, and nothing tells at what time to ask. The honest case it refuses: an author who has moved the skill to another
-  owner's repository. Within one owner's it does not count.
+  named, so without a counted question. The honest case it refuses: an author who has moved the skill to another owner's repository. Within one owner's
+  it does not count.
 - **The other files** (`other_files`): the rule goes by SKILL.md alone. So if the copy has another file that the winner has never had so (`what_it_has`
   finds that out), and that one of the other proved ones has just so, now or when it had this text, the copy is from there, and nobody is chosen. A file that none
   of them has is the person's own. Only then the lists of the others are asked for, of five at most. The honest case it refuses: somebody who has put one
