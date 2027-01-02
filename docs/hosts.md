@@ -10,7 +10,7 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
 ## A question
 
 - **What differs between the three.** `api` and `raw` make the addresses, `understand` reads one that a person gives, `address` writes one
-  for a person. The rest is in the functions that ask: `refs`, `about`, `list`, `history`, `versions`, `logged`, `pushed`, `branch_born`,
+  for a person. The rest is in the functions that ask: `ask_git` with `refs` and `branch_or_tag`, `about`, `list`, `history`, `versions`, `logged`, `pushed`, `branch_born`,
   `touch_of`, `lain`, and in the search and the choice. Look for `$host` (`$X.host`) before you add a host: what names no host there is
   taken for Codeberg's kind (`api`, `raw`, the page sizes in `list` and `history`), and `address` for GitHub's. The links that a SKILL.md
   has (`candidates`) and the addresses that the dialogue takes name the three hosts themselves, and `shaped` the form of each answer. Every
@@ -30,8 +30,9 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
   kind of question gets its form there.
 - **Why it did not do** (`why_not`). `web` and `many` set `limit`, until when a host refuses for too many questions, by `Retry-After` or
   `x-ratelimit-reset`, and clear `cannot`, a sentence for an answer that came and is of no use: a repository that keeps its files under SHA-256
-  (`refs`), a file that is not what its checksum says (`ready`). Whoever asks something between a failure and the sentence about it has to keep
-  both (`prepare`). A file of more than 100 MB is no fault of the network: the version is refused (`ready`).
+  (`refs`), a file that is not what its checksum says (`ready`). Of many questions `limit` is that of the first refused one: if they went to several
+  hosts, `first_bad` says which answer, and so which host, is to be told of. Whoever asks something between a failure and the sentence about it has
+  to keep both (`prepare`). A file of more than 100 MB is no fault of the network: the version is refused (`ready`).
 - **Compression.** What is asked for comes compressed where the host and curl can (`fetch`, `Send-Once`), but not a file that is to be
   installed, for the size of one that is too large is known before it comes only so, nor headers alone (`-I`): the size and the hash that
   they tell are of the file as it lies there.
@@ -83,8 +84,11 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
   - an address given in the dialogue (`find_given`) does so too if the file is the same; else the folder at the address is taken, or the one
     that ever had this text, and if none did, a person has to give the address of one;
   - `moved` takes none.
+
+  A folder of its name need not be the skill: many a repository keeps its skill at the root and in `.claude/skills/<skill>` how to work on it. So where
+  the history of that folder lacks the copy's text, the others of the name and the root are asked for theirs (`other_folders`; `find_given`).
 - **A skill that has moved** (`moved`). It is looked for in its repository, once for each new commit, by that ranking. If nothing fits, the
-  name inside each SKILL.md is looked at, in texts older than the wait only (`by_name`).
+  name inside each SKILL.md is looked at (`inner_name`), in texts older than the wait only (`by_name`). Names are compared without regard to case.
   - In doubt it counts as removed: a wrong guess would put somebody else's skill over the user's copy. That it is the only skill there is
     never enough. One with another text that was there already beside ours is another skill: `newcomers` looks at the commit at which ours
     was last seen in its place, so every check moves `version_at` or `waiting_at` on.

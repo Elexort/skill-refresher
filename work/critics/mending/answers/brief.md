@@ -8,6 +8,8 @@ What it is for: the answer of a command and the dialogue are all that a person o
 
 A-6, A-8, A-10, A-11, D-4; F-1, F-2, F-4 to F-8, F-10 to F-13; G-2 to G-5, G-8, G-9; M-1 to M-4, M-7 (the folders named by `disable`), M-8, M-11, M-12, M-14, M-16; O-5, O-10, O-11; T-3, T-4, T-7, T-8, T-9; W-5, W-6, W-7; E-9. From the finished pieces: what `../plan.md` names under "Left over" for `answers`.
 
+Each finished piece has brought new sentences, written plainly and not gone over as a whole: `report.md` of `hosts`, `memory`, `drift`, `source` and `computer` lists them as they stand on the screen (in the main checkout, `work/critics/mending/<name>/report.md`, not in git; of `hosts` see `docs/commands.md` and the scripts). You see to it that they speak one language: one thing by one word, the same case in the same sentence, wherever it is told.
+
 ## The order
 
 1. The structure, before any text: one loop for many skills, whoever asks and whoever reports (A-6); one place for the end of a command (A-8); `enable_it` with its inputs named and one word in place of three flags (A-10); what is repeated by hand (A-11); in the `.ps1` a table of what belongs to the work on one skill (A-4's rest). No answer changes by it: the tests show that. Commit it apart, and have it reviewed before you go on: `install` of a collection will be a third caller of that loop.

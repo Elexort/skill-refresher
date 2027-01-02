@@ -237,6 +237,15 @@ class World:
         self.names = {k: v for k, v in self.names.items() if v is not repo}
         self.ids = {k: v for k, v in self.ids.items() if v is not repo}
 
+    def clone(self, *args, ago=0):
+        """git clone, so many days ago by the clock of the hosts, and from their own address: git writes that down, and the program holds it against what they say."""
+        subprocess.run(['git', 'clone', '-q', *args], check=True, env={**os.environ, 'GIT_COMMITTER_DATE': f'{int(self.now() - ago * DAY)} +0000'})
+        journal = os.path.join(args[-1], '.git', 'logs', 'HEAD')
+        with open(journal, 'rb') as f:
+            text = f.read()
+        with open(journal, 'wb') as f:
+            f.write(text.replace(self.web.encode(), b'https://'))
+
     def downloads(self):
         """What was taken of the files themselves since the last call of asked.clear()"""
         return [a for a in self.asked if re.search(r'raw|git-upload-pack fetch|/archive', a) and not a.endswith(' HEAD')]
@@ -425,7 +434,7 @@ class World:
                 return None
             n, k = int(q['per_page']), int(q['page']) - 1
             top = q.get('path', '') + '/' if q.get('path') else ''
-            return self.json('gitlab.com', [dict(id=s, name=p.split('/')[-1], type=t, path=top + p, mode=m) for m, t, s, p in rows][k * n:k * n + n])
+            return self.json('gitlab.com', [dict(id=s, name=p.split('/')[-1], type=t, path=top + p, mode=m) for m, t, s, p in rows[::-1]][k * n:k * n + n])   # in no order that one may count on
         if rest == 'repository/commits':
             commits = repo.changes(q['ref_name'], q['path'])
             n, k = int(q['per_page']), int(q['page']) - 1
