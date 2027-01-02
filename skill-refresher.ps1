@@ -189,7 +189,7 @@ $G = @{ Limit = $null; Code = 0; Cannot = ''; Lock = $null; Exit = 0; Asking = $
     Drawn = @(); Notices = @(); BlankFirst = $false; FromMenu = $false
     Untold = ''; Repos = @{}; BranchBorn = @{}; Trees = @{}; TreeAt = @{}; Past = @{}; Before = @{}
     Big = @{}; Main = @{}; Sha256 = @{}; Pushes = @{}; Now = 0L; Silent = $null
-    NamedRefs = (New-Object Collections.Hashtable ([StringComparer]::Ordinal)); Pin = $null; LeftPinned = [ordered]@{}
+    NamedRefs = (New-Object Collections.Hashtable ([StringComparer]::Ordinal)); Pin = $null; LeftPinned = [ordered]@{}; Unheard = @{}
     Lists = (New-Object Collections.Hashtable ([StringComparer]::Ordinal)); ListsOf = @{}; Fetched = $false }
 $X = @{}                                      # the skill in hand: see "State"
 
@@ -674,29 +674,30 @@ function Test-OtherFormat($Repository) {   # does it keep its files under SHA-25
     if ($r.Code -ne 200 -or -not $Latin.GetString($r.Bytes).Contains('object-format=sha256')) { return $false }
     $G.Sha256[$Repository] = 1; $true
 }
-function Get-Refs {   # sets Commit, the latest one, Branch, the main one, and HostNow; not limited
-    $r = Send-Many "$($X.host)/$($X.repo).git/git-upload-pack" -Seconds 120 -Body (
-        [Text.Encoding]::ASCII.GetBytes("0014command=ls-refs`n00010009peel`n000csymrefs`n0014ref-prefix HEAD`n0000"))
+function Send-Git($Question) {   # to git, about the repository in hand, which is not limited. Code 404: there is no such repository
+    $r = Send-Many "$($X.host)/$($X.repo).git/git-upload-pack" -Seconds 120 -Body ([Text.Encoding]::UTF8.GetBytes($Question))
     if ($r.Code -in 401, 404 -and -not (Test-NoRepository "$($X.host)/$($X.repo)")) { $r.Code = 429 }
     $G.Code = $r.Code; $G.Limit = Get-Limit $r
     # such a repository answers with nothing
     $G.Cannot = if ($r.Code -eq 1 -and (Test-OtherFormat "$($X.host)/$($X.repo)")) { "$(Get-Label) $OtherFormat" }
+    $r
+}
+function Get-Refs {   # sets Commit, the latest one, Branch, the main one, and HostNow
+    $r = Send-Git "0014command=ls-refs`n00010009peel`n000csymrefs`n0014ref-prefix HEAD`n0000"
     if ($r.Headers['Date']) { $X.HostNow = [DateTimeOffset]::Parse($r.Headers['Date'], [Globalization.CultureInfo]::InvariantCulture).ToUnixTimeSeconds() }
     if ($r.Code -ne 200 -or $Latin.GetString($r.Bytes) -cnotmatch '(?m)^....([0-9a-f]{40}) HEAD(?: symref-target:refs/heads/(\S+))?' -or
         -not $r.Headers['Date']) { return $false }
     $X.Commit = $Matches[1]; $X.Branch = $Matches[2]
     $true
 }
-# What has this name in the repository in hand? git itself is asked, which is not limited, and once in a start: 'branch', be there a tag too, 'tag', or ''
-# for neither; $null: no answer
+# What has this name in the repository in hand? Asked once in a start: 'branch', be there a tag too, 'tag', or 'neither'; $null: no answer
 function Get-BranchOrTag($Ref) {
-    $key = "$($X.host)/$($X.repo) $Ref"; if ($G.NamedRefs.ContainsKey($key)) { return $G.NamedRefs[$key] }
-    $asks = "0014command=ls-refs`n0001" + (-join @('heads', 'tags' | ForEach-Object {
-        $line = "ref-prefix refs/$_/$Ref`n"; '{0:x4}{1}' -f ([Text.Encoding]::UTF8.GetByteCount($line) + 4), $line })) + '0000'
-    $r = Send-Many "$($X.host)/$($X.repo).git/git-upload-pack" -Seconds 120 -Body ([Text.Encoding]::UTF8.GetBytes($asks))
-    if ($r.Code -ne 200) { return $null }
+    $key = "$($X.host)/$($X.repo) $Ref"; if ($G.NamedRefs[$key]) { return $G.NamedRefs[$key] }
+    $r = Send-Git ("0014command=ls-refs`n0001" + (-join @('heads', 'tags' | ForEach-Object {
+        $line = "ref-prefix refs/$_/$Ref`n"; '{0:x4}{1}' -f ([Text.Encoding]::UTF8.GetByteCount($line) + 4), $line })) + '0000')
+    if ($r.Code -in 401, 404) { return 'neither' } elseif ($r.Code -ne 200) { return $null }
     $there = @([Text.Encoding]::UTF8.GetString($r.Bytes) -split "`n" | ForEach-Object { $_ -replace '^\S+ ' })
-    $G.NamedRefs[$key] = if ($there -ccontains "refs/heads/$Ref") { 'branch' } elseif ($there -ccontains "refs/tags/$Ref") { 'tag' } else { '' }
+    $G.NamedRefs[$key] = if ($there -ccontains "refs/heads/$Ref") { 'branch' } elseif ($there -ccontains "refs/tags/$Ref") { 'tag' } else { 'neither' }
     $G.NamedRefs[$key]
 }
 function Get-About([switch]$Known) {   # sets id, repo, its present name, Created, and on GitHub Forked; -Known: what was asked before will do
@@ -1128,25 +1129,35 @@ function Get-Record($Folder, $Key) {
 
 # Has the person pinned the skill in hand to a version, in the program that installed it into one of these folders? gh skill writes that into the head
 # (--pin). npx skills writes down what stood behind the # of an address, but the branch in the address of a page too, and a branch is no pin.
-# Pin and, if nobody can tell which of the two it is, Unsure; $null: it was not pinned
-function Get-Pin($Folders) {
-    $pin = $null
-    foreach ($d in $Folders) {
-        $is = 'tag'
-        if (Get-Record $d 'github-repo') { $ref = Get-Record $d 'github-pinned' }
-        elseif ((Test-Path -LiteralPath "$d\.git") -or -not (Test-File "$d\SKILL.md")) { continue }
-        else {
-            $ref = Get-InstallerSays 'ref'; if (-not $ref) { continue }
+# Of: only what is written down of one of these repositories counts: npx goes by the name of the skill, and its record may be of another copy, which lay there
+# before. Pin; Unsure, if it is neither a branch nor a tag; Unheard, why the host did not say which. $null: it was not pinned
+function Get-Pin($Folders, $Of) {
+    $pin = $null; $keep = $X.Clone(); $said = $G.Code, $G.Limit, $G.Cannot
+    try {
+        foreach ($d in $Folders) {
+            $byGh = [bool](Get-Record $d 'github-repo')
+            $ref = if ($byGh) { Get-Record $d 'github-pinned' }
+                elseif (-not (Test-Path -LiteralPath "$d\.git") -and (Test-File "$d\SKILL.md")) { Get-InstallerSays 'ref' }
             # what is from none of the three hosts cannot be updated anyway
-            $was = $X.Clone(); $is = if (Get-Recorded $d) { Get-BranchOrTag $ref } else { 'branch' }
-            foreach ($k in 'host', 'repo', 'path', 'Ref', 'FromGh', 'Elsewhere') { $X[$k] = $was[$k] }
+            if (-not $ref -or -not (Get-Recorded $d) -or ($Of -and "$($X.host)/$($X.repo)" -notin $Of)) { continue }
+            $is = 'tag'
+            if (-not $byGh) {   # a host that is silent is not waited for with each skill
+                $is = if (-not $G.Unheard[$X.host]) { Get-BranchOrTag $ref }
+                if (-not $is -and -not $G.Unheard[$X.host]) { $G.Unheard[$X.host] = Get-WhyNot }
+            }
+            if ($is -eq 'branch') { continue }
+            $pin = @{ Pin = "$ref"; Unsure = $is -eq 'neither'; Unheard = "$(if (-not $is) { $G.Unheard[$X.host] })" }; if ($is -eq 'tag') { break }
         }
-        if (-not $ref -or $is -eq 'branch') { continue }
-        $pin = @{ Pin = "$ref"; Unsure = $is -ne 'tag' }; if (-not $pin.Unsure) { break }
+    } finally {
+        $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] }; $G.Code, $G.Limit, $G.Cannot = $said
     }
     $pin
 }
-function Get-PinTold($Pin) { "it $(if ($Pin.Unsure) { 'may have been' } else { 'was' }) pinned to $(Get-Shown $Pin.Pin) when it was installed" }
+function Get-PinTold($Pin) {
+    $to = Get-Shown $Pin.Pin
+    if ($Pin.Unheard) { "whether it was pinned to $to when it was installed could not be found out: $($Pin.Unheard)" }
+    else { "it $(if ($Pin.Unsure) { 'may have been' } else { 'was' }) pinned to $to when it was installed" }
+}
 
 # ---- The search ----
 # where skills mostly are
@@ -3797,7 +3808,9 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
             Stop-NoneThere
         }
         # of one that has been updated so far nobody has to be told that
-        $G.Pin = if (-not $G.DaysBefore) { Get-Pin @($X.dir | Where-Object { $_.Was -in $Holds } | ForEach-Object { $_.Path }) }
+        $G.Pin = if (-not $G.DaysBefore) {
+            Get-Pin @($X.dir | Where-Object { $_.Was -in $Holds } | ForEach-Object { $_.Path }) -Of "$($to.host)/$($to.repo)", "$($X.host)/$($X.repo)"
+        }
         if ($X.waiting -and ($G.Fresh -or $X.waiting -eq $had -or (Test-Due))) { $X.seen = 0 }   # had: it was installed before, from another folder
         # All that the network is needed for comes before anything is written down: so far a Ctrl+C changes nothing.
         Show-Busy "$($X.Skill): downloading the latest version"
@@ -5121,9 +5134,10 @@ function Enable-All {
     foreach ($s in $skills) {
         if (-not (Test-Name $s)) { Write-Out "$($s): left out, its name has characters that are not allowed."; continue }
         if ((Test-Enabled $s) -and (Test-AsItWas $s)) { Write-Answer -Many; continue }
-        Start-Skill $s
+        Start-Skill $s; Show-Busy "$($s): looking at what is there"
         if (-not (Test-Enabled $s) -and ($pin = Get-Pin @(Get-Copies $s -Straight))) {
-            Write-Out "$($s): left out, $(Get-PinTold $pin). To enable its updates all the same: $(Get-HowAgain enable $s)"; continue
+            Write-Out "$($s): left out, $(Get-PinTold $pin).$(if ($pin.Unheard) { ' Try again later.' }) To enable its updates all the same: $(Get-HowAgain enable $s)"
+            continue
         }
         $a = Start-OneOf $s
         if ($a -eq 'yes') { Enable-OneOfAll } elseif ($a -eq 'limit') { $stopped = "$($s): $(Get-WhyNot). The same command will go on from here."; break }
@@ -5747,7 +5761,7 @@ function Get-LeftOut($Mine, $Picked) {   # what is to be said of those that were
     @(if ($out.Count -eq 1) { "Left out: $out, a link to where somebody develops it." }
         elseif ($out) { "Left out: $($out -join ', '), links to where somebody develops them." }
         if ($pinned) {
-            "Left out: $(@($pinned | ForEach-Object { "$_ ($($G.LeftPinned[$_]))" }) -join ', '). To enable the updates of a pinned one all the same, choose it by its number."
+            "Left out: $(@($pinned | ForEach-Object { "$_ ($($G.LeftPinned[$_]))" }) -join ', '). To enable the updates of a pinned one all the same, choose it by its number among all skills."
         }) -join ' '
 }
 function Edit-Many {   # what to do with the skills of $G.Picked, which are more than one. $false: back
@@ -5782,7 +5796,7 @@ function Start-Talk {
     $first = -not @(Get-Enabled); $all = $false
     while ($true) {
         $G.BlankFirst = $true; Show-Busy 'Looking for installed skills'; New-Skill ''; $G.LeftOut = ''; $G.Days = $null
-        $G.Patient = $false; $G.AllMeant = $false; $G.Found = @{}; $G.Asked = @{}; $G.Unlike = @{}; $G.LeftPinned = [ordered]@{}
+        $G.Patient = $false; $G.AllMeant = $false; $G.Found = @{}; $G.Asked = @{}; $G.Unlike = @{}; $G.LeftPinned = [ordered]@{}; $G.Unheard = @{}
         Find-WhereTheyLie; $on = @(Get-Enabled); $G.Picked = @(); $G.GoesTo = @()
         $mine = [string[]]@($G.Lie.Keys | Where-Object { @($G.Lie[$_] | Where-Object { $_.Word -ne 'comes' }) })
         [Array]::Sort($mine, [StringComparer]::OrdinalIgnoreCase); $G.Mine = $mine

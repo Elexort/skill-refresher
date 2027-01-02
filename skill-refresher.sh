@@ -650,13 +650,11 @@ other_format() {   # other_format HOST/REPOSITORY: does it keep its files under 
             grep -aq 'object-format=sha256' "$T/format" && echo "$1" >> "$T/sha256"
     }
 }
-refs() {   # sets commit, the latest one, branch, the main one, and host_now; not limited. 1: there is no such repository, 2: no answer
-    # The question stands in curl's command and not in a file: for guards of a computer "--data-binary @FILE" is a file that is being sent away. It
-    # must not begin with @, nor end with the end of a line, for $( ) drops that.
-    asks_git=$(printf '0014command=ls-refs\n00010009peel\n000csymrefs\n0014ref-prefix HEAD\n0000')
-    web "$T/refs" "$host/$repo.git/git-upload-pack" -H 'Git-Protocol: version=2' \
-        -H 'Content-Type: application/x-git-upload-pack-request' --data-binary "$asks_git"
-    host_now=$(seconds_of "$(header date)")
+# ask_git QUESTION FILE: of the repository in hand, which is not limited. 1: there is no such repository, 2: no answer
+# The question stands in curl's command and not in a file: for guards of a computer "--data-binary @FILE" is a file that is being sent away. It
+# must not begin with @, nor end with the end of a line, for $( ) drops that.
+ask_git() {
+    web "$2" "$host/$repo.git/git-upload-pack" -H 'Git-Protocol: version=2' -H 'Content-Type: application/x-git-upload-pack-request' --data-binary "$1"
     case $code in
         200) ;;
         401|404) ! no_repository "$host/$repo" || return 1; code=429 limit=0; return 2 ;;
@@ -664,20 +662,24 @@ refs() {   # sets commit, the latest one, branch, the main one, and host_now; no
         001) ! other_format "$host/$repo" || cannot="$(label) $OTHER_FORMAT"; return 2 ;;
         *) return 2 ;;
     esac
+}
+refs() {   # sets commit, the latest one, branch, the main one, and host_now. 1: there is no such repository, 2: no answer
+    ask_git "$(printf '0014command=ls-refs\n00010009peel\n000csymrefs\n0014ref-prefix HEAD\n0000')" "$T/refs"; git_said=$?
+    host_now=$(seconds_of "$(header date)")
+    [ $git_said = 0 ] || return $git_said
     commit=$(sed -n 's/^....\([0-9a-f]\{40\}\) HEAD.*/\1/p' "$T/refs" | tr -d '\0')
     branch=$(sed -n 's/.* HEAD symref-target:refs\/heads\/\([^ ]*\).*/\1/p' "$T/refs")
     [ -n "$commit" ] && [ -n "$host_now" ] || return 2
 }
-# branch_or_tag NAME: what has this name in the repository in hand? git itself is asked, which is not limited, and once in a start. 0: a branch, be there
-# a tag too, 1: only a tag, 2: neither, or no answer
+# branch_or_tag NAME: what has this name in the repository in hand? Asked once in a start. 0: a branch, be there a tag too, 1: only a tag, 2: no answer,
+# 3: neither
 branch_or_tag() {
     told_of_ref=$T/ref.$(echo "$host/$repo $1" | $SHA1 | cut -c1-40)
     [ ! -s "$told_of_ref" ] || return "$(cat "$told_of_ref")"
-    asks_git=$(printf '0014command=ls-refs\n0001'
-        for k in heads tags; do k="ref-prefix refs/$k/$1"; printf '%04x%s\n' $(($(printf %s "$k" | wc -c) + 5)) "$k"; done; printf 0000)
-    web "$T/named_ref" "$host/$repo.git/git-upload-pack" -H 'Git-Protocol: version=2' \
-        -H 'Content-Type: application/x-git-upload-pack-request' --data-binary "$asks_git" || return 2
-    N=$1 awk '{ sub(/^[^ ]* /, ""); has[$0] } END { n = ENVIRON["N"]; print (("refs/heads/" n) in has) ? 0 : (("refs/tags/" n) in has) ? 1 : 2 }' \
+    ask_git "$(printf '0014command=ls-refs\n0001'
+        for k in heads tags; do k="ref-prefix refs/$k/$1"; printf '%04x%s\n' $(($(printf %s "$k" | wc -c) + 5)) "$k"; done; printf 0000)" "$T/named_ref"
+    case $? in 1) return 3 ;; 2) return 2 ;; esac
+    N=$1 awk '{ sub(/^[^ ]* /, ""); has[$0] } END { n = ENVIRON["N"]; print (("refs/heads/" n) in has) ? 0 : (("refs/tags/" n) in has) ? 1 : 3 }' \
         "$T/named_ref" > "$told_of_ref"
     return "$(cat "$told_of_ref")"
 }
@@ -1035,25 +1037,37 @@ installer_says() {   # installer_says KEY: what npx skills has written down of t
     json "@ $1" 2>/dev/null < "$HOME/.agents/.skill-lock.json" | awk -F'\t' -v n="$skill" '$1 == n && !found++ { print $2 }'
 }
 record() { sed -n "2,/^---/s/^ *$2: *//p" "$1/SKILL.md" 2>/dev/null | tr -d "\r\"'" | first_line; }
-# pinned FILE: has the person pinned the skill in hand to a version, in the program that installed it into one of these folders? gh skill writes that into
-# the head (--pin). npx skills writes down what stood behind the # of an address, but the branch in the address of a page too, and a branch is no pin.
-# Sets pin, and unsure if nobody can tell which of the two it is
+# pinned FILE [HOST/REPOSITORY…]: has the person pinned the skill in hand to a version, in the program that installed it into one of these folders? gh skill
+# writes that into the head (--pin). npx skills writes down what stood behind the # of an address, but the branch in the address of a page too, and a branch
+# is no pin. With repositories only what is written down of one of these counts: npx goes by the name of the skill, and its record may be of another copy, which
+# lay there before. Sets pin; unsure, if it is neither a branch nor a tag; silence, why the host did not say which
 pinned() {
-    pin= unsure=
+    pin= unsure= silence=; pinned_in=$1; shift
     while IFS= read -r d <&8; do
-        if [ -n "$(record "$d" github-repo)" ]; then named_ref=$(record "$d" github-pinned) ref_is=1
+        by_npx=
+        if [ -n "$(record "$d" github-repo)" ]; then named_ref=$(record "$d" github-pinned)
         elif [ -e "$d/.git" ] || [ ! -f "$d/SKILL.md" ]; then continue
-        else
-            named_ref=$(installer_says ref); [ -n "$named_ref" ] || continue
-            (recorded "$d" || exit 0; branch_or_tag "$named_ref"); ref_is=$?   # what is from none of the three hosts cannot be updated anyway
-        fi
-        [ -n "$named_ref" ] && [ $ref_is != 0 ] || continue
-        pin=$named_ref unsure=; [ $ref_is = 1 ] || unsure=1
-        [ -n "$unsure" ] || break
-    done 8< "$1"
+        else named_ref=$(installer_says ref) by_npx=1; fi
+        [ -n "$named_ref" ] || continue
+        (   # the source in hand stays as it is
+            recorded "$d" || exit 0   # what is from none of the three hosts cannot be updated anyway
+            [ $# = 0 ] || printf '%s\n' "$@" | any_line -ixF "$host/$repo" || exit 0
+            [ -n "$by_npx" ] || exit 1
+            if [ -s "$T/unheard.$host" ]; then ref_is=2   # it is not waited for with each skill
+            else branch_or_tag "$named_ref"; ref_is=$?; [ $ref_is != 2 ] || why_not > "$T/unheard.$host"; fi
+            [ $ref_is != 2 ] || cp "$T/unheard.$host" "$T/unheard"
+            exit $ref_is
+        ); ref_is=$?
+        [ $ref_is != 0 ] || continue
+        pin=$named_ref unsure= silence=
+        case $ref_is in 1) break ;; 2) silence=$(cat "$T/unheard") ;; *) unsure=1 ;; esac
+    done 8< "$pinned_in"
     [ -n "$pin" ]
 }
-pin_told() { echo "it $([ -n "$unsure" ] && echo "may have been" || echo was) pinned to $(shown "$pin") when it was installed"; }
+pin_told() {
+    if [ -n "$silence" ]; then echo "whether it was pinned to $(shown "$pin") when it was installed could not be found out: $silence"
+    else echo "it $([ -n "$unsure" ] && echo "may have been" || echo was) pinned to $(shown "$pin") when it was installed"; fi
+}
 
 # ---- The search. A row: "later installs stars born fork link host repo folder": later, 1 if it is asked only when nobody
 # of the first is proved; born, the birthday in seconds, 0 if not known; link, 1 if SKILL.md itself links to it. ----
@@ -3546,7 +3560,8 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
         none_from_there
     fi
     those "$HOLDS" "$T/dir" | folders_of > "$T/held_now"
-    [ -z "$days_before" ] || : > "$T/held_now"; pinned "$T/held_now"   # of one that has been updated so far nobody has to be told that
+    [ -z "$days_before" ] || : > "$T/held_now"   # of one that has been updated so far nobody has to be told that
+    pinned "$T/held_now" "$new_host/$new_repo" "$host/$repo"
     # installed: it was installed before, from another folder
     if [ -n "$waiting" ] && { [ -n "$fresh" ] || [ "$waiting" = "$installed" ] || due; }; then seen=0; fi
     # All that the network is needed for comes before anything is written down: so far a Ctrl+C changes nothing.
@@ -4931,9 +4946,10 @@ enable_all() {
     while read -r skill <&4; do
         named "$skill" || { say "$skill: left out, its name has characters that are not allowed."; continue; }
         if is_enabled "$skill" && as_it_was "$skill"; then tell_it "    "; continue; fi
+        busy "$skill: looking at what is there"
         copies_of "$skill" own > "$T/own_copies"
         if ! is_enabled "$skill" && pinned "$T/own_copies"; then
-            say "$skill: left out, $(pin_told). To enable its updates all the same: $(how_again enable "$skill")"; continue
+            say "$skill: left out, $(pin_told).${silence:+ Try again later.} To enable its updates all the same: $(how_again enable "$skill")"; continue
         fi
         one_of_many "$skill"; result=$?
         case $result in 0) enable_for_all; continue ;; 3) continue ;; 4) stopped="$skill: $(why_not). The same command will go on from here."; break ;; esac
@@ -5516,7 +5532,7 @@ name_left() {   # sets left_out, what is to be said of those that were not chose
         left_out="Left out: $(listed_in "$T/part"), $(several "$T/part" && echo links || echo a link) to where somebody develops $(several "$T/part" && echo them || echo it)."
     awk -F'\t' 'FILENAME == ARGV[1] { chosen[$0]; next } !($1 in chosen) { printf "%s%s (%s)", any++ ? ", " : "", $1, $2 }' \
         "$T/picked" "$T/left_pinned" > "$T/part"
-    [ ! -s "$T/part" ] || left_out="$left_out${left_out:+ }Left out: $(cat "$T/part"). To enable the updates of a pinned one all the same, choose it by its number."
+    [ ! -s "$T/part" ] || left_out="$left_out${left_out:+ }Left out: $(cat "$T/part"). To enable the updates of a pinned one all the same, choose it by its number among all skills."
 }
 several_picked() {   # what to do with the skills of $T/picked, which are more than one. 1: back
     skill=; : > "$T/on"; while read -r n; do ! is_enabled "$n" || echo "$n" >> "$T/on"; done < "$T/picked"
@@ -5552,7 +5568,7 @@ talk() {
     first_time=1 all_shown=; [ -z "$(enabled_ones)" ] || first_time=
     while :; do
         blank_first=1; busy "Looking for installed skills"; skill= left_out= want_days= patient= all_meant=
-        rm -rf "${T:?}"/found.* "${T:?}"/asked.* "${T:?}"/way.*; for k in picked left left_pinned wanted; do : > "$T/$k"; done
+        rm -rf "${T:?}"/found.* "${T:?}"/asked.* "${T:?}"/way.* "${T:?}"/unheard.*; for k in picked left left_pinned wanted; do : > "$T/$k"; done
         where_they_lie; awk -F'\t' '$2 != "." && $3 != "comes" { print $1 }' "$T/lie" | sort -fu > "$T/mine"; count=$(wc -l < "$T/mine" | tr -d ' ')
         [ "$count" -gt 0 ] || { say "No skills were found in the folders of known programs. $ONLY_HOME Install a skill first, then start this again."; return 0; }
         if [ "$count" -gt 20 ] && [ -z "$all_shown" ]; then

@@ -4125,7 +4125,7 @@ def the_dialogue_without_a_certain_source():
     world.repo('maker/skills', under('skills/demo', mine), age=200).push({'skills/demo/SKILL.md': None, 'README.md': 'x'}, ago=50)
     world.catalogue.append(('demo', 'maker/skills', 70))
     picks(h, None, 'one had it and has removed it, another is only similar: both are said', 'GitHub: maker/skills had it, but has no such skill now. These are only similar: ', 'https://github.com/copy/cat/tree/HEAD/skills/demo')
-    for row, name in ('1', 'copy/cat'), ('2', 'maker/skills'):
+    for row in '1', '2':   # which of the two stands first is told by their birthdays, a second apart or the same
         h = Home()
         once_had('maker/skills', mine)
         once_had('copy/cat', mine)
@@ -4136,8 +4136,9 @@ def the_dialogue_without_a_certain_source():
               and all(re.search(rf'(?m)^    70 installs, 5 stars, since \d{{4}}-\w{{3}}: https://github\.com/{n}/tree/HEAD/skills/demo$', h.out) for n in ('copy/cat', 'maker/skills')), h.out)
         out = h.talk('1', row, '1', '0')
         check('in the same words', only in out, out)
+        name = re.search(rf'(?m)^ *{row}\) GitHub: (\S+)', out.partition('Where to update demo from?')[2])[1]
         check(f'of two that are only similar number {row} is chosen: it is asked for its own text, and the next question comes',
-              f'{row}) GitHub: {name}' in out and 'did not answer' not in out and 'Where to install demo' in out and h.state() and h.state()['repo'] == name, out)
+              'did not answer' not in out and 'Where to install demo' in out and h.state() and h.state()['repo'] == name, out)
 
     # Written down is one that never had this text, and there are two different copies.
     h = Home()
@@ -8522,10 +8523,14 @@ def the_choice_and_a_pinned_version():
         """by-gh, by-npx: to a version; no-tag: to what nobody knows any more; on-main: the address named the main branch; plain: nothing is written down"""
         world.fresh()
         h, locks = Home(), {}
+        h.ids = {}
         for n in 'by-gh', 'by-npx', 'no-tag', 'on-main', 'plain':
             r = world.repo(f'maker/{n}', under(f'skills/{n}', of(n, OLD)), age=90)
             hosts.git(r.dir, 'tag', 'v1.0.0', r.head)
             tree = hosts.git(r.dir, 'rev-parse', f'HEAD:skills/{n}').decode().strip()
+            h.ids[n] = r.id
+            if n == 'on-main':
+                hosts.git(r.dir, 'tag', 'main', r.head)   # a tag of the same name makes no pin of a branch
             r.push(under(f'skills/{n}', of(n, NEW)), ago=20)
             world.catalogue.append((n, f'maker/{n}', 300))
             files = of(n, OLD)
@@ -8543,7 +8548,7 @@ def the_choice_and_a_pinned_version():
         return all(not h.state(n) and h.path(AGENTS, n, 'SKILL.md').read_bytes() == h.before[n] for n in names)
 
     def lifted(h, *names):
-        return all(h.state(n) and h.has(AGENTS, of(n, NEW), n) for n in names)
+        return all(h.state(n) and h.state(n)['id'] == str(h.ids[n]) and h.has(AGENTS, of(n, NEW), n) for n in names)
     h = pinned_ones(); out = h.do('enable', '--all')
     for n, why in ('by-gh', f'was {WAS}'), ('by-npx', f'was {WAS}'), ('no-tag', MAY):
         check(f'enable --all leaves {n} out, and says why and what enables it', f'\n{n}: left out, it {why}. To enable its updates all the same: ' in f'\n{out}'
@@ -8557,9 +8562,21 @@ def the_choice_and_a_pinned_version():
         check(f'enable {n} enables it, and says that it was pinned', h.code == 0 and lifted(h, n) and f' from GitHub: maker/{n}. {why}{NOW_ON} ' in out, out)
         out = h.do('enable', n)
         check('and says it once', 'pinned' not in out and 'Nothing was changed' in out, out)
-    h = pinned_ones(); world.instead = lambda a: 'silent' if 'by-npx.git' in a else None
+    h = pinned_ones(); world.instead = lambda a: 'silent' if a.endswith('.git/git-upload-pack') else None
     out = h.do('enable', '--all'); world.instead = None
-    check('no answer is not a no: it may have been pinned', untouched(h, 'by-npx') and 'by-npx: left out, it may have been pinned to v1.0.0 when it was installed.' in out, out)
+    silence = lambda ref: f'whether it was pinned to {ref} when it was installed could not be found out: GitHub did not answer, or there is no network'
+    asked = [a for a in world.asked if 'by-npx.git' in a or 'no-tag.git' in a or 'on-main.git' in a]
+    check('no answer is not a no: nothing is enabled that may have been pinned, and the host\'s silence is the reason that is given', untouched(h, 'by-npx', 'no-tag') and not h.state('on-main')
+          and all(f'{n}: left out, {silence(ref)}. Try again later. To enable its updates all the same: ' in out for n, ref in (('by-npx', 'v1.0.0'), ('no-tag', 'gone'), ('on-main', 'main'))), out)
+    check('the host that is silent is not waited for with each of them', 0 < len(asked) <= 2, asked)
+    h = pinned_ones(); world.repo('maker/other', under('skills/by-npx', {'SKILL.md': md('by-npx', 'of another one')}), age=90); world.catalogue.append(('by-npx', 'maker/other', 900))
+    h.put(AGENTS, {'SKILL.md': md('by-npx', 'of another one')}, 'by-npx')
+    out = h.do('enable', 'https://github.com/maker/other/tree/main/skills/by-npx')
+    check('what was written down of another repository\'s copy is not said of this one', h.code == 0 and 'now, from GitHub: maker/other. ' in out and 'pinned' not in out, out)
+    h = pinned_ones(); h.put(CLAUDE, of('plain', OLD), 'plain')
+    h.path(CLAUDE, 'plain', 'SKILL.md').write_bytes(h.before['by-gh'].replace(b'by-gh', b'plain'))
+    out = h.do('enable', '--all', '--safe-days', '5')
+    check('one pinned copy is enough, and the command that is given has what was asked for', not h.state('plain') and re.search(rf'plain: left out, it was {WAS}\. [^\n]* enable plain --safe-days 5', out), out)
     h = pinned_ones(); world.repo('maker/fresh', {'SKILL.md': md('by-npx', 'another')}, age=90)
     for n in 'by-npx', 'no-tag':
         wipe(h.path(AGENTS, n))
@@ -8567,7 +8584,7 @@ def the_choice_and_a_pinned_version():
     check('of one that is no longer there nothing is said: what was written down of it says nothing of the new one', h.code == 0 and lifted(h, 'by-npx') and 'pinned' not in out, out)
 
     h = pinned_ones(); out = h.talk(row('Choose all'), '2')
-    said = f'\nLeft out: by-gh (it was {WAS}), by-npx (it was {WAS}), no-tag (it {MAY}). To enable the updates of a pinned one all the same, choose it by its number.\n'
+    said = f'\nLeft out: by-gh (it was {WAS}), by-npx (it was {WAS}), no-tag (it {MAY}). To enable the updates of a pinned one all the same, choose it by its number among all skills.\n'
     check('"Choose all" leaves them out, and says why and what enables them', said in out and '\nEnabling automatic updates: on-main, plain.\n' in out
           and untouched(h, 'by-gh', 'by-npx', 'no-tag') and lifted(h, 'on-main', 'plain'), out)
     out = h.talk(row('by-gh'), '2')
