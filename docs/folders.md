@@ -103,7 +103,7 @@ is no sign of another version, and with a wrong base an edit of the person's wou
 - Nobody can tell whether the one who put an older version back wanted it so. A person who wants to stay with a version disables the updates.
 - `status` and the answers name what is not as in the installed version, without asking anybody (`unlike`): what is missing, what the host has called an
   edit, what is of a later version, and what the next check will see to. Of a clone git itself is asked (`diff` against the version, or against HEAD where that is
-  ahead): a file may lie there in another form than in the list, by Git LFS for example.
+  ahead): a file may lie there in another form than in the list, by Git LFS for example. Only where git is missing the list has to do.
 
 ## What is moved away
 
