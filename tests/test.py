@@ -1736,6 +1736,23 @@ def an_edited_copy_of_an_old_version():
         h.do('install', url, 'universal')
         check('the next install still knows an edited copy, and its login stays', h.has(AGENTS, {**VERSION_3, '.env': 'key'}), (h.out, h.moved()))
 
+        # The same when the source changes: no copy of the former one passes for an edited one of the new.
+        h, (r, url) = Home(), published()
+        h.do('install', url, 'universal')
+        was = all_in(h.path(AGENTS, 'demo'))
+        world.repo('other/demo', {'SKILL.md': md('demo', 'quite', 'another', 'one'), 'theirs.txt': 'theirs'}, age=50)
+        there = h.put(CLAUDE, FOREIGN)
+        there.chmod(0o555)
+        user = subprocess.Popen([sys.executable, '-c', 'input()'], cwd=there, stdin=subprocess.PIPE) if WINDOWS else None
+        time.sleep(.5 if WINDOWS else 0)
+        h.do('install', 'https://github.com/other/demo', 'claude-code')
+        user and user.communicate(b'\n')
+        there.chmod(0o755)
+        check('another source comes, and its place is in use: the copy of the former one stays', all_in(h.path(AGENTS, 'demo')) == was and h.has(CLAUDE, FOREIGN), h.out)
+        h.do('install', 'https://github.com/other/demo', 'universal')
+        check('the next install moves that away as another skill, and says so', h.has(AGENTS, {'theirs.txt': 'theirs'}) and h.moved(AGENTS) == {k: v.decode() for k, v in was.items() if isinstance(v, bytes)}
+              and re.search('Replaced in Universal: [^\n]*Now in ', h.out), (h.out, h.moved()))
+
     # The host does not say what there was.
     h, (r, url) = Home(), published()
     h.put(AGENTS, EDITED_1)

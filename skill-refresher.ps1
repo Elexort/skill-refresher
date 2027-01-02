@@ -3672,7 +3672,8 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
             Invoke-Patiently { [IO.File]::Delete("$folder\state") }; Unregister-Task $X.Skill; throw "the scheduler refused the task. Automatic updates of $($X.Skill) were not enabled." }
         if ($until) {   # an edited copy is known by this text; by that of the former source its copies would pass for edited ones of this one
             $copy = @($X.dir | Where-Object { $_.Was -in $Holds -and -not "$($_.With)".StartsWith('~') })[0]
-            if ($copy) { try { [IO.File]::Copy("$($copy.Path)\SKILL.md", "$folder\SKILL.md", $true) } catch { } }
+            # none has it yet: Test-Targets asks the host then
+            try { if ($copy) { [IO.File]::Copy("$($copy.Path)\SKILL.md", "$folder\SKILL.md", $true) } else { [IO.File]::Delete("$folder\SKILL.md") } } catch { }
         }
         Set-InPlace
         $G.Finished = Test-WasDone $X.Skill; Set-AllTold $X.Skill   # that was broken off before

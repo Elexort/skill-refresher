@@ -3424,7 +3424,7 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
     }
     if [ -n "$until_now" ]; then   # an edited copy is known by this text; by that of the former source its copies would pass for edited ones of this one
         d=$(those "$HOLDS" "$T/dir" | grep -v '^[a-z]* ~' | folders_of | first_line)
-        [ -z "$d" ] || cp "$d/SKILL.md" "$S/SKILL.md" 2>/dev/null
+        if [ -n "$d" ]; then cp "$d/SKILL.md" "$S/SKILL.md" 2>/dev/null; else rm -f "$S/SKILL.md"; fi   # none has it yet: texts_of_it asks the host then
     fi
     in_place
     finished=; ! was_done "$skill" || finished=1   # that was broken off before
