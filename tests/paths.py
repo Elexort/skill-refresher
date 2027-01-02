@@ -1618,7 +1618,7 @@ def main():
             print(('odd   ' if r['odd'] else 'ok    ') + r['chain'] + (f' ({r["changes"]} places)' if 'changes' in r else '') + ''.join('\n      ' + o for o in r['odd']) + (f'\n      (always answered: {r["never"]})' if r.get('never') else ''))
         print(f'chains: {len(rows)} of {len(chains)}, odd: {sum(bool(r["odd"]) for r in rows)}, {time.time() - began:.0f} s')
     test.clean()
-    if len(rows) < len(chains):   # a part of them broke off: what it said stands above
+    if not part and any(r['odd'] for r in rows):
         sys.exit(1)
 
 
@@ -1629,8 +1629,7 @@ def run_all(chains, n, lines):
             f.write_text(json.dumps(chains[i::n * 8]), encoding='utf-8')
             r = subprocess.run([sys.executable, '-X', 'utf8', __file__, '--part', str(f), '--out', str(f) + '.out', *(['--lines'] if lines else [])], capture_output=True)
             if r.returncode or not os.path.exists(str(f) + '.out'):
-                print(r.stdout.decode(errors='replace')[-2000:], r.stderr.decode(errors='replace')[-2000:])
-                return []
+                return [not_run(c, (r.stdout + r.stderr).decode(errors='replace')[-900:]) for c in chains[i::n * 8]]
             return json.load(open(str(f) + '.out', encoding='utf-8'))
         with concurrent.futures.ThreadPoolExecutor(n) as pool:
             rows = [r for p in pool.map(work, range(n * 8)) for r in p]
@@ -1643,7 +1642,18 @@ def run_all(chains, n, lines):
         if lines:
             measured()
             Place.lines = WORK / 'lines'
-        return [make(c).run() for c in chains]
+        return [one(c) for c in chains]
+
+
+def one(chain):
+    try:
+        return make(chain).run()
+    except Exception:   # it could not even be laid out: the others of this process go on
+        return not_run(chain, traceback.format_exc()[-900:])
+
+
+def not_run(chain, why):
+    return dict(chain=chain, rested=[], ended=0, seen=[], odd=['could not be run: ' + why], leftover=None, rest=[], changes=0, last='', asked=[], unanswered=[])
 
 
 def named(group, all_, folders):

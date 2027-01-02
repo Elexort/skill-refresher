@@ -52,14 +52,16 @@ if [ -z "$mine" ]; then
             if [ -s "$at" ]; then kill -9 $p; f=$top/$(cat "$at"); /bin/mkdir -p "$(dirname "$f")"; cat "$SR_KILL/half" > "$f"; fi
             REAL -C "$d" config --remove-section filter.stop; /bin/rm -f "$g/info/attributes" "$g/index.lock"; kill -9 0
         fi ;; esac
-    # What goes to another disk is copied and then deleted: it can be broken off in the middle of either.
+    # What goes to another disk is copied and then deleted: it can be broken off in the middle of either, with these files there or with those.
     if [ -n "$SR_FAR" ] && case "NAME $1" in "cp -RPp") : ;; "rm -rf") [ -d "$2" ] ;; *) false ;; esac; then
-        echo "NAME, broken off in the middle: $*" >> "$SR_KILL/done"; n=$(wc -l < "$SR_KILL/done")
-        if [ $((n)) = "$SR_AT" ]; then
+        for end in head tail; do
+            [ -d "$2" ] || [ $end = head ] || continue
+            echo "NAME, broken off in the middle ($end): $*" >> "$SR_KILL/done"; n=$(wc -l < "$SR_KILL/done")
+            [ $((n)) = "$SR_AT" ] || continue
             if [ NAME = cp ] && [ ! -d "$2" ]; then head -c 3 "$2" > "$to"; kill -9 0; fi
             if [ NAME = cp ]; then /bin/cp -RPp "$2" "$to"; half=$to; else half=$2; fi
-            find "$half" -type f | head -n 2 | while read -r x; do /bin/rm -f "$x"; done; kill -9 0
-        fi
+            find "$half" -type f | LC_ALL=C sort | $end -n 2 | while read -r x; do /bin/rm -f "$x"; done; kill -9 0
+        done
     fi
 fi
 exec REAL "$@"
@@ -1012,7 +1014,8 @@ class Folders(Case):
         return self.git('for-each-ref', '--format=%(objectname)', where=p, ok=False)[1].split() + self.git('rev-parse', 'HEAD', where=p, ok=False)[1].split() if (p / '.git').exists() else []
 
     def program(self, *args, daily=None, name=None, about='demo', ask=True):
-        before = self.snapshot()
+        before, text = self.snapshot(), self.h.root / 'demo/SKILL.md'
+        self.text_kept = text.read_bytes().replace(b'\r\n', b'\n') if text.is_file() else b''
         world.asked.clear()
         self.started = world.now()
         self.changed_there = {p for p, d in self.slots.items() if (d / '.git').is_dir() and self.git('diff', '--quiet', 'HEAD', where=d, ok=False)[0] == 1}
@@ -1382,6 +1385,10 @@ class Folders(Case):
                 self.note(f'{name}: the clone with a commit that the person has put into {place} is changed')
             if self.after_break and ta[1] is None and a[0] != 'nothing' and a[-1] != self.whole_before[place][-1] and not self.unfinished(status, said):
                 self.note(f'{name}: {place} is left half done, and nobody says so')
+            was = self.whole_before[place] if self.after_break and self.at_kill.get(place, ' ')[0] == 'nothing' else ' '
+            files = {k: v for k, v in a[-1].items() if not k.endswith('/')} if was[0] in ('folder', 'git') else {}
+            if files and (a[0] != was[0] or len(files) < len([k for k in was[-1] if not k.endswith('/')])) and all(was[-1].get(k) == v for k, v in files.items()):   # said or not
+                self.note(f'{name}: only a part of what was in {place} has come back: {sorted(files)[:8]}')
             if self.after_break and a[0] == 'nothing' and self.whole_before[place][0] not in ('nothing', 'link') and place != 'codex' and not self.unfinished(status, said):
                 self.note(f'{name}: {place} is empty since the break, and ours has not come')
             if self.after_break and (place not in self.at_kill or self.target_of(args, was_on) != self.broken_target):
@@ -1447,10 +1454,11 @@ class Folders(Case):
         return any(p != place and p != 'second' and all(v[-1].get(k) == x for k, x in first.items()) for p, v in (self.whole_before if self.after_break else self.row_before).items() if v[0] in ('folder', 'git'))   # a link is only on the way to a copy, and may give way itself
 
     def either_way(self, place, b):
-        """An old copy that the person has edited may go as a whole as well as file by file, if the same old version is in another program only through a link"""
+        """An old copy that the person has edited may go as a whole as well as file by file, if the same old version is in another program only through a link, or
+        if its text is the one that the program has kept: a clone that was brought up since, or a start that was killed at its very end, leaves it so"""
         text = b[-1].get('SKILL.md', b'') if b[0] == 'folder' else b''
         first = data(self.versions['ours'][0][0]['SKILL.md'])
-        return b'a line of mine' in text and first in text and any(v[0] == 'link' and v[-1].get('SKILL.md') == first for p, v in (self.whole_before if self.after_break else self.row_before).items() if p not in (place, 'second'))
+        return b'a line of mine' in text and first in text and (self.text_kept == first or any(v[0] == 'link' and v[-1].get('SKILL.md') == first for p, v in (self.whole_before if self.after_break else self.row_before).items() if p not in (place, 'second')))
 
     def hardly_ours(self, place, b):
         """An old version that the person has edited, with hardly anything in common with the ones to be installed: it counts as another skill"""
@@ -1725,10 +1733,10 @@ class Folders(Case):
             leads = self.clean(str(here)).replace('\\', '/')
             if a[0] != 'nothing' and not kept and short(place) not in text and leads not in text.replace('\\', '/') and ('SKILL.md' in a[-1] or meant and (a[-1] or a[0] == 'link')):
                 self.unfinished(status, said) or 'disabled in the system' in status or 'a new version waits' in status and any(word == 'add' for word, _ in self.dirs(on)) or self.note(f'{name}: {place} ({self.lies.get(place, "nothing")}) is not updated, and nobody says so')
-            if self.after_break:   # by now it may be a mixture
+            if self.after_break and place in self.at_kill:   # by now it may be a mixture; where the person has been at it since, what was there before the break is theirs to replace
                 b = self.whole_before[place]
             other = self.told(place, b)[1]
-            if name == 'install' and b[0] in ('folder', 'git') and a != b and other != ta[1] and ta[1] and 'SKILL.md' in b[-1] and not (self.after_break and (self.note_in(self.slots[place]) or self.is_kept(place, self.on_before['demo'], other))) and not re.search('(Replaced in|Taken out of|Moved out of the skill\'s folder in) [^|:]*' + called[place], said):
+            if name == 'install' and b[0] in ('folder', 'git') and a != b and other != ta[1] and ta[1] and (other or self.at_home(self.slots[place], b[-1], a[-1])) and 'SKILL.md' in b[-1] and not (self.after_break and (self.note_in(self.slots[place]) or self.is_kept(place, self.on_before['demo'], other))) and not re.search('(Replaced in|Taken out of|Moved out of the skill\'s folder in) [^|:]*' + called[place], said):
                 self.note(f'{name}: what was in {place} has given way, and the answer does not say so')
             if b[0] == 'link' != a[0] and re.search(f'(Replaced in|Taken out of) ([^|:]*, )?{called[place]}(, [^|:]*)?: (?!a link)', said):
                 self.note(f'{name}: what was only a link in {place} is called another skill')
@@ -2390,7 +2398,10 @@ CHAINS = {   # of all that groups() makes, the fewest that reach every line of t
         on, in use, install, set free, day: its clone | other clone new file | old, claude other clone new file
         on, in use, other by address, set free, day: its clone | old, claude other clone new file
         on, no git, install, git is back, day: other clone new file | old, claude other clone new file
-        on, in use, off, set free: other clone new file''',
+        on, in use, off, set free: other clone new file
+        in use, install claude, set free, install: old edited with own, claude other clone lock
+        on by address, install: far behind edited, claude its clone with own
+        on broken at 20, puts other there, days pass, install claude: old, claude nothing''',
 }
 
 
