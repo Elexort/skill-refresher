@@ -3809,7 +3809,7 @@ what_happened() {
     s=
     [ -z "$finished" ] || s="$s What had been broken off is finished."
     ! ended installed || s="$s Installed into: $these."
-    ! ended over || s="$s Replaced in $these: the skill from $until_now."
+    ! ended over || s="$s Replaced in $these: the skill from ${until_now:-another source}."   # a start that was broken off has changed the source
     ! ended brought || s="$s Brought to the latest version${waiting:+ that has waited long enough}: $these."; brought=$these
     ! ended found || s="$s Found there since the last check, and updated from now on: $these."
     ! ended mended || s="$s The author's files were put back where they were missing or changed: $these."

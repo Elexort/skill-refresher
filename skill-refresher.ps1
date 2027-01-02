@@ -4014,7 +4014,7 @@ function Get-WhatHappened([switch]$Many) {
     Set-AllTold $X.Skill; foreach ($k in @($ends.Keys)) { $ends[$k] = @(Get-ProgramsWith $ends[$k]) -join ', ' }
     $s = @(if ($G.Finished) { 'What had been broken off is finished.' }
         if ($ends.installed) { "Installed into: $($ends.installed)." }
-        if ($ends.over) { "Replaced in $($ends.over): the skill from $($X.UntilNow)." }
+        if ($ends.over) { "Replaced in $($ends.over): the skill from $(if ($X.UntilNow) { $X.UntilNow } else { 'another source' })." }
         if ($ends.brought) { "Brought to the latest version$(if ($X.waiting) { ' that has waited long enough' }): $($ends.brought)." }
         if ($ends.found) { "Found there since the last check, and updated from now on: $($ends.found)." }
         if ($ends.mended) { "The author's files were put back where they were missing or changed: $($ends.mended)." }
