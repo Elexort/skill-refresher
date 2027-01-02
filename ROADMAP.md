@@ -24,6 +24,10 @@ to an agent as one line at the end of what `enable` and `install` answer, with t
 0.8.x, when what the critics have found is mended (moved here from 0.9 by the developer on 1 January 2027, so that 0.9 adds nothing new). A skill can be put back to the version before the last update, by a command and by a row in its menu: the version left is not installed again, the next one is (so does snap). `install` with the address of a
 collection lets one choose from it, or takes all.
 
+## silent-share-in-path
+
+0.8.x, small. On Windows a folder in PATH that lies on a computer or a drive which does not answer costs 21 to 24 seconds at the first command of every start, for PowerShell looks through PATH before it loads its own modules. Loading `Microsoft.PowerShell.Management` and `.Utility` by their full path first brought `status` from 22 seconds to 1.3; `enable` stayed at 25, and why is not known (the reviewer of `computer`, 2 January 2027).
+
 ## real-use
 
 Version 0.9. Other projects and people begin to use the program: `read-page` first, which the developer sees to themselves. What comes up is gathered and mended before 1.0. What an author has to know: the program only puts files in place, a skill that needs something done after an update has to say so itself. From here on there are users besides the developer, so the name stays (their word of 31 December 2026).
