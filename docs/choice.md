@@ -9,9 +9,8 @@ copy must never win: it would then replace the user's skill in silence. So whate
 ## Which copy
 
 A skill may lie in several programs, and different ones under one name (`find_sources`). So the way below is gone for every copy that is no
-version of a source found already, each text once: first those that say by themselves where they are from (a clone, a file with gh's lines), then the
-others, both in the order of the folders. For what comes of the first ones holds for all: a repository that one of them calls another one is
-chosen for none (`$T/others_known`).
+version of a source found already, in the order of the folders, each text once. Before that, those that say by themselves where they are from (a
+clone, a file with gh's lines) are asked whether that is so: a repository that one of them calls another one is chosen for none (`$T/others_known`).
 
 - A source that is found is held against all copies (`judge`): what is from there needs no search of its own.
 - What has no source cannot be updated anyway. So if all copies are from one source, or only one of them has any, nobody is asked, and
@@ -21,7 +20,8 @@ chosen for none (`$T/others_known`).
   certain counts as one too, for the same reason.
 - What an installer has written down but never had this text is believed only if no other copy has a source.
 - A SKILL.md without a text of its own (`textless`: empty, blanks, zero bytes, a head in which nothing but the name has a value) tells nothing, for
-  many a repository has had such a one. It is not looked for, is no version of anything, and what is written down of it is said but not believed.
+  many a repository has had such a one. It is not looked for, is no version of anything, and what is written down of it is said but not believed;
+  the address is given only if the repository had the skill then.
   The answer names `install`. Of a clone git knows the text, so there that one counts. A skill made from a template has a text, and is looked for like any other.
 - No answer about one of the copies is not a no: then nothing is chosen without a person.
 - What the searches by name have said of the skill is asked for once for all its copies.
@@ -98,7 +98,8 @@ place that gives up sets `doubt`, a whole sentence, for the dialogue and for the
   a relative has the file. It says so for a collection whose fork has it as well, but that cannot be told apart from one that had it; of 202 cases
   none was refused for this. Where nobody would be chosen anyway, whoever had it before all the proved ones is looked for too (`had_first`), only to be
   named, so without a counted question. **What is not seen**: who had it in an unusual folder and had removed it before the winner got it. The list
-  of that time does not show it, and nothing tells at what time to ask. The honest case it refuses: an author who has moved the skill to another owner's repository. Within one owner's it does not count.
+  of that time does not show it, and nothing tells at what time to ask. The honest case it refuses: an author who has moved the skill to another
+  owner's repository. Within one owner's it does not count.
 - **The other files** (`other_files`): the rule goes by SKILL.md alone. So if the copy has another file that the winner has never had so (`what_it_has`
   finds that out), and that one of the other proved ones has just so, now or when it had this text, the copy is from there, and nobody is chosen. A file that none
   of them has is the person's own. Only then the lists of the others are asked for, of five at most. The honest case it refuses: somebody who has put one

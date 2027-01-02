@@ -3907,14 +3907,17 @@ find_sources() {   # find_sources [asked]
     for k in similar lost unseen; do : > "$T/$k.all"; done; : > "$T/sources"; : > "$T/source_rows"; : > "$T/settled"
     # the text of a clone counts for nothing: its remote says where it is from
     copies_of "$skill" > "$T/own_copies"
-    : > "$T/others_known"; : > "$T/texts"; : > "$T/texts.plain"   # first those that say by themselves where they are from: what comes of it holds for all
+    : > "$T/others_known"; : > "$T/say_it"
     while IFS= read -r copy; do
         textless "$copy/SKILL.md" || no_text=
-        k=$copy; [ -e "$copy/.git" ] || k=$(hashes "$copy/SKILL.md" | first_line)
-        f=$T/texts; [ -e "$copy/.git" ] || [ -n "$(record "$copy" github-repo)" ] || f=$T/texts.plain
-        printf '%s\t%s\n' "${k:--}" "$copy" >> "$f"
-    done < "$T/own_copies"
-    cat "$T/texts.plain" >> "$T/texts"
+        k=$copy; [ -e "$copy/.git" ] || k=$(hashes "$copy/SKILL.md" | first_line); printf '%s\t%s\n' "${k:--}" "$copy"
+        ! { [ -e "$copy/.git" ] || [ -n "$(record "$copy" github-repo)" ]; } || echo "$copy" >> "$T/say_it"
+    done < "$T/own_copies" > "$T/texts"
+    # Some say by themselves where they are from. If one is from another repository than it says, that one is not chosen for a copy beside it either: so
+    # these are asked about first.
+    if [ -s "$T/say_it" ] && [ "$(wc -l < "$T/say_it")" -lt "$(wc -l < "$T/own_copies")" ]; then
+        while IFS= read -r copy <&9; do from_record; [ $? != 2 ] || silent_at=${silent_at:-$host:$limit}; done 9< "$T/say_it"
+    fi
     [ "$(cut -f1 "$T/texts" | sort -u | wc -l)" -gt 1 ] && differ=1 || differ=
     while IFS='	' read -r its_text copy <&9; do
         ! grep -qxF "$copy" "$T/settled" || continue
@@ -3996,7 +3999,11 @@ lies_in() {   # the programs in which the copies lie that are from the source in
 from_record() {
     by_remote=; recorded "$copy" || return 1
     if [ -e "$copy/.git" ]; then by_remote=1; clone_git "$copy" cat-file blob HEAD:SKILL.md > "$T/its_text" && textless "$T/its_text" && return 1
-    elif textless "$copy/SKILL.md"; then no_text_of=$(label) no_text_at=$(address); return 1; fi
+    elif textless "$copy/SKILL.md"; then   # whether the repository had the skill then the log can tell all the same
+        no_text_of=$(label) hint=$path; echo SKILL.md > "$T/its_files"; [ -n "$path" ] || return 1
+        held_then; case $? in 0) no_text_at=$(address) ;; 1) another_one; no_text_of= ;; esac
+        return 1
+    fi
     texts_noted || return 2
     hint=$path; if [ -e "$copy/.git" ]; then refs; else locate "$all" "$hint"; fi
     case $? in
@@ -4010,9 +4017,10 @@ from_record() {
     proved "$all"; proof_is=$?
     [ $proof_is != 1 ] || [ "$all" = none ] || [ -e "$copy/.git" ] || { other_folders "$all"; proof_is=$?; }
     [ $proof_is != 2 ] || return 2
-    held_then; case $? in 1) other_one=$(label); echo "$other_is" >> "$T/others_known"; return 1 ;; 2) return 2 ;; esac
+    held_then; case $? in 1) another_one; return 1 ;; 2) return 2 ;; esac
     [ $proof_is = 0 ] || [ -n "$had_this" ] || return 5
 }
+another_one() { other_one=$(label); echo "$other_is" >> "$T/others_known"; }   # the repository in hand is not the one that was written down
 # Sets all, the texts by which the copy shows that it is from the source in hand, as proved takes them. gh has written into the file, so its text is
 # asked for in the folder that its lines name; of a clone it is what git knows from there, and its latest commit. 2: no answer
 texts_noted() {

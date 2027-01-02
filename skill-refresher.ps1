@@ -4143,10 +4143,13 @@ function Find-Source([switch]$Asked) {
     $texts = @{}; $settled = @{}; $from = @(); $rows = @(); $kept = @{ Similar = @(); Lost = @(); Unseen = @() }; $copies = @(Get-Copies $X.Skill)
     $G.NoText = -not @($copies | Where-Object { -not (Test-Textless "$_\SKILL.md") }).Count
     # the text of a clone counts for nothing: its remote says where it is from
-    # first those that say by themselves where they are from: what comes of it holds for all
-    $G.OthersKnown = @(); $say = @($copies | Where-Object { (Test-Path -LiteralPath "$_\.git") -or (Get-Record $_ 'github-repo') })
-    $copies = $say + @($copies | Where-Object { $_ -notin $say })
     foreach ($c in $copies) { $texts[$c] = if (Test-Path -LiteralPath "$c\.git") { $c } else { try { @(Get-Hashes "$c\SKILL.md")[0] } catch { '-' } } }
+    # Some say by themselves where they are from. If one is from another repository than it says, that one is not chosen for a copy beside it either: so
+    # these are asked about first.
+    $G.OthersKnown = @(); $say = @($copies | Where-Object { (Test-Path -LiteralPath "$_\.git") -or (Get-Record $_ 'github-repo') })
+    if ($say.Count -and $say.Count -lt $copies.Count) {
+        foreach ($c in $say) { if ((Find-Recorded $c) -eq 'silent' -and -not $silent) { $silent = @{ Host = $X.host; Limit = $G.Limit } } }
+    }
     $differ = @($texts.Values | Select-Object -Unique).Count -gt 1
     foreach ($copy in $copies) {
         if ($settled[$copy]) { continue }
@@ -4221,7 +4224,12 @@ function Find-Recorded($Copy) {
     $G.GoneFrom = ''; $clone = Test-Path -LiteralPath "$Copy\.git"; $G.ByRemote = $false
     if (-not (Get-Recorded $Copy)) { return 'no' }
     if ($clone) { $G.ByRemote = $true; $r = Invoke-Git $Copy 'cat-file blob HEAD:SKILL.md'; if (-not $r.Code -and (Test-Textless '' $r.Out)) { return 'no' } }
-    elseif (Test-Textless "$Copy\SKILL.md") { $G.NoTextOf = Get-Label; $G.NoTextAt = Get-Page (Get-SourceRow); return 'no' }
+    elseif (Test-Textless "$Copy\SKILL.md") {   # whether the repository had the skill then the log can tell all the same
+        $G.NoTextOf = Get-Label; $G.ItsFiles = @('SKILL.md'); if (-not $X.path) { return 'no' }
+        $held = Test-HeldThen $Copy "$($X.path)"
+        if ($held) { $G.NoTextAt = Get-Page (Get-SourceRow) } elseif ($null -ne $held) { Set-AnotherOne; $G.NoTextOf = '' }
+        return 'no'
+    }
     $all = Get-TextsNoted $Copy; if ($null -eq $all) { return 'silent' }
     $G.Code = 0; $hint = "$($X.path)"
     if ($clone) {
@@ -4235,9 +4243,10 @@ function Find-Recorded($Copy) {
     $proof = Find-Proof $all; if ($proof -eq $false -and $all.Count -and -not $clone) { $proof = Find-InOtherFolders $all }
     if ($null -eq $proof) { return 'silent' }
     $held = Test-HeldThen $Copy $hint
-    if ($null -eq $held) { return 'silent' } elseif (-not $held) { $G.OtherOne = Get-Label; $G.OthersKnown += $G.OtherIs; return 'no' }
+    if ($null -eq $held) { return 'silent' } elseif (-not $held) { Set-AnotherOne; return 'no' }
     if ($proof -or $G.HadThis) { 'yes' } else { if (-not $all.Count) { $G.Unshown = $true }; 'unlike' }
 }
+function Set-AnotherOne { $G.OtherOne = Get-Label; $G.OthersKnown += $G.OtherIs }   # the repository in hand is not the one that was written down
 # The texts by which the copy shows that it is from the source in hand, as Find-Proof takes them. gh has written into the file, so its text is
 # asked for in the folder that its lines name; of a clone it is what git knows from there, and its latest commit. $null: no answer
 function Get-TextsNoted($Copy) {

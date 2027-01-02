@@ -5605,6 +5605,13 @@ def a_skill_without_a_text_of_its_own():
     picks(h, None, 'what an installer has written down is said',
           'it was installed from GitHub: maker/skills, but its SKILL.md has no text of its own, so nobody can tell whether it is still from there. To install it anew: ',
           ' install https://github.com/maker/skills/tree/HEAD/skills/demo')
+    for age in 40, 300:   # the log can tell whether it was this repository
+        h = world_of({'SKILL.md': '\0' * 300}); world.repo('maker/skills', under('skills/demo', V1), age=age)
+        h.path('.agents/.skill-lock.json').write_text(json.dumps({'skills': {'demo': {'sourceUrl': 'https://github.com/maker/skills.git', 'skillPath': 'skills/demo/SKILL.md',
+                                                                                   'installedAt': hosts.iso(world.now() - 200 * hosts.DAY)}}}))
+        picks(h, None, f'of a repository that is {age} days old, 200 after it was written down', 'its SKILL.md has no text of its own',
+              ' install <address of its page>' if age == 40 else ' install https://github.com/maker/skills/tree/HEAD/skills/demo')
+        check('and another one is called so', ('It was installed from GitHub: maker/skills, but the repository of this name did not have it then' in h.out) == (age == 40), h.out)
     # A second copy has a text, and what an installer has written down is of this one.
     h = world_of({'SKILL.md': ''})
     two_versions(5)
@@ -5738,6 +5745,13 @@ def what_is_written_down_must_have_been_so():
             world.catalogue.append(('demo', r.name, 3))
             picks(h, None, f'{how} in {first}, and a copy beside it: the repository of this name is another one', other('GitHub: ' + r.name))
             check('and neither has changed', not h.path(AGENTS, 'demo/tool.sh').exists() and not h.path(CLAUDE, 'demo/tool.sh').exists(), h.out)
+    # But if it is true, it says nothing of a copy beside it that has another author.
+    h = world_of(); r = world.repo('maker/skills', under('skills/demo', V1), age=90); by_gh(r, ago=20)
+    h.path(CLAUDE).mkdir(parents=True); h.path(AGENTS, 'demo').rename(h.path(CLAUDE, 'demo')); h.put(AGENTS, V1)
+    r.push({'skills/demo/theirs.txt': 'theirs\n'}, ago=10)
+    world.repo('vendor/demo', V1, age=200); world.catalogue.append(('demo', 'vendor/demo', 5))
+    picks(h, None, 'gh\'s lines in one copy, and another author of the one before it: a person is asked', 'different skills lie under this name',
+          ' enable https://github.com/maker/skills/tree/HEAD/skills/demo', ' enable https://github.com/vendor/demo')
     # A clone can be updated from its remote alone: nobody else is searched for.
     for name, folder in ('maker/demo', ''), ('vendor/demo', ''), ('vendor/skills', 'skills/demo'):
         h, r, git = cloned()
