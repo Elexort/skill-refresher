@@ -14,8 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-latest, ubuntu-latest]   # the oldest macOS that GitHub offers, and the newest
+        # The real hosts apart: where GitHub's limit for the machine's address leaves something out, this short job fails, and is run again on another machine
+        what: [--together 3, --only-real]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - name: a user session for systemd
@@ -26,7 +28,7 @@ jobs:
       - name: the shells that the runner does not have
         if: runner.os == 'Linux'
         run: sudo apt-get install -y -q zsh fish
-      - run: python3 tests/test.py --real --together 3
+      - run: python3 tests/test.py ${{ matrix.what }}
         env:
           GITHUB_TOKEN: ${{ github.token }}   # for tests/real.py: GitHub's machines share their addresses, and with them what an address may ask
   old-curl:   # a curl that cannot tell which of several questions broke off, so they go one after another: 7.61 here. Only what asks the hosts
@@ -45,11 +47,12 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, windows-2022]   # the second is the nearest to Windows 10 that GitHub offers
+        what: [--together 4, --only-real]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - run: python -X utf8 tests/test.py --real --together 4
+      - run: python -X utf8 tests/test.py ${{ matrix.what }}
         env:
           GITHUB_TOKEN: ${{ github.token }}   # for tests/real.py: GitHub's machines share their addresses, and with them what an address may ask
   defender:   # the antivirus of Windows is off on GitHub's machines: here the program is put on, started by the scheduler and taken off before its eyes, with all that a company may switch on besides
