@@ -1753,6 +1753,22 @@ def an_edited_copy_of_an_old_version():
         check('the next install moves that away as another skill, and says so', h.has(AGENTS, {'theirs.txt': 'theirs'}) and h.moved(AGENTS) == {k: v.decode() for k, v in was.items() if isinstance(v, bytes)}
               and re.search('Replaced in Universal: [^\n]*Now in ', h.out), (h.out, h.moved()))
 
+        # But one that the person has edited, and that is still to go over, is known by nothing else.
+        h, (r, url) = Home(), published()
+        world.repo('other/demo', {'SKILL.md': md('demo', 'quite', 'another', 'one'), 'theirs.txt': 'theirs'}, age=50)
+        h.do('install', url, 'universal')
+        mine = h.path(AGENTS, 'demo/SKILL.md')
+        mine.write_text(mine.read_text(encoding='utf-8') + 'mine\n', encoding='utf-8', newline='\n')
+        edited = mine.read_text(encoding='utf-8')
+        h.away.mkdir(exist_ok=True)
+        h.away.chmod(0o555)
+        with open(mine) if WINDOWS else contextlib.nullcontext():   # open in another program
+            h.do('install', 'https://github.com/other/demo', 'universal')
+        h.away.chmod(0o755)
+        check('another source is to come into an edited copy, and cannot yet: it is said', mine.read_text(encoding='utf-8') == edited and 'tried again by itself' in h.out, h.out)
+        h.daily()
+        check('the next start brings it, and the edit is moved away', h.has(AGENTS, {'theirs.txt': 'theirs'}) and h.moved(AGENTS).get('SKILL.md') == edited and 'up to date' in h.do('status'), (h.out, h.moved()))
+
     # The host does not say what there was.
     h, (r, url) = Home(), published()
     h.put(AGENTS, EDITED_1)
