@@ -5,7 +5,7 @@ GitHub's run 53103209068 on all systems, README's commands with Windows Defender
 
 **In progress** (0.8.1; the branch `next`, in this checkout):
 - **The mending of what the critics have found** (since 2 January, 01:08): which finding goes where, what is merged and what each piece leaves for others: `work/critics/mending/plan.md`; how it is done: `common.md` beside it; what is decided about the findings with S: `local/critics/mending-security.md`. Each piece has a worktree `~/source/repos/skr-<name>` on a branch `mend-<name>`, its own reviewer and a whole run on GitHub's machines; then the lead merges.
-  - Merged into `next`: `hosts` (05:16), `tests` (07:01), `memory` (08:34; its worktree stays until the chains have passed).
+  - Merged into `next`: `hosts` (05:16), `tests` (07:01), `memory` (08:34; its worktree stays until the chains have passed, its report until `drift` and `answers` have used it).
   - At work: `drift`, `source` (Opus): they merge `next` with all three into their branches, then a last whole run. `drift` has a trial branch `probe-drift` and deletes it itself.
   - **The chains `broken-…` on `next`**, never run to the end before: GitHub's run 53248883657 on the trial branch `probe-broken` (ubuntu and Windows; its workflow is in that branch alone). Look at each job's end; a fault goes to the mender of `memory`. Then delete the branch.
   - After that `computer` (if the developer says yes to one daily start), `answers` with the roadmap's `skill-offer` (its brief is ready; begun when `drift` and `source` are merged), `documents`: one at a time, for the week's allowance.
