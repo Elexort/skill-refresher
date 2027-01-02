@@ -897,7 +897,7 @@ class Case:
             if at:
                 found.append((names, pathlib.Path(at[1].strip().removeprefix('\\\\?\\'))))
             else:
-                names = re.sub(r'^\d{4}-\d\d-\d\d \d\d:\d\d: ?', '', line)
+                names = re.sub(r"^\d{4}-\d\d-\d\d \d\d:\d\d(, on .*? \((Windows|macOS|Linux)\))?: ?", "", line)
         return found
 
     def noted_away(self, folders):

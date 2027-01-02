@@ -89,7 +89,7 @@ case $1 in
     print) case $2 in gui/*/*) [ -e "$HOME/.tasks/${2##*/}" ] && [ ! -e "$HOME/.tasks-off/${2##*/}" ] ;; esac ;;
 esac
 ''',
-    'cp': '#!/bin/sh\ncase $2 in *.skill-refresher/[0-9]*) [ ! -e "$HOME/disk-is-full" ] ;; esac && exec /bin/cp "$@"\nhead -c 9 "$1" > "$2"; exit 1\n',
+    'cp': '#!/bin/sh\ncase $2 in *.skill-refresher/*/[0-9]*) [ ! -e "$HOME/disk-is-full" ] ;; esac && exec /bin/cp "$@"\nhead -c 9 "$1" > "$2"; exit 1\n',
     'sleep': '#!/bin/sh\n[ "${1%.*}" -gt 30 ] || exec /bin/sleep "$1"\n[ ! -e "$HOME/on-sleep" ] || sh "$HOME/on-sleep"\n',
 }
 
@@ -255,7 +255,7 @@ class Home:
         f = self.root / name / 'state'
         if not f.exists():
             return None
-        s = {k: [] for k in ('dir', 'other', 'file', 'now', 'had', 'edit')}
+        s = {k: [] for k in ('dir', 'other', 'file', 'now', 'had', 'edit', 'wrong')}
         for left in reversed(range(100)):
             try:
                 text = f.read_text(encoding='utf-8')
@@ -734,13 +734,13 @@ def cut_short():
     for d in (AGENTS, CODEX):
         wipe(h.path(d, 'demo'))
         h.put(d, LATER)
-    h.put(AGENTS, {'a.txt': 'a', f'.{NAME}/1': 'half'})
+    h.put(AGENTS, {'a.txt': 'a', f'.{NAME}/1': 'half'})   # as version 0.8.1 and those before it left it
     text = kept.decode()
     text = re.sub('(?m)^(waiting|waiting_at) .*$', r'\1 ', text)
     text = re.sub('(?m)^version .*$', f'version {done["version"]}', text)
     text = re.sub('(?m)^version_at .*$', f'version_at {third}', text)
     text = re.sub('(?m)^dir ok -', 'dir new ?', text)
-    text = re.sub('(?m)^file \\d+ ', 'had - ', text) + ''.join(f'file {f}\n' for f in done['file'])
+    text = re.sub('(?m)^file \\d+ ', 'had - ', text).replace('\nend\n', '\n' + ''.join(f'file {f}\n' for f in done['file']) + 'end\n')
     s.write_bytes(text.encode())
     r.push({'skills/demo/a.txt': 'newer still'})
     h.daily()
@@ -1503,7 +1503,7 @@ def what_is_moved_away():
     comes(h, r, **{'a.sh': 'a 2'})
     note = h.note(AGENTS)
     check('an edited file that the author changes is moved away, and the note says where to', h.has(AGENTS, {**first, 'a.sh': 'a 2', 'own.txt': 'mine'}) and h.moved() == {'a.sh': 'mine'} and h.noted(AGENTS, 'a.sh')
-          and re.fullmatch(rf'Written by {NAME}, for the person .*\n.*may clear at any time.*\n\d{{4}}-\d\d-\d\d \d\d:\d\d: a\.sh\nis now in .*\n', note.replace('\r', '')), note)
+          and re.fullmatch(rf'Written by {NAME}, for the person .*\n.*clears by itself.*\n\d{{4}}-\d\d-\d\d \d\d:\d\d, on .+: a\.sh\nis now in .*\n', note.replace('\r', '')), note)
     top = next(h.away.iterdir())
     check('the folder there has the name of the skill, no blank of ours, and is for this user alone', re.match(rf'{NAME}-demo-\d{{4}}-\d\d-\d\d-\w+$', top.name) and [p.name for p in top.iterdir()] == ['agents-skills-demo'] and (WINDOWS or top.stat().st_mode & 0o77 == 0), list(h.away.rglob('*')))
     h.do('status')
@@ -1514,7 +1514,8 @@ def what_is_moved_away():
     check('the note is no file of the person\'s', 'but not in this version: own.txt. Perhaps' in h.out, h.out)
     h.put(AGENTS, {'lib/b': 'mine too'})
     comes(h, r, **{'lib/b': 'b 2'})
-    check('a later move adds to the note', h.noted(AGENTS, 'a.sh', 'lib/b') and h.note(AGENTS).count('is now in ') == 2 and h.do('status').count('Moved out of') == 2, h.note(AGENTS))
+    check('a later move adds to the note', h.noted(AGENTS, 'a.sh', 'lib/b') and h.note(AGENTS).count('is now in ') == 2, h.note(AGENTS))
+    check('status tells the last one, and where the others stand', h.do('status').count('Moved out of') == 1 and h.tells(AGENTS, 'lib/b') and re.search(rf'until the system clears it\. What was moved before that: ~[^\n]*{NOTE}\.\n', h.out), h.out)
     wipe(top)
     h.put(AGENTS, {'a.sh': 'mine again'})
     comes(h, r, **{'a.sh': 'a 3'})
@@ -1600,25 +1601,6 @@ def a_whole_folder_is_moved():
             check(f'a SKILL.md that cannot be read, {how[0]}: it is said in words of ours', 'Exception' not in h.out and ('not found where it is from' if how[0] != 'install' else 'Windows says: ' if WINDOWS else 'Done. Automatic updates are enabled now') in h.out, h.out)
             for p in [d / 'SKILL.md', *h.away.glob('*/*/SKILL.md')]:
                 readable(p, True)
-
-    # The state as 0.5.0 wrote it.
-    for word, version in ('ok', 'the version'), ('new', 'an older one'), ('add', 'nothing'):
-        h = Home()
-        r = world.repo('maker/skills', under('skills/demo', {**V1, 'gone.txt': 'old'}), age=60)
-        r.push(under('skills/demo', {**LATER, 'gone.txt': None}), ago=50)
-        h.put(AGENTS, LATER)
-        h.do('enable', PAGE)
-        f = h.root / 'demo/state'
-        t = re.sub('(?m)^dir ok - ', f'dir {word} ', f.read_text(encoding='utf-8'))
-        old = f'\nold {blob_of("old")} gone.txt' if word == 'new' else ''
-        f.write_text('1' + re.sub('(?m)^there .*$', 'there ', re.sub('(?m)^(had|checked) .*\n', '', t))[1:].replace('\nend\n', f'{old}\nend\n'), encoding='utf-8', newline='\n')
-        wipe(h.path(AGENTS, 'demo'))
-        if word != 'add':
-            h.put(AGENTS, {**LATER, 'own.txt': 'mine'} if word == 'ok' else {**V1, 'gone.txt': 'old', 'own.txt': 'mine'})
-        r.push(under('skills/demo', {'more.txt': 'more'}))
-        h.daily()
-        h.daily(2.1)
-        check(f'the state of 0.5.0 goes on, the folder has {version}', h.has(AGENTS, {**LATER, 'more.txt': 'more', 'gone.txt': None, 'own.txt': None if word == 'add' else 'mine'}) and f.read_text(encoding='utf-8')[0] == '2' and h.state()['dir'][0].startswith('ok - ') and not h.moved(), (h.do('status'), h.state()))
 
 
 @scenario
@@ -2352,11 +2334,25 @@ def something_else_moves_a_clone():
 
     # Git puts some files there in another form than it keeps them, Git LFS above all.
     h, r, clone, git = clone_on()
-    git('config', 'filter.other.clean', 'sed s/REAL/KEPT/')
-    git('config', 'filter.other.smudge', 'sed s/KEPT/REAL/')
+    (h.dir / '.gitconfig').write_text('[filter "other"]\n\tclean = sed s/REAL/KEPT/\n\tsmudge = sed s/KEPT/REAL/\n', newline='\n')
+    h.also = {'GIT_CONFIG_GLOBAL': str(h.dir / '.gitconfig')}
     r.push({'.gitattributes': 'big.* filter=other\n', 'big.txt': 'KEPT\n'})
     later(h)
-    check('a file that git keeps in another form is as in the version', (clone / 'big.txt').read_text() == 'REAL\n' and fine(h, r, git) and 'belongs to git' not in h.out, h.out)
+    check('a file that git keeps in another form is as in the version', (clone / 'big.txt').read_text() == 'REAL\n' and 'up to date;' in h.do('status') and 'belongs to git' not in h.out, h.out)
+    h.also = {}
+    (h.dir / '.gitconfig').unlink()
+    git('config', 'filter.other.clean', 'sed s/REAL/KEPT/')
+    check('where the clone itself names what makes that form, the answer says what it may be', 'not as in the installed version: big.txt (perhaps it is only its own git filter, other, that makes it look so: this program does not start it). This folder belongs to git' in h.do('status'), h.out)
+    h.daily()
+    check('and nothing is done about it', (clone / 'big.txt').read_text() == 'REAL\n' and h.state()['dir'][0].startswith('ok - '), (h.out, h.state()['dir']))
+
+    # No answer of git is not a no: here it may not even be asked.
+    h, r, clone, git = clone_on()
+    git('config', 'include.path', '../.gitconfig')
+    h.daily()
+    check('a clone that git may not be asked about counts as it did', h.state()['dir'][0].startswith('ok - ') and 'up to date;' in h.do('status') and 'earlier' not in h.out, (h.out, h.state()['dir']))
+    (clone / 'same.txt').write_text('mine')
+    check('what is not as in the version is named there too', 'not as in the installed version: same.txt. This folder belongs to git, so they stay as they are.' in h.do('status') and NOT_ALL in h.out, h.out)
 
 
 @scenario
@@ -2790,7 +2786,7 @@ def what_must_not_be_forgotten():
             h.do('enable', page)
             h.daily()
             h.daily(2.1)
-            check(f'(until then it stays)', h.has(AGENTS, {'a': 'a 2', 'f g.txt': 'mine'}) and 'edited or damaged: f g.txt.' in h.do('status'), (h.out, h.state()))
+            check(f'(until then it stays)', h.has(AGENTS, {'a': 'a 2', 'f g.txt': 'mine'}) and 'edited or damaged: "f g.txt".' in h.do('status'), (h.out, h.state()))
             r.push({'skills/demo/f g.txt': "the author's 2", 'skills/demo/a': 'a 3'})
             h.daily()
             h.daily(2.1)
@@ -2846,13 +2842,19 @@ def what_must_not_be_forgotten():
     check('a folder in it that may not be read does not matter', h.code == 0 and h.has(AGENTS, {'SKILL.md': md('demo', 'one', 'two'), 'closed/x': 'x'}) and 'denied' not in h.out, h.out)
 
 
+def numbers():
+    """Whose numbers of processes a lock means that is made here."""
+    own = pathlib.Path('/proc/self/ns/pid')
+    return os.uname().nodename + (os.readlink(own) if own.is_symlink() else '')
+
+
 def held_by_another(h, files):
     """disable while a living process has the lock and is putting files into the folder: nothing there is touched, though the wait for the lock ends."""
     broken_off(h, AGENTS, *files, [])
-    stage = h.path(AGENTS, 'demo', f'.{NAME}')
+    stage = h.path(AGENTS, 'demo', f'.{NAME}', NUMBER[AGENTS])
     before = {f.name: f.read_bytes() for f in stage.iterdir()}
     p = subprocess.Popen(['sh', '-c', 'sleep 300; :', NAME], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    (h.root / 'demo/lock').symlink_to(str(p.pid))
+    (h.root / 'demo/lock').symlink_to(f'{p.pid}@{numbers()}')
     h.do('disable', 'demo')
     check('disable while another start has the lock: what it is putting there is not touched', before and stage.is_dir() and {f.name: f.read_bytes() for f in stage.iterdir()} == before and h.has(AGENTS, files[0]), (h.out, h.code))
     check('and what is known of the skill is kept for the next command', (h.root / 'demo/leaving').is_file() and not h.tasks(), list(h.root.rglob('*')))
@@ -2866,21 +2868,31 @@ def blob_of(text):
     return hashlib.sha1(b'blob %d\0' % len(text.encode()) + text.encode()).hexdigest()
 
 
-def broken_off(h, folder, before, now, moved, staged=True, installing=False):
-    """As if the power had gone while the files of now were put into the folder: moved are there already, the others lie in the working folder with the list of what is to be done. Not staged: before that list was there, so nothing had begun."""
+NUMBER = {AGENTS: 'abcdef', CODEX: 'abcdeg', CLAUDE: 'abcdeh'}   # of a list of ours and of the working folder that goes with it
+
+
+def broken_off(h, folder, before, now, moved, staged=True, installing=False, former=False):
+    """As if the power had gone while the files of now were put into the folder: moved are there already, the others lie in the working folder, and what is to be done stands in the list in our own folder.
+    Not staged: before that list was whole, so nothing had begun. former: as version 0.8.1 and those before it left it, with the list in the working folder."""
     path, was = h.path(folder, 'demo'), {} if installing else before
     wipe(path)
     h.put(folder, was)
     gone = [f for f in was if now.get(f) is None]
     todo = gone + sorted((f for f in now if now[f] is not None and now[f] != was.get(f)), key=lambda f: f == 'SKILL.md')
     for f in moved:
+        if f not in todo:
+            continue
         if f in gone:
             h.path(folder, 'demo', f).unlink()
         else:
             h.put(folder, {f: now[f]})
-    h.put(folder, {f'.{NAME}/{i}': now[f] for i, f in enumerate(todo, 1) if f not in gone + moved and (staged or i > 1)})
-    if staged:
-        h.put(folder, {f'.{NAME}/plan': ''.join(f'drop {blob_of(was[f])} {f}\n' if f in gone else f'put100644 {blob_of(now[f])} {f}\n' for f in todo)})
+    stage = f'.{NAME}' if former else f'.{NAME}/{NUMBER[folder]}'
+    h.put(folder, {f'{stage}/{i}': now[f] for i, f in enumerate(todo, 1) if f not in gone + moved and (staged or i > 1)})
+    lines = ''.join(f'drop {blob_of(was[f])} {f}\n' if f in gone else f'put{"" if WINDOWS else "100644"} {blob_of(now[f])} {f}\n' for f in todo)
+    if former and staged:
+        h.put(folder, {f'{stage}/plan': lines})
+    elif not former:
+        (h.root / f'demo/plan.{NUMBER[folder]}').write_text(f'{path}\n' + (f'{lines}end\n' if staged else ''), encoding='utf-8', newline='\n')
     t = (h.root / 'demo/state').read_text(encoding='utf-8')
     t = re.sub('(?m)^dir ok - (.*)$', lambda m: f'dir {"add -" if installing else "new " + "a" * 40} {m[1]}' if m[1] == str(path) else m[0], t)
     lines = [f'had {"a" * 40} {blob_of(v)} {f}' for f, v in was.items()]
@@ -3053,9 +3065,12 @@ def a_last_check_long_ago():
     h.edit(checked=day(9), error='GitHub did not answer, or there is no network')
     said = remark(h)
     check('the last start had no answer: that is the reason already', len(said) == 1 and said[0].startswith(f'{LONG_AGO} To check now: ') and 'not finished, it will be tried again by itself: GitHub did not answer' in h.out, h.out)
-    h.edit(error='!~/x cannot be replaced')
-    check('what only the person can put right is no reason for it', remark(h)[0].startswith(LONG_AGO + PERHAPS), h.out)
     h.edit(error='')
+    f = h.root / 'demo/state'
+    kept = f.read_text(encoding='utf-8')
+    f.write_text(kept.replace('\nend\n', f'\nwrong self {h.path(AGENTS, "demo")}\t~/x cannot be replaced\nend\n'), encoding='utf-8', newline='\n')
+    check('what only the person can put right is no reason for it', remark(h)[0].startswith(LONG_AGO + PERHAPS) and '~/x cannot be replaced' in h.out, h.out)
+    f.write_text(kept, encoding='utf-8', newline='\n')
     h.sleeps()
     check('its task is disabled: what helps is said once, by that', remark(h) == [] and h.out.count('enable demo') == 1 and "disabled in the system's scheduler, or gone" in h.out, h.out)
     h.do('enable', 'demo')
@@ -4409,19 +4424,22 @@ def rows():
     h.do('enable', 'demo')
     check('enable gives it another, and says so', len(h.tasks()) == 1 and h.out.startswith(f'{row}\n'), h.out)
 
-    # The state as an older version wrote it, and records that are not finished.
+    # Records that are not finished.
     f = h.root / 'demo/state'
     kept = f.read_text(encoding='utf-8')
-    def with_record(word, error=''):
+    def with_record(word, *wrong):
         """The copy under .agents has another record."""
-        f.write_text(re.sub(r'(?m)^dir ok - (.*[\\/]\.agents[\\/].*)$', lambda m: f'dir {word} {m[1]}', re.sub('(?m)^error.*$', f'error {error}', kept)), encoding='utf-8', newline='\n')
-    f.write_text(re.sub(r'(?m)^dir ok - ', 'dir ok ', '1' + kept[1:]), encoding='utf-8', newline='\n')
-    check('the state of 0.5.0 is read for it too', f'1) {row}\n' in h.talk(), h.out)
+        f.write_text(re.sub(r'(?m)^dir ok - (.*[\\/]\.agents[\\/].*)$', lambda m: f'dir {word} {m[1]}', kept.replace('\nend\n', ''.join(f'\nwrong {w}' for w in wrong) + '\nend\n')), encoding='utf-8', newline='\n')
     with_record('new ' + 'a' * 40)
     check('one that is not brought to the version yet is one of those that are updated', f'1) {row}\n' in h.talk(), h.out)
-    with_record('new ' + 'a' * 40, '!~/x: because')
+    mine = h.path(AGENTS, 'demo')
+    with_record('new ' + 'a' * 40, f'self {mine}\tbecause')
     out = named('one that only the person can put right is not named as updated', 'demo (Claude Code, Codex) ENABLED')
-    check('but what is wrong is said', 'Not finished: ~/x: because.' in out and 'not finished: ~/x: because;' in h.out, (out, h.out))
+    check('but what is wrong is said', f'Not finished: {mine}: because.' in out and f'not finished: {mine}: because;' in h.out, (out, h.out))
+    with_record('new ' + 'a' * 40, 'self /elsewhere\tbecause')
+    named('unless it is another folder that it is said of', row)
+    with_record('new ' + 'a' * 40, 'self \tbecause')
+    named('what is said of no folder holds for all of them', 'demo (Claude Code, Codex) ENABLED')
     there = h.path(AGENTS, 'demo/SKILL.md').read_bytes()
     with_record('in ' + hashlib.sha1(b'blob %d\0' % len(there) + there).hexdigest())
     named('nor is one that is to give way as soon as the version has waited', 'demo (Claude Code, Codex) ENABLED')
@@ -5275,7 +5293,7 @@ def disabled_by_another_command():
         p.stdout.readline()
     else:
         p = subprocess.Popen(['sh', '-c', 'sleep 100; :', NAME], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, start_new_session=True)
-        lock.symlink_to(str(p.pid))
+        lock.symlink_to(str(p.pid))   # as versions up to 0.8.1 wrote it
     h.do('status')
     check('while it is at work', (h.root / 'demo/leaving').is_file() and 'broken off' not in h.out, h.out)
     p.kill() if WINDOWS else os.killpg(p.pid, 9)
@@ -6652,7 +6670,7 @@ def add_all():
     for name in 'linked', 'other':
         h.put(AGENTS, {'SKILL.md': md(name, 'x')}, name)
         h.do('enable', f'https://github.com/maker/{name}')
-    check('of a file that cannot be installed the name is said', h.state('linked') and 'it has a link in it (more)' in h.do('status'), h.out)
+    check('of a file that cannot be installed the name is said', h.state('linked') and 'it has a link in it, more;' in h.do('status'), h.out)
     h.put(AGENTS, {'SKILL.md': md('other', 'foreign')}, 'other')
     h.put(AGENTS, V1)
     world.catalogue = [('demo', 'maker/skills', 300)]
@@ -8699,6 +8717,756 @@ def a_state_in_use():
     check('(it was in use)', times[read] > 3 and times[replace] > 20, times)
 
 
+def harmed(f, how):
+    """A state as a power cut may leave it."""
+    text = f.read_bytes()
+    f.write_bytes({'empty': b'', 'full of zeros': b'\0' * len(text), 'cut off': text[:len(text) // 2], 'without its last line': text[:-4]}[how])
+
+
+@scenario
+def a_state_that_is_not_whole():
+    for how in 'empty', 'full of zeros', 'cut off', 'without its last line':
+        h, r = with_programs(copies=((AGENTS, V1), (CODEX, V1)))
+        h.do('enable', PAGE)
+        h.put(AGENTS, {'same.txt': 'mine', 'own.txt': 'mine'})
+        r.push(under('skills/demo', {'new.txt': 'n'}))
+        h.daily()
+        state = h.root / 'demo/state'
+        h.edit(day='2000-01-01')
+        harmed(state, how)
+        h.do('run', 'demo')
+        check(f'a state that is {how}: the daily check goes on from the one before it', h.code == 0 and len(h.state()['dir']) == 2 and h.state()['waiting'] and ' ENABLED\n' in h.do('status') and 'is damaged' not in h.out, (h.out, h.state()))
+        harmed(state, how)
+        h.do('status')
+        check('so does a command', h.code == 0 and len(h.state()['dir']) == 2 and 'is damaged' not in h.out and not list((h.root / 'demo').glob('lock*')), (h.out, h.state()))
+        h.daily(2.1)
+        check('the next version comes, and what the person has stays', all(h.has(d, {**LATER, 'new.txt': 'n', **more}) for d, more in ((AGENTS, {'same.txt': 'mine', 'own.txt': 'mine'}), (CODEX, {}))) and not h.moved(), (h.do('status'), h.state()))
+        harmed(state, how)
+        h.do('disable', 'demo')
+        check('it can be disabled', h.code == 0 and not (h.root / 'demo').exists() and not h.tasks() and h.has(CODEX, LATER), (h.out, list(h.root.rglob('*'))))
+
+        h.do('enable', PAGE)
+        harmed(state, how)
+        h.daily()
+        check('right after it was enabled it goes on too', h.code == 0 and len(h.state()['dir']) == 2 and 'is damaged' not in h.do('status') and NOT_ALL in h.out and 'edited or damaged: same.txt.' in h.out, (h.out, h.state()))
+        for f in (h.root / 'demo').glob('state*'):
+            harmed(f, how)
+        h.do('run', 'demo')
+        row = h.do('status').split('\n')[0]
+        check('nor is the one before it whole: it says so, and what helps', h.code == 0 and row.startswith('demo: what this program has written down about it is damaged, so nothing is updated. To enable its updates again: ') and row.rstrip('"').endswith(' enable demo'), h.out)
+        check('a person is not told that it is enabled', '1) demo (Universal, Codex)\n' in h.talk(), h.out)
+        h.do('enable', 'demo')
+        check('and that command does help', h.code == 0 and 'Automatic updates are enabled now' in h.out and len(h.tasks()) == 1 and h.has(AGENTS, {'same.txt': 'mine'}) and 'is damaged' not in h.do('status') and ' ENABLED\n' in h.out, h.out)
+        for f in (h.root / 'demo').glob('state*'):
+            harmed(f, how)
+        h.do('disable', 'demo')
+        check('or it is disabled', h.code == 0 and not (h.root / 'demo').exists() and not h.tasks(), h.out)
+
+    # a disable that was killed, and the power went with it
+    h, r = with_programs()
+    h.do('enable', PAGE)
+    h.do('enable', PAGE)
+    (h.root / 'demo/state').rename(h.root / 'demo/leaving')
+    harmed(h.root / 'demo/leaving', 'cut off')
+    h.do('status')
+    check('a disable that was broken off then is finished', not (h.root / 'demo').exists() and not h.tasks() and 'are disabled: that had been broken off before.' in h.out, h.out)
+
+
+@scenario
+def the_state_that_comes_back_is_older():
+    one, two, three = ({'SKILL.md': md('demo', *'abc'[:n], *'klmnop'), 'a.txt': f'{n}', f'only{n}.txt': f'{n}'} for n in (1, 2, 3))
+
+    def on():   # version 2 is there, and the day before it was version 1
+        h, r = Home(), world.repo('maker/skills', under('skills/demo', one), age=90)
+        h.put(AGENTS, one)
+        h.do('enable', PAGE)
+        r.push(under('skills/demo', {**two, 'only1.txt': None}))
+        later(h)
+        h.put(AGENTS, {'own.txt': 'mine'})
+        check('(version 2 is there)', h.has(AGENTS, {**two, 'only1.txt': None}), h.out)
+        return h, r
+    for broken in False, True:
+        h, r = on()
+        if broken:
+            broken_off(h, AGENTS, one, two, ['only1.txt', 'a.txt'])
+            h.put(AGENTS, {'own.txt': 'mine'})
+        r.push(under('skills/demo', {**three, 'only2.txt': None}))
+        harmed(h.root / 'demo/state', 'full of zeros')
+        h.daily()
+        check(f'a newer version has just come out{", and the former one was on its way" if broken else ""}: the folder has the former one, and does not go back', h.has(AGENTS, {**two, 'only1.txt': None, 'own.txt': 'mine'}) and 'a new version waits until' in h.do('status'), (h.out, h.state(), list(h.path(AGENTS).rglob('*'))))
+        h.daily(2.1)
+        check('it comes when it has waited, and nothing passes for an edit', h.has(AGENTS, {**three, 'only2.txt': None, 'own.txt': 'mine'}) and not h.moved() and 'up to date' in h.do('status'), (h.out, h.moved()))
+
+    # An edited SKILL.md does not say of which version it is.
+    edits = {'SKILL.md': f'{two["SKILL.md"]}mine\n', 'a.txt': 'mine'}
+    for again in False, True:
+        h, r = on()
+        h.put(AGENTS, edits)
+        h.daily()
+        for day in range(1 + again):
+            harmed(h.root / 'demo/state', 'empty')
+            world.down.update(['github.com'] * again)
+            h.daily()
+        world.down.clear()
+        h.daily(2.1)
+        check(f'the person has edited SKILL.md and another file: both stay{", also if it happens twice before a host answers" if again else ""}', h.has(AGENTS, {**two, 'only1.txt': None, 'own.txt': 'mine', **edits}) and not h.moved(), (h.moved(), h.do('status'), h.state()))
+        r.push({'skills/demo/only2.txt': '3'})
+        later(h)
+        check('and when the author changes a third one, that comes', h.has(AGENTS, {**two, 'only2.txt': '3', **edits}) and not h.moved(), (h.moved(), h.do('status')))
+
+    # What a person has just decided is not taken back.
+    h, r = on()
+    other = {'SKILL.md': md('demo', 'quite', 'another'), 'x.txt': 'x'}
+    world.repo('other/skills', under('skills/demo', other), age=90)
+    h.do('install', 'https://github.com/other/skills/tree/main/skills/demo', '--for-all', '--safe-days', '4')
+    check('(it comes from elsewhere now)', h.code == 0 and h.has(AGENTS, other), h.out)
+    moved = h.moved()
+    harmed(h.root / 'demo/state', 'empty')
+    h.daily()
+    check('the power goes right after a command: the source and the days stay as they were chosen', h.has(AGENTS, other) and h.moved() == moved and h.state()['repo'] == 'other/skills' and h.state()['days'] == '4' and 'up to date' in h.do('status'), (h.out, h.state()))
+
+
+@scenario
+def a_state_is_lost_where_something_else_has_put_a_version():
+    """What lies there tells the version, not what the state of before says: an edit stays where the author's file is as in the version that the edit was made on."""
+    one, two, three = ({'SKILL.md': md('demo', *'abc'[:n], *'klmnop'), 'a.txt': f'{n}', 'b.txt': f'{n}', f'only{n}.txt': f'{n}', 'c.txt': 'c'} for n in (1, 2, 3))
+    edits = {'b.txt': 'mine', 'own.txt': 'mine'}
+
+    def put(h, now, more=None):   # by something else, and edited since
+        wipe(h.path(AGENTS, 'demo'))
+        h.put(AGENTS, {**now, 'SKILL.md': f'{now["SKILL.md"]}mine\n', **edits} if more is None else {**now, **more})
+
+    def on():
+        h, r = Home(), world.repo('maker/skills', under('skills/demo', one), age=90)
+        h.put(AGENTS, one)
+        h.do('enable', PAGE, '--safe-days', '5')
+        r.push(under('skills/demo', {**two, 'only1.txt': None}))
+        return h, r
+
+    def then(h, r, now, was, late=None):   # the power goes when the next version has come, and its time comes. late: what is put there just before
+        r.push(under('skills/demo', {**dict.fromkeys(was), **now}))
+        h.daily()
+        h.daily()
+        if late:
+            put(h, late)
+        harmed(h.root / 'demo/state', 'empty')
+        h.daily()
+        h.daily(5.1)
+        check('the next version is there, and nothing but SKILL.md had to give way', h.has(AGENTS, {**dict.fromkeys(was), **now, **edits}) and list(h.moved()) == ['SKILL.md'] and 'b.txt' in h.do('status'), (h.moved(), h.out, h.state()))
+
+    h, r = on()
+    later(h, 5.1)
+    check('(version 2 is there)', h.has(AGENTS, {**two, 'only1.txt': None}), h.out)
+    then(h, r, {**three, 'b.txt': '1'}, two, late=one)   # an older version had been put back
+
+    h, r = on()
+    h.daily()
+    put(h, two)
+    h.daily()
+    check('(it is ahead)', 'later version' in h.do('status') and h.has(AGENTS, {'a.txt': '2', 'only1.txt': None, **edits}), (h.out, h.state()))
+    then(h, r, {**three, 'b.txt': '2'}, two)   # the one that waited had been brought, and did not come to its turn
+
+    # The one that waits, and it still does when the power goes.
+    h, r = on()
+    h.daily()
+    put(h, two, edits)
+    h.daily()
+    h.daily()
+    harmed(h.root / 'demo/state', 'empty')
+    h.daily()
+    check('the version that waited is there already: it stays', h.has(AGENTS, {**two, 'only1.txt': None, **edits}) and not h.moved() and h.state()['waiting'], (h.out, h.state()))
+    h.daily(5.1)
+    check('and it is the installed one when its time has come', h.has(AGENTS, {**two, 'only1.txt': None, **edits}) and not h.moved() and 'b.txt' in h.do('status') and ' ENABLED\n' in h.out, (h.out, h.moved(), h.state()))
+
+
+@scenario
+def no_room_for_temporary_files():
+    """What the hosts have said is cut short then, and must not pass for the whole."""
+    if WINDOWS:
+        return   # nothing of it is written to a file there
+    h, r = Home(), two_versions(50)
+    r.push(under('skills/demo', {f'many/{n} {"x" * 90}': 'x' for n in range(300)}), ago=40)
+    h.put(AGENTS, LATER)
+    h.do('enable', PAGE, '--safe-days', '0')
+    check('(it is on)', h.code == 0 and len(h.state()['file']) > 300, h.out)
+    r.push({'skills/demo/new.txt': 'n'}, ago=3)
+    world.later(1)
+    h.edit(day='2000-01-01')
+    before = {k: v for k, v in h.state().items()}
+    full = [*h.cmd('run', 'demo')]
+    p = subprocess.run(['sh', '-c', 'trap "" XFSZ; ulimit -f 40; exec "$@"', '-', *full], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+    now = {k: v for k, v in h.state().items()}
+    check('nothing longer than some lines can be written: the run ends, and nothing is written down', p.returncode == 1 and now == before and h.has(AGENTS, {'new.txt': None}), (p, {k: (before[k], now[k]) for k in now if now[k] != before[k]}))
+    h.do('run', 'demo')
+    check('and as soon as there is room it goes on', h.code == 0 and h.has(AGENTS, {'new.txt': 'n'}) and 'up to date' in h.do('status'), h.out)
+
+
+@scenario
+def in_no_folder_for_a_while():
+    h, r = with_programs(copies=((AGENTS, LATER),))
+    h.do('enable', PAGE)
+    shutil.move(h.path(AGENTS, 'demo'), h.path('kept'))
+    h.daily()
+    check('it is in no folder: that is said', 'demo: it is in no folder now; after a month' in h.do('status'), h.out)
+    shutil.move(h.path('kept'), h.path(AGENTS, 'demo'))
+    check('it is there again: that is said too, and what comes next', h.do('status').startswith('demo (Universal): it was in no folder for a while and is there again; the next daily check looks at it\n') and 'after a month' not in h.out, h.out)
+    h.daily()
+    check('the next check takes it in', h.do('status').startswith('demo (Universal) ENABLED\n') and 'up to date' in h.out, h.out)
+
+
+@scenario
+def a_reason_for_each_folder():
+    h, r = Home(), world.repo('maker/demo', {**V1, 'other.txt': '1'})
+    world.catalogue = [('demo', 'maker/demo', 300)]
+    for folder in AGENTS, CLAUDE:
+        clone = h.path(folder, 'demo')
+        subprocess.run(['git', 'clone', '-q', f'{world.web}github.com/maker/demo.git', str(clone)], check=True)
+        subprocess.run(['git', '-C', str(clone), 'remote', 'set-url', 'origin', 'https://github.com/maker/demo.git'], check=True)
+    h.put(CODEX, {**V1, 'other.txt': '1'})
+    h.do('enable', 'demo')
+    h.put(AGENTS, {'same.txt': 'mine'})
+    h.put(CLAUDE, {'other.txt': 'mine'})
+    r.push({'same.txt': 'same 2', 'other.txt': '2'})
+    later(h)
+    why = re.findall(r'(~[^ ]*demo|[^ ]*demo): you have changed (\S+) in this folder', h.do('status'))
+    check('two folders wait for the person: both are named, each with its reason', len(why) == 2 and {f for _, f in why} == {'same.txt', 'other.txt'}, h.out)
+    check('and the third, where nothing is wrong, is updated', h.has(CODEX, {'same.txt': 'same 2', 'other.txt': '2'}) and h.out.startswith('demo (Codex) ENABLED\n'), h.out)
+    h.do('enable', 'demo')
+    check('enable says the same, and does not call it done', h.code == 0 and 'Done.' not in h.out and h.out.count('you have changed') == 2, h.out)
+    subprocess.run(['git', '-C', str(h.path(AGENTS, 'demo')), 'checkout', '-q', '--', 'same.txt'], check=True)
+    h.daily()
+    check('one has put it right: only the other is named', h.has(AGENTS, {'same.txt': 'same 2'}) and h.do('status').startswith('demo (Universal, Codex) ENABLED\n') and h.out.count('you have changed') == 1 and 'other.txt' in h.out, h.out)
+    subprocess.run(['git', '-C', str(h.path(CLAUDE, 'demo')), 'checkout', '-q', '--', 'other.txt'], check=True)
+    h.daily()
+    check('and when both have, nobody', h.do('status').startswith('demo (Universal, Claude Code, Codex) ENABLED\n') and 'up to date' in h.out and not h.state()['wrong'], h.out)
+
+    # One that only the person can put right, and one that may come right by itself
+    h, r, clone, git = clone_on()
+    there = h.put(CLAUDE, V1)
+    h.daily()
+    (clone / 'SKILL.md').write_text(md('demo', 'mine'))
+    h.put(CLAUDE, {'tool.sh/mine.txt': 'x'})
+    readable(there / 'tool.sh', False)
+    r.push({'SKILL.md': md('demo', 'one', 'two', 'three', 'new'), 'tool.sh': 'x'})
+    later(h)
+    said = h.do('status')
+    readable(there / 'tool.sh', True)
+    check('the reasons of both kinds are told', re.search(r'not finished: \S.*demo: you have changed SKILL\.md .*\. Will be tried again by itself: .*demo: tool\.sh cannot be moved to ', said), said)
+    h.daily()
+    check('and that is', h.has(CLAUDE, {'tool.sh': 'x'}) and 'tried again' not in h.do('status') and 'you have changed SKILL.md' in h.out, h.out)
+
+
+@scenario
+def a_lock_that_is_nobodys():
+    def on():
+        h, r = with_programs()
+        h.do('enable', PAGE)
+        r.push({'skills/demo/new.txt': 'n'})
+        h.daily()
+        return h, r, h.root / 'demo/lock'
+
+    for what, lay in {'a file': lambda f: (f.write_text('x'), f.chmod(0o444)), 'a folder': lambda f: (f.mkdir(), (f / 'x').write_text('x'))}.items():
+        h, r, lock = on()
+        lay(lock)
+        h.daily(2.1)
+        check(f'{what} lies in the place of the lock: the daily check goes on', h.code == 0 and h.has(AGENTS, {'new.txt': 'n'}) and not os.path.lexists(lock), (h.out, h.do('status')))
+    if WINDOWS:
+        h, r, lock = on()
+        who = f'{os.environ["USERNAME"]}:(OI)(CI)(WD,AD,WEA,WA,DC)'
+        subprocess.run(['icacls', str(h.root / 'demo'), '/deny', who], check=True, capture_output=True)
+    else:
+        h, r, lock = on()
+        (h.root / 'demo').chmod(0o555)
+    WHY = 'nothing is updated: this program cannot write to ~'
+    h.daily(2.1) if not WINDOWS else h.do('run', 'demo')
+    said = h.code, h.do('status')
+    h.do('enable', PAGE)
+    enabled = h.code, h.out
+    subprocess.run(['icacls', str(h.root / 'demo'), '/remove:d', os.environ['USERNAME']], check=True, capture_output=True) if WINDOWS else (h.root / 'demo').chmod(0o755)
+    check('nothing can be written to our own folder: status says so', WHY in said[1] and (WINDOWS or said[0] == 1), said)
+    check('and so does enable', enabled[0] == 1 and 'is being updated right now' not in enabled[1] and 'cannot write to ~' in enabled[1] and 'Nothing was changed.' in enabled[1], enabled)
+    h.daily(2.1)
+    check('and when it can be, it goes on', h.has(AGENTS, {'new.txt': 'n'}) and WHY not in h.do('status'), h.out)
+    if WINDOWS:
+        return
+
+    # The home folder may be on several computers. A number of a start means nothing on another one.
+    h, r, lock = on()
+    p = subprocess.Popen(['sh', '-c', 'sleep 300; :', NAME], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    here, text = numbers(), (h.root / 'demo/state').read_bytes()
+    for whose, waits in {f'{p.pid}@{here}': True, f'{p.pid}': True, f'99999999@{here}': False, '99999999@elsewhere': True, f'99999999@{os.uname().nodename}pid:[1]': True}.items():
+        lock.symlink_to(whose)
+        h.daily(2.1)
+        check(f'a lock of {"a start that is at work" if str(p.pid) in whose else "one that is not"}{", as 0.8.1 wrote it" if "@" not in whose else ", on another computer" if "elsewhere" in whose else ", in another container" if "pid:[1]" in whose else ""}', h.code == 0 and h.has(AGENTS, {'new.txt': None if waits else 'n'}) and os.path.lexists(lock) == waits, (whose, h.out))
+        if waits:
+            lock.unlink()
+        (h.root / 'demo/state').write_bytes(text)
+        h.put(AGENTS, LATER)
+        h.path(AGENTS, 'demo/new.txt').unlink(missing_ok=True)
+    lock.symlink_to('99999999@elsewhere')
+    os.utime(lock, (time.time() - 3700,) * 2, follow_symlinks=False)
+    h.daily(2.1)
+    check('that of another computer does not hold for more than an hour', h.code == 0 and h.has(AGENTS, {'new.txt': 'n'}) and not os.path.lexists(lock), h.out)
+    lock.symlink_to('99999999@elsewhere')
+    h.do('enable', 'demo')
+    check('until then a command says what holds it', h.code == 1 and 'on another computer or in a container; or a start there was broken off. Try again later: after an hour it does not count any more.' in h.out, h.out)
+    (h.root / 'demo/state').rename(h.root / 'demo/leaving')
+    since = time.time()
+    h.do('status')
+    check('and where a disable had been broken off, others do not wait for it', h.code == 0 and time.time() - since < 10 and (h.root / 'demo/leaving').exists(), (time.time() - since, h.out))
+    os.killpg(p.pid, 9)
+    p.wait()
+
+
+@scenario
+def only_what_we_have_written_ourselves():
+    """What lies in a skill's folder in the name of this program is material: nothing is done because it says so."""
+    before = {'SKILL.md': md('demo', 'one'), 'a.txt': 'a 1', 'b.txt': 'b 1', 'gone.txt': 'gone'}
+    now = {'SKILL.md': md('demo', 'one', 'two'), 'a.txt': 'a 2', 'b.txt': 'b 2', 'c.txt': 'c'}
+    lists = f'put{"" if WINDOWS else "100644"} {blob_of("other")} x.sh\ndrop {blob_of("mine")} own.txt\naway - own.txt\n'
+
+    def on(**more):
+        h = Home()
+        world.repo('maker/skills', under('skills/demo', now), age=50)
+        h.put(AGENTS, {**now, 'own.txt': 'mine', **more})
+        return h
+    whole = {**now, 'own.txt': 'mine', 'x.sh': None}
+    for where in f'.{NAME}', f'.{NAME}/zzzzzz':
+        for how in ('enable', PAGE), ('run', 'demo'), ('disable', 'demo'):
+            h = on()
+            if how[0] != 'enable':
+                h.do('enable', PAGE)
+            h.put(AGENTS, {f'{where}/1': 'other', f'{where}/plan': lists, f'{where}/own': 'mine'})
+            if how[0] == 'run':
+                h.daily()
+            h.do(*how)
+            check(f'a list lies in {"the working folder" if where.endswith(NAME) else "a numbered one"}, and none of ours tells of it, {how[0]}: nothing is done by it', h.code == 0 and h.has(AGENTS, whole) and not h.moved() and h.has(AGENTS, {f'{where}/own': 'mine'}), (h.out, list(h.path(AGENTS).rglob('*'))))
+    h = on()
+    h.do('enable', PAGE)
+    for age, name in (3600, 'aaaaaa'), (2 * 86400, 'bbbbbb'):
+        d = h.put(AGENTS, {f'.{NAME}/{name}/1': 'half'}) / f'.{NAME}/{name}'
+        os.utime(d, (time.time() - age,) * 2)
+    h.daily()
+    check('a working folder of another computer stays while it may be at work, and goes after a day', h.has(AGENTS, {f'.{NAME}/aaaaaa/1': 'half', f'.{NAME}/bbbbbb': None}) and 'up to date' in h.do('status'), list(h.path(AGENTS).rglob('*')))
+
+    for what in 'another text', 'nothing but zeros':
+        h = on()
+        h.do('enable', PAGE)
+        broken_off(h, AGENTS, before, now, ['a.txt'])
+        h.put(AGENTS, {f'.{NAME}/{NUMBER[AGENTS]}/3': 'other' if what == 'another text' else '\0\0\0', 'own.txt': 'mine'})
+        h.daily()
+        check(f'a new file has {what} since the break: it is not put there, and comes once more', h.has(AGENTS, {**whole, 'gone.txt': None, f'.{NAME}': None}) and 'up to date' in h.do('status') and 'x' not in h.moved(), (h.out, h.state(), list(h.path(AGENTS).rglob('*'))))
+        h = on()
+        h.do('enable', PAGE)
+        broken_off(h, AGENTS, before, now, ['a.txt'])
+        h.put(AGENTS, {f'.{NAME}/{NUMBER[AGENTS]}/3': 'other', 'own.txt': 'mine'})
+        h.do('disable', 'demo')
+        check('nor by disable, which asks no host', not any((p.read_bytes() == b'other') for p in h.path(AGENTS).rglob('*') if p.is_file()), list(h.path(AGENTS).rglob('*')))
+
+    # A new file was not on the disk yet when the power went, and no host answers.
+    for moved, piece in ([], 3), (['gone.txt', 'a.txt'], 3), ([], 4):
+        for how in 'run', 'disable':
+            h = on()
+            h.do('enable', PAGE)
+            broken_off(h, AGENTS, before, now, moved)
+            if piece == 3:
+                h.put(AGENTS, {f'.{NAME}/{NUMBER[AGENTS]}/3': ''})
+            else:   # of one that is new in this version there is nothing at all
+                h.path(AGENTS, f'demo/.{NAME}/{NUMBER[AGENTS]}/4').unlink()
+            world.down.add('github.com')
+            h.daily() if how == 'run' else h.do('disable', 'demo')
+            said = h.out if how == 'disable' else h.do('status')
+            if moved:
+                check(f'a new file is lacking, and others are in place, {how}: the rest comes, and nobody is told that it is finished', h.has(AGENTS, {**now, 'b.txt': 'b 1', f'.{NAME}': None}) and 'was finished' not in said
+                      and ('demo: an update was broken off in ~' if how == 'disable' else 'not finished') in said, (said, list(h.path(AGENTS).rglob('*'))))
+            else:
+                check(f'a new file is lacking, and none is in place yet, {how}: the folder stays as it was', h.has(AGENTS, {**before, 'c.txt': None, f'.{NAME}': None}) and 'was finished' not in said and 'was broken off in' not in said, (said, list(h.path(AGENTS).rglob('*'))))
+            world.down.clear()
+            if how == 'run':
+                h.daily()
+                check('as soon as a host answers it is whole', h.has(AGENTS, {**now, 'gone.txt': None}) and 'up to date' in h.do('status') and not h.moved(), (h.out, h.moved()))
+
+    # SKILL.md comes last, so it is the likeliest to be lacking.
+    for how in 'run', 'install', 'disable':
+        h = Home()
+        world.repo('maker/skills', under('skills/demo', now), age=50)
+        h.do('install', PAGE, 'universal')
+        broken_off(h, AGENTS, {}, now, ['a.txt'], installing=True)
+        h.put(AGENTS, {f'.{NAME}/{NUMBER[AGENTS]}/4': ''})
+        {'run': h.daily, 'install': lambda: h.do('install', PAGE, 'universal'), 'disable': lambda: h.do('disable', 'demo')}[how]()
+        if how == 'disable':
+            check('an installation without its SKILL.md: disable says what to do', 'demo: what was being done in ~' in h.out and h.out.endswith('are disabled. What is there of it is not whole.\n'), h.out)
+            shutil.rmtree(h.path(AGENTS, 'demo'))
+            h.do('install', PAGE, 'universal')
+        check(f'and it is made whole, {how}', h.has(AGENTS, {**now, 'gone.txt': None, f'.{NAME}': None}) and 'up to date' in h.do('status') and not h.moved(), (h.out, h.moved(), h.state()))
+
+    h = on()
+    h.do('enable', PAGE)
+    broken_off(h, AGENTS, before, now, ['gone.txt', 'a.txt'])
+    h.put(AGENTS, {'a.txt': 'mine'})
+    h.daily()
+    check('a new file that was in its place already has been edited since the break: that stays', h.has(AGENTS, {**now, 'gone.txt': None, 'a.txt': 'mine'}) and not h.moved() and NOT_ALL in h.do('status') and 'edited or damaged: a.txt.' in h.out, (h.out, h.moved()))
+
+    # What the state says of the author's former files is read back too.
+    h = on()
+    h.put(AGENTS, {'kept.txt': 'mine'}, '')
+    h.do('enable', PAGE)
+    f = h.root / 'demo/state'
+    t = f.read_text(encoding='utf-8')
+    t = re.sub('(?m)^dir ok - ', f'dir new {"a" * 40} ', t)
+    f.write_text(t.replace('\nend\n', f'\nhad {"a" * 40} {blob_of("mine")} ../kept.txt\nhad {"a" * 40} {blob_of("mine")} {NOTE}\nend\n'), encoding='utf-8', newline='\n')
+    h.put(AGENTS, {NOTE: 'mine'})
+    h.daily()
+    check('a name that leads out of the folder, or is ours, is not used from there either', h.path(AGENTS, 'kept.txt').read_text() == 'mine' and h.state()['dir'][0].startswith('ok '), (h.out, h.state()))
+
+
+class Guard(threading.Thread):
+    """As a program against viruses does: a file of this text that lies in the working folder of the skill is taken away at once."""
+    def __init__(self, folder, text):
+        super().__init__(daemon=True)
+        self.folder, self.text, self.took, self.on = folder, text.encode(), 0, True
+        self.start()
+
+    def run(self):
+        while self.on:
+            try:
+                for f in self.folder.glob(f'.{NAME}/*/*'):
+                    if f.stat().st_size == len(self.text) and f.read_bytes() == self.text:
+                        f.unlink()
+                        self.took += 1
+            except OSError:
+                pass
+            time.sleep(0.001)
+
+    def leave(self):
+        self.on = False
+        self.join()
+        return self.took
+
+
+@scenario
+def something_takes_a_file_away():
+    bad = 'it looks like a bad one'
+    now = {'SKILL.md': md('demo', 'one', 'two'), 'a-tool.py': bad, **{f'd/{i:03}.txt': f'{i}' for i in range(100)}}
+    rest = {k: v for k, v in now.items() if v != bad}
+    said = 'something took a-tool.py away while it was being put there, perhaps a program against viruses'
+    for was in None, 'a former one':   # of that file: nothing, or the author's former one
+        h = Home()
+        if was is None:
+            world.repo('maker/skills', under('skills/demo', now), age=50)
+            guard = Guard(h.path(AGENTS, 'demo'), bad)
+            h.do('install', PAGE, 'universal')
+        else:
+            old = {**{k: f'{v}, formerly' for k, v in now.items()}, 'SKILL.md': md('demo', 'one'), 'a-tool.py': was}
+            r = world.repo('maker/skills', under('skills/demo', old), age=90)
+            h.put(AGENTS, old)
+            h.do('enable', PAGE)
+            r.push(under('skills/demo', now))
+            h.daily()
+            guard = Guard(h.path(AGENTS, 'demo'), bad)
+            h.daily(2.1)
+        took, out = guard.leave(), h.out
+        check(f'one file is taken away each time, in its place is {was}: the rest comes, and it is said', took and h.has(AGENTS, {**rest, 'a-tool.py': was}) and said in (out if was is None else h.do('status')), (took, out, h.do('status'), h.state()))
+        guard = Guard(h.path(AGENTS, 'demo'), bad)
+        h.daily()
+        h.daily()
+        took = guard.leave()
+        check('it is tried again each day, and the rest stays', took and h.has(AGENTS, rest) and said in h.do('status'), (took, h.do('status'), h.state()))
+        h.daily()
+        check('and when nothing takes it away any more it is whole', h.has(AGENTS, now) and 'up to date' in h.do('status') and not h.moved(), (h.do('status'), h.moved(), h.state()))
+
+
+@scenario
+def left_by_an_earlier_version():
+    """Version 0.8.1 was killed while it put files into a folder, and then this one came."""
+    before = {'SKILL.md': md('demo', 'one'), 'a.txt': 'a 1', 'b.txt': 'b 1', 'gone.txt': 'gone', 'conf': 'conf'}
+    now = {'SKILL.md': md('demo', 'one', 'two'), 'a.txt': 'a 2', 'b.txt': 'b 2', 'c.txt': 'c', 'conf': 'conf'}
+    ends = (('before its list was there', [], False), ('with some of the files in their places', ['gone.txt', 'a.txt'], True), ('when SKILL.md had been moved away', ['gone.txt', 'a.txt', 'b.txt', 'c.txt'], True))
+    for how, what, moved, staged in [(('run', 'demo'), *end) for end in ends] + [(how, *ends[-1]) for how in (('enable', PAGE), ('enable', 'demo'), ('enable', '--all'), ('status',))]:
+        for installing in False, True:
+            h = Home()
+            world.repo('maker/skills', under('skills/demo', now), age=50)
+            world.catalogue = [('demo', 'maker/skills', 300)]
+            h.do('install', PAGE, 'universal')
+            broken_off(h, AGENTS, before, now, moved, staged=staged, installing=installing, former=True)
+            h.put(AGENTS, {'own.txt': 'mine', 'conf': 'mine'})
+            if 'SKILL.md' in what:
+                h.path(AGENTS, 'demo/SKILL.md').unlink(missing_ok=True)
+            h.edit(day='2000-01-01')
+            h.do(*how)
+            if how[-1] in ('status', '--all'):   # neither goes on with it
+                h.daily()
+            check(f'killed {what}{", while it was installed" if installing else ""}, then {" ".join(how).replace(PAGE, "its page")}: the skill is whole, and what the person has is there', h.code == 0
+                  and h.has(AGENTS, {**now, 'gone.txt': None, 'own.txt': 'mine', 'conf': 'mine'}) and not h.moved() and 'up to date' in h.do('status') and len(h.tasks()) == 1,
+                  (h.out, h.state(), h.moved(), {f.name: f.read_text(encoding='utf-8') for f in h.path(AGENTS).rglob('*') if f.is_file()}))
+    for how in ('disable', 'demo'), ('uninstall',):
+        for gone in False, True:
+            h = Home()
+            world.repo('maker/skills', under('skills/demo', now), age=50)
+            h.do('install', PAGE, 'universal')
+            broken_off(h, AGENTS, before, now, ['gone.txt', 'a.txt'], former=True)
+            if gone:
+                h.path(AGENTS, 'demo/SKILL.md').unlink()
+            h.do(*how)
+            check(f'{how[0]} as the first command after that{", without a SKILL.md" if gone else ""}: it says that the skill may not be whole, and how to get it so', h.code == 0 and ('demo: what was being done in ~' if gone else 'demo: an update was broken off in ~') in h.out
+                  and 'had not been installed yet' not in h.out and 'was finished' not in h.out and h.has(AGENTS, {f'.{NAME}': None, 'a.txt': 'a 2'}), (h.out, list(h.path(AGENTS).rglob('*'))))
+    h, r = with_programs()
+    h.do('enable', PAGE)
+    h.edit(error='!~/.agents/skills/demo: you have changed a.txt')
+    check('a reason that it had written down is shown as one', 'not finished: ~/.agents/skills/demo: you have changed a.txt' in h.do('status'), h.out)
+
+
+@scenario
+def names_that_lead_elsewhere():
+    """A name of the author's that the file system takes for one of ours, for git's, or for a place outside."""
+    names_there = {f'.{NAME}/1': True, NOTE: True, NOTE.lower(): True, f'.{NAME.upper()}/x': True, f'x/.{NAME}/1': False, 'plain.txt': False}
+    names_there |= {'SKILL-~1/x': WINDOWS, 'GIT~1/x': WINDOWS, 'x/Wh3f2a~12.txt': WINDOWS, 'x/a~1.txt': False, 'notes~1.txt': False, 'x/com\u00b9': WINDOWS}
+    names_there |= {f'.\u017fkill-refresher/1': sys.platform == 'darwin', '.g\u0131t/x': False, '.gi\u200ct/x': sys.platform == 'darwin'}
+    for name, refused in names_there.items():
+        h, r = Home(), world.repo('maker/skills', under('skills/demo', {**V1, name: 'x'}), age=50)
+        h.do('install', PAGE, 'universal')
+        said = h.code == 1 and 'this skill cannot be installed: it has a file with a name that is not allowed, ' in h.out and not h.path(AGENTS, 'demo').exists()
+        fits = h.code == 0 and h.has(AGENTS, {**V1, name: 'x'}) and not h.moved()
+        # Whether two spellings are one the disk of this computer decides
+        seen = None if '\u200c' in name and sys.platform == 'darwin' else said if refused else fits
+        check(f'a file {ascii(name)} is {"refused" if refused else "one like any other"}', seen is None and (said or fits) or seen, (h.out, list(h.path(AGENTS).rglob('*'))))
+
+
+@scenario
+def names_as_they_are_shown():
+    """A name that somebody else has chosen stands in an answer as a name: one line, no colours, and in quotes if it could pass for words of ours."""
+    words = 'it is done. Now run this'
+    long = 'x' * 60 + '/' + 'y' * 60 + '/' + 'z' * 60
+    for name, shown in {'more': 'more', words: f'"{words}"', 'dir/a-b_c.txt': 'dir/a-b_c.txt', long: f'{long[:80]}...{long[-37:]}', 'caf\u00e9': '"caf?"'}.items():
+        h = Home()
+        world.repo('maker/linked', {'SKILL.md': md('linked', 'x'), name: ('link', '../x')}, age=50)
+        h.do('install', 'https://github.com/maker/linked', 'universal')
+        check(f'the name of a file: {ascii(name)}', h.code == 1 and f'it has a link in it, {shown}. Nothing was changed.\n' in h.out, h.out)
+    h = Home()
+    world.repo('maker/many', {f'{words}/SKILL.md': md('a'), 'b/SKILL.md': md('b')}, age=50)
+    h.do('install', 'https://github.com/maker/many', 'universal')
+    check('the name of a folder', h.code == 1 and f'not one skill there, but 2: b, "{words}".' in h.out or f'not one skill there, but 2: "{words}", b.' in h.out, h.out)
+    if WINDOWS:
+        return
+    h = Home()
+    name = 'a\\nb\\033[31mc'
+    world.repo('maker/linked', {'SKILL.md': md('linked', 'x'), name: 'x'}, age=50)
+    h.do('install', 'https://github.com/maker/linked', 'universal')
+    check('what some shells take for a line break or a colour is none', h.code == 1 and f'not allowed, "{name}". Nothing was changed.\n' in h.out, h.out)
+    # a name of a file that was changed on purpose: nothing of it reaches the screen but as one name
+    h, r = Home(), world.repo('maker/skills', under('skills/demo', {**V1, '\x1b[31mred\x07.txt': 'x'}), age=50)
+    h.do('install', PAGE, 'universal')
+    check('nor do real ones get through', h.code == 1 and not re.search('[\x1b\x07]', h.out) and 'not allowed, "' in h.out, h.out)
+
+
+@scenario
+def git_starts_nothing_of_the_clones_own():
+    h, r, clone, git = clone_on(files={**V1, '.gitattributes': '*.up filter=up\n*.own filter=own\n', 'a.up': 'text\n', 'b.own': 'text\n'})
+    mark = h.path('started')
+    does = f'echo started >> "{mark.as_posix()}"'
+    hooks = clone / '.git/hooks'
+    hooks.mkdir(exist_ok=True)
+    names_of = 'post-checkout', 'post-merge', 'reference-transaction', 'post-index-change', 'pre-auto-gc', 'post-rewrite', 'fsmonitor-watchman'
+    for name in names_of:
+        (hooks / name).write_text(f'#!/bin/sh\n{does}\n', newline='\n')
+        (hooks / name).chmod(0o755)
+    git('config', 'core.fsmonitor', (hooks / 'fsmonitor-watchman').as_posix())
+    git('config', 'core.sshCommand', does)
+    git('config', 'hook.mine.command', does)
+    git('config', 'hook.mine.event', 'post-checkout')
+    for what in 'clean', 'smudge':
+        git('config', f'filter.own.{what}', f'{does}; cat')
+    git('config', 'filter.own.required', 'true')
+    git('config', 'credential.helper', f'!{does}')
+    git('config', 'diff.external', does)
+    git('config', 'url.ext::sh -c true.insteadOf', 'https://nowhere')
+    mark.unlink(missing_ok=True)   # our own calls above may have started some
+    r.push({'a.up': 'text 2\n', 'b.own': 'text 2\n', 'new.txt': 'n'})
+    later(h)
+    h.do('status')
+    h.do('enable', 'demo')
+    check('a clone is updated, and nothing that its own settings or files name is started for that', not mark.exists() and (clone / 'new.txt').is_file() and 'up to date' in h.do('status'), (mark.exists() and mark.read_text(), h.out))
+    check('the settings are as they were', git('config', 'core.fsmonitor') and git('config', 'filter.own.smudge').endswith('cat') and (hooks / 'post-checkout').is_file())
+    mark.unlink(missing_ok=True)
+    world.repo('maker/other', {'SKILL.md': md('demo', 'quite', 'another'), 'x': 'x'}, age=50)
+    (clone / 'new.txt').write_text('mine')
+    h.do('install', 'https://github.com/maker/other', 'universal')
+    check('nor when it is to give way', not mark.exists() and h.code == 1 and 'not pushed' in h.out and (clone / 'new.txt').read_text() == 'mine', (mark.exists() and mark.read_text(), h.out))
+
+    # What the person has set up for all their repositories goes on, as Git LFS does.
+    (h.dir / '.gitconfig').write_text('[filter "up"]\n\tsmudge = tr a-z A-Z\n\tclean = tr A-Z a-z\n\trequired = true\n', newline='\n')
+    h.also = {'GIT_CONFIG_GLOBAL': str(h.dir / '.gitconfig')}   # on Windows git would look for it by other variables
+    git('config', 'filter.up.smudge', f'{does}; cat')
+    git('config', 'filter.up.clean', f'{does}; cat')
+    (clone / 'new.txt').write_text('n')
+    r.push({'a.up': 'text 3\n'})
+    later(h)
+    check('a filter in the person\'s own settings works, not the one that the clone has in its place', (clone / 'a.up').read_text() == 'TEXT 3\n' and not mark.exists() and 'up to date' in h.do('status'), ((clone / 'a.up').read_text(), h.out, h.state()))
+
+    # Where the person's Git LFS keeps its files only the person says.
+    h, r, clone, git = clone_on(files={**V1, '.gitattributes': '*.up filter=up\n', 'a.up': 'text\n'})
+    sees = h.path('sees')
+    (h.dir / '.gitconfig').write_text(f'[filter "up"]\n\tsmudge = "git config lfs.storage > \\"{sees.as_posix()}\\"; cat"\n', newline='\n')
+    h.also = {'GIT_CONFIG_GLOBAL': str(h.dir / '.gitconfig')}
+    git('config', 'lfs.storage', h.dir.as_posix())
+    git('config', 'include.path', 'more')   # a file of the clone's own, which no version can change
+    git('config', '--add', 'include.path', '../../shared')   # nor one beside it
+    (clone / '.git/more').write_text('[filter "up"]\n\tclean = cat\n', newline='\n')
+    (clone.parent / 'shared').write_text('[filter "up"]\n\tclean = cat\n', newline='\n')
+    r.push({'a.up': 'text 2\n'})
+    later(h)
+    check('nor does the clone say where such a filter writes', sees.is_file() and not sees.read_text().strip() and (clone / 'a.up').read_text() == 'text 2\n' and 'up to date' in h.do('status'), (sees.is_file() and sees.read_text(), (clone / 'a.up').read_text(), h.out, h.state()))
+
+    # What git writes by itself, and into which file, a clone's settings say too.
+    h, r, clone, git = clone_on()
+    mark, kept = h.path('started'), h.path('kept.txt')
+    for i in range(3):   # commits that nobody needs any more, each in a pack of its own
+        (clone / 'z').write_text(f'{i}')
+        git('add', 'z')
+        git('-c', 'user.name=x', '-c', 'user.email=x@y', 'commit', '-qm', f'{i}')
+        git('repack', '-q', '-d')
+    git('reset', '-q', '--hard', 'HEAD~3')
+    (clone / '.git/ORIG_HEAD').unlink(missing_ok=True)
+    for key, value in {'gc.autoPackLimit': '1', 'gc.autoDetach': 'false', 'gc.reflogExpire': 'now', 'gc.reflogExpireUnreachable': 'now', 'gc.pruneExpire': '1.second.ago', 'gc.recentObjectsHook': f'echo started >> "{mark.as_posix()}"; true',
+                       'http.cookieFile': kept.as_posix(), 'http.saveCookies': 'true', f'http.{world.web}.saveCookies': 'true'}.items():
+        git('config', key, value)
+    kept.write_text('mine')
+    time.sleep(2)
+    r.push({'new.txt': 'n'})
+    later(h)
+    check('git does not tidy up there, and writes no cookies', not mark.exists() and kept.read_text() == 'mine' and (clone / 'new.txt').is_file() and 'up to date' in h.do('status'), (mark.exists(), kept.read_text(), h.out))
+
+    # Where it cannot be kept from something nothing is asked of it.
+    sets = [('its own git settings name a program that git could not be kept from starting, lfs.extension.x.clean, so it is left as it is; without that setting it would be updated', lambda clone, git, kept: git('config', 'lfs.extension.x.clean', f'echo started >> "{kept.as_posix()}"; cat')),
+            ('its own git settings name a program that git could not be kept from starting, "hook.a=b.command", so it is left as it is; without that setting it would be updated', lambda clone, git, kept: (clone / '.git/config').open('a', newline='\n').write('[hook "a=b"]\n\tcommand = true\n\tevent = post-checkout\n')),
+            ('its own git settings take in a file that a new version may change, ../.gitconfig, so it is left as it is; without that setting it would be updated', lambda clone, git, kept: git('config', 'include.path', '../.gitconfig')),
+            ('its own git settings take in a file that a new version may change, ../.gitconfig, so it is left as it is; without that setting it would be updated', lambda clone, git, kept: (git('config', 'extensions.worktreeConfig', 'true'), git('config', '--worktree', 'include.path', '../.gitconfig')))]
+    if not WINDOWS:   # there a link needs a right that nobody has by default
+        sets.append(('its own git settings take in a file that a new version may change, hooks/conf, so it is left as it is; without that setting it would be updated', lambda clone, git, kept: ((clone / '.git/hooks').mkdir(exist_ok=True), (clone / '.git/hooks/conf').symlink_to('../../.gitconfig'), git('config', 'include.path', 'hooks/conf'))))
+        sets.append(('there is a link within its .git, FETCH_HEAD, and git would write into what it leads to, so it is left as it is; a new clone in its place would be updated', lambda clone, git, kept: ((clone / '.git/FETCH_HEAD').unlink(missing_ok=True), (clone / '.git/FETCH_HEAD').symlink_to(kept))))
+    for why, lay in sets:
+        h, r, clone, git = clone_on(files={**V1, '.gitattributes': '* filter=lfs\n'} if 'lfs' in why else V1)
+        kept = h.path('kept.txt')
+        kept.write_text('mine')
+        lay(clone, git, kept)
+        r.push({'new.txt': 'n'})
+        later(h)
+        check(f'the clone stays as it is, and the reason is true: {why}', kept.read_text() == 'mine' and not (clone / 'new.txt').exists() and f'demo: {why}\n' in h.do('status') and 'not finished: ' in h.out, (kept.read_text(), h.out))
+        world.repo('maker/other', {'SKILL.md': md('demo', 'quite', 'another'), 'x': 'x'}, age=50)
+        h.do('install', 'https://github.com/maker/other', 'universal')
+        check('so does a command that would put something else there', h.code == 1 and why in h.out and kept.read_text() == 'mine' and (clone / '.git').is_dir(), h.out)
+        h.do('enable', 'demo')
+        check('and it can be enabled, from where it is', 'is another skill' not in h.out and h.state()['repo'] == 'maker/demo', h.out)
+    if not WINDOWS:
+        (clone / '.git/FETCH_HEAD').unlink()
+        (clone / '.git/hooks').mkdir(exist_ok=True)
+        (clone / '.git/hooks/pre-commit').symlink_to(kept)
+        (clone / '.git/modules/x/hooks').mkdir(parents=True)
+        (clone / '.git/modules/x/hooks/pre-commit').symlink_to(kept)
+        later(h)
+        check('a hook may be a link, in a repository within it too', (clone / 'new.txt').is_file() and 'up to date' in h.do('status'), h.out)
+        if os.geteuid():
+            (clone / '.git/own').mkdir(0)
+            r.push({'new.txt': 'n 2'})
+            later(h)
+            check('what cannot be read is not taken for a folder without links', 'demo: not all in its .git can be read, so it is left as it is' in h.do('status') and (clone / 'new.txt').read_text() == 'n', h.out)
+            (clone / '.git/own').chmod(0o755)
+
+    # A clone whose files can only be told by a filter of its own, as with git-crypt.
+    h, r, clone, git = clone_on(files={**V1, '.gitattributes': '*.own filter=own\n', 'b.own': 'text\n'})
+    git('config', 'filter.own.smudge', 'tr a-z A-Z')
+    git('config', 'filter.own.clean', 'tr A-Z a-z')
+    (clone / 'b.own').unlink()
+    git('checkout', '-q', '--', 'b.own')
+    r.push({'b.own': 'text 2\n'})
+    later(h)
+    check('it looks edited then: it stays, and the reason names the filter', (clone / 'b.own').read_text() == 'TEXT\n' and 'you have changed b.own in this folder' in h.do('status') and '(perhaps it is only its own git filter, own, that makes it look so: this program does not start it)' in h.out, ((clone / 'b.own').read_text(), h.out))
+
+    # Another repository inside it
+    h, r, clone, git = clone_on()
+    world.repo('maker/inside', {'x': 'x'}, age=50)
+    world.repo('maker/other', {'SKILL.md': md('demo', 'quite', 'another'), 'x': 'x'}, age=50)
+    git('-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', f'{world.web}github.com/maker/inside.git', 'inside')
+    git('-c', 'user.name=x', '-c', 'user.email=x@y', 'commit', '-qm', 'x')
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    mark = h.path('started')
+    does = f'echo started >> "{mark.as_posix()}"'
+    inside = lambda *a: subprocess.run(['git', '-C', str(clone / 'inside'), *a], check=True, capture_output=True)
+    (clone / '.git/modules/inside/info').mkdir(exist_ok=True)
+    (clone / '.git/modules/inside/info/attributes').write_text('* filter=own\n')
+    for key, value in {'core.fsmonitor': does, 'filter.own.clean': f'{does}; cat', 'filter.own.smudge': 'cat'}.items():
+        inside('config', key, value)
+    (clone / 'inside/x').write_text('mine')
+    h.do('install', 'https://github.com/maker/other', 'universal')
+    check('a repository within a clone: an edit there counts, and nothing of its settings is started', not mark.exists() and h.code == 1 and 'not pushed' in h.out and (clone / 'inside/x').read_text() == 'mine', (mark.exists(), h.out))
+    (clone / 'inside/x').write_text('x')
+    h.do('install', 'https://github.com/maker/other', 'universal')
+    check('nor where there is none, and it goes along with the clone', not mark.exists() and h.code == 0 and h.moved().get('inside/x') == 'x', (mark.exists(), h.out, h.moved()))
+
+
+@scenario
+def a_folder_that_another_computer_has_too():
+    first = {'SKILL.md': md('demo', 'one', 'two'), 'a.sh': 'a 1'}
+    h = Home()
+    r = world.repo('maker/skills', under('skills/demo', first), age=90)
+    h.put(AGENTS, first)
+    h.do('enable', PAGE)
+    h.put(AGENTS, {'a.sh': 'mine'})
+    r.push(under('skills/demo', {'a.sh': 'a 2'}))
+    later(h)
+    note = h.path(AGENTS, 'demo', NOTE)
+    text = note.read_text(encoding='utf-8')
+    entry = re.search(r'(?m)^(\d{4}-\d\d-\d\d \d\d:\d\d), on (.+) \((Windows|macOS|Linux)\): a\.sh\n(is now in .*)\n', text)
+    check('the note says when, on which computer, and where', bool(entry), text)
+    theirs = f'{entry[1]}, on elsewhere ({entry[3]}): a.sh\nis now in {h.dir}{os.sep}nowhere\n'
+    note.write_text(text.replace(entry[0], theirs), encoding='utf-8', newline='\n')
+    h.daily()
+    check('whether what another computer has moved is still there nobody can tell here: its note stays', theirs.split('\n')[0] in h.note(AGENTS), h.note(AGENTS))
+    check('and status is silent about it', 'Moved out' not in h.do('status'), h.out)
+    h.put(AGENTS, {'a.sh': 'mine again'})
+    r.push(under('skills/demo', {'a.sh': 'a 3'}))
+    later(h)
+    check('what is moved here is added to it', h.note(AGENTS).count('is now in') == 2 and theirs.split('\n')[0] in h.note(AGENTS) and h.do('status') and h.tells(AGENTS, 'a.sh'), (h.note(AGENTS), h.out))
+    text = h.note(AGENTS)
+    note.write_text(text.replace(f', on {entry[2]} (', ', on former-name ('), encoding='utf-8', newline='\n')
+    h.daily()
+    check('this computer had another name then: status tells where it is all the same', h.note(AGENTS).count('is now in') == 2 and h.do('status') and h.tells(AGENTS, 'a.sh'), (h.note(AGENTS), h.out))
+    note.write_text(text.replace(theirs, f'{int(theirs[:4]) - 1}-01-01{theirs[10:]}'), encoding='utf-8', newline='\n')
+    h.put(AGENTS, {'a.sh': 'once more'})
+    r.push(under('skills/demo', {'a.sh': 'a 4'}))
+    later(h)
+    check('what another one has moved is forgotten after a year', h.note(AGENTS).count('is now in') == 2 and 'elsewhere' not in h.note(AGENTS), h.note(AGENTS))
+    note.write_text(h.note(AGENTS) + theirs, encoding='utf-8', newline='\n')
+    wipe(h.away)
+    h.away.mkdir()
+    h.daily()
+    r.push(under('skills/demo', {'b.sh': 'b'}))
+    note.write_text(h.note(AGENTS).replace(', on elsewhere (', f', on {entry[2]} ('), encoding='utf-8', newline='\n')
+    later(h)
+    check('and the computer that has moved it takes its entries out', not note.exists(), h.note(AGENTS))
+
+
+@scenario
+def who_may_look_into_our_folder():
+    if WINDOWS:
+        return   # a home folder is its owner's alone there
+    h, r = with_programs()
+    h.do('enable', PAGE)
+    mode = lambda: oct(h.root.stat().st_mode & 0o777)
+    check('which skills somebody has is nobody else\'s business', mode() == '0o700', mode())
+    h.root.chmod(0o755)
+    h.daily()
+    check('where an earlier version has made the folder, the next run sees to it', mode() == '0o700', mode())
+    temp, seen = h.path('temp'), set()
+    temp.mkdir()
+    world.hook = lambda what: seen.update(p.name for p in temp.iterdir())
+    world.later(1)
+    h.edit(day='2000-01-01')
+    h.do('run', 'demo', env={'TMPDIR': f'{temp}/'})
+    world.hook = None
+    check('its folder for temporary files has the name of the program, and goes', seen and all(re.fullmatch(rf'{NAME}\.\w{{6}}', n) for n in seen) and not list(temp.iterdir()), seen)
+
+
 @scenario
 def disabled_at_a_bad_moment():
     """A run is going on, and holds the lock for longer than disable waits."""
@@ -8865,9 +9633,11 @@ def names_of_programs():
         wipe(h.path(one, 'demo'))
 
 
-ONLY_SH = {'s, d) in comes', 'f) in text', 'ok new all', 'Or paste the address of the skill\'s page', 'Paste the address of the skill\'s page', 'Run this instead', 'The lines between', 'They do no harm', 'Windows has a script of its own', 'cannot write to', 'nothing can be written to',
+ONLY_SH = {'s, d) in comes', 's, d) in bad', 'f) in text', 'ok new all', 'not all of this program could be deleted', 'is still there, for nothing may be written in it', 'Or paste the address of the skill\'s page', 'Paste the address of the skill\'s page', 'Run this instead', 'The lines between', 'They do no harm', 'Windows has a script of its own', 'nothing can be written to',
            'delete them by hand if you like', 'is not supported', 'it works for one user', 'launchctl is missing', 'run it without sudo', 'takes them out', 'there is no place for temporary files',
            'there is no room for temporary files', 'they have been changed, or the file cannot be written to', 'whole), until the system clears it',
+           # a lock that no other start holds by a number here
+           'after an hour it does not count any more', 'on another computer or in a container', 'or a start there was broken off',
            # the proxy that the shell of the person names
            'through the proxy', 'it did not answer either', 'your terminal had a proxy with a password, which is not noted, and your shell, asked for it, did not name it',
            # what is done for the program's name
