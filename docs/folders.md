@@ -20,6 +20,15 @@ Above all else:
   damaged in one does not spread. No hard links between them: a file is replaced as a whole, by agents' tools too, and that breaks
   the link, so the folders would drift apart unseen. No links to folders either: some programs do not see a skill behind one.
 
+## The programs' folders
+
+The lists are in the script, each with what belongs there above it (`SHARED`, `OWN`, `ALSO`). People type the names without quotes: nothing but letters, digits, blanks, dots and hyphens.
+
+- `OWN` is not known to read the shared folder, so `install` offers it by its own name. `ALSO` reads it, or is an older place of a program, so a second copy there would show twice: such a program is given the shared folder. The shared
+  folder itself counts as a program, `UNIVERSAL`.
+- A program is here if the folder that holds its `skills` exists (`is_here`). Do not look for the program itself: one that was never started has left nothing yet, of a deleted one the settings stay, and each has another installer on
+  every system.
+
 ## Is it this skill?
 
 - **`ours`**, at every look over the folders (`look`). Yes, if SKILL.md is that of a version the source ever had, or `gh skill`
@@ -39,8 +48,17 @@ Above all else:
   is left there: somebody may have deleted the skill, or switched it off by renaming its SKILL.md. When that is there again, the next check finds the
   copy, unless that SKILL.md was edited: without a record nobody knows it then (`ours`). An empty SKILL.md is mended, and one that a broken-off update
   of ours has still to bring comes (`is_a_copy`, `add`).
-- Behind a link into a checkout (`by_link`) somebody develops skills. A skill's own link goes when `install` is to put the skill
-  there (`leads_out`); if the whole folder of skills leads into a checkout, it is left alone then too.
+- **Links into a git checkout** (`lies_apart`). Two things that look alike are told apart:
+  - A link of the skill's own, out of the folders of skills into a checkout: somebody develops the skill there, and it is left alone. Only the link goes, when `install` is to put the skill
+    there (`leads_out`).
+  - A folder of skills that is a link into a repository, as a whole or with the folder above it: many people keep their settings in a repository of their own ("dotfiles"). It is a folder like any other. Git shows there what an update changes, and the answer
+    says so once (`git_shows`), for the person may wonder where the changes come from. By the developer's word (January 2027) only one thing makes a difference: if one of the remotes of that repository is the skill's own source, the
+    skill is developed or cloned there, and is left alone, as `git pull` is what updates it (`of_the_source`). The addresses of the remotes are compared by owner and name alone, whatever the host, for people give it other names in the settings of ssh, and with the repository's former names too, as far as we have seen it renamed (`renamed_from`). A checkout of a fork whose remotes name only the fork is not known as one of the source. Where git gives no answer a folder that is new is left alone, with that
+    reason; one that is updated already stays so, for the scheduler may not find a git that the terminal has. Where no link leads there nobody asks: then it is a folder within a repository, and has always been updated.
+  - Where the remote of a clone is to say which source a skill has, the host counts too (`recorded`, `remotes_there`): to leave a folder alone by mistake costs less than to take a stranger for the source.
+  - The same folder may be reached in both ways, from one program by a link of the skill's own and from another by its folder of skills: then the second counts.
+  - The reason stands in the record of the folder, in place of a hash: `other link|source|unsure FOLDER`.
+- One folder deeper, in `skills/group/demo`, nothing is searched, updated or listed, though some programs (Hermes) find skills there. Only where `install` has just put a skill does it look whether one of the name lies there already, and says so (`tell_deeper`).
 
 ## What is the person's in it: the base
 
@@ -287,3 +305,11 @@ Found when every chain of events was tried. Nothing is lost in any of them.
 - **A clone that its owner has left in the middle of a merge or a rebase** is called up to date while its commit is the latest one. Nothing in it is touched.
 - **An unedited old copy that a program has only through a link into a checkout** does not vouch for an edited copy of the same old version in another folder:
   `install` moves that one as a whole.
+- **The host has dropped the commit of the installed version, and another one waits.** Nothing can be asked about its files then: a file of an earlier version that lies beside an edit stays old,
+  and `status` says that the host did not answer, until the next version is installed.
+- **A file of the version that waits lies there beside an edit, and the next version takes that change back before the first one was due.** The edit is moved away: by the text nobody can tell on which
+  version it was made.
+- **The power goes right after an update that has changed `SKILL.md` alone, the state is lost, and the person has edited that file meanwhile.** The version before passes for the base.
+- **Two homes on one computer with one folder of skills.** The note names the computer, not the home, so the check of the one takes out what the other has written.
+- **Two worktrees of one repository, both with the skill,** share the mark of an update that git has begun (`refs/skill-refresher/…`). If git's lock was left in the one, the other may be mended at the wrong moment.
+  `refs/worktree/…` would part them.

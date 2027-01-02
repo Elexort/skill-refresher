@@ -171,6 +171,9 @@ where one may stay: after Ctrl+C or `narrow`. `talk` adds that all that was said
 - Whatever `do` and `talk` get back is also searched for complaints of the shell itself ("Illegal number", "No such file"),
   for then the script has tripped over its own text, even if it did the right thing, and for a sentence with nothing where
   something belongs (`EMPTY`). A text that has two blanks or `()` on purpose has to be let through there.
+- The stand-in for the scheduler (`TASKS`, `STUBS` in `test.py`) keeps in `.tasks/` what it was told: the whole unit or plist, on Windows also the triggers, the settings and the user. What the real one makes of that, when it will start the task and whether
+  it makes up for a missed start, `planned` in `real.py` asks it. Whoever changes the form of a task takes each line out once and sees both fail.
+- `as_a_mac`: on Linux the sh script takes the computer for a Mac, for what it does with launchd.
 - A clone of a stand-in's repository is made by `world.clone`, for its journal has to go by the clock of the hosts: a remote is believed only if the
   repository of this name is not younger than that. The same for the time of a file that gh has written (`Home.put`). Afterwards it needs the address of
   the real host as its remote (`clone_on`), or its source is not known.

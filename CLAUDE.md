@@ -26,7 +26,8 @@ there two days later. A tag publishes nothing.
 
 ## Map
 
-- `README.md`: for users, and the exact description of behaviour.
+- `README.md`: for users, and the exact description of behaviour. `SECURITY.md`: what it does to a computer, what it asks of whom, what it guards against and what not.
+  A change can make a sentence of either untrue.
 - `ARCHITECTURE.md`: the parts, how a run goes, the mechanisms.
 - `ROADMAP.md`: planned work. `STATE.md`: what is in progress. `CHANGELOG.md`: for users, the few points of a
   version that make one want it; no fixes, no details.
@@ -39,7 +40,8 @@ there two days later. A tag publishes nothing.
 - `docs/folders.md`: what is done to a skill's folder, and why so: what stays, what is moved away, breaks, folders under git. Read it before changing
   anything that writes, replaces or deletes there.
 - `docs/dialogue.md`: how the program asks a person, and what is seen meanwhile. Read it before changing the dialogue.
-- `docs/program.md`: how the program itself is installed, called by its name, started and scheduled. Read it before changing that.
+- `docs/program.md`: how the program itself is installed, called by its name, started, scheduled, renewed and taken off; the state and the lock; what
+  spellings in the `.ps1` must stay. Read it before changing that, and when a bad version is in `main`.
 - `docs/research.md`: what was found out about git hosts, the origin of a skill, the wait, schedulers and
   other tools. Look here before asking a host for anything.
 - `tests/`, `.github/workflows/`: the tests and their run on GitHub.
