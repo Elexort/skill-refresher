@@ -585,8 +585,12 @@ class Folders(Case):
         self.lay_its_clone_with_own()
         self.edited()
 
+    def for_worktree(self, whose):
+        """the clone that a worktree belongs to, another one for each folder"""
+        return self.clone(whose, next(f for f in map(self.h.path, ('dev/main', 'dev/main2')) if not f.exists()))
+
     def lay_its_worktree(self):
-        self.clone('ours', self.h.path('dev/main'))('worktree', 'add', '-q', '-b', 'here', str(self.at))
+        self.for_worktree('ours')('worktree', 'add', '-q', '-b', 'here', str(self.at))
         self.git('reset', '-q', '--hard', 'HEAD~1', where=self.at)
 
     def fork(self):
@@ -728,7 +732,7 @@ class Folders(Case):
         g('worktree', 'add', '-q', '-b', 'there', str(self.h.path('dev/there')))
 
     def lay_other_worktree(self):
-        self.clone('theirs', self.h.path('dev/main'))('worktree', 'add', '-q', '-b', 'here', str(self.at))
+        self.for_worktree('theirs')('worktree', 'add', '-q', '-b', 'here', str(self.at))
 
     def lay_other_worktree_commit(self):
         self.lay_other_worktree()
@@ -938,6 +942,8 @@ class Folders(Case):
             if (d / '.git').exists():
                 self.git('fetch', '-q', f'{world.web}github.com/{self.r.name}.git', self.r.main, where=d, ok=False)
                 self.git('reset', '-q', '--keep', self.pushed['ours'][to - 1], where=d, ok=False)
+                if self.lies.get(place, '').startswith('fork') and self.git('rev-parse', 'HEAD', where=d) == self.pushed['ours'][to - 1]:
+                    self.lies[place] = 'its clone'   # nothing of the fork is in it any more
                 continue
             for k, v in self.versions['ours'][n - 1][0].items():
                 if (d / k).is_file() and self.before_gh.get((d / k).read_bytes(), (d / k).read_bytes()) == data(v):
@@ -1661,7 +1667,7 @@ class Folders(Case):
             del self.precious[text]
         repositories = [p.parent for d in {self.h.near, self.h.far} - {None} for p in d.rglob('.git')]
         for c, (place, what) in list(self.commits.items()):
-            there = [p for p in [*self.slots.values(), self.h.path('dev/main')] if (p / '.git').exists() and self.git('cat-file', '-e', c, where=p, ok=False)[0] == 0]
+            there = [p for p in [*self.slots.values(), self.h.path('dev/main'), self.h.path('dev/main2')] if (p / '.git').exists() and self.git('cat-file', '-e', c, where=p, ok=False)[0] == 0]
             at = self.slots[place]
             aside = [p for p in [*repositories, *[g.parent for d in at.parent.glob('.skill-refresher*') if d.is_dir() for g in d.rglob('.git')]] if self.git('cat-file', '-e', c, where=p, ok=False)[0] == 0]
             pushed = any(r.has(c) for r in world.names.values())
@@ -1693,7 +1699,7 @@ class Folders(Case):
         if outside != beside:
             k = sorted(k for k in {**outside, **beside} if outside.get(k) != beside.get(k))
             ours_there = ('link to its clone' in self.kind or 'link to other clone' in self.kind and (now['demo'] or {}).get('repo') == THEIRS) and all(x.startswith('dev/demo/') for x in k)   # git updates that clone
-            worktree = 'worktree' in self.kind and all(x.startswith('dev/main/.git/') for x in k)
+            worktree = 'worktree' in self.kind and all(x.startswith(('dev/main/.git/', 'dev/main2/.git/')) for x in k)
             if not ours_there and not worktree and not (self.kind.startswith('link to old') or 'link to old' in self.kind) or not k:
                 self.note(f'{name}: changed what is not concerned: {k[:6]}')
             row['elsewhere'] = k[:6]

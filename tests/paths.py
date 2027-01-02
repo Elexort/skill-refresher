@@ -977,6 +977,7 @@ class Case:
             self.unnoted |= nowhere
         new = set(there) - self.seen_away
         for d in gone:
+            last = [where for _, where in self.note_in(d) if where.exists()][-1:]
             for names, where in self.note_in(d):
                 if not where.exists() and not (asked_for and self.cleared):   # the daily run takes such an entry out
                     self.note(f'{name}: the note names what is not there: {names}')
@@ -991,7 +992,8 @@ class Case:
                         self.note(f'{name}: was moved away without need: {needless}')
                 if asked_for and any(p.is_relative_to(where) for p in new) and str(where) not in raw.replace('\\\\?\\', ''):
                     self.note(f'{name}: the answer does not say where to what was there has been moved')
-                if told and status is not None and where.exists() and self.h.state() and str(where) not in status.replace('\\\\?\\', ''):
+                if (told and status is not None and where.exists() and self.h.state() and str(where) not in status.replace('\\\\?\\', '')
+                        and not (where not in last and 'What was moved before that: ' in status)):   # of several it tells the last one, and where the others stand
                     self.note(f'{name}: `status` does not say where the files are that were moved')
             if (d / NOTE).is_file() and not self.note_in(d):
                 self.note(f'{name}: there is a note, and it names nothing')
@@ -1616,6 +1618,8 @@ def main():
             print(('odd   ' if r['odd'] else 'ok    ') + r['chain'] + (f' ({r["changes"]} places)' if 'changes' in r else '') + ''.join('\n      ' + o for o in r['odd']) + (f'\n      (always answered: {r["never"]})' if r.get('never') else ''))
         print(f'chains: {len(rows)} of {len(chains)}, odd: {sum(bool(r["odd"]) for r in rows)}, {time.time() - began:.0f} s')
     test.clean()
+    if len(rows) < len(chains):   # a part of them broke off: what it said stands above
+        sys.exit(1)
 
 
 def run_all(chains, n, lines):
