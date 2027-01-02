@@ -11,6 +11,7 @@ load writes the lists of a state, dir and had among them, as "$T/$k".
 In PowerShell whatever a function calls sees the function's own variables before those of the script, whatever the case of the letters. hidden finds
 every function that has a parameter or sets a variable with the name of a constant, or of what the start of the script sets for the functions. It
 takes an apostrophe inside double quotes for the beginning of a string, so what follows it on the line may escape it.
+And -and does not bind more than -or there: "a -or b -and c" is "(a -or b) -and c". mixed finds an -and behind an -or without brackets between them.
 
 The sh of macOS, bash 3.2, takes the ) of a pattern of case for the end of $( ), unless the pattern has its opening bracket too. unopened finds those.
 Its awk takes no comparison in a print but between brackets, for there a > is where to print to. compared finds those.
@@ -435,6 +436,25 @@ def hidden(text):
             yield f'${table} has one key for {" and ".join(sorted(written))}'
 
 
+def mixed(text):
+    """An -and behind an -or at the same depth of brackets, in one command."""
+    text = re.sub(r"(?m)@'\n[\s\S]*?^'@|'[^'\n]*'|(?:(?<=\s)|^)#.*", lambda m: blank(m[0]), text)
+    text = re.sub(r'"(?:[^"`$\n]|`.|\$(?!\())*"', lambda m: blank(m[0]), text.lower())
+    after_or = [False]
+    for m in re.finditer(r'[({\[]|[)}\]]|;|(?<!-and)(?<!-or)(?<!`)(?<! )\s*\n|-x?or\b|-and\b', text):
+        what = m[0].strip()
+        if what in ('(', '{', '['):
+            after_or.append(False)
+        elif what in (')', '}', ']'):
+            del after_or[max(1, len(after_or) - 1):]
+        elif what == '-and':
+            if after_or[-1]:
+                n = text.count('\n', 0, m.start()) + 1
+                yield f'line {n}: an -and behind an -or'
+        else:
+            after_or[-1] = what in ('-or', '-xor')
+
+
 def said(text):
     """What a script says to people: every stretch of plain words that no value interrupts, sentence by sentence, from three words on. A rough reading of
     either script, enough to hold one against the other: a piece of code that passes for words stands in the list of those that differ."""
@@ -454,4 +474,5 @@ if __name__ == '__main__':
     for script in sys.argv[1:]:
         text = open(script, encoding='utf-8').read()
         sh = [] if script.endswith('.ps1') else [*unmeant(overwritten(text), NAMES), *unmeant(rewritten(text), FILES), *kept(text), *unopened(text), *compared(text), *joined(text)]
-        print('\n'.join([*(hidden(text) if script.endswith('.ps1') else sh), *(f'{n} is there twice' for n in twice(text)), *wide(text), *past(text)]))
+        own = [*hidden(text), *mixed(text)] if script.endswith('.ps1') else sh
+        print('\n'.join([*own, *(f'{n} is there twice' for n in twice(text)), *wide(text), *past(text)]))

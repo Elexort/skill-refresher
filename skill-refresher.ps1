@@ -187,7 +187,7 @@ $G = @{ Limit = $null; Code = 0; Cannot = ''; Lock = $null; Exit = 0; Asking = $
     Found = @{}; Kept = @{}; ARun = $false; NoLock = ''; Starts = $null
     Held = 0; Moving = $null; Waiting = $false; Asked = @{}; ToAsk = @(); Nowhere = @(); NewName = ''; GitShows = @(); StateWas = @(); NameIn = @{}
     ToldThen = @(); MovedHere = @{}; NowCut = $false; Ended = $false
-    Did = @(); Mixed = @(); Incomplete = ''; ToDo = @(); Former = @(); GaveWay = @(); Finished = $false; AnyMoved = $false; Something = $false
+    Did = @(); Mixed = @(); Tried = @(); Incomplete = ''; ToDo = @(); Former = @(); GaveWay = @(); Finished = $false; AnyMoved = $false; Something = $false
     AllMeant = $false; Replacing = $false; Everywhere = $false; Gives = @(); Copies = @(); WasThere = @(); Notes = @()
     Odd = @(); Moved = @(); Away = $null; FromThere = $false; Placing = $false; HasCome = $false; Latest = $null
     Drawn = @(); Notices = @(); BlankFirst = $false; FromMenu = $false
@@ -405,6 +405,9 @@ function Get-Unfinished { $X.dir | Where-Object { $_.Was -ne 'ok' } }
 # What is asked about a folder's word, each question with the words for which the answer is yes: does this very skill lie there, and is it updated?
 # has a person agreed that what lies there gives way? is the skill still to come there? does what lies there give way as a whole?
 $Holds = 'ok', 'new', 'all'; $Agreed = 'yes', 'in', 'out'; $ToCome = 'add', 'in'; $Giving = 'in', 'out'
+# had the folder of this record, where the skill is still to be put, the version that it names? Then an update of it was given up when its SKILL.md had been
+# moved away already. Else nothing of the skill has been there yet
+function Test-HalfUpdated($Record) { $Record.Was -eq 'add' -and $Record.With -match '^[0-9a-f]+$' }
 function Add-Had($Id, $List) {   # remembers these files as those of a version
     if ($Id -notin '-', '~-' -and @($X.had | Where-Object { $_.Version -eq $Id })) { return }
     $X.had += @($List | Where-Object { $_ } | ForEach-Object { @{ Version = "$Id"; Hash = $_.Hash; File = $_.File } })
@@ -2051,6 +2054,7 @@ function Update-Folders {   # sets Unasked, if there was no answer about a new o
         $seen[$real] = 1
         # one that is updated already stays so while git is silent
         $why = Get-Apart $real $X.Skill $folder; if ($why -and ($why -ne 'unsure' -or -not $was)) { $other += @{ Was = $why; Path = $real }; continue }
+        if ($text -and (Test-HalfUpdated $was)) { $was = New-Dir 'new' $was.With $real }   # somebody has put it back
         if ($was.Was -in $Agreed -or ($was.Was -eq 'add' -and $text)) { $was = $null }   # something else than what was agreed to
         $mine = Test-Ours $real $was
         if ($null -eq $mine) { $X.Unasked = $true; continue }
@@ -2266,6 +2270,7 @@ function Update-Knowledge {   # asks what is new. $false: no answer
     $X.checked = Get-Today; if ($X.Commit) { $X.main = $X.Branch }
     Update-Folders
     if ($X.gone) { $X.Unasked = $false }   # nobody can answer
+    foreach ($d in $X.dir) { if ($d.Was -eq 'ok') { $why = Get-LeftOver $d.Path; if ($why) { Set-Wrong $d.Path $why } } }
     if ($X.dir) { $X.missing = '' } elseif (-not $X.missing) { $X.missing = $X.HostNow }
     $true
 }
@@ -2367,6 +2372,7 @@ function Update-Copies {   # brings the folders to the version whose time has co
         } elseif ($d.Was -in 'ok', 'out') { }
         elseif ($d.Plan) { $why = Set-Files $d.Path $d.Plan $got; $done = -not $why }
         elseif (-not (Test-Unlooked $d) -and (Test-Path -LiteralPath "$($d.Path)\.git")) { $why = Update-Clone $d.Path; $done = -not $why }
+        if ($done -and $d.Was -ne 'ok') { $why = Get-LeftOver $d.Path }   # of those that were up to date Update-Knowledge has asked it
         if ($why) { Set-Wrong $d.Path $why }
         if ($done) {
             $known = $d.With -match '^[0-9a-f]+$' -and @($X.had | Where-Object { $_.Version -eq $d.With })
@@ -2408,7 +2414,7 @@ function Get-Ready($List, $Commit, $At, [switch]$New) {   # the same without wri
         if ($d.Was -eq 'out' -or ($New -and $d.Was -eq 'ok')) { continue }
         if ($d.Was -eq 'in') { if (-not (Test-GivesWay $d.Path $d.With)) { continue }; $d.Plan = Get-Plan "$($X.Folder)\nothing" $List '-' }
         else {
-            $base = switch ($d.Was) { 'ok' { $X.version } 'add' { '0' } 'yes' { '-' } default { $d.With } }
+            $base = switch ($d.Was) { 'ok' { $X.version } 'add' { if (Test-HalfUpdated $d) { $d.With } else { '0' } } 'yes' { '-' } default { $d.With } }
             if ((Test-Unlooked $d) -or (Test-Path -LiteralPath "$($d.Path)\.git")) { continue }
             $d.Plan = Get-Plan $d.Path $List $base $d.Was
         }
@@ -2995,10 +3001,15 @@ function Send-Away($From, $To) {   # whole, or not at all: then it throws
     else {
         try { Move-Folder $From $To } catch {
             if ([IO.Path]::GetPathRoot($From) -eq [IO.Path]::GetPathRoot($To) -and $_.Exception.GetBaseException().HResult -ne 0x80070011) { throw }
-            # To another disk: it is copied, the copy is held against what is there, and only then that is deleted.
-            try { Copy-Folder $From $To; if (-not (Test-Copied $From $To)) { throw 'the copy is not the same' } }
-            catch { $why = $_; Remove-Folder $To; throw $why }
-            Invoke-Patiently { Remove-Folder $From }
+            # To another disk: it is copied, the copy is held against what is there, and only then that is deleted. A folder that goes as a whole
+            # only gets another name here, and Resume-Switch deletes it: if that is broken off or cannot be done, the half of it must not pass for
+            # what was there.
+            $whole = $From -like "*\.$Name.*\old"
+            try {
+                Copy-Folder $From $To; if (-not (Test-Copied $From $To)) { throw 'the copy is not the same' }
+                if ($whole) { Move-Folder $From ($From -replace 'old$', 'gone') }
+            } catch { $why = $_; Remove-Folder $To; throw $why }
+            if (-not $whole) { Invoke-Patiently { Remove-Folder $From } }
         }
     }
     # the system clears by the last use: what is old already would be gone tomorrow
@@ -3123,13 +3134,14 @@ function Add-ToldThen { $said = @(Show-Moved); $G.ToldThen += @($said | ForEach-
 function Get-ToldThen { @($G.ToldThen | ForEach-Object { $_.Text }); $G.ToldThen = @() }
 
 # ---- Another skill gives way as a whole. All of it happens in a folder beside its place, by renaming: "part", ours that is being built;
-# "new", ours that is whole; "old", what was there, on its way to the folder for temporary files. So what lies there tells the next start
-# what is left to do: it always goes on and never back, but for an old one that cannot be moved ----
+# "new", ours that is whole; "old", what was there, on its way to the folder for temporary files; "gone", what has been copied there and is
+# only to be deleted. So what lies there tells the next start what is left to do: it always goes on and never back, but for an old one that
+# cannot be moved ----
 function Get-Beside($Folder) { "$([IO.Path]::GetDirectoryName($Folder))\.$Name.$([IO.Path]::GetFileName($Folder))" }
 function Switch-Skill($Folder, $Plan, $Got) {   # ours comes in the place of what is there; without Plan nothing does. Returns why not
     $by = Get-Beside $Folder; $link = Test-LinkAt $Folder
     if (-not $link -and (Test-Path -LiteralPath "$Folder\.git")) { $why = Get-Unsent $Folder; if ($why) { return $why } }
-    if (Test-There $by) { return " cannot write there: $(Get-Short $by) is in the way" }
+    $why = Get-LeftOver $Folder; if ($why) { return $why }; if (Test-There $by) { return " cannot write there: $(Get-Short $by) is in the way" }
     try {
         [void][IO.Directory]::CreateDirectory($by)
         if ($Plan) {
@@ -3143,11 +3155,22 @@ function Switch-Skill($Folder, $Plan, $Got) {   # ours comes in the place of wha
         Resume-Switch $Folder
     } finally { Resume-Break }
 }
+# is there anything still of a former folder that has been copied away? It is deleted now. Returns why it cannot be; then it is not tried again in
+# this start, for where nobody may delete it Windows gives the same answer as where somebody has it open
+function Get-LeftOver($Folder) {
+    $by = Get-Beside $Folder; if (-not (Test-There "$by\gone")) { return '' }
+    if ($by -notin $G.Tried) { try { Invoke-Patiently { Remove-Folder "$by\gone" } } catch { $G.Tried += $by } }
+    try {
+        if (-not [IO.Directory]::GetFileSystemEntries($by)) { [IO.Directory]::Delete($by) }
+    } catch { }
+    if (Test-There "$by\gone") { " $(Get-Short $by) cannot be deleted; nothing in it is needed any more" } else { '' }
+}
 function Resume-Switch($Folder) {   # what is left of that; no host is asked. Sets $G.HasCome, if ours has come there. Returns why not
     $G.HasCome = $false; $by = Get-Beside $Folder; if (-not (Test-There $by)) { return '' }
     Suspend-Break
     try {
-        Remove-Plans "$by\part"; Remove-Folder "$by\part"; $new = Test-Folder "$by\new"; $full = Test-Filled $Folder
+        Remove-Plans "$by\part"; Remove-Folder "$by\part"
+        $new = Test-Folder "$by\new"; $full = Test-Filled $Folder
         # where the note goes: into what is or will be in the place, else beside ours in another program
         $at = "$(@($X.dir | Where-Object { $_.Was -eq 'ok' } | ForEach-Object { $_.Path })[0])"
         if ($full -and (Test-Folder $Folder) -and -not (Test-LinkAt $Folder)) { $at = $Folder } elseif ($new -and -not $full) { $at = "$by\new" }
@@ -3164,6 +3187,7 @@ function Resume-Switch($Folder) {   # what is left of that; no host is asked. Se
                 return "$why$(if ($kept) { "; $kept" })"
             }
         }
+        $null = Get-LeftOver $Folder; if (-not (Test-There $by)) { return '' }   # there was nothing else
         if ($new -and -not $full) {   # else somebody has put something there since, and it is theirs
             if (Test-Folder $Folder) { Write-Note "$by\new" '' '' $by $Folder; [IO.File]::Delete("$Folder\$NoteName"); [IO.Directory]::Delete($Folder) }
             Move-Folder "$by\new" $Folder; $G.HasCome = $true
@@ -3189,7 +3213,8 @@ function Add-MovedBefore($Folder) {
 }
 # have any files of it been touched since that was last told?
 function Test-WasDone($Skill) { [bool]@($G.Did | Where-Object { [IO.Path]::GetFileName($_) -eq $Skill }) }
-function Set-AllTold($Skill) { $G.Did = @($G.Did | Where-Object { [IO.Path]::GetFileName($_) -ne $Skill }) }
+# of this one no more is to be said, nor of what an exchange has put together beside its place
+function Set-AllTold($Skill) { $G.Did = @($G.Did | Where-Object { [IO.Path]::GetFileName($_) -ne $Skill -and -not $_.EndsWith("\.$Name.$Skill\part") }) }
 function Get-DoneBefore {   # of which other skills was that finished, and what had to give way there? To be said whatever comes of the command itself
     $its = @(@($G.Did | ForEach-Object { [IO.Path]::GetFileName($_) }) + @($G.ToldThen | ForEach-Object { $_.Skill }) | Select-Object -Unique); $G.Did = @()
     if ($its) { "What had been broken off is finished: $($its -join ', ')."; Get-ToldThen }
@@ -3197,9 +3222,9 @@ function Get-DoneBefore {   # of which other skills was that finished, and what 
 function Resume-All {   # whatever was broken off comes to its end; no host is asked. Returns what does not, for people
     $G.Mixed = @(); foreach ($d in $X.dir) {
         if ($d.Was -in $Giving) {
-            $begun = Test-There "$(Get-Beside $d.Path)\old"   # else nothing there had been changed yet
+            $by = Get-Beside $d.Path; $begun = (Test-There "$by\old") -or (Test-There "$by\gone")   # else nothing there had been changed yet
             $why = Resume-Switch $d.Path; $come = $G.HasCome
-            if (($begun -or $come) -and -not $why) { $G.Did += $d.Path; if ($come) { Add-MovedBefore $d.Path } }
+            if (-not $why -and ($come -or ($begun -and -not (Test-There "$by\gone")))) { $G.Did += $d.Path; if ($come) { Add-MovedBefore $d.Path } }
         }
         elseif (Test-Path -LiteralPath "$($d.Path)\.git") { $come = $false; $why = Restore-Clone $d.Path }
         else {
@@ -3211,15 +3236,18 @@ function Resume-All {   # whatever was broken off comes to its end; no host is a
             $former = Test-File "$($d.Path)\.$Name\plan"   # what version 0.8.1 or one before it has left is not gone on with, but begun anew
             $why = Complete-Broken $d.Path
             if ($G.Incomplete -eq 'none') { $come = $false }
+            # something is in the way, and the list is no more
+            $undone = $why -and $come -and -not (Test-File "$($d.Path)\SKILL.md") -and -not $(try { Get-Planned $d.Path } catch { $true })
             if ($former -and -not $why) { $G.Mixed += $d.Path }
             # Without its SKILL.md it would pass for one whose owner has deleted the skill: it is still to be put there.
-            if (-not $why -and ($former -or $G.Incomplete -eq 'some') -and -not (Test-File "$($d.Path)\SKILL.md")) {
-                $d.Was = 'add'; $d.With = '-'; $come = $false
+            if ($undone -or (-not $why -and ($former -or $G.Incomplete -eq 'some') -and -not (Test-File "$($d.Path)\SKILL.md"))) {
+                if (-not $undone -or $d.Was -eq 'yes') { $d.With = '-' }; $d.Was = 'add'; $come = $false
             }
         }
         # What a person changes there from now on is an edit of this version. If the state was lost nobody knows which it is.
-        if ($why) { "$(Get-Unbroken $d.Path): $($why.TrimStart())." }
-        elseif ($come) {
+        $left = Get-LeftOver $d.Path
+        foreach ($w in @($why, $left | Where-Object { $_ })) { "$(Get-Unbroken $d.Path): $($w.TrimStart())." }
+        if (-not $why -and $come) {
             $d.Was = 'new'
             if ($X.version) { $d.With = $X.version; Add-Had $X.version $X.file } elseif (-not (Test-Unlooked $d)) { $d.With = '?' }
         }
@@ -3229,7 +3257,8 @@ function Switch-Out {   # what gives way with nothing in its place goes last, wh
     $X.dir = @(foreach ($d in $X.dir) {
         if ($d.Was -eq 'out') {
             $why = Resume-Switch $d.Path
-            if (-not $why) { if (-not (Test-GivesWay $d.Path $d.With)) { continue }; $why = Switch-Skill $d.Path; if (-not $why) { continue } }
+            if (-not $why) { if (Test-GivesWay $d.Path $d.With) { $why = Switch-Skill $d.Path }; if (-not $why) { $why = Get-LeftOver $d.Path } }
+            if (-not $why) { continue }
             Set-Wrong $d.Path $why
         }
         $d
@@ -3400,8 +3429,8 @@ function Get-Journal($Clone, $Branch) {   # which commits this branch of a remot
 function Test-Ancestor($Clone, $First, $Then) { (Invoke-Git $Clone "merge-base --is-ancestor $First $Then").Code -eq 0 }
 $Cannot = ' some of its files could not be replaced: another program is using them, or they may not be changed'
 # the versions that it was being brought to and has not come to. The clone itself remembers them: by then the
-# state may know of a later one only
-function Get-BegunAt($Clone) { Get-GitLines $Clone "for-each-ref --format=%(objectname) refs/$Name" }
+# state may know of a later one only. It is asked even where nothing else may be. Where git itself gives no answer, that passes for "nothing was begun"
+function Get-BegunAt($Clone) { (Start-Git $Clone "for-each-ref --format=%(objectname) refs/$Name").Out -split '\n' | Where-Object { $_ } }
 # is there such a version, in a folder that may be no clone?
 function Test-Begun($Clone) { (Test-Path -LiteralPath "$Clone\.git") -and (Test-Git) -and [bool]@(Get-BegunAt $Clone) }
 function Clear-Begun($Clone) {
@@ -3412,6 +3441,7 @@ function Clear-Begun($Clone) {
 function Restore-Clone($Clone) {
     try { Remove-Plans $Clone; Clear-Stages $Clone } catch { return " cannot write there: $(Get-Said $_)" }
     foreach ($c in @(Get-BegunAt $Clone)) {
+        Set-Starts $Clone; if ($G.Starts.Why) { return $G.Starts.Why }
         $why = Get-Stuck $Clone; if ($why) { return $why }
         $came = @(Get-GitLines $Clone "diff --name-only --diff-filter=A HEAD $c"); $leaves = @(Get-GitLines $Clone "diff --name-only --diff-filter=D HEAD $c")
         $theirs = @(); $back = @(foreach ($f in @(Get-GitLines $Clone "diff --name-only HEAD $c")) {
@@ -3843,7 +3873,8 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
         if ("$($G.Days)") { $X.days = $G.Days }
         foreach ($one in $G.Gives) {   # what is agreed to now takes the place of what was before, but which version a folder has is known already
             $old = @($X.dir | Where-Object { $_.Path -eq $one.Path })[0]; if ("$($old.With)".StartsWith('~')) { continue }
-            $with = if ($one.Was -ne 'all' -or $old.Was -notin $Holds) { $one.With } elseif ($old.Was -eq 'ok') { $X.version } else { $old.With }
+            $with = if ($one.Was -eq 'add' -and $old.Was -eq 'add') { $old.With }
+                elseif ($one.Was -ne 'all' -or $old.Was -notin $Holds) { $one.With } elseif ($old.Was -eq 'ok') { $X.version } else { $old.With }
             $X.dir = Set-Dir $X.dir (New-Dir $one.Was $with $one.Path)
         }
         if (-not ($X.id -and $X.Created) -and -not (Get-About -Known)) {
@@ -3903,7 +3934,12 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
             Invoke-Patiently { [IO.File]::Delete("$folder\state") }; Unregister-Task $X.Skill; throw "the scheduler refused the task. Automatic updates of $($X.Skill) were not enabled." }
         if ($until) {   # an edited copy is known by this text; by that of the former source its copies would pass for edited ones of this one
             $copy = @($X.dir | Where-Object { $_.Was -in $Holds -and -not "$($_.With)".StartsWith('~') })[0]
-            if ($copy) { try { [IO.File]::Copy("$($copy.Path)\SKILL.md", "$folder\SKILL.md", $true) } catch { } }
+            # None has it yet: Test-Targets asks the host then. But an edited copy that is still to go over is known by the former text alone (Test-Ours).
+            $over = @($X.dir | Where-Object { "$($_.With)".StartsWith('~') })
+            try {
+                if ($copy) { [IO.File]::Copy("$($copy.Path)\SKILL.md", "$folder\SKILL.md", $true) }
+                elseif (-not $over) { [IO.File]::Delete("$folder\SKILL.md") }
+            } catch { }
         }
         Set-InPlace
         $G.Finished = Test-WasDone $X.Skill; Set-AllTold $X.Skill   # that was broken off before
@@ -4265,7 +4301,7 @@ function Get-WhatHappened([switch]$Many) {
     Set-AllTold $X.Skill; foreach ($k in @($ends.Keys)) { $ends[$k] = @(Get-ProgramsWith $ends[$k]) -join ', ' }
     $s = @(if ($G.Finished) { 'What had been broken off is finished.' }
         if ($ends.installed) { "Installed into: $($ends.installed)." }
-        if ($ends.over) { "Replaced in $($ends.over): the skill from $($X.UntilNow)." }
+        if ($ends.over) { "Replaced in $($ends.over): the skill from $(if ($X.UntilNow) { $X.UntilNow } else { 'another source' })." }
         if ($ends.brought) { "Brought to the latest version$(if ($X.waiting) { ' that has waited long enough' }): $($ends.brought)." }
         if ($ends.found) { "Found there since the last check, and updated from now on: $($ends.found)." }
         if ($ends.mended) { "The author's files were put back where they were missing or changed: $($ends.mended)." }
@@ -4580,14 +4616,19 @@ function Test-Targets {
     $G.Looked = $dir; $G.Free = @(); $G.Taken = @(); $G.Odd = @(); $G.Gives = @(); $ours = @($dir | Where-Object { $_.Was -in $Holds + 'add' })
     $there = @($ours | Where-Object { $_.Was -in $Holds }); $G.FromThere = [bool]$there; $kept = @($ours | ForEach-Object { $_.Path })
     # SKILL.mds of this skill, to know by them an edited copy: the latest one, if it is to be installed at once, and those of the copies from there.
-    $texts = @(if ($here) { "$folder\SKILL.md" } elseif ($G.Replacing) {
+    $texts = @(if ($here -and (Test-File "$folder\SKILL.md")) { "$folder\SKILL.md" } elseif ($G.Replacing) {
         foreach ($d in $there) { try { @{ Lines = [IO.File]::ReadAllLines("$($d.Path)\SKILL.md") } } catch { } }
     })
     # with a copy from there it may have to wait
     if ($G.Replacing -and -not $texts -and -not $G.Latest) {
-        if (-not $X.Commit -and -not (Get-Refs)) { return $false }
-        $r = Send-One (Get-Raw $X.Commit (Get-FileIn $X.path)); if (-not $r) { return $false }
-        $G.Latest = Get-TextOf $r
+        if ($here) {   # the one installed last lies in our own folder, unless it could be put nowhere yet
+            $was = Get-Noted; $at = $was.version_at; $in = $was.path
+            if (-not $at -and "$($was.seen)" -eq '0') { $at = $was.waiting_at; $in = $was.there }
+        } elseif ($X.Commit -or (Get-Refs)) { $at = $X.Commit; $in = $X.path } else { return $false }
+        if ($at) {
+            $r = Send-One (Get-Raw $at (Get-FileIn $in)); if (-not $r -and $G.Code -ne 404) { return $false }
+            if ($r) { $G.Latest = Get-TextOf $r }
+        }
     }
     if ($G.Latest) { $texts += $G.Latest }
     # Is it this very skill, with changes of somebody's in SKILL.md? It is held against the version that is to come, the copies from there
@@ -5329,6 +5370,7 @@ function Disable-Skill($Skill, [switch]$Begun) {
         if ($quiet) {   # else somebody may be putting files there
             $lines = @(Resume-All); Add-ToldThen; $G.Finished = Test-WasDone $Skill; Set-AllTold $Skill
             foreach ($line in $lines) { Write-Out "$($Skill): $line" }
+            $G.Mixed += @($X.dir | Where-Object { (Test-HalfUpdated $_) -and -not (Test-File "$($_.Path)\SKILL.md") } | ForEach-Object { $_.Path })
             foreach ($d in $G.Mixed) {
                 if (-not (Test-File "$d\SKILL.md")) {
                     Write-Out "$($Skill): what was being done in $(Get-Short $d) was broken off, and its SKILL.md is not there, so no program sees the skill. To have it there, look whether anything of yours is in that folder, delete it, and install the skill anew."

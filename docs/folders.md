@@ -37,7 +37,9 @@ The lists are in the script, each with what belongs there above it (`SHARED`, `O
   zeros. Anything else is left alone, and with its hash noted it is not asked about again until it changes.
 - **`edited`**, before something would give way (`install`, and the question about programs): is more than half of the SKILL.md that is to come, of the one
   installed last, or of any copy from there that lies unedited in another folder, in it (`texts_of_it`)? With such a copy
-  the one to come is not read, for the latest version may still have to wait. `enable` does not ask this: such a copy is left alone. It is not held against other older
+  the one to come is not read, for the latest version may still have to wait. The one installed last is the text in our own folder; where only clones have been
+  updated, or a start was killed at its very end, it is that of a version before, and an edited copy of that one is known by it too. As long as there is none,
+  since the skill could be put nowhere yet, the host is asked for that of the version that is to come. `enable` does not ask this: such a copy is left alone. It is not held against other older
   versions, by the developer's word: an old copy that somebody has edited is moved as a whole then, a login beside it too; so
   is one with an empty SKILL.md, if the folder is not updated already.
 - A clone, while git is missing: nobody can tell. One that is updated stays in the list if its SKILL.md is there; another is written down without a hash (`-`),
@@ -152,7 +154,10 @@ stays when that is installed.
 - To another disk it is copied, the copy is held against what is there, and only then that is deleted (`copy_away`, `copied`;
   `Copy-Folder`, `Test-Copied`); a copy that is not whole is deleted. Never by `mv` alone: after a failure nobody can tell whether
   it had begun to delete, and a file that is missing by then may just as well have gone by itself. Whether it is another disk only a
-  hard link tells for certain (`far`): `df` does not know the subvolumes of btrfs.
+  hard link tells for certain (`far`): `df` does not know the subvolumes of btrfs. A folder that goes as a whole is renamed from `old` to `gone` between the
+  two: whatever is left of it under this name is only to be deleted. Under the former one the half that a killed start had left would come back to its place,
+  if the rest could not be moved then, and a clone would look edited for good. If it cannot be deleted, ours comes all the
+  same; `left_over` tries it again at each check and names the folder until it is gone.
 - `.git` holds read-only files, and paths in the folder for temporary files may get longer than 260 letters: on Windows go through
   `Move-Folder` and `Remove-Folder`.
 
@@ -206,6 +211,8 @@ update git takes back, to be made anew (`mend`, below): what was begun is finish
   lost, and goes after a day; what lies there without a number 0.8.1 or an earlier version has left, and goes at once (`clear_stages`).
   The state says that the folder is not finished, so its version is downloaded anew; if SKILL.md was on its way just then, the folder becomes one where
   the skill is still to be put (`add`), or it would pass for one whose owner has deleted the skill.
+- Something may be in the way when the next start goes on with such a list: then the list is given up, and made anew when the folder is brought to the version. If an
+  edited SKILL.md had been moved away by then, it is `add` too, with the version from before, so that other edited files still give way by it.
 - A file may also go from the working folder while we are at it: a program against viruses takes it away. Then the rest comes all the same, the reason names the
   file, and the next check tries it again. Where a folder gives way as a whole, the former one stays until ours is whole.
 - `disable` asks no host, so there a folder may stay with files of two versions in these two cases (`mixed`): it says so, and how to have it whole.
@@ -254,7 +261,8 @@ version.
   brought.
 - The clone itself remembers what it was being brought to (`refs/skill-refresher/…`, `begun_at`), or files of a broken off
   checkout would pass for edits. `mend` takes such an update back by git's own means before anything else is asked of the clone,
-  so that it can begin anew. Git deletes without a word what stands where it puts a file back, a folder with all that is in it too.
+  so that it can begin anew; where git may not be asked (below) this one question is asked all the same, and `mend` says why it
+  leaves the update as it is. Git deletes without a word what stands where it puts a file back, a folder with all that is in it too.
   So whatever stands there and is of neither version is moved away first, like anything else in the way: a folder in the place of a
   file, a file in the place of a folder (`in_way`, `of_either`). What is in the way of the new version only stays: `git checkout`
   refuses to touch it, and says what it is.
@@ -263,7 +271,8 @@ version.
 - At every check it is asked whether the clone still has the version (`has_version`), of `HEAD` alone and without the network: a tool may have put it back. Then it is
   brought on as at an update, and by the same rules: one that the person has put on an older commit, or on a branch without commits of
   their own, too. What is only in the files and not in `HEAD` is git's and the person's business; `status` names it. Where git gives no answer or may not be asked (below) the clone stays as it stands in the state.
-- Git is called through `clone_git` only, which writes nothing into the index while it only looks, and for the network through
+- Git is called through `clone_git` only, but for the few questions that are asked before the clone's settings are known, or where nothing else
+  may be asked (`just_git`); what holds for every call stands in `its_own_git`. `clone_git` writes nothing into the index while it only looks, and for the network it is called through
   `from_remote`: no question, no window for a login.
 - **Git starts nothing there that the clone or a version of it names**, for a folder of skills may have come from anywhere, with its
   `.git`: no hook, no monitor, no filter, no tidying up, no program for the network other than https and ssh, and it goes into no submodule by itself. Nor does

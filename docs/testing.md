@@ -45,7 +45,8 @@ suite, nor does it run on GitHub: run it after a change to updates, clones, `ena
   - a start that is killed: `broken-…`, the same chain once for each change to a file that the program makes, killed before that one. git with half of a file there: `broken-turns-git` (on Windows only the chains `wait broken off halfway`);
   - hosts that do not answer: `silent`, `refused`, `cut-off`, the same chain once for each question.
 - Windows takes about five times as long. `SR_STRIDE=3` tries only every third place of the parts "broken-…".
-- "odd" is not "failed": what is known to be odd stands in the list too, so compare with a run from before the change.
+- It ends with 1 if a chain is odd, or could not be run ("could not be run: …"; the others go on). An odd one is a fault of the program or of what the chain
+  expects: to tell which, and since when, run the same chain on the version from before the change.
 - A word runs the chains with it, a whole chain runs that one, be it in the list or not. The steps are the functions of `Case`, or of `Folders` in `paths_folders.py`; "broken at 14" after a step kills the program before its 14th change.
 - `--random 300 --seed 7` puts 300 chains together that nobody has thought of (two folders, both sources, most commands killed somewhere) and holds them to the same conditions; run it with a new seed after every change of what replaces a folder. An odd one is run again by its text. `--turns` makes files become folders in them, `--elsewhere` lets something else put versions there.
 - A run that was killed leaves `sr-*` in the folder for temporary files, on Windows a key `HKCU\Software\sr-test-<number>` too. `--these LIST --out FILE` with one name for both loses the list.
