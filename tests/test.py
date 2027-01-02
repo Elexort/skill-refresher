@@ -1797,32 +1797,121 @@ def which_version_a_copy_is():
 @scenario
 def status_of_a_skill_taken_away():
     """Somebody deletes a copy of a skill that is updated: what status says at once is what it says after the next check, which forgets that copy."""
-    V = {k: v for k, v in V1.items() if k == 'SKILL.md'}
-    for what, gone in {'the folder': [''], 'what is in it': ['SKILL.md', 'x.sh'], 'SKILL.md, and the rest is edited': ['SKILL.md', 'edit x.sh']}.items():
+    for what, gone in {'the folder': [''], 'what is in it': ['SKILL.md', 'x.sh'], 'SKILL.md': ['SKILL.md']}.items():
         for where, row in (([CLAUDE], 'demo (Universal) ENABLED'), ([AGENTS, CLAUDE], 'demo: it is in no folder now; after a month its updates are disabled by themselves')):
             h = Home()
-            world.repo('maker/skills', under('skills/demo', {**V, 'x.sh': 'x'}))
+            world.repo('maker/skills', under('skills/demo', {**V1, 'x.sh': 'x'}))
             for f in AGENTS, CLAUDE:
-                h.put(f, {**V, 'x.sh': 'x'})
+                h.put(f, {**V1, 'x.sh': 'x'})
             h.do('enable', PAGE)
             for f in where:
                 for k in gone:
-                    p = h.path(f, 'demo', k.removeprefix('edit '))
-                    p.write_text('mine') if k.startswith('edit ') else wipe(p) if p.is_dir() else p.unlink()
+                    p = h.path(f, 'demo', k)
+                    wipe(p) if p.is_dir() else p.unlink()
             at_once = h.do('status')
             h.daily(.1)
             dateless = lambda t: re.sub(r'last checked \d{4}-\d\d-\d\d', 'last checked DATE', t)   # midnight may fall between the two
             check(f'{what} is deleted in {len(where)} of 2 places', at_once.startswith(row + '\n') and 'missing or empty' not in at_once and dateless(at_once) == dateless(h.do('status')), (at_once, h.out))
-    # Only SKILL.md is missing, and the author's other files are there: it comes again, as any other missing file does.
-    for how in 'day', 'enable':
-        h = Home()
-        world.repo('maker/skills', under('skills/demo', V1))
-        h.put(AGENTS, V1)
+
+
+@scenario
+def a_skill_switched_off_by_another_name():
+    """Somebody, or a manager of skills, renames SKILL.md: no program sees the skill then, and nothing comes to it until it has its name again. In a clone too."""
+    nowhere = 'demo: it is in no folder now; after a month its updates are disabled by themselves\n'
+    for clone in False, True:
+        what = 'a clone' if clone else 'a folder'
+        if clone:
+            h, r, at, git = clone_on()
+            under_it = lambda files: files
+        else:
+            h = Home()
+            at = h.path(AGENTS, 'demo')
+            under_it = lambda files: under('skills/demo', files)
+            r = world.repo('maker/skills', under_it(V1))
+            h.put(AGENTS, V1)
+            h.do('enable', PAGE)
+        (at / 'SKILL.md').rename(at / 'SKILL.md.disabled')
+        there = {p.name: p.read_bytes() for p in at.iterdir() if p.is_file()}
+        same = lambda: {p.name: p.read_bytes() for p in at.iterdir() if p.is_file()} == there
+        check(f'{what} without its SKILL.md: status says that the skill is nowhere', h.do('status').startswith(nowhere) and 'missing or empty' not in h.out, h.out)
+        h.daily()
+        check(f'{what}: a day later nothing has come', same() and h.do('status').startswith(nowhere), (h.out, h.state()))
+        for v in V2, {**V2, 'SKILL.md': md('demo', 'three'), 'three.txt': '3'}:
+            r.push(under_it(v))
+            later(h)
+        check(f'{what}: nor do the next versions', same() and h.do('status').startswith(nowhere) and not h.moved(), (h.out, h.state()))
+        check(f'{what}: enable does not bring it either, and says so', h.do('enable', 'demo') and h.code == 1 and same(), h.out)
+        (at / 'SKILL.md.disabled').rename(at / 'SKILL.md')
+        check(f'{what}: it has its name again, and status says what comes', 'is there again; the next daily check looks at it' in h.do('status'), h.out)
+        h.daily()
+        check(f'{what}: the next check brings the latest version', fine(h, r, git) if clone else h.has(AGENTS, {**V2, 'SKILL.md': md('demo', 'three'), 'three.txt': '3'}) and 'up to date;' in h.do('status'), (h.out, h.state()))
+        check('and nothing had to give way', not h.moved(), h.moved())
+        (at / 'SKILL.md').rename(at / 'SKILL.md.disabled')
+        check(f'{what} switched off, then disabled: it is in no folder', 'It is in none of its folders any more.' in h.do('disable', 'demo') and (at / 'SKILL.md.disabled').exists(), h.out)
+
+    def on(*places):
+        h, r = Home(), world.repo('maker/skills', under('skills/demo', V1))
+        for p in places:
+            h.put(p, V1)
         h.do('enable', PAGE)
-        h.path(AGENTS, 'demo/SKILL.md').unlink()
-        out = h.do('status')
-        h.daily(.1) if how == 'day' else h.do('enable', 'demo')
-        check(f'SKILL.md is deleted alone: status names it, {how} brings it', out.startswith('demo: not all its files are as in the latest version\n') and 'missing or empty: SKILL.md. To have them again' in out and h.has(AGENTS, V1) and 'up to date;' in h.do('status'), (out, h.out))
+        return h, r, h.path(places[0], 'demo/SKILL.md')
+
+    # In one of two programs: the other goes on, and the one comes after it.
+    h, r, its = on(CLAUDE, AGENTS)
+    its.rename(f'{its}.disabled')
+    r.push(under('skills/demo', V2))
+    later(h)
+    check('switched off in one of two folders: the other is updated, that one is not', h.has(AGENTS, LATER) and h.has(CLAUDE, {**V1, 'SKILL.md': None}) and h.do('status').startswith('demo (Universal) ENABLED\n') and 'up to date;' in h.out, (h.out, h.state()))
+    pathlib.Path(f'{its}.disabled').rename(its)
+    h.daily()
+    check('and when it has its name again, that one too', h.has(CLAUDE, LATER) and h.do('status').startswith('demo (Universal, Claude Code) ENABLED\n') and not h.moved(), (h.out, h.state()))
+    # The state is lost meanwhile.
+    h, r, its = on(AGENTS)
+    its.rename(f'{its}.disabled')
+    h.daily()
+    r.push(under('skills/demo', V2))
+    later(h)
+    harmed(h.root / 'demo/state', 'empty')
+    h.daily()
+    check('switched off, and the state is lost: nothing comes', h.has(AGENTS, {**V1, 'SKILL.md': None}), (h.out, h.state()))
+    pathlib.Path(f'{its}.disabled').rename(its)
+    later(h)
+    check('and it is brought up to date afterwards', h.has(AGENTS, LATER) and 'up to date;' in h.do('status') and not h.moved(), (h.out, h.state()))
+    # `install` leaves it alone.
+    h, r, its = on(AGENTS)
+    its.rename(f'{its}.disabled')
+    h.do('install', PAGE, 'universal')
+    check('install does not put it there, and says why', h.code == 1 and h.has(AGENTS, {**V1, 'SKILL.md': None}) and 'has no SKILL.md: left alone' in h.out, h.out)
+    # An empty one has its name: it is mended.
+    for what in b'', b'\0' * 100:
+        h, r, its = on(AGENTS)
+        its.write_bytes(what)
+        h.daily(.1)
+        check(f'a SKILL.md of {len(what)} zeros is mended', h.has(AGENTS, V1) and 'up to date;' in h.do('status'), h.out)
+    # A clone in which git was killed between taking the old SKILL.md away and writing the new one.
+    def killed(lock=True):
+        h, r, clone, git = clone_on()
+        r.push(V2)
+        git('fetch', '-q', f'{world.web}github.com/maker/demo.git', r.head)
+        git('update-ref', f'refs/skill-refresher/{r.head}', r.head)
+        (clone / 'SKILL.md').unlink()
+        if lock:
+            (clone / '.git/index.lock').write_text('')
+        return h, r, clone, git
+
+    h, r, clone, git = killed()
+    h.daily(2.1)
+    check('killed just at the SKILL.md of a clone: the lock that git has left is named', 'index.lock' in h.do('status'), (h.out, h.state()))
+    (clone / '.git/index.lock').unlink()
+    h.daily()
+    check('and without it the clone becomes whole', fine(h, r, git), (h.out, git('status', '--porcelain')))
+    h, r, clone, git = killed()
+    h.do('disable', 'demo')
+    check('disabled then: it is said that the clone is there without its SKILL.md, and who knows more', 'its SKILL.md is not there, so no program sees the skill. git status tells there' in h.out and 'What is there of it is not whole.' in h.out and
+          'in none of its folders' not in h.out and 'enable the updates once more' not in h.out and not h.state(), h.out)
+    h, r, clone, git = killed(lock=False)
+    h.do('disable', 'demo')
+    check('disabled without a lock: the clone is whole again, and nothing else is said', (clone / 'SKILL.md').is_file() and git('status', '--porcelain') == '' and 'broken off' not in h.out and 'not whole' not in h.out and not h.state(), h.out)
 
 
 @scenario
@@ -2272,11 +2361,6 @@ def what_lies_there_is_of_which_version():
             os.link(h.path(AGENTS, 'demo/README.md'), h.path(AGENTS, 'demo/Readme.md'))
         check('a file under its former name in another case is the same file', 'up to date;' in h.do('status') and 'Readme.md' not in h.out, h.out)
 
-    # SKILL.md is missing, and the updates are disabled.
-    h, r = on(first)
-    h.path(AGENTS, 'demo/SKILL.md').unlink()
-    check('disabled while only SKILL.md is missing: the skill is still there', 'none of its folders' not in h.do('disable', 'demo') and h.has(AGENTS, {'a.py': 'a\n'}), h.out)
-
 
 @scenario
 def something_else_moves_a_clone():
@@ -2339,8 +2423,6 @@ def something_else_moves_a_clone():
     check('a file that the person has added is not called changed', 'up to date;' in h.do('status') and 'mine.txt' not in h.out, h.out)
     git(*ME, 'commit', '-q', '-m', 'mine')
     check('nor is one that they have committed', 'up to date;' in h.do('status') and 'mine.txt' not in h.out, h.out)
-    (clone / 'SKILL.md').unlink()
-    check('disabled while its SKILL.md is missing: the clone is still there', 'none of its folders' not in h.do('disable', 'demo') and clone.exists(), h.out)
 
     # Git puts some files there in another form than it keeps them, Git LFS above all.
     h, r, clone, git = clone_on()
@@ -9303,15 +9385,6 @@ def a_state_is_lost_where_something_else_has_put_a_version():
         r.push({'skills/demo/a.txt': n})
         h.daily()
     check('an overtaken version that lies nowhere is forgotten', h.state()['waiting'] and not h.state()['version'] and not any(x.startswith('+') for x in h.state()['had']), h.state())
-
-    # SKILL.md is missing, and the state too.
-    h, r = on()
-    later(h, 5.1)
-    h.daily()
-    h.path(AGENTS, 'demo/SKILL.md').unlink()
-    harmed(h.root / 'demo/state', 'empty')
-    h.daily()
-    check('a folder that only lacks its SKILL.md is not forgotten', h.has(AGENTS, {**two, 'only1.txt': None}) and not h.moved() and 'up to date' in h.do('status'), (h.out, h.state()))
 
     # The one that waits, and it still does when the power goes.
     h, r = on()

@@ -1808,7 +1808,7 @@ function Find-WhereTheyLie($Skill) {
         }
         if ($good -or $G.State[$s] -eq 'asleep') { continue }
         $keep = $X.Clone()   # what is wrong with one that is updated nowhere?
-        try { [void](Read-State "$Root\$s"); $X.Skill = $s; [void]@(Get-AllUnlike); $G.Instead[$s] = Get-Outcome }
+        try { [void](Read-State "$Root\$s"); $X.Skill = $s; $G.Instead[$s] = Get-Outcome }
         finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }
     }
 }
@@ -2248,7 +2248,7 @@ function Test-Spoilt($File, $Hash) {   # is it empty, or nothing but zero bytes,
 # What lies there is held against the versions that are known here; no host is asked. Returns Fit, the one of them that has most files in common with
 # the folder. Only those count that the installed one has too: one that the author has dropped says nothing of the others. But while a version waits, what
 # a later one alone has does, if it has been read. Of equals the installed one, unless another is there exactly.
-# Same, how many files Fit has in common with the folder at all; Large, what was not read; and Rows, for each thing Hash, File and Kind:
+# Large, what was not read; and Rows, for each thing Hash, File and Kind:
 #   bad       a file of the installed version is missing or empty, or nothing but zeros. The others are not as in it:
 #   old       as the author once had it there
 #   later     as in a version that came after the installed one. The names of all those have a + here, that of the one that waits too
@@ -2293,7 +2293,7 @@ function Get-WhatLies($Folder, [switch]$Quick, $As = $X.version) {
             elseif ($asked["$hash $file"]) { $asked["$hash $file"] } else { 'strange' }
         if ($its[$file] -or $kind -in 'old', 'later') { @{ Kind = $kind; Hash = $hash; File = $file } }
     })
-    @{ Fit = $fit; Same = $same[$fit]; Rows = $rows; Large = @($is.Keys | Where-Object { $is[$_] -eq 'large' }) }
+    @{ Fit = $fit; Rows = $rows; Large = @($is.Keys | Where-Object { $is[$_] -eq 'large' }) }
 }
 function Get-Lying($Lies, $Kinds) { @($Lies.Rows | Where-Object { $_.Kind -in $Kinds }) }
 # A folder that has the version: is it not as it was left? Something else works on the same folders: git, a backup, an installer, a second computer.
@@ -3203,6 +3203,8 @@ $Cannot = ' some of its files could not be replaced: another program is using th
 # the versions that it was being brought to and has not come to. The clone itself remembers them: by then the
 # state may know of a later one only
 function Get-BegunAt($Clone) { Get-GitLines $Clone "for-each-ref --format=%(objectname) refs/$Name" }
+# is there such a version, in a folder that may be no clone?
+function Test-Begun($Clone) { (Test-Path -LiteralPath "$Clone\.git") -and (Test-Git) -and [bool]@(Get-BegunAt $Clone) }
 function Clear-Begun($Clone) {
     foreach ($r in @(Get-GitLines $Clone "for-each-ref --format=%(refname) refs/$Name")) { [void](Invoke-Git $Clone "update-ref -d $r") }
 }
@@ -3789,15 +3791,11 @@ function Get-Outcome {   # what a person wants to know about a skill, in a line
     else { 'up to date' }
 }
 # Is a copy in the state still one? Somebody may have taken the skill away since the last check: the next one forgets it. Without a SKILL.md it is none,
-# unless an update was broken off there, or another file of the author's is left: then SKILL.md is only missing, as any other may be. After the state was lost
-# the version of then tells it
+# unless an update was broken off there: our list tells that, in a clone git does
 function Test-IsCopy($Folder) {
-    if ((Test-File "$Folder\SKILL.md") -or (& { try { [bool](Get-Planned $Folder) } catch { $true } })) { return $true }
-    $as = if ($X.version) { $X.version } else { "$(@($X.dir | Where-Object { $_.Path -eq $Folder })[0].With)".TrimStart('?') }
-    $as -and -not (Test-Path -LiteralPath "$Folder\.git") -and (Get-WhatLies $Folder -Quick -As $as).Same
+    (Test-File "$Folder\SKILL.md") -or (& { try { [bool](Get-Planned $Folder) } catch { $true } }) -or (Test-Begun $Folder)
 }
-function Test-SomeLeft { [bool]@($X.dir | Where-Object { $_.Was -in $Holds -and (Test-IsCopy $_.Path) }) }
-function Test-NoneLeft { $X.dir -and -not (Get-Unfinished) -and -not (Test-SomeLeft) }
+function Test-NoneLeft { $X.dir -and -not (Get-Unfinished) -and -not @($X.dir | Where-Object { Test-IsCopy $_.Path }) }
 function Get-WhatWaits {   # how it stands with the version that waits, be it of a skill or of the program itself
     if ($X.refused) { "the latest version cannot be installed: $($X.refused); waiting for the next one" }
     elseif ((Get-Now) -ge (Get-WaitEnd)) { 'a new version has waited long enough and comes at the next check' }
@@ -4010,8 +4008,7 @@ function Enable-One($What) {   # an address or a name
         $skill = @(Get-Skills | Where-Object { $_ -eq $What })[0]
         if (-not $skill) {   # broken off half way it has no SKILL.md
             Resume-Skill $What; $skill = @(Get-Skills | Where-Object { $_ -eq $What })[0]
-            if (-not $skill -and (Test-Enabled $What) -and (Read-State "$Root\$What") -and
-                (@($X.dir | Where-Object { $_.Was -in $ToCome }) -or (Test-SomeLeft))) { $skill = $What }
+            if (-not $skill -and (Test-Enabled $What) -and (Read-State "$Root\$What") -and @($X.dir | Where-Object { $_.Was -in $ToCome })) { $skill = $What }
         }
         if (-not $skill) {
             if ((Test-Enabled $What) -and (Lock-Folder "$Root\$What")) {   # so that status does not call it up to date
@@ -4889,7 +4886,11 @@ function Disable-Skill($Skill, [switch]$Begun) {
                 Write-Out "$($Skill): an update was broken off in $(Get-Short $d), so some of its files may be of another version, or not there. To have all of one version, enable its updates once more, or install it anew."
             }
             foreach ($d in $X.dir) {
-                if ((Test-Path -LiteralPath "$($d.Path)\.git") -and @(Get-BegunAt $d.Path)) {
+                if (-not (Test-Begun $d.Path)) { continue }
+                if (-not (Test-File "$($d.Path)\SKILL.md")) {
+                    $G.Mixed += $d.Path
+                    Write-Out "$($Skill): an update was broken off in $(Get-Short $d.Path), and its SKILL.md is not there, so no program sees the skill. git status tells there how to bring it back."
+                } else {
                     Write-Out "$($Skill): some of the files in $(Get-Short $d.Path) may be of the new version already. To have all of one version, enable the updates once more when nothing is in the way any longer, or see what git status says there."
                 }
             }
@@ -4902,9 +4903,9 @@ function Disable-Skill($Skill, [switch]$Begun) {
             foreach ($d in $X.dir) { if (-not (Test-Path -LiteralPath "$($d.Path)\.git")) { try { Clear-Stages $d.Path; Remove-Empty $d.Path } catch { } } }
         }
         $its = @($X.dir | Where-Object { $_.Was -notin $Giving })
-        if ($known -and $quiet -and $G.Mixed -and -not @($its | Where-Object { Test-File "$($_.Path)\SKILL.md" })) { 'What is there of it is not whole.' }
-        elseif ($known -and -not @($its | Where-Object { (Test-Path -LiteralPath "$($_.Path)\.git") -or (Test-IsCopy $_.Path) })) {
-            if (-not $X.dir -or @($its | Where-Object { $_.Was -ne 'add' })) { 'It is in none of its folders any more.' }
+        if ($known -and -not @($its | Where-Object { Test-File "$($_.Path)\SKILL.md" })) {
+            if ($quiet -and $G.Mixed) { 'What is there of it is not whole.' }
+            elseif (-not $X.dir -or @($its | Where-Object { $_.Was -ne 'add' })) { 'It is in none of its folders any more.' }
             else { 'It had not been installed yet.' }
         }
         # Not if another start has finished this meanwhile: somebody may have enabled it anew by now.
