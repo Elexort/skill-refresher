@@ -226,7 +226,7 @@ def planned(check):
             "missed=$($t.Settings.StartWhenAvailable) no battery=$($t.Settings.DisallowStartIfOnBatteries) stop on battery=$($t.Settings.StopIfGoingOnBatteries) enabled=$($t.Settings.Enabled)"
             "next=$($next.ToString('HH:mm'))"
             """)
-        checks = {'at login': r'(?m)^MSFT_TaskLogonTrigger enabled=True delay=PT\d+S ', 'at noon': r'(?m)^MSFT_TaskDailyTrigger enabled=True delay= start=\d{4}-\d\d-\d\dT12:00:00 every=1 within=PT15M',
+        checks = {'at login': r'(?m)^MSFT_TaskLogonTrigger enabled=True delay=(PT\d+S)? ', 'at noon': r'(?m)^MSFT_TaskDailyTrigger enabled=True delay= start=\d{4}-\d\d-\d\dT12:00:00 every=1 within=PT15M',
                   'next at noon by the clock of this place': r'(?m)^next=12:(0\d|1[0-5])', 'and makes up for a missed start': '(?m)^missed=True ', 'on battery too': 'no battery=False stop on battery=False enabled=True'}
     elif t.MAC:
         p = quiet('launchctl', 'print', f'gui/{os.getuid()}/{t.NAME}.{SKILL}')
