@@ -85,9 +85,11 @@ The scheduler starts `run <skill>` at login and at noon.
 
 **The hosts and the source of a skill**
 
-- **Questions to a host** (`web`, `many`; `moment`, `current`): one goes by `web`, several at once by `many`, and after `many` somebody has
-  to look at `unanswered`. Whatever needs the latest commit and the list of files asks `moment` or `current`, never `refs` and `list` by
-  themselves. Where nothing comes directly, they go by the proxy that the person's shell names (sh only). Read `docs/hosts.md` before you change or add a question.
+- **Questions to a host** (`web`, `many`; `moment`, `current`): one goes by `web`, several at once by `many`, and after `many` somebody has to look at
+  `unanswered`. A 200 that does not hold what was asked for is no answer (`shaped`); why an answer could not be used is noted in one place, as a
+  refusal (`limit`) or a sentence (`cannot`), and told by `why_not`. Whatever needs the latest commit and the list of files asks `moment` or
+  `current`, never `refs` and `list` by themselves. Where nothing comes directly, they go by the proxy that the person's shell names (sh only). Read
+  `docs/hosts.md` before you change or add a question.
 - **No answer is not a no**, here and in everything below: where a host or git is silent or refuses, nothing is done that only a "no" would
   allow.
 - **Where a skill is now** (`find_now`; `ranked`, `moved`): which folder of a repository is the skill's is said by one ranking everywhere
