@@ -400,7 +400,7 @@ class World:
                 return None
             n, k = int(q['per_page']), int(q['page']) - 1
             top = q.get('path', '') + '/' if q.get('path') else ''
-            return self.json('gitlab.com', [dict(id=s, name=p.split('/')[-1], type=t, path=top + p, mode=m) for m, t, s, p in rows][k * n:k * n + n])
+            return self.json('gitlab.com', [dict(id=s, name=p.split('/')[-1], type=t, path=top + p, mode=m) for m, t, s, p in rows[::-1]][k * n:k * n + n])   # in no order that one may count on
         if rest == 'repository/commits':
             commits = repo.changes(q['ref_name'], q['path'])
             n, k = int(q['per_page']), int(q['page']) - 1

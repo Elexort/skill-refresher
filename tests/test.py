@@ -831,12 +831,12 @@ OWN = 'it has commits that are not in main of GitHub: maker/demo, so it is left 
 ME = ['-c', 'user.name=Me', '-c', 'user.email=me@example.com']
 
 
-def clone_on(*more, files=V1):   # a clone that is on, and up to date
-    h, r = Home(), world.repo('maker/demo', files)
+def clone_on(*more, files=V1, host='github.com'):   # a clone that is on, and up to date
+    h, r = Home(), world.repo('maker/demo', files, host=host)
     clone = h.path(AGENTS, 'demo')
-    world.clone(*more, f'{world.web}github.com/maker/demo.git', str(clone))
+    world.clone(*more, f'{world.web}{host}/maker/demo.git', str(clone))
     git = lambda *a: subprocess.run(['git', '-C', str(clone), *a], capture_output=True, text=True, check=True).stdout.strip()
-    git('remote', 'set-url', 'origin', 'https://github.com/maker/demo.git')
+    git('remote', 'set-url', 'origin', f'https://{host}/maker/demo.git')
     h.do('enable', 'demo')
     check('(it is on)', bool(h.state()), h.out)
     return h, r, clone, git
@@ -864,6 +864,11 @@ def clones():
     later(h)
     check('the author has rewritten the history: it is updated all the same', (clone / 'other.txt').exists() and fine(h, r, git) and git('symbolic-ref', '--short', 'HEAD') == 'main', (h.out, h.state()))
     check('and nothing is ahead or behind', git('status', '-sb') == '## main...origin/main', git('status', '-sb'))
+
+    h, r, clone, git = clone_on(host='gitlab.com', files={**V1, 'B/one.txt': '1', 'a-b.txt': '2', 'a/two.txt': '3', 'a.txt': '4'})
+    r.push({'B/one.txt': 'more', 'é.txt': 'x'})
+    later(h)
+    check('a host names the files in no order of git\'s: git has fetched the version that is expected', fine(h, r, git), (h.out, h.do('status')))
 
     edit = lambda f: lambda c, g: (c / f).write_text('mine')
     hide = lambda f, how: lambda c, g: ((c / f).write_text('mine'), g('update-index', how, f))

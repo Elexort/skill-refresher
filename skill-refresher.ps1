@@ -290,6 +290,13 @@ function ConvertTo-Address($Path) {
 }
 function Test-File($Path) { [IO.File]::Exists($Path) }
 function Test-Folder($Path) { [IO.Directory]::Exists($Path) }
+# Rows in the order of By, a text for each, byte by byte. Both as [Array]: of an array of objects PowerShell else hands over a copy, and the rows
+# stay as they were
+function Get-Ordered($Rows, $By) {
+    $sorted = @($Rows); $texts = [string[]]@($By)
+    if ($sorted.Count) { [Array]::Sort([Array]$texts, [Array]$sorted, [StringComparer]::Ordinal) }
+    , $sorted
+}
 function Join-File($Folder, $File) { "$($Folder.TrimEnd('\'))\$($File -replace '/', '\')" }
 
 # ---- State: "key value" lines in one file for each skill; the first line is the number of the format ----
@@ -605,8 +612,7 @@ function Get-List($Commit, $Folder) {
         if ($part.Count -lt $per) { break }
     }
     if ($page -ge 40) { return $null }
-    $names = [string[]]@($rows | ForEach-Object { $_.File }); $rows = @($rows)
-    [Array]::Sort($names, $rows, [StringComparer]::Ordinal)
+    $rows = Get-Ordered $rows ($rows | ForEach-Object { $_.File })
     if (-not $Folder -and $rows.Count) { $G.Trees[$key] = $rows }
     , $rows
 }
@@ -873,8 +879,8 @@ function Get-Ranked($List, $Hashes, $Known, $Not) {
         }
     })
     # the shorter path first, and of two that are as long the one whose bytes come first, as sort has it
-    $order = [string[]]@($rows | ForEach-Object { $b = $Latin.GetString($Utf8.GetBytes($_.Folder)); '{0}{1:D6}{2}' -f $_.Rank, $b.Length, $b })
-    [Array]::Sort($order, $rows, [StringComparer]::Ordinal); $rows
+    $order = $rows | ForEach-Object { $b = $Latin.GetString($Utf8.GetBytes($_.Folder)); '{0}{1:D6}{2}' -f $_.Rank, $b.Length, $b }
+    (Get-Ordered $rows $order)
 }
 function Get-Equals($Rows) { $Rows | Where-Object { $_.Rank -eq $Rows[0].Rank } | ForEach-Object { $_.Folder } }   # the folders of the best rank
 function Find-Folder($List, $Hashes, $Known, $Not) {   # of those that fit equally well the one with the shortest path. $null: none fits
@@ -2824,7 +2830,7 @@ function Update-Clone($Folder) {   # a clone belongs to git: it brings the versi
     $rows = @((Invoke-Git $Folder "ls-tree -r -z $at").Out -split "`0" | Where-Object { $_ -match '^(\d+) \w+ (\w+)\t([\s\S]*)$' } | ForEach-Object {
         @{ Mode = $Matches[1]; Hash = $Matches[2]; File = $Matches[3] }
     })
-    [Array]::Sort([string[]]@($rows | ForEach-Object { $_.File }), $rows, [StringComparer]::Ordinal)
+    $rows = Get-Ordered $rows ($rows | ForEach-Object { $_.File })
     if ((Get-Version $rows) -ne $X.version) { return ' git has fetched something else than the version expected' }
     if (-not (Test-Ancestor $Folder $at 'HEAD')) {   # else it has this version, or a person has pulled a later one
         $why = Get-Stuck $Folder; if ($why) { return $why }
