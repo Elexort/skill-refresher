@@ -39,7 +39,7 @@ suite, nor does it run on GitHub: run it after a change to updates, clones, `ena
 - `python3 tests/paths.py --group NAME --together 4` runs one part, up to ten minutes in WSL, those that try every place or every question longer; without `--group` all of them. The head of `paths.py` names the parts, many also with `-git`
   behind, for clones; that of `paths_folders.py` tells how a chain is written. By what has been changed:
   - what is replaced and what stays: `config`, `lies`, `sources`, `person`, `author`, `several`, `hindered`, `turns` (a file of the author's becomes a folder, and back), `elsewhere` (something else puts
-    an older version back, or brings the one that waits);
+    an older version back, or brings the one that waits), `switched` (SKILL.md gets another name, and its own again);
   - the folder for temporary files and the note: `moved`; on another disk that is full or spoils the copy: `far`, `broken-far` (only where there is `/dev/shm`);
   - the wait: `late`, `log`, `log-refused`, `log-cut-off`. `BY_LOG` in `paths.py` holds the program to the site's own log alone;
   - a start that is killed: `broken-…`, the same chain once for each change to a file that the program makes, killed before that one. git with half of a file there: `broken-turns-git` (on Windows only the chains `wait broken off halfway`);

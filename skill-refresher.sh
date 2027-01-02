@@ -1657,7 +1657,7 @@ where_they_lie() {
     ! grep -q -e "${TAB}unseen$TAB" -e "$TAB?$" "$T/lie" || {
         mkdir -p "$T/aside"
         while IFS='	' read -r s name word place real <&6; do
-            if [ "$name$place" = ".?" ]; then place=$(T=$T/aside skill=$s; load "$ROOT/$s"; all_unlike > "$T/odd"; outcome)
+            if [ "$name$place" = ".?" ]; then place=$(T=$T/aside skill=$s; load "$ROOT/$s"; outcome)
             elif [ "$word" = unseen ] && ! lies_apart "$real" "$s"; then
                 N=$s awk -F'\t' '$1 == ENVIRON["N"] && $3 == "updated" { print $5 }' "$T/lie" > "$T/aside/like"
                 while IFS= read -r k; do ! cmp -s "$k/SKILL.md" "$real/SKILL.md" || word=updated; done < "$T/aside/like"
@@ -2096,7 +2096,6 @@ spoilt() {   # spoilt FILE HASH: is it empty, or nothing but zero bytes, as a su
 #   fit VERSION        which of them has most files in common with the folder. Only those count that the installed one has too: one that the author has
 #                      dropped says nothing of the others. But while a version waits, what a later one alone has does, if it has been read. Of equals the
 #                      installed one, unless another is there exactly
-#   same NUMBER        how many files that one has in common with the folder at all
 #   bad - FILE         a file of the installed version is missing or empty, or nothing but zeros. The others are not as in it:
 #   old HASH FILE      as the author once had it there
 #   later HASH FILE    as in a version that came after the installed one. The names of all those have a + here, that of the one that waits too
@@ -2121,7 +2120,7 @@ what_lies() {
         FILENAME == ARGV[1] { h = $1; sub(/^[^ ]* /, ""); is[$0] = h; lies[++many] = $0; next }
         { f = $0; sub(/^[^ ]* [^ ]* /, "", f) }
         FILENAME == ARGV[2] { asked[$2, f] = (/^[+]/ ? "later" : "edit"); next }
-        pass == 1 { if (!/^-/ && $1 == v && !(f in has)) { name[++names] = f; has[f] } next }   # needed for each list, and they come in any order
+        pass == 1 { if ($1 == v && !(f in has)) { name[++names] = f; has[f] } next }   # needed for each list, and they come in any order
         {
             if (/^[+]/) later[$2, f]; else old[$2, f]
             if (/^-/ || (($1, f) in text)) next
@@ -2133,7 +2132,7 @@ what_lies() {
             fit = v; for (i = 1; i <= lists; i++) {
                 l = list[i]; if (counts[l] > counts[fit] || (counts[l] == counts[fit] && same[l] == of[l] && same[fit] < of[fit])) fit = l
             }
-            print "fit " fit; print "same " same[fit] + 0
+            print "fit " fit
             for (i = 1; i <= names; i++) {
                 f = name[i]
                 if (!(f in is) || is[f] == "bad") print "bad - " f
@@ -2980,6 +2979,8 @@ CANNOT="some of its files could not be replaced: another program is using them, 
 # begun_at CLONE: the versions that it was being brought to and has not come to. The clone itself remembers them: by then the
 # state may know of a later one only
 begun_at() { clone_git "$1" for-each-ref --format='%(objectname)' "refs/$NAME"; }
+# is there such a version, in a folder that may be no clone?
+is_begun() { [ -e "$1/.git" ] && git_works && [ -n "$(begun_at "$1")" ]; }
 forget_begun() { clone_git "$1" for-each-ref --format='%(refname)' "refs/$NAME" | while read -r r; do clone_git "$1" update-ref -d "$r"; done; }
 # mend CLONE: an update of it that was broken off is taken back, so that it can begin anew: the files between the two versions are again as
 # in HEAD. What is neither's is moved away. 1: not all of them are, says in why
@@ -3451,7 +3452,7 @@ unlike() {
     if [ -e "$1/.git" ]; then
         # git itself is asked: it knows what it makes of a file when it puts it there, and what the person has committed
         git_tells=2; ! git_works || { has_version "$1"; git_tells=$?; }
-        if [ $git_tells = 2 ]; then what_lies "$1"; grep -v -e '^fit ' -e '^same ' "$T/lies" | cut -d' ' -f3- > "$T/names"
+        if [ $git_tells = 2 ]; then what_lies "$1"; grep -v '^fit ' "$T/lies" | cut -d' ' -f3- > "$T/names"
         elif [ $git_tells = 1 ]; then
             : > "$T/not_as"; : > "$T/to_mend"
             note "In $where git has an earlier version than the installed one.$([ -n "$gone" ] || echo " The next check brings it up to date, or says here why it cannot. To do it now: $(how enable "$skill")")"; return 0
@@ -3468,11 +3469,11 @@ unlike() {
             note "In $where these files are not as in the installed version: $(ten_of "$T/names")$([ $git_tells = 2 ] || by_filter). This folder belongs to git, so they stay as they are."; }
         return 0
     fi
-    what_lies "$1"; [ "$(grep -v '^same ' "$T/lies")" != "fit $version" ] || return 0
+    what_lies "$1"; [ "$(cat "$T/lies")" != "fit $version" ] || return 0
     : > "$T/not_as"
     if [ -z "$waiting" ]; then sed 's/^later /old /' "$T/lies"   # it was withdrawn
     elif lying fit | any_line '^[+]'; then grep -v -e '^bad ' -e '^old ' "$T/lies"   # what that version does not have is not missing
-    else cat "$T/lies"; fi | grep -v -e '^fit ' -e '^same ' > "$T/part"; mv "$T/part" "$T/lies"
+    else cat "$T/lies"; fi | grep -v '^fit ' > "$T/part"; mv "$T/part" "$T/lies"
     lying later | cut -d' ' -f2- > "$T/names"
     [ ! -s "$T/names" ] || note "In $where these files are from a later version than the installed one, for something else has put them there: $(ten_of "$T/names"). They stay as they are until the next version is installed."
     lying bad | cut -d' ' -f2- > "$T/names"
@@ -3566,15 +3567,9 @@ outcome() {   # what a person wants to know about a skill, in a line
     else echo "up to date"; fi
 }
 # Is a copy in the state still one? Somebody may have taken the skill away since the last check: the next one forgets it. Without a SKILL.md it is none,
-# unless an update was broken off there, or another file of the author's is left: then SKILL.md is only missing, as any other may be. After the state was lost
-# the version of then tells it
-is_a_copy() {
-    [ ! -f "$1/SKILL.md" ] && ! planned "$1" || return 0
-    as_then=$version; [ -n "$as_then" ] || { as_then=$(record_of "$T/dir" "$1"); as_then=${as_then##*[ ?]}; }
-    [ -n "$as_then" ] && [ ! -e "$1/.git" ] && what_lies "$1" quick "$as_then" && [ "$(lying same)" != 0 ]
-}
-some_left() { those "$HOLDS" "$T/dir" | folders_of | while IFS= read -r d; do ! is_a_copy "$d" || echo 1; done | any_line 1; }
-none_left() { [ -s "$T/dir" ] && ! unfinished && ! some_left; }
+# unless an update was broken off there: our list tells that, in a clone git does
+is_a_copy() { [ -f "$1/SKILL.md" ] || planned "$1" || is_begun "$1"; }
+none_left() { [ -s "$T/dir" ] && ! unfinished && ! ok_ones | while IFS= read -r d; do ! is_a_copy "$d" || echo 1; done | any_line 1; }
 what_waits() {   # how it stands with the version that waits, be it of a skill or of the program itself
     if [ -n "$refused" ]; then echo "the latest version cannot be installed: $refused; waiting for the next one"
     elif [ "$(date +%s)" -ge "$(wait_ends)" ]; then echo "a new version has waited long enough and comes at the next check"
@@ -3771,7 +3766,7 @@ enable_one() {   # enable_one ADDRESS|NAME
         *)  named "$1" || die "$1 is neither the name of a skill nor an address, which begins with https://. Nothing was changed."
             take_up "$(skills | grep -ixF "$1" | first_line)"
             [ -n "$skill" ] || { bring_on "$1"; take_up "$(skills | grep -ixF "$1" | first_line)"; }   # broken off half way it has no SKILL.md
-            [ -n "$skill" ] || ! is_enabled "$1" || ! (load "$ROOT/$1" && { [ -n "$(those "$TO_COME" "$T/dir")" ] || some_left; }) || take_up "$1"
+            [ -n "$skill" ] || ! is_enabled "$1" || ! (load "$ROOT/$1" && [ -n "$(those "$TO_COME" "$T/dir")" ]) || take_up "$1"
             if [ -z "$skill" ]; then
                 # so that status does not call it up to date
                 ! is_enabled "$1" || (
@@ -4633,16 +4628,17 @@ disable_it() {
             if [ -f "$d/SKILL.md" ]; then say "$1: an update was broken off in $(short "$d"), so some of its files may be of another version, or not there. To have all of one version, enable its updates once more, or install it anew."
             else say "$1: what was being done in $(short "$d") was broken off, and its SKILL.md is not there, so no program sees the skill. To have it there, look whether anything of yours is in that folder, delete it, and install the skill anew."; fi
         done < "$T/mixed"
-        folders_of "$T/dir" | while IFS= read -r d; do [ ! -e "$d/.git" ] || [ -z "$(begun_at "$d")" ] ||
-            say "$1: some of the files in $(short "$d") may be of the new version already. To have all of one version, enable the updates once more when nothing is in the way any longer, or see what git status says there."
+        folders_of "$T/dir" | while IFS= read -r d; do ! is_begun "$d" || if [ ! -f "$d/SKILL.md" ]; then
+            echo "$d" >> "$T/mixed"
+            say "$1: an update was broken off in $(short "$d"), and its SKILL.md is not there, so no program sees the skill. git status tells there how to bring it back."
+            else say "$1: some of the files in $(short "$d") may be of the new version already. To have all of one version, enable the updates once more when nothing is in the way any longer, or see what git status says there."; fi
             done; }
     [ -z "$quiet" ] || { drop_plans; folders_of "$T/dir" | while IFS= read -r d; do [ -e "$d/.git" ] || { clear_stages "$d"; rmdir "$d" 2>/dev/null; }; done; }
     those "$HOLDS yes add" "$T/dir" > "$T/part"
     nowhere="It is in none of its folders any more."
     [ ! -s "$T/dir" ] || grep -qv '^add ' "$T/part" || nowhere="It had not been installed yet."; [ $was_known = 0 ] || nowhere=
-    folders_of "$T/part" > "$T/names_there"; while IFS= read -r d; do { [ ! -e "$d/.git" ] && ! is_a_copy "$d"; } || nowhere=; done < "$T/names_there"
-    [ -z "$quiet" ] || [ ! -s "$T/mixed" ] || [ $was_known != 0 ] ||
-        while IFS= read -r d; do [ ! -f "$d/SKILL.md" ] || echo 1; done < "$T/names_there" | any_line 1 || nowhere="What is there of it is not whole."
+    folders_of "$T/part" > "$T/names_there"; while IFS= read -r d; do [ ! -f "$d/SKILL.md" ] || nowhere=; done < "$T/names_there"
+    [ -z "$quiet" ] || [ ! -s "$T/mixed" ] || [ -z "$nowhere" ] || nowhere="What is there of it is not whole."
     # Not if another start has finished this meanwhile: somebody may have enabled it anew by now.
     [ -f "$S/state" ] || { [ -z "$quiet" ] && [ ! -f "$S/leaving" ]; } || unschedule "$1"
     # Where another start is still at work that one does the rest.

@@ -33,10 +33,12 @@ Above all else:
   since the skill could be put nowhere yet, the host is asked for that of the version that is to come. `enable` does not ask this: such a copy is left alone. It is not held against other older
   versions, by the developer's word: an old copy that somebody has edited is moved as a whole then, a login beside it too; so
   is one with an empty SKILL.md, if the folder is not updated already.
-- A clone, while git is missing: nobody can tell. One that is updated stays in the list; another is written down without a hash (`-`),
+- A clone, while git is missing: nobody can tell. One that is updated stays in the list if its SKILL.md is there; another is written down without a hash (`-`),
   so that it is asked about again and does not pass for another skill for good.
-- A folder without a SKILL.md of its own is not touched, for other skills may lie in it. One that is updated drops out of the list then, unless another file
-  lies there as the author has it (`is_a_copy`): then SKILL.md comes again, as any missing file does. If nothing of the author's is left, the person has deleted the skill.
+- A folder without a SKILL.md of its own is not touched, for other skills may lie in it. One that is updated drops out of the list then, whatever else
+  is left there: somebody may have deleted the skill, or switched it off by renaming its SKILL.md. When that is there again, the next check finds the
+  copy, unless that SKILL.md was edited: without a record nobody knows it then (`ours`). An empty SKILL.md is mended, and one that a broken-off update
+  of ours has still to bring comes (`is_a_copy`, `add`).
 - Behind a link into a checkout (`by_link`) somebody develops skills. A skill's own link goes when `install` is to put the skill
   there (`leads_out`); if the whole folder of skills leads into a checkout, it is left alone then too.
 
