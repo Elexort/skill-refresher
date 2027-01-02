@@ -9,7 +9,9 @@ GitHub's run 53103209068 on all systems, README's commands with Windows Defender
   - At work since 10:19: the mender of `memory`, on 20 chains with a broken-off update that were odd on `next`: mended, and more that random chains brought out. Its whole run 53284655565 waits for the last macOS machine; then it takes in `source` and is merged.
   - At work since 11:59: `computer` (Opus), worktree `~/source/repos/skr-computer`: mended and reviewed; its whole run 53287707567 waits for the last macOS machine; then it takes in `source` and is merged.
   - At work since 16:42: `answers` (Opus) with the roadmap's `skill-offer`, worktree `~/source/repos/skr-answers`.
-  - Last `documents`; begun when `answers` has settled its texts.
+  - At work since 16:45: `documents` (Opus), worktree `~/source/repos/skr-documents`: in two steps, README and all else but the texts of the commands now, those after `answers`.
+  - `memory` and `computer` have been told (16:49) to take in `source`, try what both touch, and report; no whole run of their own any more. When both are in `next`: push it without `[skip ci]` for a whole run, and write to `answers` and `documents` that they are in.
+  - The reports of the pieces lie in `work/critics/mending/<name>/report.md` of this checkout and not in git: they name gaps that are left open.
 - **The findings themselves**: `work/critics/report.md`; the whole of it, with what could be used against somebody, only in `local/critics/`. Each can be brought about again by `local/critics/tools/check.py local/critics/checks/wave1.py|wave23.py NAME`, on the worktree `skr-critics` (`critics`, 0.8.1 before `--for-all`), which stays until the mending is done; with `SR_OF=<branch>` on another branch.
 - **Before 0.8.1 goes into `main`**: the whole suites here on Windows and in WSL with both shells, and GitHub's run without `[skip ci]`, on the state that is to go in; then the developer is asked. The last state seen whole was the one with `--for-all` (1 January: Windows 2087, WSL 2111, GitHub's run 53149108894).
 
