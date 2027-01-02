@@ -1606,7 +1606,10 @@ def main():
         return test.clean()
     began = time.time()
     rows = run_all([re.sub(r' (broken|silent|refused|cut off) anywhere', r' \1 at 9999', c) for c in chains], n, lines)
-    broken = {r['chain']: r for r in rows if ' at 9999' in r['chain']}   # it came to its end, so the changes could be counted; now it is broken off before each of them
+    for r in rows:
+        if ' at 9999' in r['chain'] and not r.get('changes'):
+            r['odd'] = r['odd'] or ['could not be run: the step that is to be broken off changes nothing, or is none of the program']
+    broken = {r['chain']: r for r in rows if ' at 9999' in r['chain'] and r.get('changes')}   # it came to its end, so the changes could be counted; now it is broken off before each of them
     if broken and not part:
         step = int(os.environ.get('SR_STRIDE') or 1)
         each = {c: [c.replace(' at 9999', f' at {i}') for i in range(1, r['changes'] + 1, step)] for c, r in broken.items()}
