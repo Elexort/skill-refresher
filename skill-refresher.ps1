@@ -2777,7 +2777,8 @@ function Send-Away($From, $To) {   # whole, or not at all: then it throws
                 Copy-Folder $From $To; if (-not (Test-Copied $From $To)) { throw 'the copy is not the same' }
                 if ($gone -ne $From) { Move-Folder $From $gone }
             } catch { $why = $_; Remove-Folder $To; throw $why }
-            try { Invoke-Patiently { Remove-Folder $gone } } catch { if ($gone -eq $From) { throw } }
+            try { Invoke-Patiently { Remove-Folder $gone } }
+            catch { $why = $_; if ($gone -ne $From) { Move-Folder $gone $From }; throw $why }   # said, as of what cannot be moved
         }
     }
     # the system clears by the last use: what is old already would be gone tomorrow

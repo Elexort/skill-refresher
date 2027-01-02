@@ -1324,7 +1324,9 @@ def to_another_disk():
 
         h, d = laid()
         was = all_in(d)
-        h.do('install', PAGE, 'universal')
+        with meanwhile((d.parent / f'.{NAME}.demo/gone').is_dir, lambda: None) as renamed:
+            h.do('install', PAGE, 'universal')
+        check('before it is deleted it has another name', renamed)
         there = copy_of(h)
         check('a whole folder goes to another disk with all that is in it', h.code == 0 and h.has(AGENTS, {**ours, 'login.txt': None}) and there and all_in(there) == was and str(there) in h.note(AGENTS) and [p.name for p in d.parent.iterdir()] == ['demo']
               and (WINDOWS or os.access(there / 'deep/er/y', os.X_OK)), (h.out, there and set(all_in(there).items()) ^ set(was.items()), list(d.parent.iterdir())))
@@ -1363,7 +1365,7 @@ def to_another_disk():
         check('the next start leaves a note for them, and nothing of ours', h.has(AGENTS, {**mine, 'x.sh': None}) and str(copy_of(h)) in h.note(AGENTS) and [p.name for p in d.parent.iterdir()] == ['demo'], (h.note(AGENTS), h.do('status'), list(d.parent.iterdir())))
 
         # Killed while the original is deleted, when a part of it has gone. What says so then is the note in the new version, which has not come yet.
-        for then in ['run', 'demo'], ['disable', 'demo'], None:
+        for then in ['run', 'demo'], ['disable', 'demo'], ['gone'], None:
             if not WINDOWS and not os.geteuid():
                 break
             h, d = laid()
@@ -1383,6 +1385,13 @@ def to_another_disk():
             shutil.copytree(by / 'old', there, dirs_exist_ok=True, ignore=shutil.ignore_patterns('a link'))
             if not no_links:
                 link(there / 'a link', h.path('elsewhere/demo'))
+            if then == ['gone']:   # as it is left by a start that is killed while it deletes
+                (by / 'old').rename(by / 'gone')
+                (by / 'gone/login.txt').unlink()
+                h.daily()
+                check('killed while what has been copied was being deleted: the half of it does not come back', h.has(AGENTS, {**ours, 'login.txt': None}) and h.note(AGENTS).count('is now in') == 1 and h.noted(AGENTS, *files)
+                      and [x.name for x in d.parent.iterdir()] == ['demo'], (h.do('status'), h.note(AGENTS), list(d.parent.iterdir())))
+                continue
             if then:   # and the rest cannot go for once
                 (by / 'old/login.txt').unlink()
                 (by / 'old/secret').write_text('nobody can read it')
@@ -1667,6 +1676,21 @@ def an_edited_copy_of_an_old_version():
         h.put(CLAUDE, FOREIGN)
         h.do('install', url, 'claude-code')
         check(f'{host}: so is another skill', h.code == 0 and h.has(CLAUDE, {**VERSION_3, '.env': None}) and h.moved(CLAUDE) == FOREIGN, h.out)
+
+    # Enabled, but it could be put nowhere yet: there is no text of ours then.
+    if WINDOWS or os.geteuid():
+        h, (r, url) = Home(), published()
+        h.put(AGENTS, edited_of(3))
+        there = h.put(CLAUDE, FOREIGN)
+        there.chmod(0o555)
+        user = subprocess.Popen([sys.executable, '-c', 'input()'], cwd=there, stdin=subprocess.PIPE) if WINDOWS else None
+        time.sleep(.5 if WINDOWS else 0)
+        h.do('install', url, 'claude-code')
+        check('the place is in use: the skill does not come yet, and no text of it is kept', h.code == 1 and h.has(CLAUDE, FOREIGN) and h.state() and not (h.root / 'demo/SKILL.md').exists(), (h.out, h.state()))
+        user and user.communicate(b'\n')
+        there.chmod(0o755)
+        h.do('install', url, 'universal')
+        check('the next install still knows an edited copy, and its login stays', h.has(AGENTS, {**VERSION_3, '.env': 'key'}), (h.out, h.moved()))
 
     # The host does not say what there was.
     h, (r, url) = Home(), published()

@@ -2619,10 +2619,10 @@ send_away() {   # send_away THING PLACE: whole, or not at all. far: to another d
 copy_away() {
     cp -RPp "$1" "$2"
     if copied "$1" "$2"; then
-        case $1 in
-            */".$NAME."*/old) if mv "$1" "${1%old}gone"; then clear_away "${1%old}gone"; return 0; fi ;;
-            *) clear_away "$1"; ! there "$1"; return $? ;;
-        esac
+        going=$1
+        case $1 in */".$NAME."*/old) going=${1%old}gone; mv "$1" "$going" || { clear_away "$2" 2>/dev/null; return 1; } ;; esac
+        clear_away "$going"; there "$going" || return 0
+        [ "$going" = "$1" ] || mv "$going" "$1"; return 1   # not all of it can be deleted: that is said, as of what cannot be moved
     fi
     echo "the copy is not the same" >&2; clear_away "$2" 2>/dev/null; return 1
 }
