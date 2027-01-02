@@ -1149,6 +1149,7 @@ function Get-Pin($Folders, $Of) {
                 elseif (-not (Test-Path -LiteralPath "$d\.git") -and (Test-File "$d\SKILL.md")) { Get-InstallerSays 'ref' }
             # what is from none of the three hosts cannot be updated anyway
             if (-not $ref -or -not (Get-Recorded $d) -or ($Of -and "$($X.host)/$($X.repo)" -notin $Of)) { continue }
+            $X.id = ''; $X.renamed_from = ''; if (Get-Apart $d $X.Skill) { continue }   # it is left alone for that, pinned or not
             $is = 'tag'; $silent = @{}
             if (-not $byGh) {
                 $silent = $G.Unheard[$X.host]; $is = if (-not $silent) { Get-BranchOrTag $ref }   # it is not waited for with each skill
@@ -1897,7 +1898,9 @@ function Get-OfTheSource($Folder) {
     $top = Get-GitTop $is; if (-not $top) { return }
     if (-not (Test-Git) -or ($r = Invoke-Git $top 'remote -v').Code) { return 'unsure' }
     # By all the names that we know of it: what is in hand may come from an address, and the former ones stand in the state.
-    $names = "$($X.repo) $($X.renamed_from)"; $noted = Get-Noted; if ($noted -and $noted.id -eq $X.id) { $names += " $($noted.repo) $($noted.renamed_from)" }
+    $names = "$($X.repo) $($X.renamed_from)"; $noted = Get-Noted; $itsNames = "$($noted.repo) $($noted.renamed_from)"
+    # Is it that repository? By its number; while nobody has asked for that, by any of those names.
+    if ($noted -and $(if ($X.id) { $noted.id -eq $X.id } else { $noted.host -eq $X.host -and $X.repo -in ($itsNames -split ' ') })) { $names += " $itsNames" }
     # Whatever the host is called there: with two accounts people give it other names in the settings of ssh.
     $names = @($names -split ' ' | Where-Object { $_ } | ForEach-Object { [regex]::Escape($_) }) -join '|'
     if ($r.Out -split '\n' -replace '^[^\t]*\t' -replace ' \((fetch|push)\).*$' -match "[/:]($names)(\.git)?/*$") { 'source' }
@@ -5214,7 +5217,7 @@ function Test-AsItWas($Skill) {
     $G.StateWas = @(Read-Lines "$Root\$Skill\state")
     $X.WasEnabled = $true; $X.Given = $X.there; $G.DaysBefore = ''; $G.Woken = $false; $G.Finished = $false; $G.AnyMoved = $false
     $G.Odd = @(Get-AllUnlike)
-    if ("$($G.Days)" -or $X.ToMend -or (Test-Asleep $Skill)) { return $false }
+    if ("$($G.Days)" -or $X.ToMend -or (Test-Asleep $Skill) -or (Test-OverAWeek $(if ($X.checked) { $X.checked } else { $X.day }))) { return $false }
     if (@($X.dir | Where-Object { $_.Was -ne 'ok' }) -and (-not $X.waiting -or "$($X.seen)" -eq '0')) { return $false }   # it was broken off
     Find-WhereTheyLie $Skill; -not @($G.Lie[$Skill] | Where-Object { $_.Word -eq 'unseen' })
 }
@@ -5291,10 +5294,11 @@ function Show-Status {
     $awake = @($on | Where-Object { -not (Test-Asleep $_) })   # where the scheduler starts none of them there is no next check
     Write-Out '', "$Name $Version$(if ($awake) { Get-OwnNews })"
 }
+function Test-OverAWeek($Date) { $Date -and [string]::CompareOrdinal($Date, (Get-Text ((Get-Now) - 7 * $Day) 'yyyy-MM-dd')) -lt 0 }   # ago
 # the remark on a last check more than a week ago. Of a task that is off the row says it, and unless the author has removed the skill, what helps
 function Get-LongAgo {
     $seen = if ($X.checked) { $X.checked } else { $X.day }; $sleeps = Test-Asleep $X.Skill
-    if (-not $seen -or [string]::CompareOrdinal($seen, (Get-Text ((Get-Now) - 7 * $Day) 'yyyy-MM-dd')) -ge 0 -or ($sleeps -and -not $X.gone)) { return }
+    if (-not (Test-OverAWeek $seen) -or ($sleeps -and -not $X.gone)) { return }
     # else the reason stands there already: no answer, or the task
     $known = $sleeps -or $X.error -or @($X.wrong | Where-Object { $_.Word -eq 'again' })
     $why = if (-not $known) { ' Perhaps this computer has been off since, or the scheduler does not start its task.' }

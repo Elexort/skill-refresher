@@ -9,8 +9,10 @@ PATH: `research.md`.
   it may be this very one, or older. With the same number the old copy goes on, until it has renewed itself.
 - **Called by its name** (`in_place`, `make_known`, `take_out`): set up when a skill is enabled and the link, on Windows a starter in our own folder, is not there: with the first skill, and again if that was deleted. Whoever takes out only
   our lines or the entry in PATH does not get them back, as long as the link or the starters are there. If PATH has `~/.local/bin`, the link (the starters) there is all; else a marked block goes to the end of the
-  file that the person's shell reads, on Windows a folder into the user's PATH. At the end, so that no tool of theirs is hidden by it. So where the name starts somebody else's program already, it goes on doing so: PATH is left
-  alone, and the answer says that the program cannot be called by its name (on Windows `Get-NameIn` looks through the PATH that new windows get; it looks once in a start, for that takes a while; in the sh script `command -v`, asked when the link is there already, so that the full path that README names holds).
+  file that the person's shell reads, on Windows a folder into the user's PATH. At the end, so that no tool of theirs is hidden by it. So where the name starts somebody else's program already, PATH is left
+  alone, and the answer says so. On Windows `Get-NameIn` looks through the PATH that new windows get, and keeps the result, for that takes a while; then there are no starters in `~/.local/bin` either. In the sh script the link is always made where its place is free, so that
+  the full path that README names holds, and `command -v` is asked only then: in WSL our own starter for Windows is in PATH too, mostly behind `~/.local/bin`, and a new Ubuntu puts that folder into PATH at the next login. The price: the link hides a stranger's program of the
+  name that comes later in PATH.
   The link leads to the program by a path within the home folder, so that it holds when that is moved or renamed; one that leads nowhere is ours if it ends in our file (`our_link`).
   The answer that enables the first skill says that the program is installed now, and what was done for its name (`new_name`).
 - **A command to be copied** (`how`) is the name where it starts ours, else the full path. On Windows a path that needs quotes is given to `powershell … -File "…"`: PowerShell wants `&` before a quoted path, and the command prompt does not take that.

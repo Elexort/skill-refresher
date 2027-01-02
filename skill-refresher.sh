@@ -1054,6 +1054,7 @@ pinned() {
         (   # the source in hand stays as it is
             recorded "$d" || exit 0   # what is from none of the three hosts cannot be updated anyway
             [ $# = 0 ] || printf '%s\n' "$@" | any_line -ixF "$host/$repo" || exit 0
+            id= renamed_from=; ! lies_apart "$d" "$skill" || exit 0   # it is left alone for that, pinned or not
             [ -n "$by_npx" ] || exit 1
             [ ! -s "$T/unheard.$host" ] || { cp "$T/unheard.$host" "$T/unheard"; exit 2; }   # it is not waited for with each skill
             branch_or_tag "$named_ref"; ref_is=$?
@@ -1751,8 +1752,10 @@ of_the_source() {
     it_is=$(real_path "$1"); [ "$it_is" != "$(straight "$1")" ] && [ -n "$host" ] && in_git "$it_is" || return 1
     apart=source; git_works && clone_git "$git_top" remote -v > "$T/remotes" || { apart=unsure; return 0; }
     # By all the names that we know of it: what is in hand may come from an address, and the former ones stand in the state.
-    its_names="$repo $renamed_from"; its_state=${2:-$skill}
-    [ "$(noted "$its_state" id)" != "$id" ] || its_names="$its_names $(noted "$its_state" repo) $(noted "$its_state" renamed_from)"
+    its_names="$repo $renamed_from"; its_state=${2:-$skill}; names_noted="$(noted "$its_state" repo) $(noted "$its_state" renamed_from)"
+    # Is it that repository? By its number; while nobody has asked for that, by any of those names.
+    if [ -n "$id" ]; then [ "$(noted "$its_state" id)" = "$id" ]
+    else [ "$(noted "$its_state" host)" = "$host" ] && printf '%s\n' $names_noted | any_line -ixF -e "$repo"; fi && its_names="$its_names $names_noted"
     # Whatever the host is called there: with two accounts people give it other names in the settings of ssh.
     awk -v names="$its_names" '
         BEGIN { n = split(tolower(names), name, " ") }
@@ -1859,7 +1862,7 @@ where_they_lie() {
         mkdir -p "$T/aside"
         while IFS='	' read -r s name word place real <&6; do
             if [ "$name$place" = ".?" ]; then place=$(T=$T/aside skill=$s; load "$ROOT/$s"; outcome)
-            elif [ "$word" = unseen ] && ! (host=$(noted "$s" host) repo=$(noted "$s" repo) id=$(noted "$s" id); lies_apart "$real" "$s"); then
+            elif [ "$word" = unseen ] && ! (host=$(noted "$s" host) repo=$(noted "$s" repo) id=$(noted "$s" id) renamed_from=; lies_apart "$real" "$s"); then
                 N=$s awk -F'\t' '$1 == ENVIRON["N"] && $3 == "updated" { print $5 }' "$T/lie" > "$T/aside/like"
                 while IFS= read -r k; do ! cmp -s "$k/SKILL.md" "$real/SKILL.md" || word=updated; done < "$T/aside/like"
             fi
@@ -3825,7 +3828,9 @@ in_place() {   # the first skill is enabled: the program stays, and gets its nam
     theirs= linked=; if there "$LINK" && ! our_link; then theirs=$LINK; elif [ ! -e "$LINK" ] && put_link 2>/dev/null; then linked=1; fi
     # asked only now: in WSL our own starter for Windows may come after the link in PATH
     { [ -n "$theirs" ] || theirs=$(command -v "$NAME"); } && [ ! "$theirs" -ef "$SELF" ] || theirs=
-    if [ -n "$theirs" ]; then [ -z "$k" ] || k="$k It cannot be called by its name, for something else is there under it: $(short "$theirs")."
+    if [ "$theirs" = "$LINK" ]; then [ -z "$k" ] || k="$k It cannot be called by its name, for something else is there under it: $(short "$theirs")."
+    elif [ -n "$theirs" ] && [ -e "$LINK" ]; then
+        [ -z "$k" ] || k="$k Its name, $NAME, starts something else here: $(short "$theirs"). Call it by its full path, $(short "$LINK"). The name is enough once $link_at comes first in your PATH."
     elif [ -n "$linked" ]; then
         case :$PATH: in *":${LINK%/*}:"*|*":${LINK%/*}/:"*) k="$k $(capital "$it") is called by its name, $NAME: for that a link to it was put into $link_at." ;;
             *) if make_known; then
@@ -5035,7 +5040,7 @@ all_apart() {   # do all copies of the skill in hand lie in checkouts of its sou
 as_it_was() {   # as_it_was SKILL: one that is enabled, in hand as if it had been enabled anew and nothing had been done. 1: that would do something
     take_up "$1"; load "$ROOT/$1" && cp "$ROOT/$1/state" "$T/state.was" || return 1
     was_enabled=1 days_before=$days new_path=$there until_now= woken= finished= any_moved=; all_unlike > "$T/odd"
-    [ -z "$want_days" ] && [ -z "$(asleep "$1")" ] && [ ! -f "$T/to_mend" ] || return 1
+    [ -z "$want_days" ] && [ -z "$(asleep "$1")" ] && [ ! -f "$T/to_mend" ] && ! over_a_week "${checked:-$day}" || return 1
     ! unfinished || { [ -n "$waiting" ] && [ "$seen" != 0 ]; } || return 1   # else it was broken off
     where_they_lie "$1"; ! grep -q "${TAB}unseen$TAB" "$T/lie"
 }

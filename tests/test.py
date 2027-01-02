@@ -3172,6 +3172,8 @@ def a_last_check_long_ago():
     world.later(3)
     h.do('enable', 'demo')
     check('and that does it: checked at once, and the task is made anew', h.code == 0 and h.has(AGENTS, {'new.txt': 'x'}) and h.state()['checked'] == day(0) and task.read_text() != 'no good' and remark(h) == [], (h.out, h.state()))
+    h.edit(checked=day(9)); h.do('enable', '--all')
+    check('enable --all does it too', h.code == 0 and h.state()['checked'] == day(0), (h.out, h.state()))
     h.edit(checked='', day=day(9))
     check('without a day of the check that of the start counts', len(remark(h)) == 1 and f'last checked {day(9)}' in h.out, h.out)
     h.edit(checked=day(9), error='GitHub did not answer, or there is no network')
@@ -3746,6 +3748,27 @@ def folders_that_lead_into_a_repository():
     for page in 'https://github.com/maker/better/tree/main/skills/demo', PAGE:
         h.do('install', page, 'Claude', 'Code')
         check('and install puts nothing there', f'{AT_SOURCE}: left alone.' in h.out and h.has('dotfiles/skills', {**V1, 'tool.sh': None, 'more.txt': None}) and not h.moved(), h.out)
+    world.rename(r, 'maker/best'); r.push({'skills/demo/more.txt': 'more of it', 'other/demo/SKILL.md': md('demo', 'quite', 'another')}); h.daily(); h.daily(2.1)
+    untouched = lambda: f'{AT_SOURCE}: left alone.' in h.out and h.has('dotfiles/skills', {**V1, 'tool.sh': None, 'more.txt': None}) and not h.moved('dotfiles/skills') and not h.moved(CLAUDE)
+    for name in 'best', 'better', 'skills':
+        h.do('install', f'https://github.com/maker/{name}/tree/main/other/demo', 'Claude', 'Code')
+        check(f'nor another skill of this repository, whichever of its names the address has: {name}', untouched(), h.out)
+    git('remote', 'set-url', 'origin', 'https://github.com/maker/best')
+    h.do('install', PAGE, 'Claude', 'Code')
+    check('the checkout has the present name, and the address a former one', untouched(), h.out)
+    git('remote', 'set-url', 'origin', 'https://github.com/maker/skills'); world.repo('fake/demo', {'SKILL.md': md('demo', 'of', 'somebody', 'else')})
+    h.do('install', 'https://github.com/fake/demo', 'Claude', 'Code')
+    check('for a skill from elsewhere those names say nothing: that repository is one of the person\'s', h.code == 0 and 'somebody' in h.path('dotfiles/skills/demo/SKILL.md').read_text() and h.moved(), h.out)
+    # Pinned, and left alone for the other reason
+    for beside in False, True:
+        h, r, git = begin(CLAUDE, 'dotfiles/skills', 'https://github.com/maker/skills.git')
+        pin = h.path('dotfiles/skills/demo/SKILL.md'); text = by_gh(pin.read_text(encoding='utf-8'), 'maker/skills', 'skills/demo', hosts.git(r.dir, 'rev-parse', f'{r.log[0][1]}:skills/demo').decode().strip()).replace('    github-ref:', '    github-pinned: v1.0.0\n    github-ref:')
+        pin.write_bytes(text.encode())
+        if beside:
+            h.put(AGENTS, V1)
+        h.do('enable', '--all')
+        check('a pinned copy in a checkout of the source is left alone as any other there' + (', and keeps none beside it from being enabled' if beside else ''), 'pinned' not in h.out and pin.read_bytes() == text.encode() and
+              (h.has(AGENTS, LATER) if beside else f'demo: left out, it is {AT_SOURCE}.' in h.out), h.out)
 
 
 @scenario
@@ -7729,7 +7752,7 @@ def the_name_by_a_file_of_the_shell():
     h = Home(); two_versions(5); h.put(AGENTS, V1)
     tools = h.put('tools', {NAME: (1, '#!/bin/sh\necho theirs\n')}, '')
     h.do('enable', PAGE, env={'SHELL': '/bin/bash', 'PATH': f'{tools}:{h.path(".local/bin")}:{h.env()["PATH"]}'})
-    check('the name starts something else, from a folder that comes first: it is said, and PATH stays as it is', h.code == 0 and f'It cannot be called by its name, for something else is there under it: ~/tools/{NAME}.' in h.out and 'is called by its name' not in h.out and not h.path('.bashrc').exists() and h.path('.local/bin', NAME).exists(), h.out)
+    check('the name starts something else, from a folder that comes first: it is said, and PATH stays as it is', h.code == 0 and f' Its name, {NAME}, starts something else here: ~/tools/{NAME}. Call it by its full path, ~/.local/bin/{NAME}. The name is enough once ~/.local/bin comes first in your PATH.' in h.out and 'is called by its name' not in h.out and not h.path('.bashrc').exists() and h.path('.local/bin', NAME).exists(), h.out)
     for before in None, '/gone/.skill-refresher/skill-refresher.sh':
         h = Home(); two_versions(5); h.put(AGENTS, V1); tools = h.put('tools', {NAME: (1, '#!/bin/sh\necho theirs\n')}, '')
         if before:
@@ -10883,7 +10906,8 @@ def names_of_programs():
         wipe(h.path(one, 'demo'))
 
 
-ONLY_SH = {'s, d) in comes', 's, d) in bad', 'f) in text', 'ok new all', 'not all of this program could be deleted', 'is still there, for nothing may be written in it', 'Or paste the address of the skill\'s page', 'Paste the address of the skill\'s page', 'Run this instead', 'The lines between', 'They do no harm', 'Windows has a script of its own', 'nothing can be written to',
+ONLY_SH = {'Call it by its full path', 'The name is enough once', 'comes first in your PATH', 'starts something else here',
+           's, d) in comes', 's, d) in bad', 'f) in text', 'ok new all', 'not all of this program could be deleted', 'is still there, for nothing may be written in it', 'Or paste the address of the skill\'s page', 'Paste the address of the skill\'s page', 'Run this instead', 'The lines between', 'They do no harm', 'Windows has a script of its own', 'nothing can be written to',
            'delete them by hand if you like', 'is not supported', 'it works for one user', 'launchctl is missing', 'run it without sudo', 'takes them out', 'there is no place for temporary files',
            'there is no room for temporary files', 'they have been changed, or the file cannot be written to', 'whole), until the system clears it',
            # a lock that no other start holds by a number here
