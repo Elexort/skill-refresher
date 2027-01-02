@@ -21,6 +21,7 @@ Decided on 2 January, about 11:50:
 - Each skill keeps a task of its own in the scheduler. macOS's message comes only when a skill is enabled, and that is well; 500 MB on Windows while no host answers is acceptable for now.
 - "All" leaves out a skill that is pinned in another installer. A folder of skills that is a link into the person's git repository is updated.
 - `enable` always waits, `install` never does («если вызывается enable то безопасное время всегда, если вызывается install то форсированное скачивание\обновление сразу. Можем обсудить»). No "install now" in the dialogue, no sentence on how young a first installation is.
+- Hermes Agent and all others: nothing is searched in subfolders; `install` says so if a skill of this name lies one folder deeper (in `computer`). "Install into other programs" in the dialogue keeps the version that the others have, and a newer one goes on waiting (in `answers`).
 - The limits of the subscription are not the lead's to watch: «За лимитами подписки тебе следить не нужно, их контролирую я, в какие дни сконцентрировать работу на неделе».
 
 Decided on 1 January:
@@ -37,9 +38,6 @@ Decided on 1 January:
 
 ## Owed
 
-- **Two questions stand before the developer** since 2 January, 11:59 («Согласны с обоими?»):
-  1. Hermes Agent: nothing is searched in its folders by category (it renews its own 43 skills there itself; "all" would take them all, each with a task), nor one folder deeper in any other program (Gemini CLI does not look there, Codex does). In place of it `install` says in its answer if a skill of this name lies one folder deeper, for Hermes refuses both then. I had advised the opposite before I knew this. If yes: a line to `computer`.
-  2. The dialogue, "Install into other programs" for an enabled skill while a version waits: the new place gets the version that the others have and the newer one goes on waiting, as today (my advice), or it comes at once everywhere, as by the command `install`. Then a line in the brief of `answers`.
 - **The computer** is free since 2 January, 08:50 (our agents know it): three processes each on Windows, two in WSL; while the developer plays or works, fewer in WSL, which cannot be put below normal priority. The session `read-page` writes before its next whole suites, later that day.
 - When no test is running any more: take the leftovers of broken-off tests out of the registry, the keys `HKCU\Software\sr-test-*`, each by its exact name.
 - Rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md` and `local/test-in-wsl.sh`.

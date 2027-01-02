@@ -25,10 +25,7 @@ O-4, O-9, N-5, N-7, N-8, E-1, E-3, E-4, E-5, E-6, E-7, C-10, C-11, L-3, F-9, H-1
 - **H-1**: the real scheduler is asked after `enable` when it will start the task, at login and at noon, and whether it makes up for a missed start, on all three systems (`tests/real.py`); the stand-in writes triggers and settings down. Seen failing for each one taken out.
 - **D-7**: no code: the sentence in `docs/program.md` is made true.
 - **N-5, the developer's word of 2 January**: a folder of skills that is, as a whole or with the folder above it (`~/.claude`), a link into a git repository of the person's is a folder like any other: its skills are enabled, updated and installed there, as they are today where the folder lies in such a repository without a link. Only where that repository is the skill's own source (it is developed or cloned there) is it left alone, with this reason. Git will show the files as changed in that repository: the answer of `enable` says so once, in a sentence. A single skill that is a link stays what it is today.
-
-## Waits for the developer's word; the lead writes
-
-- A skill of this name that lies one folder deeper in a program's folder (`~/.hermes/skills/mlops/demo`): `install` would say so. Nothing is searched there otherwise.
+- **N-10, C-4, the developer's word of 2 January**: nothing is searched in the subfolders of a program's folder. But when `install`, or the dialogue where it installs into more programs, has put a skill into a folder in which a folder of this name with a SKILL.md lies one folder deeper (`~/.hermes/skills/mlops/demo`), the answer says where it lies, and that the program may show the skill twice or refuse both. One rule for all programs; it tells and decides nothing.
 
 ## Where it is easy to go wrong
 

@@ -24,6 +24,7 @@ A-6, A-8, A-10, A-11, D-4; F-1, F-2, F-4 to F-8, F-10 to F-13; G-2 to G-5, G-8, 
 - **A version held back again and again** (M-8): since when, and why: its author changes the skill before the days are over.
 - **`status`** names in one line the skills that are installed and not updated (G-3). "Not finished" is only what the program goes on with by itself; what waits for the person is told as such, with what to do (T-7).
 - **One rule for the wait, the developer's word of 2 January: `enable` always waits, `install` never does** (F-4, F-5, M-3, M-9, G-2). `enable`, and whatever the dialogue does without installing anywhere, brings the latest version only when it has lain at its host for the days of the wait, as today. `install` with an address brings it at once into all programs that have the skill from this source, enabled or not, and leaves the wait as it is set; today it lets a version wait if the skill is enabled already (`fresh` in `enable_it`, "If the updates of the skill are enabled already" in README). So this is also the way to a new version now: the usage text says it in these words, and nothing of ours advises `--safe-days 0` for it any more. No row "install now" in the dialogue, no flag, no sentence on how young a first installation is: the developer has declined all three.
+- In the dialogue "Install into other programs", for a skill that is enabled while a version waits, stays as it is: the new place gets the version that the others have, and the newer one goes on waiting (the developer's word of 2 January: whoever chooses this row wants the skill in one more place, not a newer one). The answer says which version came and until when the newer one waits.
 - The help at "How many days" says what 0 does, truly.
 - **The help behind `?`** (F-1, F-11): a number means there what it means in the question: the list stays in sight, and the row that installs the program as a skill comes behind its last number; where the number is itself the answer (days), that row is not there. Nothing is installed before a question that names the programs.
 - **Empty Enter does nothing**, by the developer's word; only say "Type a number" (F-12).
@@ -34,10 +35,6 @@ A-6, A-8, A-10, A-11, D-4; F-1, F-2, F-4 to F-8, F-10 to F-13; G-2 to G-5, G-8, 
 - `TERM=dumb`: no colours, no line that moves (E-9).
 - **The offer of our own skill** (`ROADMAP.md`, `skill-offer`; M-14): once a month, by the developer's word, against the critic's. While no program of this computer has the skill: in the dialogue as a question after something was done; to an agent as one line at the end of what `enable` and `install` answer, with the command and the request to ask the user first. The day of each of the two is in the program's own state.
 - A file list cut off by the host is told as too many files; an empty repository, and one closed by law, as what it is.
-
-## Waits for the developer's word; the lead writes
-
-- "Install into other programs" in the dialogue, for a skill that is enabled while a version waits: today the new place gets the version that the others have, and the newer one goes on waiting. Whether that stays, or goes by the rule for `install`.
 
 ## Where it is easy to go wrong
 
