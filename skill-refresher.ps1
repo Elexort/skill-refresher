@@ -1716,8 +1716,10 @@ function Get-OfTheSource($Folder) {
     $is = Get-RealPath $Folder; if (-not $is -or -not $X.host -or $is -eq (Get-Straight $Folder)) { return }
     $top = Get-GitTop $is; if (-not $top) { return }
     if (-not (Test-Git) -or ($r = Invoke-Git $top 'remote -v').Code) { return 'unsure' }
+    # By all the names that we know of it: what is in hand may come from an address, and the former ones stand in the state.
+    $names = "$($X.repo) $($X.renamed_from)"; $noted = Get-Noted; if ($noted -and $noted.id -eq $X.id) { $names += " $($noted.repo) $($noted.renamed_from)" }
     # Whatever the host is called there: with two accounts people give it other names in the settings of ssh.
-    $names = @("$($X.repo) $($X.renamed_from)".Trim() -split ' ' | ForEach-Object { [regex]::Escape($_) }) -join '|'
+    $names = @($names -split ' ' | Where-Object { $_ } | ForEach-Object { [regex]::Escape($_) }) -join '|'
     if ($r.Out -split '\n' -replace '^[^\t]*\t' -replace ' \((fetch|push)\).*$' -match "[/:]($names)(\.git)?/*$") { 'source' }
 }
 # Is it left alone, for somebody develops the skill there? Returns why: 'link' if it is a link out of the folders of skills into a checkout, or its SKILL.md is
@@ -3895,8 +3897,6 @@ function Get-NameIn($Paths) {
 function Find-NameIn($Paths) {
     foreach ($p in "$Paths" -split ';') {
         $folder = Get-PathFolder $p
-        # a share that is not there takes many seconds to say so
-        if ($folder -like '\\*' -and -not $folder.StartsWith("$UserHome\", 'OrdinalIgnoreCase')) { continue }
         if (-not $folder -or -not (Test-Folder $folder)) { continue }
         $there = @('', '.ps1' + "$env:PATHEXT".ToLowerInvariant() -split ';' | ForEach-Object { "$folder\$Name$_" } | Where-Object { Test-File $_ })
         if ($there) { return @{ Theirs = $there | Where-Object { -not (Test-Starter $_) } | Select-Object -First 1 } }

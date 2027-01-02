@@ -3736,6 +3736,9 @@ def folders_that_lead_into_a_repository():
     world.rename(r, 'maker/better'); r.push({'skills/demo/more.txt': 'more'}); h.daily(); h.daily(2.1); h.do('enable', 'demo')
     check('a checkout of its source under a former name is left alone too', h.has(AGENTS, {'more.txt': 'more'}) and h.state()['repo'] == 'maker/better' and h.has('dotfiles/skills', {**V1, 'tool.sh': None, 'more.txt': None}) and
           f'Left alone: ~{os.sep}dotfiles{os.sep}skills{os.sep}demo, {AT_SOURCE}.' in h.out, (h.out, h.state()))
+    for page in 'https://github.com/maker/better/tree/main/skills/demo', PAGE:
+        h.do('install', page, 'Claude', 'Code')
+        check('and install puts nothing there', f'{AT_SOURCE}: left alone.' in h.out and h.has('dotfiles/skills', {**V1, 'tool.sh': None, 'more.txt': None}) and not h.moved(), h.out)
 
 
 @scenario
@@ -7102,7 +7105,13 @@ def the_name_by_a_file_of_the_shell():
     h = Home(); two_versions(5); h.put(AGENTS, V1)
     tools = h.put('tools', {NAME: (1, '#!/bin/sh\necho theirs\n')}, '')
     h.do('enable', PAGE, env={'SHELL': '/bin/bash', 'PATH': f'{tools}:{h.path(".local/bin")}:{h.env()["PATH"]}'})
-    check('the name starts something else, from a folder that comes first: it is said, and nothing is done for the name', h.code == 0 and f'It cannot be called by its name, for something else is there under it: ~/tools/{NAME}.' in h.out and 'is called by its name' not in h.out and not h.path('.local/bin', NAME).is_symlink(), h.out)
+    check('the name starts something else, from a folder that comes first: it is said, and PATH stays as it is', h.code == 0 and f'It cannot be called by its name, for something else is there under it: ~/tools/{NAME}.' in h.out and 'is called by its name' not in h.out and not h.path('.bashrc').exists() and h.path('.local/bin', NAME).exists(), h.out)
+    for before in None, '/gone/.skill-refresher/skill-refresher.sh':
+        h = Home(); two_versions(5); h.put(AGENTS, V1); tools = h.put('tools', {NAME: (1, '#!/bin/sh\necho theirs\n')}, '')
+        if before:
+            h.path('.local/bin').mkdir(parents=True); h.path('.local/bin', NAME).symlink_to(before)
+        h.do('enable', PAGE, env={'SHELL': '/bin/bash', 'PATH': f'{h.path(".local/bin")}:{tools}:{h.env()["PATH"]}'})
+        check('it comes after our folder, as the starter for Windows does in WSL: the name is ours' + (', a dead link too' if before else ''), h.code == 0 and f'It is called by its name, {NAME}: for that' in h.out and h.path('.local/bin', NAME).exists(), h.out)
 
 
 @scenario
@@ -7241,6 +7250,9 @@ def when_it_is_started():
     check('and so does a run that is to bring it to the present form', seen() == was and h.state()['task'] == '1', (was, seen(), h.state()))
     h.sleeps(); h.do('enable', 'demo')
     check('one that is switched off is loaded again when a person enables the skill, and not written', seen()[:2] == was[:2] and loads() == 2 and h.code == 0, (was, seen(), h.out))
+    h.edit(checked=str(datetime.date.today() - datetime.timedelta(9))); h.do('enable', 'demo')
+    check('not checked for a week, though it is loaded: it is loaded anew, and not written', seen()[:2] == was[:2] and loads() == 3 and h.code == 0, (was, seen(), h.out))
+    h.path('loads').write_text('\n' * 2)
     h.sleeps(); h.edit(task='0'); h.daily()
     check('a run does not switch it on', loads() == 2 and h.path('.tasks-off', f'{NAME}.demo').exists(), seen())
     was = seen(); h.path('over-ssh').write_text(''); h.path('.tasks', f'{NAME}.demo').unlink(); h.do('enable', 'demo', '--safe-days', '2')

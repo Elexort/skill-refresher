@@ -1572,13 +1572,16 @@ real_path() {   # follows links; the last parts may be missing
     r=$(cd "$(dirname "$p")" 2>/dev/null && pwd -P) || r=$(real_path "$(dirname "$p")")
     echo "${r%/}/$(basename "$p")"
 }
-# of_the_source FOLDER_OF_SKILLS: does it lead, by a link, into a checkout of the very repository that the skill in hand is from? Into apart: source, or unsure
-# if git does not tell. Any other repository there is the person's own, and the folder is one like all others
+# of_the_source FOLDER_OF_SKILLS [SKILL]: does it lead, by a link, into a checkout of the very repository that the skill in hand is from? Into apart: source,
+# or unsure if git does not tell. Any other repository there is the person's own, and the folder is one like all others
 of_the_source() {
     it_is=$(real_path "$1"); [ "$it_is" != "$(straight "$1")" ] && [ -n "$host" ] && in_git "$it_is" || return 1
     apart=source; git_works && clone_git "$git_top" remote -v > "$T/remotes" || { apart=unsure; return 0; }
+    # By all the names that we know of it: what is in hand may come from an address, and the former ones stand in the state.
+    its_names="$repo $renamed_from"; its_state=${2:-$skill}
+    [ "$(noted "$its_state" id)" != "$id" ] || its_names="$its_names $(noted "$its_state" repo) $(noted "$its_state" renamed_from)"
     # Whatever the host is called there: with two accounts people give it other names in the settings of ssh.
-    awk -v names="$repo $renamed_from" '
+    awk -v names="$its_names" '
         BEGIN { n = split(tolower(names), name, " ") }
         { sub(/^[^\t]*\t/, ""); sub(/ \((fetch|push)\).*$/, ""); sub(/\/+$/, ""); sub(/\.git$/, ""); url = tolower($0)
           for (i = 1; i <= n; i++) {
@@ -1593,7 +1596,7 @@ lies_apart() {
     [ ! -e "$1/.git" ] && in_git "$1" || return 1
     lies_in_one=$({ if [ -n "$3" ] && [ ! -L "$3/$2" ]; then echo "$3"; else folders; fi; } | while IFS= read -r d; do
         [ "$(real_path "$d")/$2" != "$1" ] || echo "$d"; done | first_line)
-    [ -z "$lies_in_one" ] || of_the_source "$lies_in_one"
+    [ -z "$lies_in_one" ] || of_the_source "$lies_in_one" "$2"
 }
 skills() {   # the names of all skills in the folders
     folders | while IFS= read -r d; do
@@ -1680,7 +1683,7 @@ where_they_lie() {
         mkdir -p "$T/aside"
         while IFS='	' read -r s name word place real <&6; do
             if [ "$name$place" = ".?" ]; then place=$(T=$T/aside skill=$s; load "$ROOT/$s"; outcome)
-            elif [ "$word" = unseen ] && ! (host=$(noted "$s" host) repo=$(noted "$s" repo); lies_apart "$real" "$s"); then
+            elif [ "$word" = unseen ] && ! (host=$(noted "$s" host) repo=$(noted "$s" repo) id=$(noted "$s" id); lies_apart "$real" "$s"); then
                 N=$s awk -F'\t' '$1 == ENVIRON["N"] && $3 == "updated" { print $5 }' "$T/lie" > "$T/aside/like"
                 while IFS= read -r k; do ! cmp -s "$k/SKILL.md" "$real/SKILL.md" || word=updated; done < "$T/aside/like"
             fi
@@ -3226,8 +3229,8 @@ schedule() {   # schedule [quiet]: at login and at noon
 END
         cmp -s "$T/plist" "$plist" || { cat "$T/plist" > "$plist" || return 1; rewritten=1; }
         [ -z "$1" ] || return 0   # to load it anew would end this very run; the next login does it
-        # over ssh asleep may claim nothing
-        [ -z "$rewritten$(asleep "$skill")" ] && launchctl list "$unit" >/dev/null 2>&1 || {
+        # Over ssh asleep may claim nothing. Overdue: it has not started it for a week, and the person was told that enable helps
+        [ -z "$rewritten$overdue$(asleep "$skill")" ] && launchctl list "$unit" >/dev/null 2>&1 || {
             off_launchd
             launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null || launchctl load -w "$plist" 2>/dev/null
         }
@@ -3397,10 +3400,10 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
             echo ", on another computer or in a container; or a start there was broken off. Try again later: after an hour it does not count any more.")"
         sleep 1
     done
-    new_host=$host new_repo=$repo new_path=$path new_id=$id was_enabled= was_days=$WAIT days_before= woken=; rm -f "$T/state.was"
+    new_host=$host new_repo=$repo new_path=$path new_id=$id was_enabled= was_days=$WAIT days_before= woken= overdue=; rm -f "$T/state.was"
     enabled_from_here; same=$?; [ $same != 2 ] || no_answer
     if load "$S"; then
-        days_before=$days woken=$(asleep "$skill"); go_on_all; save
+        days_before=$days woken=$(asleep "$skill"); ! over_a_week "${checked:-$day}" || overdue=1; go_on_all; save
         cp "$S/state" "$T/state.was" 2>/dev/null   # if it was disabled at this very moment, save first says so
         [ $same != 0 ] || was_enabled=1 was_days=$days
     fi
@@ -3630,16 +3633,17 @@ in_place() {   # the first skill is enabled: the program stays, and gets its nam
     k= it="this program" link_at=$(short "${LINK%/*}") lines_in=
     [ ! -d "$ITSELF/fresh" ] || k="This program is installed now, in $(short "$ROOT"): once a day it looks for new versions, by a task in the system's scheduler for each skill." it=it
     rm -rf "${ITSELF:?}/fresh"
-    theirs=$(command -v "$NAME") && [ ! "$theirs" -ef "$SELF" ] || { theirs=; our_link || ! there "$LINK" || theirs=$LINK; }
+    theirs= linked=; if there "$LINK" && ! our_link; then theirs=$LINK; elif [ ! -e "$LINK" ] && put_link 2>/dev/null; then linked=1; fi
+    # asked only now: in WSL our own starter for Windows may come after the link in PATH
+    { [ -n "$theirs" ] || theirs=$(command -v "$NAME"); } && [ ! "$theirs" -ef "$SELF" ] || theirs=
     if [ -n "$theirs" ]; then [ -z "$k" ] || k="$k It cannot be called by its name, for something else is there under it: $(short "$theirs")."
-    elif [ -e "$LINK" ]; then :
-    elif put_link 2>/dev/null; then
+    elif [ -n "$linked" ]; then
         case :$PATH: in *":${LINK%/*}:"*|*":${LINK%/*}/:"*) k="$k $(capital "$it") is called by its name, $NAME: for that a link to it was put into $link_at." ;;
             *) if make_known; then
                     k="$k In a new terminal window $it is called by its name, $NAME: for that a link to it was put into $link_at${lines_in:+, and a few lines at the end of $(short "$lines_in")}."
                 else k="$k A link to $it was put into $link_at, but your terminal does not look there, and that could not be changed. It can be called by its name, $NAME, once this folder is in your PATH."; fi ;;
         esac
-    elif [ -n "$k" ]; then k="$k It cannot be called by its name, for no link to it could be put into $link_at."; fi
+    elif [ -n "$k" ] && [ ! -e "$LINK" ]; then k="$k It cannot be called by its name, for no link to it could be put into $link_at."; fi
     [ -z "$k" ] || note "${k# }" > "$T/new_name"
 }
 new_name() {   # said once, when the first skill has been enabled; and of the repositories of git_shows
@@ -4662,12 +4666,13 @@ status() {
     done < "$T/names_of_all"
     say "" "$NAME $VERSION$(own_news)"
 }
+over_a_week() { [ -n "$1" ] && [ "$(echo "$1" | tr -d -)" -lt "$(date_of $(($(date +%s) - 7 * 86400)) +%Y%m%d)" ]; }   # over_a_week DATE: ago
 # long_ago INDENT: the remark on a last check more than a week ago. Of a task that is off the row says it, and unless the
 # author has removed the skill, what helps
 long_ago() {
     seen_on=${checked:-$day} sleeps=; ! grep -qxF "$skill" "$T/asleep" || sleeps=1
     [ -n "$seen_on" ] && { [ -z "$sleeps" ] || [ -n "$gone" ]; } || return 0
-    [ "$(echo "$seen_on" | tr -d -)" -lt "$(date_of $(($(date +%s) - 7 * 86400)) +%Y%m%d)" ] || return 0
+    over_a_week "$seen_on" || return 0
     k=" Perhaps this computer has been off since, or the scheduler does not start its task."
     [ -z "$error$sleeps" ] && ! grep -q '^again ' "$T/wrong" || k=   # the reason stands there already: no answer, or the task
     # enable checks at once and makes the task anew, but refuses where there is no copy that could be the skill

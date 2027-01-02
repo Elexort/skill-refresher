@@ -10,7 +10,7 @@ PATH: `research.md`.
 - **Called by its name** (`in_place`, `make_known`, `take_out`): set up when a skill is enabled and the link, on Windows a starter in our own folder, is not there: with the first skill, and again if that was deleted. Whoever takes out only
   our lines or the entry in PATH does not get them back, as long as the link or the starters are there. If PATH has `~/.local/bin`, the link (the starters) there is all; else a marked block goes to the end of the
   file that the person's shell reads, on Windows a folder into the user's PATH. At the end, so that no tool of theirs is hidden by it. So where the name starts somebody else's program already, it goes on doing so: PATH is left
-  alone, and the answer says that the program cannot be called by its name (on Windows `Get-NameIn` looks through the PATH that new windows get; it passes shares over, for one that is not there keeps a person waiting for twenty seconds, and looks once in a start).
+  alone, and the answer says that the program cannot be called by its name (on Windows `Get-NameIn` looks through the PATH that new windows get; it looks once in a start, for that takes a while; in the sh script `command -v`, asked when the link is there already, so that the full path that README names holds).
   The link leads to the program by a path within the home folder, so that it holds when that is moved or renamed; one that leads nowhere is ours if it ends in our file (`our_link`).
   The answer that enables the first skill says that the program is installed now, and what was done for its name (`new_name`).
 - **A command to be copied** (`how`) is the name where it starts ours, else the full path. On Windows a path that needs quotes is given to `powershell … -File "…"`: PowerShell wants `&` before a quoted path, and the command prompt does not take that.
@@ -21,7 +21,7 @@ PATH: `research.md`.
   - One start for all skills has been looked at and refused by the developer (January 2027). What a task for each costs is known and accepted: on Windows each run holds 55 MB, for up to eleven minutes as long as no host answers; each start leaves its
     entries in PowerShell's log; and skills of one collection ask the same questions, each for itself.
   - macOS tells the person of a new background item whenever a file in `LaunchAgents` is written, even with the same text. They are to see that once for each skill, when they enable it. So `schedule` keeps a file that says what it should, and loads only what
-    is not loaded. For the same reason do not raise `TASK` in the sh script without need: it would bring everybody a message for each skill.
+    is not loaded, or was not started for a week (`overdue`: the remark in `status` names `enable` for that). For the same reason do not raise `TASK` in the sh script without need: it would bring everybody a message for each skill.
   - systemd: the person's own is asked where it is (`RUNS`) and where its units lie (`units`), whatever the shell says: after `su`, in cron or with a variable of one window only, `XDG_RUNTIME_DIR` and `XDG_CONFIG_HOME` name other places than it knows.
   - Windows: the starts after login are 20 seconds apart, by when the skills were enabled, and from the sixteenth skill on they share the places (`Get-PlaceInLine`). Noon is written without a zone: with one, as `New-ScheduledTaskTrigger` makes it, it is
     another hour in summer and after a journey.
