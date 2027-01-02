@@ -149,7 +149,9 @@ LINK=$HOME/.local/bin/$NAME
 AGENTS=$HOME/Library/LaunchAgents
 UNITS=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 STAMPS=${XDG_DATA_HOME:-$HOME/.local/share}/systemd/timers
-OS=$(uname)
+OS=$(uname -sn) HOST=${OS#* } OS=${OS%% *}   # the system, and the computer's name: another one may have this home folder, or a folder of skills, too
+# This start, in a lock. In a container or a sandbox the processes have numbers of their own, often under the same name of the computer.
+NUMBERS=$HOST$(readlink /proc/self/ns/pid 2>/dev/null) ME=$$@$NUMBERS
 MONTH=2592000
 if command -v sha1sum >/dev/null; then SHA1=sha1sum; elif command -v openssl >/dev/null; then SHA1='openssl sha1 -r'; else SHA1=shasum; fi
 # Several questions at once only from curl 7.75 on: an older one does not say which of them broke off, so with it they go one after another.
@@ -162,6 +164,7 @@ case $curl_is in *' libz'*) PACKED=--compressed ;; *) PACKED= ;; esac
 # Whatever is told is written as whole paragraphs: only show breaks a line, and only on a screen, between words, where the window ends.
 # note: a text that is still to be told, for a file or a variable. In a process whose words are told by another one (inner), say is the same.
 note() { printf '%s\n' "$@"; }
+echo() { printf '%s\n' "$*"; }   # that of some shells takes \n or \033 in a name for a break of the line or a colour
 # What stands behind a | reads to the end. grep -q and head leave before it, and where SIGPIPE is ignored, as GitHub's runner does for all that it starts,
 # whoever is still writing complains of a "Broken pipe" between our lines. So here are both, patient; tests/names.py looks for the others.
 any_line() { grep -q "$@"; any_found=$?; cat > /dev/null; return $any_found; }   # as grep -q
@@ -295,7 +298,8 @@ json() {
 # touched: the last commit that touched the folder there, by GitHub's feed; empty if it is not known.
 # dir: a folder that is ours, "word with folder", one line for each. The words:
 #   ok -        it is updated and has the version
-#   new BASE    it is to be brought to the version. BASE is the version that it has, a hash that had knows; - if that was not found; ? if nobody has looked yet
+#   new BASE    it is to be brought to the version. BASE is the version that it has, a hash that had knows; - if that was not found; ? if nobody has looked
+#               yet; ?BASE the same, and that is the one it had before the state was lost: it counts if looking finds none
 #   all BASE    the same, but edited files too are to be the author's: the person has said so
 #   add -       there is nothing yet
 #   yes HASH    it has another text, and a person has agreed that this skill comes over it, file by file. HASH: of its SKILL.md; with
@@ -305,24 +309,53 @@ json() {
 # had: what the author is known to have had, "version hash file"; the version is - where it is not known. With ~ before it, it is of the source that the
 # skill had before. By it an edit of the person's is told from a change of the author's. Kept while a folder is not ok.
 # other: a folder left alone, with the hash of its SKILL.md, or "link".
-LISTS="dir other file had"
+# wrong: why a folder has not got the version yet, "word folder<TAB>why". The word: again, if trying again may help, else self: only the person can put it
+# right. Without a folder it holds for all of them.
+LISTS="dir other file had wrong"
+# id: the repository's number at the host, by which one that was renamed is known again. days: how long a version waits. task: the form of the scheduler's
+# task that this skill has. head: the latest commit when we last asked. refused: why the version that waits cannot be installed. gone: why there is none any
+# more. missing: since when the skill is in no folder, in seconds of the host's clock; after a month its updates are disabled. error: why the host gave no
+# answer. checked: when we last got one.
 KEYS="host repo id path there touched days task day main head version version_at waiting waiting_at seen refused gone missing error changed checked"
-load() {   # load FOLDER [FILE]
+# Is it a state as save writes it, from the first line to the last? The power may have gone while it was written. Whoever reads one without load looks for
+# its last line too.
+whole_state() { awk 'NR == 1 { form = $0 } { last = $0 } END { exit !(form == "2" && last == "end") }' "$1" 2>/dev/null; }
+# restore FOLDER: a state that is not whole gives way to the one beside it. That one may be older, and what has been done since nobody knows any more: so it
+# tells only where the skill comes from, where it is and what its author had before. Which version the folders have is asked anew, as if they had just been
+# enabled: by the version of then they would be taken back to it. Only where that cannot be found, for the person has edited SKILL.md, the one of then is their
+# base. If that state is not whole either, the skill counts as not enabled, and status says so
+restore() {
+    for f in state leaving; do
+        [ -f "$1/$f" ] && ! whole_state "$1/$f" && whole_state "$1/state.before" || continue
+        awk '
+            $1 == "version" { v = $2 }
+            /^(version|version_at|waiting|waiting_at|seen|refused|gone|error|changed|head|touched|day) / { print $1 " "; next }
+            /^wrong / { next }
+            /^file / { sub(/^file [^ ]* /, ""); print "had " v " " $0; print "had - " $0; next }
+            /^dir (ok|new|all) / {
+                base = $2 == "ok" ? v : $3; sub(/^[?]/, "", base); if (base !~ /^[0-9a-f]+$/) base = ""
+                sub(/^dir [^ ]* [^ ]* /, ""); print "dir new ?" base " " $0; next
+            }
+            { print }' "$1/state.before" > "$1/state.new" 2>/dev/null
+        ! whole_state "$1/state.new" || mv -f "$1/state.new" "$1/$f"
+    done
+}
+# decided FILE: what a person has decided, of a state: where the skill comes from, how long a version waits, and which folders are ours
+decided() { awk '/^(host|repo|path|days) / { print } /^dir / { sub(/^dir [^ ]* [^ ]* /, "dir "); print }' "$1" 2>/dev/null | sort; }
+load() {   # load FOLDER [FILE]. 1: there is no state, or not a whole one
     S=$1
     for k in $KEYS; do eval "$k="; done
     for k in $LISTS now; do : > "$T/$k"; done
     # Read once: another start may be putting a newer one in its place, or taking it away.
-    kept_state=$T/kept; cat "$S/${2:-state}" > "$kept_state" 2>/dev/null || return 1
-    form=$(head -n 1 "$kept_state"); [ "$form" = 2 ] || [ "$form" = 1 ] || return 1
+    kept_state=$T/kept; cat "$S/${2:-state}" > "$kept_state" 2>/dev/null && whole_state "$kept_state" || { [ ! -f "$S/${2:-state}" ] || need_room; return 1; }
     while IFS= read -r line; do
         k=${line%% *} v=${line#* }
         case " $KEYS " in *" $k "*) eval "$k=\$v" ;; esac
     done < "$kept_state"
     for k in $LISTS; do sed -n "s/^$k //p" "$kept_state" > "$T/$k"; done
-    [ "$form" = 2 ] || { there=${there:-$path}   # as 0.5.0 wrote it
-        sed -n -e 's/^dir ok /ok - /p' -e 's/^dir new /new ? /p' -e 's/^dir add /add - /p' "$kept_state" > "$T/dir"
-        sed -n 's/^old /- /p' "$kept_state" > "$T/had"
-    }
+    # Up to 0.8.1 the reasons stood in error, behind a mark: these two are not the host's.
+    case $error in '!'*) echo "self $TAB${error#!}" ;; ' '*) echo "again $TAB${error# }" ;; *) false ;; esac >> "$T/wrong" && error=
+    return 0
 }
 new_skill() { load /nowhere; skill=$1 created= gone_from= elsewhere= ref= branch= proof= away_to= fresh=; rm -f "$T/not_as"; }
 # record_of FILE FOLDER: "word with", nothing if it has none
@@ -331,19 +364,33 @@ put_down() {   # put_down FILE WORD WITH FOLDER: a folder has one record
     D=$4 awk '{ p = $0; sub(/^[^ ]* [^ ]* /, "", p) } p != ENVIRON["D"]' "$1" > "$T/part"; echo "$2 $3 $4" >> "$T/part"; mv "$T/part" "$1"
 }
 folders_of() { sed 's/^[^ ]* [^ ]* //' "$1"; }   # folders_of FILE of records
+unlooked() { case $with in '?'*) ;; *) return 1 ;; esac; }   # has nobody looked yet which version the folder of this record has?
 ok_ones() { sed -n 's/^ok - //p' "$T/dir"; }
 unfinished() { grep -qv '^ok ' "$T/dir"; }
 remember() { grep -q "^$1 " "$T/had" || sed "s/^[^ ]*/$1/" "$2" >> "$T/had"; }   # remember VERSION LIST
-still_ours() { [ -f "$S/state" ] && [ "$(readlink "$S/lock")" = $$ ]; }   # or was the skill disabled meanwhile, and perhaps enabled anew?
+still_ours() { [ -f "$S/state" ] && locked; }   # or was the skill disabled meanwhile, and perhaps enabled anew?
 # If it was, a run ends. A command that enables it goes on to its end and only writes no state any more: it came first, and what it says has to be whole
 go_ahead() { still_ours || [ -n "$adding" ] || exit 0; }
+# need_room: what the hosts have said lies in $T, and of a file that had no room there nobody could tell it from a short answer
+need_room() {
+    [ "$({ head -c 200000 /dev/zero > "$T/room"; wc -c < "$T/room"; } 2>/dev/null)" -eq 200000 ] 2>/dev/null; has_room=$?
+    rm -f "${T:?}/room"; [ $has_room = 0 ] || die "there is no room for temporary files."
+}
 save() {
+    need_room
     [ "$1" = first ] || { go_ahead; still_ours || return 0; }
+    # What this start has found is kept beside it: that has been on the disk for long, and what is written now may not be there yet when the power goes.
+    # What waits of the program itself the host can tell again.
+    [ "$S" = "$ITSELF" ] || [ -f "$TOP/entered.${S##*/}" ] || { : > "$TOP/entered.${S##*/}"
+        ! whole_state "$S/state" || ln -f "$S/state" "$S/state.before" 2>/dev/null || cp "$S/state" "$S/state.before" 2>/dev/null; }
     { echo 2
       for k in $KEYS; do eval "printf '%s %s\n' $k \"\$$k\""; done
       for k in $LISTS; do sed "s/^/$k /" "$T/$k"; done; echo end; } > "$S/state.new" 2>/dev/null
     # The disk may be full: half a state is worse than the one there was.
     [ "$(tail -n 1 "$S/state.new" 2>/dev/null)" = end ] && mv -f "$S/state.new" "$S/state" || { rm -f "${S:?}/state.new"; die "cannot write to $S."; }
+    # By the one beside it nothing may come back that a person has just decided otherwise.
+    [ -n "$a_run" ] || [ "$S" = "$ITSELF" ] || [ "$(decided "$S/state")" = "$(decided "$S/state.before")" ] ||
+        { cp "$S/state" "$S/state.new" && mv -f "$S/state.new" "$S/state.before"; } 2>/dev/null
     # If it was disabled between the two, it stays so.
     [ ! -f "$S/leaving" ] || {
         rm -f "${S:?}/state"; go_ahead
@@ -351,19 +398,31 @@ save() {
     }
 }
 
-lock() {   # lock FOLDER; a link is made in one step together with what it says. It may be locked by this start already
-    ln -s $$ "$1/lock" 2>/dev/null || [ "$(readlink "$1/lock")" = $$ ] && return 0
-    p=$(readlink "$1/lock") || return 1
-    if kill -0 "$p" 2>/dev/null; then   # after a restart the number may be another program's
-        case $(ps -p "$p" -o args= 2>/dev/null) in *"$NAME"*|'') return 1 ;; esac
-    fi
+# lock FOLDER: a link is made in one step together with what it says, "number@computer". It may be locked by this start already. 1: somebody else has it, and
+# nobody_knows if nobody can tell from here whether that start still lives; or the folder is gone. 2: nothing can be written there
+lock() {
+    nobody_knows=
+    [ -L "$1/lock" ] || [ ! -d "$1/lock" ] || rm -rf "${1:?}/lock" 2>/dev/null   # a link would be made within it
+    ln -s "$ME" "$1/lock" 2>/dev/null || [ "$(readlink "$1/lock")" = "$ME" ] && return 0
+    [ -d "$1" ] || return 1
+    [ -w "$1" ] || return 2
+    p=$(readlink "$1/lock")   # one that is no link is nobody's
+    case ${p#*@} in
+        "$p"|"$NUMBERS") p=${p%%@*}   # up to 0.8.1 it was the number alone
+            if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then   # after a restart it may be another program's
+                case $(ps -p "$p" -o args= 2>/dev/null) in *"$NAME"*|'') return 1 ;; esac
+            fi ;;
+        # A start on another computer that has this folder too, or in another container. None takes an hour.
+        *) [ -n "$(find "$1/lock" -prune -mmin +60 2>/dev/null)" ] || { nobody_knows=1; return 1; } ;;
+    esac
     mv "$1/lock" "$1/lock.$$" 2>/dev/null && rm -f "${1:?}/lock.$$"
-    ln -s $$ "$1/lock" 2>/dev/null
+    ln -s "$ME" "$1/lock" 2>/dev/null || { [ -L "$1/lock" ] && return 1; return 2; }
 }
-unlock() { [ "$(readlink "$S/lock")" != $$ ] || rm -f "${S:?}/lock"; }
+locked() { [ "$(readlink "$S/lock")" = "$ME" ]; }   # by this start?
+unlock() { ! locked || rm -f "${S:?}/lock"; }
 # The end of a start that has worked on a skill. If that was disabled meanwhile, whoever did it may not have waited: then the rest of it is done here
 let_go() {
-    if [ "$(readlink "$S/lock")" != $$ ]; then rmdir "$S" 2>/dev/null   # another start is at work there
+    if ! locked; then rmdir "$S" 2>/dev/null   # another start is at work there
     elif [ -f "$S/leaving" ]; then disable_it "$skill" begun
     elif [ -f "$S/state" ]; then unlock
     else clear_up; fi
@@ -1648,7 +1707,14 @@ texts_at() {
     all_texts=$(copies_of "$1" any | while IFS= read -r d; do textless "$d/SKILL.md" || hashes "$d/SKILL.md"; done | awk '!was[$0]++' | paste -sd'|' -)
     echo "${all_texts:-none}"
 }
-shown() { printf %s "$1" | tr -cs ' -~' '?' | whole; }   # a name from a repository, safe for the screen
+# shown NAME: of a file, a folder or a branch. Somebody else has chosen it, so it stays one line of a sensible length without colours or the like, and one
+# that could pass for words of ours stands in quotes
+shown() {
+    printf %s "$1" | tr -cs ' -~' '?' | tr '"' "'" | awk '{
+        if (length($0) > 120) $0 = substr($0, 1, 80) "..." substr($0, length($0) - 36)
+        if ($0 !~ /^[A-Za-z0-9._\/@+~-]+$/) $0 = "\"" $0 "\""
+        print }' | whole
+}
 named() { case $1 in ''|[.-]*|*[!A-Za-z0-9._-]*) return 1 ;; esac; }
 # every_copy [SKILL]: goes over the folders once. For each copy of a skill "skill<TAB>program<TAB>folder in the program's<TAB>folder that this really is", for
 # each folder of skills ".<TAB>program<TAB>folder"
@@ -1675,16 +1741,18 @@ where_they_lie() {
     awk -F'\t' '
         FILENAME == ARGV[1] { sleeps[$0]; next }
         FILENAME == ARGV[2] { line[++lines] = $0; next }
-        FNR == 1 { form = $0; bad = 0; s = FILENAME; sub(/\/state$/, "", s); sub(/.*\//, "", s); on[s] }
-        /^error !/ { bad = 1 }   # only the person can put it right
+        FNR == 1 { s = FILENAME; sub(/\/state$/, "", s); sub(/.*\//, "", s) }
+        $0 == "end" { on[s] }   # one that is not whole counts as none
+        /^wrong self / { d = $1; sub(/^wrong self /, "", d); bad[s, d] }   # only the person can put it right
         /^other / { d = $0; sub(/^other [^ ]* /, "", d); word[s, d] = "other" }
         /^dir / {
-            split($0, w, " "); d = $0; if (form == 1) sub(/^dir [^ ]* /, "", d); else sub(/^dir [^ ]* [^ ]* /, "", d)
-            if (w[2] == "ok" || (w[2] ~ /^(new|all|yes)$/ && !bad)) word[s, d] = "updated"
-            else if (w[2] ~ /^(new|all|yes)$/) word[s, d] = "stuck"
+            split($0, w, " "); d = $0; sub(/^dir [^ ]* [^ ]* /, "", d)
+            if (w[2] == "ok") word[s, d] = "updated"
+            else if (w[2] ~ /^(new|all|yes)$/) word[s, d] = "begun"
             else if (w[2] != "add") word[s, d] = "goes"
             if (w[2] == "add" || w[2] == "in") comes[s, d]
         }
+        function how_is(s, d) { return word[s, d] != "begun" ? word[s, d] : ((s, d) in bad) || ((s, "") in bad) ? "stuck" : "updated" }
         END {
             for (i = 1; i <= lines; i++) {
                 split(line[i], c, "\t"); s = c[1]
@@ -1692,7 +1760,7 @@ where_they_lie() {
                     for (s in on) { d = c[3] "/" s; if (!(s in sleeps) && ((s, d) in comes)) print s "\t" c[2] "\tcomes\t" d "\t" d }
                     continue
                 }
-                k = !(s in on) ? "there" : (s, c[4]) in word ? word[s, c[4]] : (s, c[3]) in word ? word[s, c[3]] : "unseen"
+                k = !(s in on) ? "there" : (s, c[4]) in word ? how_is(s, c[4]) : (s, c[3]) in word ? how_is(s, c[3]) : "unseen"
                 if (k == "updated") good[s]
                 print s "\t" c[2] "\t" k "\t" c[3] "\t" c[4]
             }
@@ -1762,7 +1830,7 @@ look() {   # sets unasked, if there was no answer about a new one: it is asked a
         read -r was with <<END
 $(record_of "$T/dir" "$real")
 END
-        [ -f "$t/SKILL.md" ] || [ "$was" = add ] || { [ -n "$was" ] && [ -d "$real/.$NAME" ]; } || continue
+        [ -f "$t/SKILL.md" ] || [ "$was" = add ] || { [ -n "$was" ] && planned "$real"; } || continue
         if by_link "$real" "$(straight "$d")/$skill"; then echo "link $real" >> "$T/other.new"; continue; fi
         case $was in in|out|yes) was= ;; add) [ ! -f "$t/SKILL.md" ] || was= ;; esac   # something else than what was agreed to
         [ -n "$was" ] || with=
@@ -1830,19 +1898,46 @@ empty() { [ ! -e "$1" ] || { [ -d "$1" ] && [ -z "$(ls -A "$1" 2>/dev/null | gre
 filled() { [ -L "$1" ] || ! empty "$1"; }
 
 # ---- An update ----
+# odd_names: of the names that come in those that no list may use in a skill's folder, be it that of a version or one that we have written down ourselves: they
+# lead out of it, or mean what is ours there, or git's. In which spellings they do the file system says itself
+odd_names() {
+    awk -v ours=".$NAME/" -v note="$(echo "$NOTE" | tr A-Z a-z)" '
+        { l = tolower($0); q = "/" l "/" }
+        /[\\[:cntrl:]]/ || q ~ /\/\.\.?\// || q ~ /\/\// || q ~ /\/\.git\// || index(l "/", ours) == 1 || l == note || /^ | $/ { print "-" $0; next }
+        /[^ -~]/ { print "?" $0 }' | while IFS= read -r name; do
+        case $name in "?"*) means_ours "${name#?}" || continue ;; esac
+        printf '%s\n' "${name#?}"
+    done
+}
+means_ours() (   # means_ours NAME: with letters beside which the file system sees no difference
+    [ -d "$T/ours" ] || { mkdir -p "$T/ours/.$NAME" "$T/ours/.git"; : > "$T/ours/$NOTE"; }
+    set -f; IFS=/; for part in $1; do [ ! -e "$T/ours/$part" ] || exit 0; done
+    exit 1
+)
+# only_fit FIELDS: of the lines that come in those whose name, which follows so many fields, may be used
+only_fit() {
+    cat > "$T/lines_in"; cut -d' ' -f$(($1 + 1))- "$T/lines_in" | odd_names > "$T/odd_ones"
+    awk -v fields="$1" '
+        FILENAME == ARGV[1] { odd[$0]; next }
+        { f = $0; for (i = 0; i < fields; i++) sub(/^[^ ]* /, "", f) }
+        !(f in odd)' "$T/odd_ones" "$T/lines_in"
+}
 unfit() {   # unfit LIST: why this version cannot be installed; nothing if it can
     case_blind=; [ ! -d "$ROOT/.PROGRAM" ] || case_blind=1
-    awk -v blind="$case_blind" -v ours=".$NAME/" -v note="$(echo "$NOTE" | tr A-Z a-z)" '
-        { p = substr($0, 49); l = tolower(p); q = "/" l "/" }
+    awk -v blind="$case_blind" '
+        { p = substr($0, 49) }
         p == "SKILL.md" { ok = 1 }
         NR > 2000 { print "it has too many files"; exit }
-        $1 == "120000" { print "it has a link in it (" p ")"; exit }
-        $1 == "160000" { print "it has another repository in it (" p ")"; exit }
-        p ~ /[\\[:cntrl:]]/ || q ~ /\/\.\.?\// || q ~ /\/\// || q ~ /\/\.git\// || index(l, ours) == 1 || l == note || p ~ /^ | $/ {
-            print "it has a file with a name that is not allowed (" p ")"; exit
-        }
-        blind != "" && seen[l]++ { print "two of its files differ only in case (" p ")"; exit }
-        END { if (!ok) print "it has no SKILL.md" }' "$1" | first_line | tr -cs ' -~\n' '?'
+        $1 == "120000" { print "it has a link in it\t" p; exit }
+        $1 == "160000" { print "it has another repository in it\t" p; exit }
+        blind != "" && seen[tolower(p)]++ { print "two of its files differ only in case\t" p; exit }
+        END { if (!ok) print "it has no SKILL.md" }' "$1" | first_line > "$T/unfit"
+    odd_one=$(cut -c 49- "$1" | odd_names | first_line)
+    [ -z "$odd_one" ] || echo "it has a file with a name that is not allowed$TAB$odd_one" >> "$T/unfit"
+    while IFS= read -r line; do case $line in
+        *"$TAB"*) echo "${line%%"$TAB"*}, $(shown "${line#*"$TAB"}")" ;;
+        *) echo "$line" ;;
+    esac; done < "$T/unfit" | first_line
 }
 first_commit() { grep -o 'Commit/[0-9a-f]\{40\}' "$1" 2>/dev/null | first_line | cut -d/ -f2; }   # of a feed: the latest
 touch_of() {   # sets entry, the last commit that touched the folder there: GitHub's feed is not counted. Empty: it does not tell
@@ -1902,7 +1997,7 @@ back() {   # 0: it is, 1: it is not, or there is nothing to look for, 2: no answ
     case $code in 0*|5??|403|429) return 2 ;; *) return 1 ;; esac
 }
 learn() {   # asks what is new. 2: no answer
-    error=
+    error=; : > "$T/wrong"
     refs; case $? in 1) commit= ;; 2) return 2 ;; esac
     back; behind=$?; [ $behind != 2 ] || return 2
     entry=$touched at_first=$commit; [ "$commit" = "$head" ] || touch_of
@@ -1983,6 +2078,7 @@ arrived() {   # arrived FOLDER: it has the version now. An edited copy is known 
     } || cp "$1/SKILL.md" "$S/SKILL.md" 2>/dev/null
 }
 settle() {   # brings the folders to the version whose time has come. 2: no answer
+    need_room
     while read -r was _ d; do case $was in in|out) ;; *) note_over "$d" ;; esac; done < "$T/dir"
     [ -s "$T/dir" ] || { save; return 0; }
     if due && [ -s "$T/now" ]; then
@@ -1996,7 +2092,8 @@ settle() {   # brings the folders to the version whose time has come. 2: no answ
         changed=${was_at:+$was_at...$version_at}
         save
     elif [ -n "$version" ] && unfinished; then
-        unfit=$refused; prepare "$T/file" "$version_at" new "$path"; case $? in 2) return 2 ;; 3) error="!$refused" refused=$unfit; save; return 0 ;; esac
+        unfit=$refused; prepare "$T/file" "$version_at" new "$path"
+        case $? in 2) return 2 ;; 3) why=$refused again= refused=$unfit; went_wrong ''; save; return 0 ;; esac
     else save; return 0; fi
     n=0; : > "$T/dir.new"
     while read -r was with d; do n=$((n + 1))
@@ -2004,7 +2101,7 @@ settle() {   # brings the folders to the version whose time has come. 2: no answ
         case $was in
             ok|out) ;;
             in) ! { go_on "$d" && gives_way "$d" "$with" && [ -f "$T/plan.$n" ] && exchange "$d" "$T/plan.$n"; } || [ -z "$came" ] || was=ok ;;
-            *) if [ -f "$T/plan.$n" ]; then ! place "$d" "$T/plan.$n" || was=ok; elif [ "$with" != '?' ] && [ -e "$d/.git" ]; then ! pull "$d" || was=ok; fi ;;
+            *) if [ -f "$T/plan.$n" ]; then ! place "$d" "$T/plan.$n" || was=ok; elif ! unlooked && [ -e "$d/.git" ]; then ! pull "$d" || was=ok; fi ;;
         esac
         went_wrong "$d"
         [ "$was" != ok ] || { with=-; arrived "$d"; }
@@ -2012,7 +2109,8 @@ settle() {   # brings the folders to the version whose time has come. 2: no answ
     done < "$T/dir"
     mv "$T/dir.new" "$T/dir"
     # Of what the author had before, only what is still to be compared with stays.
-    awk 'FILENAME == ARGV[1] { if ($1 != "ok" && $1 != "out") { base[$2]; base["-"]; base["~-"] } next } $1 in base' "$T/dir" "$T/had" > "$T/part"
+    awk 'FILENAME == ARGV[1] { if ($1 != "ok" && $1 != "out") { sub(/^[?]/, "", $2); base[$2]; base["-"]; base["~-"] } next } $1 in base' \
+        "$T/dir" "$T/had" > "$T/part"
     mv "$T/part" "$T/had"
     save
     ! grep -q '^out ' "$T/dir" || grep -qv -e '^ok ' -e '^out ' "$T/dir" || { see_out; save; }
@@ -2032,13 +2130,21 @@ no_pointer() {
     grep " $1 " "$T/had_it" > "$T/pointers"
     while read -r in_list _ its_file; do
         grep -v "^put[0-9]* $1 " "$T/plan.$in_list" > "$T/part"; mv "$T/part" "$T/plan.$in_list"
-        note "$(short "$its_file") is left as it is: its author keeps it by Git LFS, and what this program can get is only a pointer to it." > "$T/part"
+        case $its_file in "$HOME"/*) its_file="~${its_file#"$HOME"}" ;; esac
+        note "$(shown "$its_file") is left as it is: its author keeps it by Git LFS, and what this program can get is only a pointer to it." > "$T/part"
         grep -qxF -f "$T/part" "$T/odd" 2>/dev/null || cat "$T/part" >> "$T/odd"
     done < "$T/pointers"
     ! cat "$T"/plan.* | any_line "^put[0-9]* $1 "
 }
-# went_wrong FOLDER: "!" stands before what only the person can put right; where trying again may help, "again" is a blank
-went_wrong() { [ -z "$why" ] || error="${again:-!}$(echo "$1" | whole): $why"; }
+# went_wrong FOLDER: writes down why it has not got the version; where trying again may help, "again" says so
+went_wrong() { [ -z "$why" ] || printf '%s %s\t%s\n' "$([ -n "$again" ] && echo again || echo self)" "$1" "$why" >> "$T/wrong"; }
+# reasons WORD: for people
+reasons() {
+    sed -n "s/^$1 //p" "$T/wrong" | while IFS= read -r line; do d=${line%%"$TAB"*}
+        echo "$([ -z "$d" ] || echo "$d: " | whole)${line#*"$TAB"}"
+    done | awk '{ printf "%s%s", (NR > 1 ? "; " : ""), $0 }'
+}
+all_well() { [ -z "$error" ] && [ ! -s "$T/wrong" ]; }
 ready() {   # the same, with the same answers, without writing anything down. What was downloaded stays in $T/got, under its hash
     sort -u "$T/had" > "$T/had.new"; mv "$T/had.new" "$T/had"
     rm -f "$T"/plan.*; mkdir -p "$T/got"; : > "$T/had_it"; list_no=0
@@ -2050,7 +2156,7 @@ ready() {   # the same, with the same answers, without writing anything down. Wh
             add) with=0 ;;
             yes) with=- ;;
         esac
-        [ -e "$d/.git" ] || [ "$with" = '?' ] || plan "$d" "$1" "$with" "$was" > "$T/plan.$list_no"
+        [ -e "$d/.git" ] || unlooked || plan "$d" "$1" "$with" "$was" > "$T/plan.$list_no"
     done < "$T/dir"
     cat "$T"/plan.* 2>/dev/null | grep '^put' | cut -d' ' -f2- | sort -u -k1,1 > "$T/need"
     while read -r hash file; do
@@ -2099,10 +2205,13 @@ first_look() {   # which version do the folders have that are not known yet? 2: 
         # a file is missing or empty where nothing else is to be done: it comes again
         if [ "$was" = ok ] && [ -f "$its_dir/SKILL.md" ] && [ ! -e "$its_dir/.git" ] && lacks "$its_dir"; then
             was=new with=$version; remember "$version" "$T/file"
-        elif [ "$with" = '?' ]; then
+        elif unlooked; then
+            had_once=${with#?}
             if [ -e "$its_dir/.git" ]; then with=-
             # else there is nothing yet that could be put there
-            elif [ -z "$careful" ] || [ -n "$version" ]; then what_it_has "$its_dir"; case $? in 0) with=$its_base ;; 2) not_all=1 ;; esac; fi
+            elif [ -z "$careful" ] || [ -n "$version" ]; then
+                what_it_has "$its_dir"; case $? in 0) with=$its_base; [ "$with" != - ] || with=${had_once:--} ;; 2) not_all=1 ;; esac
+            fi
         fi
         echo "$was $with $its_dir" >> "$T/dir.new"
     done 4< "$T/dir"
@@ -2249,18 +2358,17 @@ plan() {
         [ $was_so != $hash ] || echo "$list_no $hash $1/$file" >> "$T/had_it"
         echo "put$mode $hash $file"
     done < "$T/rows" > "$T/puts"
-    case $3 in "~"*) sed -n "s/^$3 [^ ]* //p" "$T/had" | while IFS= read -r file; do   # with the skill of another source its edited files go too
-        case /$file/ in */../*) continue ;; esac
+    # with the skill of another source its edited files go too
+    case $3 in "~"*) sed -n "s/^$3 //p" "$T/had" | only_fit 1 | cut -d' ' -f2- | while IFS= read -r file; do
         ! there "$1/$file" || listed "$1" "$file" "$2" || authors "$1" "$file" || echo "away - $file"
     done ;; esac
     while read -r hash file; do
-        case /$file/ in */../*) continue ;; esac
         [ -f "$1/$file" ] && [ ! -L "$1/$file" ] && ! linked "$1" "$file" && ! listed "$1" "$file" "$2" && same "$1/$file" $hash && echo "drop $hash $file"
     done < "$T/known"
     grep -v '^[^ ]* [^ ]* SKILL\.md$' "$T/puts"; grep '^[^ ]* [^ ]* SKILL\.md$' "$T/puts"
 }
 # known_files [LIST]: whatever the author is known to have had
-known_files() { { cut -d' ' -f2- "$T/had"; cat "$T/file" "$@" | cut -c 8-; } | sort -u > "$T/known"; }
+known_files() { { cut -d' ' -f2- "$T/had"; cat "$T/file" "$@" | cut -c 8-; } | sort -u | only_fit 1 > "$T/known"; }
 listed() {   # is it a file of the list, perhaps in another case on a system that does not tell them apart?
     while read -r _ _ q; do [ "$1/$2" -ef "$1/$q" ] && return 0; done < "$3"
     return 1
@@ -2278,40 +2386,107 @@ authors() {
     elif [ ! -f "$1/$2" ]; then return 1
     else spoilt "$1/$2" - || [ -n "$(hashes "$1/$2" | while read -r h; do ! grep -qxF "$h $2" "$T/known" || echo 1; done)" ]; fi
 }
-# place FOLDER PLAN: all that is new goes into the working folder first, and then the list of what is to be done; from there on finish does
-# it, now or at the next start
+# ---- Files are put into a folder. What is to be done there stands in a list in our own folder of the skill, "plan.NUMBER": first the folder, then a line for
+# each file, "what hash file", then "end". The new files wait in a working folder of the same number in the skill's folder, each under the number of its line.
+# What lies in the skill's folder is only material: somebody else may have put it there. So nothing is done by what stands there, a file counts only if its
+# hash is the one in the list, and the working folder of another computer, which may have this folder of skills too, is left to that one ----
+# place FOLDER PLAN: first the list begins, so that what is there is known to be ours, then come the new files, then the rest of the list; from there on
+# finish does it, now or at the next start
 place() {
-    stage=$1/.$NAME; why="cannot write there" again=" "
+    drop_plans "$1"; clear_stages "$1"
+    why="cannot write there" again=" "
     mkdir -p "$1" 2>/dev/null || return 1
     [ -w "$1" ] || chmod u+w "$1" 2>/dev/null
-    rm -rf "${stage:?}" 2>/dev/null; mkdir "$stage" 2>/dev/null || return 1
-    k=0 full=; while read -r what hash file; do k=$((k + 1))
+    todo=$(mktemp "$S/plan.XXXXXX" 2>/dev/null) || { rmdir "$1" 2>/dev/null; return 1; }
+    stage=$1/.$NAME/${todo##*.} k=0 full=1
+    ! { echo "$1" > "$todo" && { [ -d "$1/.$NAME" ] || mkdir "$1/.$NAME"; } && mkdir "$stage"; } 2>/dev/null || full=
+    while [ -z "$full" ] && read -r what hash file; do k=$((k + 1))
         case $what in put*) cp "$T/got/$hash" "$stage/$k" || { full=1; break; } ;; esac   # half a file may be there
         [ $what != put100755 ] || chmod +x "$stage/$k"
     done < "$2" 2>/dev/null
-    if [ -n "$full" ] || ! cp "$2" "$stage/part" 2>/dev/null || ! mv "$stage/part" "$stage/plan"; then rm -rf "${stage:?}" 2>/dev/null; return 1; fi
-    finish "$1"
+    [ -z "$full" ] && { cat "$2" && echo end; } >> "$todo" 2>/dev/null && [ "$(tail -n 1 "$todo")" = end ] ||
+        { plan_over "$1" "${todo##*.}"; rmdir "$1" 2>/dev/null; return 1; }
+    carry_out "$1"
+}
+drop_plans() {   # drop_plans [FOLDER]: what is to be done there, or anywhere, is not to be done any more
+    for one_plan in "$S"/plan.*; do
+        ! { { IFS= read -r its_place < "$one_plan"; } 2>/dev/null && { [ -z "$1" ] || [ "$its_place" = "$1" ]; }; } || plan_over "$its_place" "${one_plan##*.}"
+    done
+}
+plan_over() {   # plan_over FOLDER NUMBER: first the list says so, then its working folder goes, then the list
+    { echo "$1" > "$S/plan.$2"; rm -rf "${1:?}/.${NAME:?}/${2:?}"; rmdir "$1/.$NAME"; rm -f "${S:?}/plan.$2"; } 2>/dev/null
+}
+# clear_stages FOLDER: what lies in our name there and is in none of our lists. What version 0.8.1 and those before it have left lay there without a number: the
+# state says already that the folder is to be brought to the version, and the files are downloaded once more. A folder with a number is another computer's, or
+# was ours before the state was lost: after a day nobody is at work there
+clear_stages() {
+    [ ! -L "$1/.$NAME" ] || rm -f "$1/.$NAME" 2>/dev/null
+    [ -d "$1/.$NAME" ] || return 0
+    for f in "$1/.$NAME"/*; do
+        [ ! -d "$f" ] || [ -L "$f" ] || [ -n "$(find "$f" -prune -mtime -1)" ] || clear_stage "$f"
+    done
+    clear_stage "$1/.$NAME"
+}
+clear_stage() {   # only what a start of ours may have put there
+    for q in "$1"/*; do case ${q##*/} in plan|part|note) ;; *[!0-9]*) continue ;; esac; [ -d "$q" ] || rm -f "${q:?}"; done 2>/dev/null
+    rmdir "$1" 2>/dev/null
 }
 can() {   # can FOLDER FILE: may anything be put there, or taken away? Says why not
     if linked "$1" "$2"; then why="$(shown "$2") is behind a link; put a folder in the place of the link, and it goes on" again=; return 1; fi
     q=$1/$2; while [ ! -d "$q" ] || [ "$q" = "$1/$2" ]; do q=${q%/*}; done
     [ -w "$q" ] || chmod u+w "$q" 2>/dev/null
-    [ -w "$q" ] || { why="cannot write to $(echo "$q" | whole)"; return 1; }
+    [ -w "$q" ] || { why="cannot write to $(short "$q")"; return 1; }
 }
-finish() {   # finish FOLDER: does what the list in its working folder says, as far as it is not done; no host is asked. Without the list nothing had begun
-    stage=$1/.$NAME why=; [ -d "$stage" ] || return 0
-    if [ ! -f "$stage/plan" ]; then rm -rf "${stage:?}" 2>/dev/null; rmdir "${1:?}" 2>/dev/null; return 0; fi
+# finish FOLDER: does what our list for it says, as far as it is not done; no host is asked. Without the last line nothing had begun. Sets incomplete, if a file
+# had been damaged on its way: some, if the rest was done, none, if nothing was
+finish() {
+    why= incomplete=
+    if ! planned "$1"; then [ -d "$1/.$NAME" ] || return 0
+    elif begun_there; then only_ours; carry_out "$1" later; return
+    else plan_over "$1" "${todo##*.}"; fi
+    clear_stages "$1"; rmdir "${1:?}" 2>/dev/null; return 0
+}
+planned() {   # planned FOLDER: is there a list for it? Sets todo, and stage, its working folder
+    for todo in "$S"/plan.*; do
+        ! { { IFS= read -r its_place < "$todo"; } 2>/dev/null && [ "$its_place" = "$1" ]; } || { stage=$1/.$NAME/${todo##*.}; return 0; }
+    done
+    return 1
+}
+begun_there() { [ "$(tail -n 1 "$todo")" = end ]; }
+# of the files in $stage those go that are not what the list in $todo says: another one, a link, or one that was not on the disk yet when the power went.
+# The numbers of these into $T/damaged
+only_ours() {
+    : > "$T/damaged"
+    sed '1d; $d' "$todo" | awk '$1 ~ /^put/ { print NR, $2 }' > "$T/pieces"
+    cut -d' ' -f1 "$T/pieces" | hashed "$stage" | awk '{ print $2, $1 }' > "$T/is"
+    while read -r k hash; do
+        [ ! -L "$stage/$k" ] && grep -qxF "$k $hash" "$T/is" || { ! there "$stage/$k" || echo "$k" >> "$T/damaged"; rm -rf "${stage:?}/$k"; }
+    done < "$T/pieces" 2>/dev/null
+}
+# carry_out FOLDER [later]: what the list in $todo says. later: at a later start than the one that made it, so what is not in $stage any more is in its place
+# already, or was not whole. Else something has taken it away. 1: says why not
+carry_out() {
     hold   # these are moments: let them pass even if the machine is shutting down
-    while read -r what hash file; do can "$1" "$file" || break; done < "$stage/plan"
-    known_files; what_goes "$1" > "$T/goes"
-    if [ -n "$why" ] || { [ -s "$T/goes" ] && ! move_out "$1"; }; then rm -rf "${stage:?}" 2>/dev/null; release; return 1; fi
-    [ ! -s "$stage/plan" ] || echo "$1" >> "$T/did"
-    k=0; while read -r what hash file; do k=$((k + 1)); q=$1/$file
+    # the number of its line goes before each: one with a name that may not be used does not count
+    sed '1d; $d' "$todo" | awk '{ print NR, $0 }' | only_fit 3 > "$T/to_place"
+    known_files; some_in= incomplete= taken=; [ -z "$2" ] || while read -r k what hash file; do case $what in
+        put*) [ -f "$stage/$k" ] || if same "$1/$file" $hash; then some_in=1
+            # What is in its place may have been edited since; nothing, what the author had before, or nothing but zeros, is not the new one.
+            elif grep -qx "$k" "$T/damaged" || ! there "$1/$file" || authors "$1" "$file"; then incomplete=some; else some_in=1; fi ;;
+        drop|away) there "$1/$file" || some_in=1 ;;
+    esac; done < "$T/to_place" 2>/dev/null
+    # As long as nothing is in its place the folder is as it was, and stays so. Else the rest comes too, and what is lacking once a host answers.
+    [ -z "$incomplete" ] || [ -n "$some_in" ] || { incomplete=none; plan_over "$1" "${todo##*.}"; release; return 0; }
+    why=; while read -r k what hash file; do can "$1" "$file" || break; done < "$T/to_place"
+    what_goes "$1" > "$T/goes"
+    if [ -n "$why" ] || { [ -s "$T/goes" ] && ! move_out "$1"; }; then plan_over "$1" "${todo##*.}"; release; return 1; fi
+    if [ -n "$incomplete" ]; then echo "$1" >> "$T/mixed"; elif [ -s "$T/to_place" ]; then echo "$1" >> "$T/did"; fi
+    while read -r k what hash file; do q=$1/$file
         case $what in
             run) chmod +x "$q" ;;
             drop|away) [ $what = away ] || { same "$q" $hash && rm -f "${q:?}"; } || continue   # it may have been edited since
                 while [ "$file" != "${file%/*}" ]; do file=${file%/*}; rmdir "${1:?}/${file:?}" 2>/dev/null || break; done ;;
-            put*) [ -f "$stage/$k" ] || continue
+            put*) [ -f "$stage/$k" ] || { [ -n "$2" ] || taken=$file; continue; }
                 why="cannot replace $(shown "$file")" again=" "
                 [ -z "$(theirs "$1" "$file")" ] || break   # it has been edited while others were on their way: it moves at the next start
                 # What still stands in the way is the author's.
@@ -2320,17 +2495,19 @@ finish() {   # finish FOLDER: does what the list in its working folder says, as 
                 mkdir -p "$(dirname "$q")" && [ ! -d "$q" ] && mv -f "$stage/$k" "$q" || break
                 why= again= ;;
         esac
-    done < "$stage/plan" 2>/dev/null
-    [ -n "$why" ] || rm -rf "${stage:?}" 2>/dev/null
+    done < "$T/to_place" 2>/dev/null
+    [ -n "$why" ] || [ -z "$taken" ] ||
+        why="something took $(shown "$taken") away while it was being put there, perhaps a program against viruses" again=" "
+    [ -n "$why" ] || plan_over "$1" "${todo##*.}"
     release
     [ -z "$why" ]
 }
-# what_goes FOLDER: what stands in the place of the files in its working folder and is not the author's now; and what the plan sends away.
+# what_goes FOLDER: what stands in the place of the files in $stage and is not the author's now; and what the list sends away.
 # What lies in a folder that goes itself goes with it and is not named again
 what_goes() {
-    k=0; while read -r what hash file; do k=$((k + 1)); [ -f "$stage/$k" ] || [ $what = away ] || continue
+    while read -r k what hash file; do [ -f "$stage/$k" ] || [ $what = away ] || continue
         theirs "$1" "$file"
-    done < "$stage/plan" | awk '
+    done < "$T/to_place" | awk '
         $0 != "" && !was[$0]++ { all[++n] = $0 }   # an empty line would be the whole folder
         END { for (i = 1; i <= n; i++) { p = all[i]; do more = sub("/[^/]*$", "", p); while (more && !(p in was)); if (!more) print all[i] } }'
 }
@@ -2345,6 +2522,9 @@ theirs() { ! in_way "$1" "$2" || authors "$1" "$stands" || note "$stands"; }
 # These words are read again, from the notes that lie on people's disks (still_away). With others the program would no longer know what
 # those tell of, and delete them: new words only beside these.
 AT_NOW="is now in " ALL_THERE="all that was there" ALL_IN="all that was in "
+# The folder of skills may be another computer's too, or another system's of the same name: only that one can tell what is still there. Up to 0.8.1 no note
+# said whose it was, so that counts as ours.
+ON=", on " HERE="$HOST ($OS)"; [ "$OS" != Darwin ] || HERE="$HOST (macOS)"
 away_for() {   # away_for FOLDER: sets to, where the things of this folder go. 1: says why not
     # A start that was killed may have left an empty one.
     [ -d "$away_to" ] || for left_empty in "$AWAY/$NAME-$skill"-????-??-??-??????; do
@@ -2420,18 +2600,26 @@ note_as_before() {   # note_as_before FOLDER: nothing has moved after all
 # write_note FOLDER NAMES WORKING_FOLDER [ANOTHER_FOLDER]: what goes now, and to where, after what the note says already, and what that of
 # the other folder says
 write_note() {
-    { still_away "$1"; [ "${4:-$1}" = "$1" ] || still_away "$4"; } | awk -F'\t' '!was[$3]++' > "$T/still"; [ -n "$2" ] || [ -s "$T/still" ] || return 0
-    { note "Written by $NAME, for the person whose computer this is. Nothing has to be done." \
-        "What stood in the way of the author's files was moved out of this folder, not deleted. It is in the computer's folder for temporary files, which the system may clear at any time: what is not there any more is gone. This note may be deleted."
+    { still_away "$1" all; [ "${4:-$1}" = "$1" ] || still_away "$4" all; } | awk -F'\t' '!was[$3]++' > "$T/still"; [ -n "$2" ] || [ -s "$T/still" ] || return 0
+    { note "Written by $NAME, for the person whose computer this is." \
+        "What stood in the way of the author's files was moved out of this folder, not deleted. It is in the computer's folder for temporary files, which the system clears by itself: if you need any of it, copy it back soon. What is not there any more is gone. Otherwise nothing has to be done, and this note may be deleted."
         while IFS='	' read -r at names_then at_now; do note "$at: $names_then" "$AT_NOW$at_now"; done < "$T/still"
-        [ -z "$2" ] || note "$(date '+%Y-%m-%d %H:%M'): $2" "$AT_NOW$to"; } | tr '\037' ' ' > "$T/note"
+        [ -z "$2" ] || note "$(date '+%Y-%m-%d %H:%M')$ON$HERE: $2" "$AT_NOW$to"; } | tr '\037' ' ' > "$T/note"
     cp "$T/note" "$3/note" 2>/dev/null && mv -f "$3/note" "$1/$NOTE"
 }
-still_away() {   # still_away FOLDER: what its note tells of and what is still there: "time<TAB>names<TAB>place"
+# still_away FOLDER [all]: what its note tells of and what is still there: "time<TAB>names<TAB>place". all: also what may be there on another computer, for a
+# year: no system keeps it longer. What is there is ours, whatever name the computer had when it was moved
+still_away() {
     [ -f "$1/$NOTE" ] || return 0
+    year_ago=$(date +%Y%m%d); year_ago=$((year_ago - 10000))
     while IFS= read -r line; do case $line in
-        "$AT_NOW"*) at_now=${line#"$AT_NOW"}; (cd "$at_now" && find . ! -type d | sed 's,^\./,,' | sort) > "$T/names_there" 2>/dev/null
-            [ -s "$T/names_there" ] || continue
+        "$AT_NOW"*) at_now=${line#"$AT_NOW"}
+            (cd "$at_now" && find . ! -type d | sed 's,^\./,,' | sort) > "$T/names_there" 2>/dev/null
+            [ -s "$T/names_there" ] || {
+                case ${said%%: *} in *"$ON$HERE") ;; *"$ON"*) [ -z "$2" ] || [ "$(echo "$said" | cut -c1-10 | tr -cd 0-9)" -lt $year_ago ] ||
+                    printf '%s\t%s\t%s\n' "${said%%: *}" "${said#*: }" "$at_now" ;; esac 2>/dev/null
+                continue
+            }
             # a break may have come before all of them had gone
             case ${said#*: } in "$ALL_THERE"|"$ALL_IN"*) names_then=${said#*: } ;; *) names_then=$(ten_of "$T/names_there") ;; esac
             printf '%s\t%s\t%s\n' "${said%%: *}" "$names_then" "$at_now" ;;
@@ -2439,7 +2627,7 @@ still_away() {   # still_away FOLDER: what its note tells of and what is still t
     esac; done < "$1/$NOTE"
 }
 # note_over FOLDER: is nothing that its note tells of there any more?
-note_over() { [ ! -f "$1/$NOTE" ] || [ -n "$(still_away "$1")" ] || rm -f "${1:?}/${NOTE:?}" 2>/dev/null; }
+note_over() { [ ! -f "$1/$NOTE" ] || [ -n "$(still_away "$1" all)" ] || rm -f "${1:?}/${NOTE:?}" 2>/dev/null; }
 moved_away() {   # moved_away FOLDER NAMES PLACE [WHOSE], for people
     out_of=$1; case $2 in "$ALL_IN"*) out_of=${2#"$ALL_IN"}; case $out_of in "~"/*) out_of=$HOME${out_of#"~"} ;; esac ;; esac
     in_these=$(echo "$out_of" | programs_with | listed_in -); in_these=${in_these:-$(short "$out_of")}
@@ -2476,7 +2664,8 @@ exchange() {   # exchange FOLDER [PLAN]: ours comes in the place of what is ther
     if [ ! -L "$1" ] && [ -e "$1/.git" ]; then ! unsent "$1" || return 1; fi
     why="cannot write there" again=" "
     mkdir "$by" 2>/dev/null || return 1
-    if [ -n "$2" ]; then { place "$by/part" "$2" && mv "$by/part" "$by/new"; } 2>/dev/null || { rm -rf "${by:?}" 2>/dev/null; return 1; }; fi
+    if [ -n "$2" ]; then { place "$by/part" "$2" && mv "$by/part" "$by/new"; } 2>/dev/null || {
+        drop_plans "$by/part"; rm -rf "${by:?}" 2>/dev/null; return 1; }; fi
     hold
     if mv "$1" "$by/old" 2>/dev/null; then go_on "$1"
     else
@@ -2487,7 +2676,7 @@ exchange() {   # exchange FOLDER [PLAN]: ours comes in the place of what is ther
 }
 go_on() {   # go_on FOLDER: what is left of an exchange; no host is asked. Sets came, if ours has come there. 1: says why not
     by=$(beside "$1") why= again= came=; there "$by" || return 0
-    hold; rm -rf "${by:?}/part" 2>/dev/null
+    hold; drop_plans "$by/part"; rm -rf "${by:?}/part" 2>/dev/null
     was_full=; ! filled "$1" || was_full=1   # looked at once: if somebody fills the place while the former folder is on its way, ours waits, and the note in it
     at=$(ok_ones | first_line)   # where the note goes: into what is or will be in the place, else beside ours in another program
     if [ -n "$was_full" ] && [ -d "$1" ] && [ ! -L "$1" ]; then at=$1; elif [ -d "$by/new" ] && [ -z "$was_full" ]; then at=$by/new; fi
@@ -2513,7 +2702,7 @@ go_on() {   # go_on FOLDER: what is left of an exchange; no host is asked. Sets 
 # clear_beside FOLDER: ours in $by is not needed any more. A start that was killed may have moved a part already, and the note in ours alone
 # says to where: FOLDER has to say it before ours goes. 1: it cannot, so ours stays; says so in why
 clear_beside() {
-    if [ -z "$(still_away "$by/new")" ] || { [ -n "$1" ] && write_note "$1" "" "$by" "$by/new"; } 2>/dev/null; then
+    if [ -z "$(still_away "$by/new" all)" ] || { [ -n "$1" ] && write_note "$1" "" "$by" "$by/new"; } 2>/dev/null; then
         rm -rf "${by:?}/new" "${by:?}/note" 2>/dev/null; rmdir "$by" 2>/dev/null; return 0
     fi
     why="${why:+$why; }where the former files are is said in $(short "$by/new/$NOTE")" again=" "; return 1
@@ -2534,7 +2723,7 @@ done_before() {
     : > "$T/did"; : > "$T/told_then"
 }
 go_on_all() {   # whatever was broken off comes to its end; no host is asked. What does not, into $T/stuck, for people
-    : > "$T/stuck"; : > "$T/dir.new"
+    : > "$T/stuck"; : > "$T/mixed"; : > "$T/dir.new"
     while read -r was with d <&4; do
         came=
         case $was in
@@ -2542,11 +2731,18 @@ go_on_all() {   # whatever was broken off comes to its end; no host is asked. Wh
                 go_on "$d" && { [ -z "$begun$came" ] || { echo "$d" >> "$T/did"; [ -z "$came" ] || moved_before "$d"; }; } ;;
             *) if [ -e "$d/.git" ]; then mend "$d"
                 else   # a note that is not older than the list of what is to be done was written for it
-                    [ ! -f "$d/.$NAME/plan" ] || { came=1; [ ! -f "$d/$NOTE" ] || [ "$d/.$NAME/plan" -nt "$d/$NOTE" ] || moved_before "$d"; }
-                    finish "$d"
+                    ! planned "$d" || ! begun_there || { came=1; [ ! -f "$d/$NOTE" ] || [ "$todo" -nt "$d/$NOTE" ] || moved_before "$d"; }
+                    former=; [ ! -f "$d/.$NAME/plan" ] || former=1   # what version 0.8.1 or one before it has left is not gone on with, but begun anew
+                    finish "$d" && {
+                        [ "$incomplete" != none ] || came=
+                        [ -z "$former" ] || echo "$d" >> "$T/mixed"
+                        # Without its SKILL.md it would pass for one whose owner has deleted the skill: it is still to be put there.
+                        [ -z "$former" ] && [ "$incomplete" != some ] || [ -f "$d/SKILL.md" ] || was=add with=- came=
+                    }
                 fi ;;
         esac || { came=; note "$(echo "$d" | whole): $why." >> "$T/stuck"; }
-        [ -z "$came" ] || { was=new with=$version; remember "$version" "$T/file"; }   # what a person changes there from now on is an edit of this version
+        # What a person changes there from now on is an edit of this version. If the state was lost nobody knows which it is.
+        [ -z "$came" ] || { was=new; if [ -n "$version" ]; then with=$version; remember "$version" "$T/file"; else unlooked || with='?'; fi; }
         echo "$was $with $d" >> "$T/dir.new"
     done 4< "$T/dir"
     mv "$T/dir.new" "$T/dir"
@@ -2568,28 +2764,120 @@ git_works() {   # on a Mac without developer tools a call of git opens a window
 }
 git_says=/dev/null   # where git's complaints go
 # clone_git CLONE COMMAND…: asks this very folder's repository, whatever the environment says or lies above it. Git's index is left to the
-# person's own git, and whether a file may be started is no edit
+# person's own git, and whether a file may be started is no edit. It starts nothing that the clone's own settings or its files name: no hook, no monitor, no
+# filter, no other program for the network, and it does not go into submodules, which have settings of their own: they are asked one by one (edits_in). What
+# the person has set up for all their repositories goes on (docs/folders.md). Where it cannot be kept from that, only the addresses are read
 clone_git() {
-    in=$1; shift
+    in=$1; shift; what_it_starts || case $1 in config|remote) ;; *) return 1 ;; esac
+    case "$1 $2" in
+        status*|diff*) git_command=$1; shift; set -- "$git_command" --ignore-submodules=dirty "$@" ;;
+        *checkout*) rm -f "$T/starts" ;;   # its settings may take in a file of the version
+    esac
+    while IFS= read -r setting; do set -- -c "$setting" "$@"; done < "$T/starts.off"
     (
         unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
+        export GIT_ALLOW_PROTOCOL="${WEB%%:*}:https:ssh" GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false
+        export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -oBatchMode=yes -oConnectTimeout=20"
         GIT_CEILING_DIRECTORIES=$(dirname "$in") GIT_OPTIONAL_LOCKS=0 exec \
-            git -C "$in" --work-tree=. -c core.fileMode=false -c core.quotePath=false -c diff.renames=false "$@"
+            git -C "$in" --work-tree=. -c core.fileMode=false -c core.quotePath=false -c diff.renames=false \
+            -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.alternateRefsCommand=true \
+            -c credential.helper= -c submodule.recurse=false -c fetch.recurseSubmodules=false \
+            -c gc.auto=0 -c maintenance.auto=false -c http.saveCookies=false "$@"
     ) 2>"$git_says" </dev/null
+}
+# what_it_starts: which filters, hooks and the like has the clone $in in settings of its own, and where do they write? Into $T/starts.off what turns them off,
+# one setting a line: what the person has under the same name for all their repositories, else nothing. Asked once; $T/starts says for which. 1: git cannot be
+# kept from it, and $T/starts.why says what it is
+what_it_starts() {
+    ! { { IFS= read -r asked_in < "$T/starts"; } 2>/dev/null && [ "$asked_in" = "$in" ]; } || { [ ! -s "$T/starts.why" ]; return; }
+    its_keys='filter\..*\.(clean|smudge|process)|hook\..*|http\..*\.savecookies|include(if\..*)?\.path'
+    its_keys="^($its_keys|lfs\.(storage|(extension|customtransfer)\..*|(.*\.)?standalonetransferagent))\$"
+    for whose in system global local worktree; do
+        just_git config --$whose --includes -z --get-regexp "$its_keys" | tr '\n\0' '\001\n' | sed "s/^/$whose /"
+    done > "$T/starts.set"
+    awk '{
+        whose = $1; $0 = substr($0, length(whose) + 2); n = index($0, "\001"); key = n ? substr($0, 1, n - 1) : $0
+        if (whose == "system" || whose == "global") { persons[key] = n ? substr($0, n + 1) : ""; next }
+        name = key; sub(/\.[^.]*$/, "", name)
+        # With a = in the name git takes no setting from the command line, and Git LFS, which the person may have for all repositories, takes none as empty.
+        if (key ~ /^include/) next
+        if (key == "lfs.storage") off[key] = persons[key]
+        else if (key ~ /=|^lfs/) print "=" key
+        else if (key ~ /^http/) off[key] = "false"
+        else if (key ~ /^hook/) off[name ".enabled"] = "false"
+        else { off[key] = persons[key]; if (persons[key] == "") off[name ".required"] = "false" }
+    } END { for (key in off) print key "=" off[key] }' "$T/starts.set" > "$T/starts.off"
+    stopped_by=$(sed -n 's/^=//p' "$T/starts.off" | first_line)
+    [ -z "$stopped_by" ] || stopped_by="its own git settings name a program that git could not be kept from starting, $(shown "$stopped_by"), so it is left as it is; without that setting it would be updated"
+    # A file of the skill among its settings: what a version brings there would hold in the middle of the checkout already.
+    [ -n "$stopped_by" ] || ! grep -q -i -e '^local include' -e '^worktree include' "$T/starts.set" || {
+        for whose in local worktree; do just_git config --$whose --includes --show-origin -z --get-regexp '^include(if\..*)?\.path$'; done |
+            tr '\n\0' '\001\n' > "$T/starts.from"
+        while IFS= read -r its_origin && IFS= read -r taken_in; do
+            taken_in=${taken_in#*"$(printf '\001')"} its_origin=${its_origin#file:}
+            case $its_origin in /*) ;; *) its_origin=$in/$its_origin ;; esac
+            case $taken_in in
+                "~/"*) leads_to=$HOME/${taken_in#"~/"} ;;
+                "~"*) leads_to= ;;   # the home folder of somebody else
+                /*) leads_to=$taken_in ;;
+                *) leads_to=$(dirname "$its_origin")/$taken_in ;;   # it counts from the file that says it
+            esac
+            [ -z "$leads_to" ] || leads_to=$(real_path "$leads_to")
+            case $leads_to in ''|*/../*) ;; "$(real_path "$in")"/.git/*) continue ;; "$(real_path "$in")"/*) ;; *) continue ;; esac
+            echo "$taken_in"
+        done < "$T/starts.from" > "$T/starts.may"
+        [ -s "$T/starts.from" ] || echo include.path > "$T/starts.may"   # a git before 2.8 does not say where it stands
+        stopped_by=$(first_line < "$T/starts.may")
+        [ -z "$stopped_by" ] || stopped_by="its own git settings take in a file that a new version may change, $(shown "$stopped_by"), so it is left as it is; without that setting it would be updated"
+    }
+    # Git writes through a link, into whatever it leads to. Not among the hooks, nor where the objects lie; each repository within it is asked by itself.
+    [ -n "$stopped_by" ] || {
+        just_git rev-parse --git-dir --git-common-dir | sort -u | while IFS= read -r its_git; do
+            (cd "$in" && cd "$its_git" && find . \( -path ./hooks -o -path ./modules -o -path ./worktrees -o -path ./objects/pack \
+                -o -path './objects/[0-9a-f][0-9a-f]' \) -prune -o -type l -print 2>/dev/null) || echo '?'
+        done | sed 's,^\./,,' > "$T/starts.may"
+        stopped_by=$(first_line < "$T/starts.may")
+        case $stopped_by in '') ;; '?') stopped_by="not all in its .git can be read, so it is left as it is" ;;
+            *) stopped_by="there is a link within its .git, $(shown "$stopped_by"), and git would write into what it leads to, so it is left as it is; a new clone in its place would be updated" ;;
+        esac
+    }
+    [ -z "$stopped_by" ] || : > "$T/starts.off"
+    echo "$stopped_by" | grep . > "$T/starts.why"; echo "$in" > "$T/starts"; [ -z "$stopped_by" ]
+}
+just_git() (   # just_git COMMAND…: what asks the clone $in itself and starts nothing
+    unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR; export GIT_CEILING_DIRECTORIES="$(dirname "$in")"; exec git -C "$in" "$@" 2>/dev/null </dev/null
+)
+# by_filter: to stand behind what is said of edits in the clone that was asked last
+by_filter() {
+    k=$(sed -n 's/^filter\.\(.*\)\.required=false$/\1/p' "$T/starts.off" | first_line)
+    [ -z "$k" ] || echo " (perhaps it is only its own git filter, $(shown "$k"), that makes it look so: this program does not start it)"
 }
 # names_by CLONE COMMAND… -z …: without -z git writes a name with a quote mark or a backslash in another way
 names_by() { clone_git "$@" | tr '\0' '\n' | sort; }
+# edits_in CLONE: the edited files in it and in the repositories within it (git submodule), as git status names them. In a process of its own, for it calls
+# itself. 1: git gives no answer about one of them
+edits_in() (
+    clone_git "$1" status --porcelain --untracked-files=no && inside=$(clone_git "$1" ls-files -s) || exit 1
+    while IFS= read -r one; do
+        case $one in '"'*) exit 1 ;; esac   # a name that git writes in another way
+        [ -z "$one" ] || [ ! -e "$1/$one/.git" ] || edits_in "$1/$one" || exit 1
+    done <<EOF
+$(echo "$inside" | sed -n "s/^160000 [^$TAB]*$TAB//p")
+EOF
+)
 # unsent CLONE: is there something in it that nobody else has, an edit of a file that git knows, a commit or a stash, or does another folder
 # live from its repository? Then it stays where it is. New files do not count, they move with it. What git cannot tell counts. Says in why
 unsent() {
     # A clone of one commit at a tag has no remote branch, but git notes where it was cut off.
     git_works || { why="git is not installed, so nobody can tell whether all in this folder is pushed, and it is left as it is"; return 0; }
     why="git gives no answer about this folder, so it is left as it is"
-    edits=$(clone_git "$1" status --porcelain --untracked-files=no) &&
+    edits=$(edits_in "$1") &&
         commits=$(clone_git "$1" rev-list -n 1 HEAD --branches --not --remotes $(cat "$1/.git/shallow" 2>/dev/null) --) &&
-        trees=$(clone_git "$1" worktree list --porcelain) || return 0
+        trees=$(clone_git "$1" worktree list --porcelain) || { [ ! -s "$T/starts.why" ] || why=$(cat "$T/starts.why"); return 0; }
     why="there are changes in this folder that are not pushed, so it is left as it is; push them or take them back first"
+    [ -z "$edits" ] || why="$why$(by_filter)"
     [ -z "$edits$commits" ] && ! clone_git "$1" rev-parse -q --verify refs/stash >/dev/null || return 0
+
     why="it shares its repository with other folders (git worktree or submodule), so it is left as it is; git worktree prune forgets those that are gone"
     [ -d "$1/.git" ] && [ "$(echo "$trees" | grep -c '^worktree ')" = 1 ] || return 0
     why=; return 1
@@ -2608,7 +2896,7 @@ forget_begun() { clone_git "$1" for-each-ref --format='%(refname)' "refs/$NAME" 
 # mend CLONE: an update of it that was broken off is taken back, so that it can begin anew: the files between the two versions are again as
 # in HEAD. What is neither's is moved away. 1: not all of them are, says in why
 mend() {
-    git_works || return 0
+    drop_plans "$1"; clear_stages "$1"; git_works || return 0
     for at_last in $(begun_at "$1"); do
         ! stuck "$1" || return 1
         names_by "$1" diff -z --name-only HEAD "$at_last" > "$T/between"
@@ -2647,8 +2935,7 @@ of_either() {   # of_either CLONE THING COMMIT: is it as in that commit or in HE
     else { [ ! -L "$1/$2" ] && [ ! -s "$1/$2" ]; } || same_as "$1" "$3" "$2" || same_as "$1" HEAD "$2"; fi
 }
 from_remote() {   # from_remote CLONE COMMAND…: what needs the network, without a question or a window for a login
-    (trap - HUP INT TERM; by_proxy; export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -oBatchMode=yes -oConnectTimeout=20"
-    in=$1; shift; clone_git "$in" -c credential.helper= -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 "$@")
+    (trap - HUP INT TERM; by_proxy; export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=60; clone_git "$@")
 }
 stuck() {   # stuck CLONE: is git at work there, did it leave its lock, or is something of the person's half done? Says in why
     at_work=$(git_file "$1" index.lock)
@@ -2663,6 +2950,7 @@ stuck() {   # stuck CLONE: is git at work there, did it leave its lock, or is so
 }
 pull() {   # pull CLONE: a clone belongs to git: it brings the version, and what the person has edited stays, or it is refused
     git_works || { unsent "$1"; return 1; }
+    in=$1; what_it_starts || { why=$(cat "$T/starts.why"); return 1; }
     mend "$1" || return 1
     # A clone is whole at any moment of this, so this one may be broken off, even where nothing else may.
     from_remote "$1" fetch -q "$WEB$host/$repo.git" "$version_at" >/dev/null 2>&1 ||
@@ -2684,7 +2972,7 @@ pull() {   # pull CLONE: a clone belongs to git: it brings the version, and what
         fi
         f=$(changed_by_both "$1")
         [ -z "$f" ] || {
-            why="you have changed $(shown "$f") in this folder and the new version changes it too, so it is left as it is; take your change back first, for example with git stash"
+            why="you have changed $(shown "$f") in this folder and the new version changes it too, so it is left as it is; take your change back first, for example with git stash$(by_filter)"
             return 1
         }
         # All or nothing: else a file that could not be replaced would pass for one that the person has edited.
@@ -2711,11 +2999,14 @@ go_to() {   # go_to CLONE COMMIT BRANCH: what the person has edited or added sta
         git_says=/dev/null
         while IFS= read -r f; do clone_git "$1" --literal-pathspecs reset -q -- "$f"; done < "$T/there_yet"
         # Its own words: only git knows what was in its way.
-        why="git cannot put the new version there: $(awk '
+        why="git cannot put the new version there: $(while IFS= read -r line; do case $line in
+            ("$TAB"*) echo "$TAB$(shown "${line#"$TAB"}")" ;;
+            (*) echo "$line" ;;
+        esac; done < "$T/said" | awk '
             !NF || /^Aborting/ { next } { sub(/^[a-z]*: /, "") }
             /^\t/ { sub(/^\t/, ""); if (++n < 6) all = all (n > 1 ? ", " : " ") $0; next }
             { if (n > 5) all = all " and " n - 5 " more"; all = all (n ? ". " : all == "" ? "" : " ") $0; n = 0 }
-            END { sub(/[. ]*$/, "", all); print all }' "$T/said" | tr -d '\001-\011\013-\037\177')"
+            END { sub(/[. ]*$/, "", all); print all }' | tr -d '\001-\011\013-\036\177')"
         return 1; }
     git_says=/dev/null
     # Git says that all went well even if it could not replace a file or delete it.
@@ -2896,8 +3187,11 @@ run() {   # what the scheduler calls
     for pause in 0 $PAUSES; do
         # Nothing is locked while it waits: a person may disable the skill or change its settings.
         sleep "$pause"
-        [ -f "$S/state" ] && lock "$S" || exit 0
-        load "$S" && [ "$day" != "$today" ] || exit 0
+        [ -f "$S/state" ] || exit 0
+        lock "$S"; case $? in 1) exit 0 ;; 2) exit 1 ;; esac   # status says that nothing can be written there
+        chmod go= "$ROOT" 2>/dev/null   # which skills somebody has, and from where, is nobody else's business
+        restore "$S"; load "$S" || { [ ! -f "$S/state" ]; exit; }   # that it is damaged status says
+        [ "$day" != "$today" ] || exit 0
         for k in tree past log pushes main repo branch way; do rm -f "${T:?}/$k".*; done   # what was read a while ago
         if [ "$task" != $TASK ]; then schedule quiet && task=$TASK; save; fi
         go_on_all; save
@@ -2959,7 +3253,10 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
     adding=1; S=$ROOT/$skill; mkdir -p "$S" || die "cannot write to $S"
     trap let_go EXIT
     i=0; until mkdir -p "$S" && lock "$S" && { [ ! -f "$S/leaving" ] || { (let_go); false; }; }; do   # what a disable that was killed has left
-        i=$((i + 1)); [ $i -lt 15 ] || die "$skill is being updated right now. Try again in a few minutes."; sleep 1
+        [ $? != 2 ] || die "cannot write to $(short "$S"). Nothing was changed."
+        i=$((i + 1)); [ $i -lt 15 ] || die "$skill is being updated right now$([ -z "$nobody_knows" ] && echo ". Try again in a few minutes." ||
+            echo ", on another computer or in a container; or a start there was broken off. Try again later: after an hour it does not count any more.")"
+        sleep 1
     done
     new_host=$host new_repo=$repo new_path=$path new_id=$id was_enabled= was_days=$WAIT days_before= woken=; rm -f "$T/state.was"
     enabled_from_here; same=$?; [ $same != 2 ] || no_answer
@@ -3008,7 +3305,7 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
     # All that the network is needed for comes before anything is written down: so far a Ctrl+C changes nothing.
     busy "$skill: downloading the latest version"
     sed -n -e 's/^yes [^ ]* //p' -e 's/^[a-z]* ~[^ ]* //p' "$T/dir" > "$T/not_sure"   # what is left there of another skill is to be named
-    first_look || { [ -z "$placing" ] && grep -qv '^[a-z]* ? ' "$T/dir"; } || no_answer
+    first_look || { [ -z "$placing" ] && grep -qv '^[a-z]* ?' "$T/dir"; } || no_answer
     late= unfit=$refused
     if due && [ -s "$T/now" ]; then ready "$T/now" "$waiting_at" all "$there"; late=$? unfit=$refused
     elif [ -n "$version" ]; then unfit=$refused refused=; ready "$T/file" "$version_at" new "$path"; late=$?; fi
@@ -3038,7 +3335,7 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
     finished=; ! was_done "$skill" || finished=1   # that was broken off before
     cp "$T/dir" "$T/to_do"; all_told "$skill"
     { [ "$late" != 2 ] && settle && [ -z "$unasked" ]; } || { error=$(why_not); save; }
-    [ -n "$error" ] || { day=$(date +%Y-%m-%d); save; }
+    ! all_well || { day=$(date +%Y-%m-%d); save; }
     release
     sort -u "$T/not_sure" | while IFS= read -r d; do ! grep -qxF "ok - $d" "$T/dir" || superfluous "$d"; done
     ok_ones | while IFS= read -r d; do [ -e "$d/.git" ] || unlike "$d" >> "$T/odd"; done
@@ -3047,8 +3344,9 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
 }
 none_there() {   # why there is no skill at the address in hand
     if [ -n "$gone" ]; then echo "there is no such skill at $(label)${path:+, folder $(shown "$path")}: $gone"
-    else echo "the folder $(shown "${path:-of the repository}") at $(label) has no SKILL.md, so it is no skill"; fi
+    else echo "the $(folder_at "$path") at $(label) has no SKILL.md, so it is no skill"; fi
 }
+folder_at() { if [ -n "$1" ]; then echo "folder $(shown "$1")"; else echo "root of the repository"; fi; }
 unlike() {   # unlike FOLDER: names the files there that are not as in the version. No host is asked, and whether one was edited or damaged nobody can tell
     : > "$T/names_bad"; is_a_copy "$1" || return 0
     cut -c 49- "$T/file" | hashed "$1" > "$T/is"
@@ -3063,13 +3361,14 @@ unlike() {   # unlike FOLDER: names the files there that are not as in the versi
     [ ! -s "$T/names_of_it" ] ||
         note "In $(short "$1") these files are not as the author has them, edited or damaged: $(ten_of "$T/names_of_it"). They stay until the author changes them; to have the author's now: $(how install "$(path=$there; address)" "$(echo "$1" | programs_with | first_line)")"
 }
-# ten_of FILE: the first ten names in it
+# ten_of FILE [ours]: the first ten names in it. ours: those of programs, which are not somebody else's words
 ten_of() {
     k=$(($(wc -l < "$1")))
     echo "$(
-        head -n 10 "$1" | while IFS= read -r f; do echo "$(shown "$f")"; done | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }'
+        head -n 10 "$1" | if [ -n "$2" ]; then listed_in -; else shown_all; fi
     )$([ $k -le 10 ] || echo " and $((k - 10)) more")"
 }
+shown_all() { while IFS= read -r f; do shown "$f"; done | listed_in -; }   # the names that come in
 # superfluous FOLDER: names what is in it and not in the version, whole folders by their own name: a file of an older version cannot be told
 # from one that the person or the skill has saved, a login for example
 superfluous() {
@@ -3112,8 +3411,8 @@ goes_over() {
         h=$(hashes "$mine_at/SKILL.md" | paste -sd'|' -)
         grep -qhE "^[^ ]* ($h) SKILL\.md$" "$T/file" "$T/had" || alike "$S/SKILL.md" "$mine_at/SKILL.md" || continue
         if ! grep -qxF "$mine_at" "$T/known"; then lets_go "$mine_at"; continue; fi
-        [ "$with" != '?' ] || with=-
-        echo "all ~${with#"~"} $mine_at" >> "$T/over"
+        ! unlooked || with=${with#?}
+        with=${with#"~"}; echo "all ~${with:--} $mine_at" >> "$T/over"
     done < "$T/dir"
 }
 programs_with() {   # the names of the programs whose copies of the skill lie, or lay, in the folders that come in
@@ -3126,10 +3425,13 @@ programs_with() {   # the names of the programs whose copies of the skill lie, o
     done | awk '!was[$0]++'
 }
 outcome() {   # what a person wants to know about a skill, in a line
-    if [ -n "$gone" ]; then echo "$gone; your copies stay as they are"
+    if [ -d "$S" ] && [ ! -w "$S" ]; then echo "nothing is updated: this program cannot write to $(short "$S")"
+    elif [ -n "$gone" ]; then echo "$gone; your copies stay as they are"
     elif [ -n "$(asleep "$skill")" ]; then echo "nothing is updated until it is enabled again$([ -n "$asking" ] || echo ": $(how enable "$skill")")"
-    elif [ "$error" != "${error#!}" ]; then echo "not finished: ${error#!}"
-    elif [ -n "$error" ]; then echo "not finished, it will be tried again by itself: ${error# }"
+    elif grep -q '^self ' "$T/wrong"; then   # first what nobody else will put right
+        echo "not finished: $(reasons self)$(! grep -q '^again ' "$T/wrong" || echo ". Will be tried again by itself: $(reasons again)")"
+    elif ! all_well; then echo "not finished, it will be tried again by itself: ${error:-$(reasons again)}"
+    elif [ -n "$missing" ] && [ ! -s "$T/other" ] && [ -n "$(copy_of "$skill")" ]; then echo "it was in no folder for a while and is there again; the next daily check looks at it"
     elif [ -n "$missing" ] || none_left; then
         echo "$([ -s "$T/other" ] && echo "none of its copies can be updated" || echo "it is in no folder") now; after a month its updates are disabled by themselves"
     elif [ -n "$waiting" ] && { [ -n "$refused" ] || [ "$seen" != 0 ]; }; then what_waits
@@ -3138,7 +3440,7 @@ outcome() {   # what a person wants to know about a skill, in a line
 }
 # Is a copy in the state still one? Somebody may have taken the skill away since the last check: the next one forgets it. Without a SKILL.md it is none,
 # unless an update was broken off there
-is_a_copy() { [ -f "$1/SKILL.md" ] || [ -d "$1/.$NAME" ]; }
+is_a_copy() { [ -f "$1/SKILL.md" ] || planned "$1"; }
 none_left() { [ -s "$T/dir" ] && ! unfinished && ! ok_ones | while IFS= read -r d; do ! is_a_copy "$d" || echo 1; done | any_line 1; }
 what_waits() {   # how it stands with the version that waits, be it of a skill or of the program itself
     if [ -n "$refused" ]; then echo "the latest version cannot be installed: $refused; waiting for the next one"
@@ -3323,7 +3625,7 @@ find_given() {
     [ "$best" = 3 ] || by_name || { not_told; return; }   # the folder may have another name than the skill
     [ -s "$T/both" ] || return 1
     ! several "$T/both" || {
-        kind=folder wrong="$(label) has $skill in several folders: $(whole < "$T/both" | paste -sd, - | sed 's/,/, /g'). Paste the address of one of them"
+        kind=folder wrong="$(label) has $skill in several folders: $(shown_all < "$T/both"). Paste the address of one of them"
         return 1
     }
     IFS= read -r path < "$T/both"
@@ -3346,7 +3648,7 @@ enable_one() {   # enable_one ADDRESS|NAME
                 )
                 not_installed "$1" "<address of its page>"
             fi
-            if [ -f "$ROOT/$skill/state" ]; then load "$ROOT/$skill"
+            if is_enabled "$skill"; then load "$ROOT/$skill"
             else find_sources; case $? in
                 1) left=$(why_left 1); [ -z "$left" ] || die "$left Nothing was changed."; die "$(unknown)
 Nothing was changed." ;;
@@ -3356,7 +3658,7 @@ Nothing was changed."
                     die "$(why_not).$after" ;;
             esac; fi ;;
     esac
-    (enable_it; report; [ -z "$error" ] || [ -n "$(ok_ones)" ]) || { done_before; new_name; exit 1; }   # as with install
+    (enable_it; report; all_well || [ -n "$(ok_ones)" ]) || { done_before; new_name; exit 1; }   # as with install
     done_before; say "To see how it goes: $(how status)"; new_name
 }
 source_in_full() { echo "$(label)${path:+, folder $(shown "$path")}"; }
@@ -3388,7 +3690,7 @@ what_happened() {
     ! ended mended || s="$s The author's files were put back where they were missing or changed: $these."
     [ -z "$days_before" ] || [ "$days_before" = "$days" ] || s="$s New versions wait $days $(day_or_days) now, until now it was $days_before."
     k=$(label); case $until_now in "$k,"*) k=$(source_in_full) ;; esac   # another folder of the same repository
-    k="$k$(alike_names "$there" "$new_path" || echo ", now in ${there:+folder }$(shown "${there:-the root of the repository}")")"
+    k="$k$(alike_names "$there" "$new_path" || echo ", now in $([ -n "$there" ] || echo "the ")$(folder_at "$there")")"
     if [ -n "$until_now" ]; then s=" It is updated from $k now, and no more from $until_now.$s"
     elif [ -z "$was_enabled" ]; then s=" Automatic updates are enabled now, from $k.$s"
     elif [ -n "$woken" ]; then s=" Automatic updates are enabled again, from $k: their task had been disabled in the system's scheduler, or was gone.$s"
@@ -3396,7 +3698,7 @@ what_happened() {
         s=" Nothing was changed: automatic updates had been enabled before, from $k." did_nothing=1
     else s="$s Automatic updates had been enabled before, from $k."; fi
     [ -n "$did_nothing" ] || : > "$T/something"
-    [ -n "$did_nothing$error$gone$refused$1" ] || s=" Done.$s"
+    [ -n "$did_nothing$gone$refused$1" ] || ! all_well || s=" Done.$s"
     if [ -z "$brought" ] || [ "$(outcome)" != "up to date" ] || [ -f "$T/not_as" ]; then s="$s$(standing_too)"; fi
     echo "${s# }"
 }
@@ -3410,7 +3712,7 @@ tell_it() {
     [ -n "$asking" ] || left_alone "$1"
 }
 went_there() {   # 1: it was to go into other programs and is in none of them, nor will it be as soon as its version has waited
-    [ ! -s "$T/named_for" ] || placed || { [ -n "$waiting" ] && [ -z "$refused$error" ] && unfinished; }
+    [ ! -s "$T/named_for" ] || placed || { [ -n "$waiting" ] && [ -z "$refused" ] && all_well && unfinished; }
 }
 report() {   # what enable says
     tell_it ""
@@ -3510,7 +3812,7 @@ name_new() {   # the skill at the address, by one way for enable and install: se
         1) ! enabled_there || return 0   # the address of before it was moved
             skill=${path##*/} there=$path; named "$skill" && moved
             case $? in 0) ;; 2) die "$(why_not). Nothing was changed." ;; *) die "there is no folder $(shown "$path") at $(label). Nothing was changed." ;; esac
-            say "There is no folder $(shown "$path") at $(label) now. The skill $skill is in ${there:+folder }$(shown "${there:-the root of the repository}")."
+            say "There is no folder $(shown "$path") at $(label) now. The skill $skill is in $([ -n "$there" ] || echo "the ")$(folder_at "$there")."
             path=$there there= skill= ;; esac
     if ! is_skill "$T/now"; then   # the page of a whole collection, perhaps of one skill
         ! enabled_there || return 0
@@ -3521,7 +3823,7 @@ name_new() {   # the skill at the address, by one way for enable and install: se
             [ "$(wc -l < "$T/both")" -ne 1 ] || cp "$T/both" "$T/names"
         fi
         ! several "$T/names" ||
-            die "there is not one skill there, but $(wc -l < "$T/names" | tr -d ' '): $(head -n 20 "$T/names" | whole | paste -sd, - | sed 's/,/, /g'). Give the address of the skill's own folder. Nothing was changed."
+            die "there is not one skill there, but $(wc -l < "$T/names" | tr -d ' '): $(head -n 20 "$T/names" | shown_all). Give the address of the skill's own folder. Nothing was changed."
         read -r path < "$T/names"; path=${within:+$within/}$path
         list HEAD "$path" "$T/now" || die "$(why_not). Nothing was changed."
     fi
@@ -3584,7 +3886,7 @@ moved_to_it() {   # the skill that was enabled from another folder and has been 
         enabled_from_here; case $? in 0) return 0 ;; 2) return 2 ;; esac
     done 6< "$T/its_ones"; skill=
 }
-noted() { sed -n "s/^$2 //p" "$ROOT/$1/state" 2>/dev/null; }   # noted SKILL KEY: from its state, without loading it over the skill in hand
+noted() { is_enabled "$1" && sed -n "s/^$2 //p" "$ROOT/$1/state" 2>/dev/null; }   # noted SKILL KEY: from its state, without loading it over the skill in hand
 # the folders of the programs of $T/meant into $T/into, "name<TAB>folder" into $T/named_for, what is to be told of them into $T/notes,
 # and into $T/copies "own|none|all<TAB>name<TAB>folder", where they have the skill beside the shared folder that they read.
 # everywhere: all programs are meant
@@ -4120,7 +4422,7 @@ find_sources() {   # find_sources [asked]
 went_silent() { [ -n "$silent_at" ] || silent_at=$host:$limit silent_why=$cannot; }   # of find_sources: the first that did not answer
 source_key() { k="$host $repo $path"; echo "${k% }"; }
 lies_in() {   # the programs in which the copies lie that are from the source in hand
-    K=$(source_key) awk -F'\t' '$1 == ENVIRON["K"] { print $2 }' "$T/lie_in" | programs_with > "$T/names"; ten_of "$T/names"
+    K=$(source_key) awk -F'\t' '$1 == ENVIRON["K"] { print $2 }' "$T/lie_in" | programs_with > "$T/names"; ten_of "$T/names" ours
 }
 # What is written down, if the copy is from there. It is believed only if the repository that has the name now had the skill when that was
 # written down (held_then), for a name can go over to somebody else; else other_one names it, and the way is that of a skill of which nothing is
@@ -4306,7 +4608,7 @@ proved_anyway() { [ ! -s "$T/proved" ] || capital "$(unknown partly)"; }
 enable_for_all() {
     (
         enable_it; tell_it "    "
-        [ -z "$error" ] || [ -n "$(ok_ones)" ]
+        all_well || [ -n "$(ok_ones)" ]
     ) || failed=1
 }
 # one_of_many SKILL: what is written down of it if it is enabled, else its source. 1 and 2: as find_sources, 3: left out, which has been said,
@@ -4359,7 +4661,9 @@ status() {
     enabled_ones > "$T/names_of_all"
     [ -s "$T/names_of_all" ] || say "Automatic updates are not enabled for any skill yet. To begin: $(how)"; where_they_lie
     while read -r skill; do
-        load "$ROOT/$skill" || { ! is_enabled "$skill" || say "$skill: its state cannot be read. Enable its updates again: $(how enable $skill)"; continue; }
+        load "$ROOT/$skill" || {
+            [ ! -f "$ROOT/$skill/state" ] || say "$skill: what this program has written down about it is damaged, so nothing is updated. To enable its updates again: $(how enable $skill)"
+            continue; }
         say "$(row_of "$skill")" "    updated from $(label)${there:+, folder $(shown "$there")}"
         say "    $(row_tells || echo "$(outcome); ")the wait is $days $(day_or_days); last checked ${checked:-${day:-never}}"
         long_ago "    "
@@ -4368,7 +4672,9 @@ status() {
         to_come "    "; left_alone "    "
         ok_ones | while IFS= read -r d; do [ -e "$d/.git" ] || unlike "$d" | while IFS= read -r line; do say "    $line"; done; done
         folders_of "$T/dir" | while IFS= read -r d; do
-            [ -L "$d" ] || still_away "$d" | while IFS='	' read -r _ names_then at_now; do say "    $(moved_away "$d" "$names_then" "$at_now")"; done
+            [ -L "$d" ] || still_away "$d" > "$T/still"; [ ! -L "$d" ] && [ -s "$T/still" ] || continue
+            tail -n 1 "$T/still" | while IFS='	' read -r _ names_then at_now; do moved_away "$d" "$names_then" "$at_now"; done > "$T/part"
+            say "    $(cat "$T/part")$(! several "$T/still" || echo " What was moved before that: $(short "$d/$NOTE").")"
         done
     done < "$T/names_of_all"
     say "" "$NAME $VERSION$(own_news)"
@@ -4380,7 +4686,7 @@ long_ago() {
     [ -n "$seen_on" ] && { [ -z "$sleeps" ] || [ -n "$gone" ]; } || return 0
     [ "$(echo "$seen_on" | tr -d -)" -lt "$(date_of $(($(date +%s) - 7 * 86400)) +%Y%m%d)" ] || return 0
     k=" Perhaps this computer has been off since, or the scheduler does not start its task."
-    case $error in ''|!*) [ -z "$sleeps" ] || k= ;; *) k= ;; esac   # the reason stands there already: no answer, or the task
+    [ -z "$error$sleeps" ] && ! grep -q '^again ' "$T/wrong" || k=   # the reason stands there already: no answer, or the task
     # enable checks at once and makes the task anew, but refuses where there is no copy that could be the skill
     ! N=$skill awk -F'\t' '$1 == ENVIRON["N"] && $2 != "." && $3 != "other" { found = 1 } END { exit !found }' "$T/lie" ||
         k="$k To check now: $(how enable "$skill")"
@@ -4400,21 +4706,25 @@ disable_it() {
     # A run that is going on stops when it sees this. Another command may be doing the same.
     [ -n "$2" ] || [ ! -f "$S/state" ] || mv -f "$S/state" "$S/leaving" 2>/dev/null || [ ! -f "$S/state" ] ||
         die "automatic updates of $1 stay enabled: cannot write to $S."
-    i=0 quiet=; until { lock "$S" && quiet=1; } || [ ! -d "$S" ] || [ $i -ge 15 ]; do sleep 1; i=$((i + 1)); done
+    i=0 quiet=; until { lock "$S" && quiet=1; } || [ ! -d "$S" ] || [ $i -ge 15 ] || [ "$2$nobody_knows" = begun1 ]; do sleep 1; i=$((i + 1)); done
     [ -z "$quiet" ] || [ ! -f "$S/leaving" ] || [ ! -f "$S/state" ] || mv -f "$S/state" "$S/leaving"   # it was killed between the two steps of save
+    [ -z "$quiet" ] || restore "$S"
     load "$S" leaving; was_known=$?
     [ -z "$quiet" ] || { go_on_all; tell_later; ! was_done "$1" || finished=1; all_told "$1"
         while IFS= read -r line; do say "$1: $line"; done < "$T/stuck"   # else somebody may be putting files there
+        while IFS= read -r d; do
+            if [ -f "$d/SKILL.md" ]; then say "$1: an update was broken off in $(short "$d"), so some of its files may be of another version, or not there. To have all of one version, enable its updates once more, or install it anew."
+            else say "$1: what was being done in $(short "$d") was broken off, and its SKILL.md is not there, so no program sees the skill. To have it there, look whether anything of yours is in that folder, delete it, and install the skill anew."; fi
+        done < "$T/mixed"
         folders_of "$T/dir" | while IFS= read -r d; do [ ! -e "$d/.git" ] || [ -z "$(begun_at "$d")" ] ||
             say "$1: some of the files in $(short "$d") may be of the new version already. To have all of one version, enable the updates once more when nothing is in the way any longer, or see what git status says there."
             done; }
-    [ -z "$quiet" ] || folders_of "$T/dir" | while IFS= read -r d; do
-        [ -e "$d/.git" ] || { rm -rf "${d:?}/.${NAME:?}" 2>/dev/null; rmdir "$d" 2>/dev/null; }
-    done
+    [ -z "$quiet" ] || { drop_plans; folders_of "$T/dir" | while IFS= read -r d; do [ -e "$d/.git" ] || { clear_stages "$d"; rmdir "$d" 2>/dev/null; }; done; }
     grep -v -e '^in ' -e '^out ' "$T/dir" > "$T/part"
     nowhere="It is in none of its folders any more."
     [ ! -s "$T/dir" ] || grep -qv '^add ' "$T/part" || nowhere="It had not been installed yet."; [ $was_known = 0 ] || nowhere=
     folders_of "$T/part" > "$T/names_there"; while IFS= read -r d; do [ ! -f "$d/SKILL.md" ] || nowhere=; done < "$T/names_there"
+    [ -z "$quiet" ] || [ ! -s "$T/mixed" ] || [ -z "$nowhere" ] || nowhere="What is there of it is not whole."
     # Not if another start has finished this meanwhile: somebody may have enabled it anew by now.
     [ -f "$S/state" ] || { [ -z "$quiet" ] && [ ! -f "$S/leaving" ]; } || unschedule "$1"
     # Where another start is still at work that one does the rest.
@@ -4423,10 +4733,16 @@ disable_it() {
 }
 bring_on() (   # bring_on SKILL: before an address is given what was broken off comes to its end. In a process of its own; no host is asked
     S=$ROOT/$1; sed -n 's/^dir //p' "$S/state" 2>/dev/null | any_line -v '^ok ' || exit 0
-    i=0; until lock "$S"; do [ -d "$S" ] && [ $i -lt 15 ] || exit 0; sleep 1; i=$((i + 1)); done
+    i=0; until lock "$S"; do [ $? != 2 ] && [ -d "$S" ] && [ $i -lt 15 ] || exit 0; sleep 1; i=$((i + 1)); done
     skill=$1; load "$S" && { hold; go_on_all; tell_later; (save); release; }
     let_go; load /nowhere
 )
+# states that are not whole, before anybody reads one. If a start is at work on the skill, it has done it itself
+restore_all() {
+    for f in "$ROOT"/*/state; do
+        ! { [ -f "$f" ] && ! whole_state "$f"; } || (S=${f%/state} skill=${S##*/}; ! lock "$S" || { restore "$S"; let_go; })
+    done
+}
 # what a disable_it that was killed has left
 finish_leaving() {
     for f in "$ROOT"/*/leaving; do [ ! -f "$f" ] || { calm; (
@@ -4459,7 +4775,8 @@ uninstall() {
     while IFS= read -r file; do
         say "The lines between \"$BEGIN\" and \"$END\" in $(short "$file") were left: they have been changed, or the file cannot be written to. They do no harm; delete them by hand if you like."
     done < "$T/left"
-    rm -rf "${ROOT:?}"
+    rm -rf "${ROOT:?}" 2>/dev/null
+    [ ! -e "$ROOT" ] || die "not all of this program could be deleted: $(short "$ROOT") is still there, for nothing may be written in it${went_too:+. Gone are:${went_too#,}}. The skills stay where they are."
     say "The program is gone${went_too:+, and with it:${went_too#,}}. The skills stay where they are."
 }
 
@@ -4738,7 +5055,7 @@ ask_days() {   # ask_days [LINES to be said before]: sets want_days. 1: back
     want_days=$chosen
 }
 good_days() { case $1 in [0-9]|[12][0-9]|30) ;; *) return 1 ;; esac; }
-is_enabled() { [ -f "$ROOT/$1/state" ]; }
+is_enabled() { whole_state "$ROOT/$1/state"; }
 disable_many() {   # disable_many FILE: the skills named in it, those that are enabled
     : > "$T/gone"; : > "$T/never"; : > "$T/first"; note_break
     while [ -z "$broken" ] && read -r skill <&4; do
@@ -5010,7 +5327,7 @@ bring_itself() {   # the program goes into its folder, if there is none there or
         from=$T/program; web "$from" "raw.githubusercontent.com/$OWNER/$NAME/main/$NAME.sh" && sound "$from" ||
             die "the program could not be downloaded once more. Nothing was installed."
     fi
-    [ -e "$SELF" ] || mkdir -p "$ITSELF/fresh"
+    [ -e "$SELF" ] || { mkdir -p "$ITSELF/fresh" && chmod go= "$ROOT"; }
     mark
     settle_in "$from" || die "cannot write to $ROOT. Nothing was installed."
     rm -f "${ITSELF:?}/state"   # what waited for the former one may be this very one, or older: the next check begins anew
@@ -5021,7 +5338,7 @@ for word in "$@"; do case $word in --help|-h) usage; exit 0 ;; esac; done
 parse "$@"
 [ -n "$HOME" ] && [ -d "$HOME" ] || die "there is no home folder."
 [ "$command" != run ] || ! grep -qx "day $(date +%Y-%m-%d)" "$ROOT/$target/state" 2>/dev/null || exit 0
-T=$(mktemp -d) || die "there is no place for temporary files."
+T=${TMPDIR:-/tmp}; T=$(mktemp -d "${T%/}/$NAME.XXXXXX" 2>/dev/null || mktemp -d) || die "there is no place for temporary files."
 TOP=$T   # for what holds for the whole start, where a part of it has a $T of its own
 trap leave EXIT; trap 'exit 1' HUP INT TERM
 : > "$T/into"; : > "$T/did"
@@ -5042,7 +5359,7 @@ if [ ! "$0" -ef "$SELF" ]; then
     [ -z "$starts" ] || bring_itself
     calm; rm -rf "${T:?}"; exec sh "$SELF" "$@"
 fi
-[ "$command" = run ] || { finish_leaving; note_proxy; }
+[ "$command" = run ] || { restore_all; finish_leaving; note_proxy; }
 case $command in
     '') talk; wipe ;;   # the last list goes, and the results are the last thing on the screen
     enable) if [ -z "$to_all" ]; then enable_one "$target"; else enable_all; result=$?; new_name; exit $result; fi ;;

@@ -29,10 +29,12 @@ the start, `$X` the skill in hand.
 - `~/.skill-refresher/.program/`: the program's own state; `folders`, those moved by a variable; `proxy`, one that a shell has named; `profile`, where our lines for the shell
   are. The folder `fresh` is there until the first skill is enabled, with a mark for each start that is going on; if none is enabled, the
   last of them leaves nothing.
-- `~/.skill-refresher/<skill>/`: `state`, called `leaving` while the skill's updates are being disabled; `SKILL.md`, the last one installed;
-  `lock`; on macOS `<skill> updates`, a link to the program under the name that System Settings show.
-- In a folder of skills, only while something is done there: `<skill>/.skill-refresher/`, the files to be put in place, and
-  `.skill-refresher.<skill>/`, beside a folder that gives way as a whole.
+- `~/.skill-refresher/<skill>/`: `state`, called `leaving` while the skill's updates are being disabled; `state.before`, an older one in case the power goes;
+  `SKILL.md`, the last one installed; `lock`; `plan.NUMBER`, what is being done in one folder; on macOS `<skill> updates`, a link to the
+  program under the name that System Settings show. On macOS and Linux nobody else may look into `~/.skill-refresher`.
+- In a folder of skills, only while something is done there: `<skill>/.skill-refresher/NUMBER/`, the files to be put in place, and
+  `.skill-refresher.<skill>/`, beside a folder that gives way as a whole. Nothing is done there only because something lies there: what is to be done
+  stands in our own folder. Another computer may have the folder of skills too.
 - In the computer's folder for temporary files: `skill-refresher-<skill>-<date>-XXXXXX/`, what had to give way. The system clears it; until
   then `WHERE_ARE_MY_OLD_FILES.txt` in the skill's folder says where it is.
 - One task of the scheduler for each skill.
@@ -67,10 +69,19 @@ The scheduler starts `run <skill>` at login and at noon.
 - **State** (`load`, `save`): lines "key value"; the comment above them says what each key means. A folder has one record, `dir WORD WITH
   FOLDER`: WORD says what is still to be done with it, WITH which version it has, or, where something gives way, the hash of what lay there
   when a person agreed to that. Whoever changes one record uses `put_down`. `save` writes nothing once the skill's updates have been
-  disabled, even if they were enabled anew: this is how `disable` stops a run that is going on. The formats of earlier versions are read and
-  turned into the present one.
-- **Lock** (`lock`, `let_go`): one for each skill and one for the program. Whoever writes a state holds it, reading needs none. Nothing is locked
-  while a run waits between attempts. Work on a skill ends with `let_go`, which also does what a `disable` has left to it (`docs/folders.md`).
+  disabled, even if they were enabled anew: this is how `disable` stops a run that is going on. Why a folder has not got the version is in `wrong`, a
+  record for each (`went_wrong`, `reasons`); `error` is only that a host gave no answer. The first line is the form: when it changes, `load` reads the former ones
+  too and turns them into the present one.
+- **A state that is not whole** (`whole_state`, `restore`): a power cut may leave one empty or cut short. `whole_state` alone says whether it is, and
+  before anybody reads it `restore` takes from `state.before` what a person has decided (source, folders, days) and what the author had before. Which version is
+  there and which is the latest it forgets, and the next check asks anew, for an older state knows only an older version (it is the base only
+  where nobody can tell a folder's version, because the person has edited `SKILL.md`). `save` makes `state.before`
+  from what a start has found, and at once anew when a command has changed what was decided (`decided`). If there is none either, the skill counts as not enabled
+  everywhere, `status` says so, and `enable` begins anew.
+- **Lock** (`lock`, `let_go`): one for each skill and one for the program. Whoever writes a state holds it, reading needs none. It names the
+  computer and, on Linux, whose numbers of processes it means, for the home folder may be on several computers or in a sandbox: such a lock holds
+  for an hour. Nothing is locked while a run waits between attempts. Work on a skill ends with `let_go`, which also does what a `disable` has left
+  to it (`docs/folders.md`).
 - **What somebody has open** (the twin only: `Invoke-Patiently`, `Move-Over`, `Read-Lines`): a reader or a scanner keeps Windows from deleting,
   moving or replacing a file or a folder, mostly for a moment; whoever does that waits by `Invoke-Patiently`. A file that another start may be
   reading, a state above all, is replaced by `Move-Over`, so that it is there at every moment, and read by `Read-Lines`, which hinders nobody.
@@ -105,8 +116,9 @@ The scheduler starts `run <skill>` at login and at noon.
 
 - **What is done to a skill's folder**: `place` puts files there, `exchange` replaces a whole folder, `pull` updates a clone. Only a file
   that is exactly as the author once had it there, an empty one and our own are deleted or written over; whatever else has to go is moved
-  away (`move_away`): first the note, then the move, then ours. What was broken off is finished (`go_on_all`), never taken back. Whether a
-  copy is this very skill: `ours`, `edited`. Read `docs/folders.md` before any change.
+  away (`move_away`): first the note, then the move, then ours. What was broken off is finished (`go_on_all`); only a clone's broken-off update is
+  taken back by git and made anew. Whether a name may be used in a skill's folder is said by `odd_names` alone; git is called by `clone_git` alone, which
+  starts nothing that the clone names. Whether a copy is this very skill: `ours`, `edited`. Read `docs/folders.md` before any change.
 - **Enabling and installing** (`enable_it`): one way for all commands and the dialogue. `enable` makes no new places and replaces nothing;
   `install` puts the skill where it was told to, and what has the name there gives way. Whether a skill is enabled from this very source is
   asked by `enabled_from_here` alone. Read `docs/commands.md` before any change.
@@ -117,7 +129,7 @@ The scheduler starts `run <skill>` at login and at noon.
   other command ever does, not in a terminal either: agents run commands in a real one and would hang.
 - **What is told** (`say`, `note`): a text for a person goes by `say`, in a question by `notice`, `remark` and `question`; nothing else
   writes to the screen, but for the one sentence at the top of the `.ps1`, for a restricted PowerShell (`docs/program.md`). A paragraph is one line in the code; never break a text by hand. A command to be copied comes from `how`, a path
-  goes through `short` or `whole`.
+  goes through `short` or `whole`, a name that a repository has given to a file, a folder or a branch through `shown`.
 - **The end of a command** (`what_happened`, `tell_it`): one place makes the sentences about what has changed, what has not and why, for
   every command and for the dialogue. Whatever a command does besides gets its sentence there.
 - **How a skill is named** (`rows_of`) and how it stands (`outcome`, `standing`): the same words everywhere.
@@ -136,6 +148,7 @@ The scheduler starts `run <skill>` at login and at noon.
   answer, mostly `$null`: `-not` takes it for a no too, so ask `$null -eq`.
 - The sh of macOS is bash 3.2: in `$( )` a pattern of `case` needs its opening bracket, or its end passes for that of `$( )`
   (`tests/names.py`). `docs/testing.md` says how to try the script with that shell.
+- `echo` in the sh script is ours, by `printf`: that of some shells reads `\n` and `\033` in a name.
 - Behind a `|` in the sh script stands nothing that may leave before it has read all: `any_line` in place of `grep -q`, `first_line` in place of `head`. Else, where
   SIGPIPE is ignored, the shell complains on the screen (`tests/names.py`).
 - Work on another skill begins with `take_up`: it also forgets what a person has agreed to for the one before.

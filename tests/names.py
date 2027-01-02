@@ -5,7 +5,8 @@ has left there. Of a one-letter name that is always so, for a result goes from o
 so where the function has set it itself before the call, unless the other one is there to set it: those places stand in NAMES. rewritten does the same
 for the files of $T, by which the functions hand lists to each other, and FILES has the meant places. A new place is a fault of that kind until somebody
 has looked: then the name gets another one, or the place a line in the list. A rough reading of the text, enough for the manner this script is written
-in; it does not see a name that is set anew only sometimes, nor that the parts of a pipe are processes of their own.
+in; it does not see a name that is set anew only sometimes, nor that the parts of a pipe are processes of their own, nor a file whose name is a value:
+load writes the lists of a state, dir and had among them, as "$T/$k".
 
 In PowerShell whatever a function calls sees the function's own variables before those of the script, whatever the case of the letters. hidden finds
 every function that has a parameter or sets a variable with the name of a constant, or of what the start of the script sets for the functions. It
@@ -31,6 +32,7 @@ WIDTH = 160
 NAMES = """
 by_log pass_over tries
 candidates web limit
+carry_out can why
 choose by_log fork_won untold
 deleted find_now cut_short
 enable_all as_it_was skill
@@ -49,7 +51,6 @@ find_given moved there
 find_sources from_record elsewhere gone_from other_one
 find_sources from_search doubt gone_from
 find_sources went_silent silent_at silent_why
-finish can why
 go_on clear_beside at
 go_on move_away at why
 go_on write_note at
@@ -98,11 +99,10 @@ by_log young_branch pool remade
 change_source goes_over over
 enable_it first_look dir not_sure
 enable_it learn dir
-enable_it none_from_there dir
 enable_it settle dir
 find_given moved ranked
-go_on_all finish did
-go_on_all mend did
+go_on_all finish did mixed
+go_on_all mend did mixed
 goes_over lets_go over
 gone_before join_gone joint
 had_it other_format sha256

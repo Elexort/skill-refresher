@@ -38,6 +38,7 @@ class Repo:
         subprocess.run(['git', 'init', '-q', '--bare', '-b', 'main', str(self.dir)], check=True)
         git(self.dir, 'config', 'uploadpack.allowAnySHA1InWant', 'true')
         git(self.dir, 'config', 'core.protectNTFS', 'false')
+        git(self.dir, 'config', 'core.protectHFS', 'false')   # on a Mac git would leave such a name out, without a word
 
     def push(self, files, ago=0, new=False, dated=None, to=None):
         """A commit on the main branch with these changes (None takes a file away), pushed so many days ago by the host's clock.
