@@ -4492,8 +4492,9 @@ noted_when() {
         [ -n "$first_noted" ] && if may_ask; then
             clone_git "$copy" rev-parse -q --verify "$at_first:SKILL.md" >/dev/null &&
                 clone_git "$copy" merge-base --is-ancestor "$at_first" refs/remotes/origin/HEAD
-        else   # was it cloned from the main branch?
-            [ "$(sed -n '1s/^[0-9a-f]* \([0-9a-f]*\) .*/\1/p' "$(its_git_file logs/refs/remotes/origin/HEAD)" 2>/dev/null)" = "$at_first" ]
+        else   # was it cloned from the main branch, and is what lies there of that day?
+            [ "$(wc -l < "$(its_git_file logs/HEAD)")" -eq 1 ] &&
+                [ "$(sed -n '1s/^[0-9a-f]* \([0-9a-f]*\) .*/\1/p' "$(its_git_file logs/refs/remotes/origin/HEAD)" 2>/dev/null)" = "$at_first" ]
         fi && last_noted=$first_noted
     else
         last_noted=$(installer_says updatedAt | awk "$SECS"'{ print secs($0) }')
@@ -4521,7 +4522,7 @@ held_by_log() {   # for held_then, with its one row in $T/pool. It stood then wh
     [ "$hint" = "$path" ] || [ -z "$hint$(installer_says skillPath)" ] || echo "0 0 0 $born 0 0 $host $repo $hint" >> "$T/pool"
     awk -v m=$m '{ print NR, m, "then" }' "$T/pool" > "$T/questions"
     [ "$host" != gitlab.com ] || { pushed $((now - m * 60)) || return 2; [ -n "$logged" ] || return 0; }
-    [ ! -e "$copy/.git" ] || { its_text "$at_first" > "$T/want.a"; cp "$T/want.a" "$T/want.b"; }
+    [ ! -e "$copy/.git" ] || { its_text "$at_first" > "$T/want.a"; tr -d '\r' < "$T/want.a" > "$T/want.b"; }
     had_then || { [ -n "$untold" ] && return 0; return 2; }
     grep -q ' [12]$' "$T/told" || return 1
     [ ! -e "$copy/.git" ] || ! grep -q ' 2$' "$T/told" || had_this=1

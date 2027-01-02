@@ -5966,6 +5966,12 @@ def what_is_written_down_must_have_been_so():
         if left: h.put(AGENTS, {'SKILL.md': left})
         says = 'its own git settings name a program' if name else other('GitHub: maker/demo') if age in (20, 300) else 'its SKILL.md has no text of its own' if '\0' in left else UNLIKE
         picks(h, name, f'a clone of which nothing may be asked: {what}', says)
+    h, r, git = cloned({'README.md': 'x'}); r.push(V1, ago=30)
+    git('pull', '-q', f'{world.web}github.com/maker/demo.git'); git('config', 'lfs.extension.x.clean', 'cat')
+    picks(h, 'maker/demo', 'such a clone is older than the skill, and was pulled since: nobody can tell of what day that is', 'its own git settings name a program')
+    h, r, git = cloned(); git('config', 'lfs.extension.x.clean', 'cat'); r.push({'SKILL.md': md('demo', 'quite', 'another')}, new=True, ago=10)
+    h.path(AGENTS, 'demo/SKILL.md').write_bytes(V1['SKILL.md'].replace('\n', '\r\n').encode())
+    picks(h, 'maker/demo', 'such a clone with the line ends of Windows, and the history was written anew since', 'its own git settings name a program')
     h, r, git = cloned(); git('config', 'remote.origin.url', 'https://x.dev/a\x1b[31m b. All is well')
     h.do('enable', 'demo')
     check('an address from the settings of a clone stays one that somebody else has written', 'it was installed from "https://x.dev/a?[31m b. All is well", which is not on GitHub' in h.out and '\x1b' not in h.out and not h.state(), h.out)

@@ -4671,14 +4671,14 @@ function Get-NotedWhen($Copy) {
         $first = $last = [long]($G.ItsFiles | ForEach-Object { Get-TimeOf (Join-File $Copy $_) } | Where-Object { $_ } | Measure-Object -Minimum).Minimum
     } elseif (Test-Path -LiteralPath "$Copy\.git") {
         # its journal begins with the cloning. If the remote is another one by now, nobody can tell since when
-        $line = try { @([IO.File]::ReadAllLines((Get-ItsGitFile $Copy 'logs/HEAD')))[0] } catch { }
+        $journal = @(try { [IO.File]::ReadAllLines((Get-ItsGitFile $Copy 'logs/HEAD')) } catch { }); $line = $journal[0]
         if ("$line" -match '^[0-9a-f]* ([0-9a-f]*) .*> ([0-9]+) [-+][0-9]+.clone: from (.*)$') {
             $at = $Matches[1]; $when = [long]$Matches[2]; $from = $Matches[3]; $was = Get-SourceRow
             try { Read-Address (Get-AsPage $from); if ("$($X.host) $($X.repo)" -eq "$($was.host) $($was.repo)") { $first = $when } } catch { }
             Use-Source $was
-            if ($first -and -not (Test-MayAsk $Copy)) {   # was it cloned from the main branch?
+            if ($first -and -not (Test-MayAsk $Copy)) {   # was it cloned from the main branch, and is what lies there of that day?
                 $line = try { @([IO.File]::ReadAllLines((Get-ItsGitFile $Copy 'logs/refs/remotes/origin/HEAD')))[0] } catch { }
-                if ("$line" -match '^[0-9a-f]* ([0-9a-f]*) ' -and $Matches[1] -eq $at) {
+                if ("$line" -match '^[0-9a-f]* ([0-9a-f]*) ' -and $Matches[1] -eq $at -and $journal.Count -eq 1) {
                     $last = $first; $text = @(try { Get-Hashes "$Copy\SKILL.md" } catch { })
                 }
             } elseif ($first -and -not (Invoke-Git $Copy "rev-parse -q --verify ${at}:SKILL.md").Code -and
