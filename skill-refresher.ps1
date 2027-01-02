@@ -187,7 +187,7 @@ $G = @{ Limit = $null; Code = 0; Cannot = ''; Lock = $null; Exit = 0; Asking = $
     Odd = @(); Moved = @(); Away = $null; FromThere = $false; Placing = $false; HasCome = $false; Latest = $null
     Drawn = @(); Notices = @(); BlankFirst = $false; FromMenu = $false
     Untold = ''; Repos = @{}; BranchBorn = @{}; Trees = @{}; TreeAt = @{}; Past = @{}; Before = @{}
-    Big = @{}; Main = @{}; Pushes = @{}; Now = 0L; Silent = $null
+    Big = @{}; Main = @{}; Sha256 = @{}; Pushes = @{}; Now = 0L; Silent = $null
     Lists = (New-Object Collections.Hashtable ([StringComparer]::Ordinal)); ListsOf = @{}; Fetched = $false }
 $X = @{}                                      # the skill in hand: see "State"
 
@@ -594,9 +594,12 @@ function Test-NoRepository($Repository) {   # is it so? After too many questions
     $r = Send-Many "$Repository.git/info/refs?service=git-upload-pack" -Seconds 60 -Git
     $r.Code -in 401, 404, 451 -or ($r.Code -eq 403 -and $Latin.GetString($r.Bytes) -match 'disabled')   # any other 403 is a refusal
 }
-function Test-OtherFormat($Repository) {   # does it keep its files under SHA-256? git says so itself
+$OtherFormat = 'is a SHA-256 repository, and those are not supported'
+function Test-OtherFormat($Repository) {   # does it keep its files under SHA-256? git says so itself. Those that do are noted in $G.Sha256
+    if ($G.Sha256[$Repository]) { return $true }
     $r = Send-Many "$Repository.git/info/refs?service=git-upload-pack" -Seconds 60 -Git
-    $r.Code -eq 200 -and $Latin.GetString($r.Bytes).Contains('object-format=sha256')
+    if ($r.Code -ne 200 -or -not $Latin.GetString($r.Bytes).Contains('object-format=sha256')) { return $false }
+    $G.Sha256[$Repository] = 1; $true
 }
 function Get-Refs {   # sets Commit, the latest one, Branch, the main one, and HostNow; not limited
     $r = Send-Many "$($X.host)/$($X.repo).git/git-upload-pack" -Seconds 120 -Body (
@@ -604,7 +607,7 @@ function Get-Refs {   # sets Commit, the latest one, Branch, the main one, and H
     if ($r.Code -in 401, 404 -and -not (Test-NoRepository "$($X.host)/$($X.repo)")) { $r.Code = 429 }
     $G.Code = $r.Code; $G.Limit = Get-Limit $r
     # such a repository answers with nothing
-    $G.Cannot = if ($r.Code -eq 1 -and (Test-OtherFormat "$($X.host)/$($X.repo)")) { "$(Get-Label) is a SHA-256 repository, and those are not supported" }
+    $G.Cannot = if ($r.Code -eq 1 -and (Test-OtherFormat "$($X.host)/$($X.repo)")) { "$(Get-Label) $OtherFormat" }
     if ($r.Headers['Date']) { $X.HostNow = [DateTimeOffset]::Parse($r.Headers['Date'], [Globalization.CultureInfo]::InvariantCulture).ToUnixTimeSeconds() }
     if ($r.Code -ne 200 -or $Latin.GetString($r.Bytes) -cnotmatch '(?m)^....([0-9a-f]{40}) HEAD(?: symref-target:refs/heads/(\S+))?' -or
         -not $r.Headers['Date']) { return $false }
@@ -1060,7 +1063,7 @@ function Search-Source($File) {   # $false: GitHub's limit of requests stopped i
     $true
 }
 # No answer is not a no. Whoever has the file, by the quick question, leaves the search only as proved, similar, lost, unseen
-# (too many files to look through) or muted.
+# (nobody can look into it: too many files, or they are kept under SHA-256) or muted.
 function Set-Silent($On, $Limit = $G.Limit) {   # a search: whoever it knows is not known here, so nobody can be chosen
     if (-not $G.Silent) { $G.Silent = @{ host = $On; Limit = $Limit } }
 }
@@ -1190,7 +1193,7 @@ function Get-Holders($Found) {   # which of them have a file that is wanted? $nu
         for ($i = 0; $i -lt $a.Count; $i++) {
             $one = @($Found)[$i]; $c = $a[$i].Code; $of = "$($one.host)/$($one.repo)"
             if ($c -eq 200) { if ($Latin.GetString($a[$i].Bytes, 0, [Math]::Min(64, $a[$i].Bytes.Length)) -cmatch 'PACK') { $yes[$of] = 1 } }
-            # One that keeps its files under SHA-256 answers with nothing: it cannot be asked for a hash of ours. Left out, as one that is not there.
+            # One that keeps its files under SHA-256 answers with nothing: it cannot be asked for a hash of ours. See below.
             elseif ($c -eq 1 -and (Test-OtherFormat $of)) { }
             elseif ($c -lt 400 -or $c -ge 500) { $still += $one }
             elseif ($c -eq 429 -or -not (Test-NoRepository $of)) {
@@ -1204,6 +1207,8 @@ function Get-Holders($Found) {   # which of them have a file that is wanted? $nu
         foreach ($c in $still) { Add-Muted $c $null }
     }
     $G.Limit = $null   # whoever refused and is not there, or is left out, is no reason for anything
+    # Whether one under SHA-256 has the file nobody can tell: it may be the author's.
+    $G.Unseen += @($Found | Where-Object { $G.Sha256["$($_.host)/$($_.repo)"] })
     , @($Found | Where-Object { $yes["$($_.host)/$($_.repo)"] })
 }
 # Reads the first part of the history of all of them at once, where the skill is in a usual folder: so nothing of it is counted, and
@@ -4220,7 +4225,11 @@ function Get-SpeaksFor($C) {   # what speaks for it, one of those that were foun
         if ($C.Born) { "since $(Get-Text $C.Born 'yyyy-MMM')"; if ($now -and $C.Born -ge $now - $Month) { 'new' } }
         if ($C.Fork) { 'a fork' }; if ($C.Link) { 'your copy links to it' }) -join ', '
 }
-function Get-NotSeen { foreach ($c in $G.Unseen) { "It may also be from $(Get-Page $c), which has too many files to look through." } }
+function Get-NotSeen {   # those of $G.Unseen, with the reason
+    foreach ($c in $G.Unseen) {
+        "It may also be from $(Get-Page $c), which $(if ($G.Sha256["$($c.host)/$($c.repo)"]) { $OtherFormat } else { 'has too many files to look through' })."
+    }
+}
 function Get-Page($C) {   # the address of the skill's page
     $tree = switch ($C.host) { 'gitlab.com' { '/-/tree/HEAD/' } 'codeberg.org' { '/src/branch/HEAD/' } default { '/tree/HEAD/' } }
     "https://$($C.host)/$($C.repo)$(if ($C.path) { $tree + (ConvertTo-Address $C.path) })"

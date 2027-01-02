@@ -105,6 +105,7 @@ go_on_all finish did
 go_on_all mend did
 goes_over lets_go over
 gone_before join_gone joint
+had_it other_format sha256
 look_again find_sources own_copies
 moved by_name both
 moved equals both

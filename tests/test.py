@@ -6208,9 +6208,23 @@ def a_repository_with_sha_256():
     r.sha256 = True
     h.daily()
     check('so does the daily start, of one that has become such', h.state()['error'] == said, h.state())
-    h = world_of(); author(); copies(1, 60)
-    world.names['github.com', 'thief0/skills'].sha256 = True
-    picks(h, 'maker/skills', 'one that is found by name holds nobody up')
+    # Whether one that the search finds has the skill nobody can tell, so it may be the author's.
+    told = lambda name: f'It may also be from https://github.com/{name}, which is a SHA-256 repository, and those are not supported.'
+    for name, age, who in ('pile/skills', 60, None), ('pile/skills', 20, 'maker/skills'), ('maker/skills', 100, None):
+        h = world_of(); author(); author(age=age if name == 'pile/skills' else 60, name='pile/skills')
+        world.names['github.com', name].sha256 = True
+        other = 'maker/skills' if name == 'pile/skills' else 'pile/skills'
+        picks(h, who, f'{name} is such a one and {age} days old: {"a person chooses" if not who else "it could not be chosen anyway"}',
+              *() if who else (f'enable https://github.com/{other}/tree/HEAD/skills/demo', told(name)))
+        if not who:
+            out = h.talk('1', ESC)
+            check('the dialogue says it too', told(name) in out and f'GitHub: {other}' in out and not h.state(), out)
+    h = world_of(); author().sha256 = True
+    picks(h, None, 'the only one that is found', 'not found where it is from. If you know it: ', told('maker/skills'))
+    linked = {**V1, 'SKILL.md': V1['SKILL.md'] + 'See https://github.com/young/skills.\n'}
+    h = world_of(linked); world.repo('maker/skills', under('skills/demo', linked), age=100); world.catalogue.append(('demo', 'maker/skills', 3))
+    world.repo('young/skills', under('skills/demo', linked), age=20).sha256 = True
+    picks(h, None, 'a young one, but the skill links to it', told('young/skills'))
 
 
 def asks_to_wait(site):   # the answer if one of many questions was refused, and it was said until when

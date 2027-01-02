@@ -571,9 +571,12 @@ no_repository() {   # no_repository HOST/REPOSITORY: is it so? After too many qu
         401|404|451) ;; 403) grep -qi disabled "$T/no" ;; *) return 1 ;;   # any other 403 is a refusal
     esac
 }
-other_format() {   # other_format HOST/REPOSITORY: does it keep its files under SHA-256? git says so itself
-    fetch --max-time 60 -H 'Git-Protocol: version=2' -o "$T/format" "$WEB$1.git/info/refs?service=git-upload-pack" 2>/dev/null &&
-        grep -aq 'object-format=sha256' "$T/format"
+OTHER_FORMAT="is a SHA-256 repository, and those are not supported"
+other_format() {   # other_format HOST/REPOSITORY: does it keep its files under SHA-256? git says so itself. Those that do are noted in $T/sha256
+    grep -qxF "$1" "$T/sha256" 2>/dev/null || {
+        fetch --max-time 60 -H 'Git-Protocol: version=2' -o "$T/format" "$WEB$1.git/info/refs?service=git-upload-pack" 2>/dev/null &&
+            grep -aq 'object-format=sha256' "$T/format" && echo "$1" >> "$T/sha256"
+    }
 }
 refs() {   # sets commit, the latest one, branch, the main one, and host_now; not limited. 1: there is no such repository, 2: no answer
     # The question stands in curl's command and not in a file: for guards of a computer "--data-binary @FILE" is a file that is being sent away. It
@@ -586,7 +589,7 @@ refs() {   # sets commit, the latest one, branch, the main one, and host_now; no
         200) ;;
         401|404) ! no_repository "$host/$repo" || return 1; code=429 limit=0; return 2 ;;
         # such a repository answers with nothing
-        001) ! other_format "$host/$repo" || cannot="$(label) is a SHA-256 repository, and those are not supported"; return 2 ;;
+        001) ! other_format "$host/$repo" || cannot="$(label) $OTHER_FORMAT"; return 2 ;;
         *) return 2 ;;
     esac
     commit=$(sed -n 's/^....\([0-9a-f]\{40\}\) HEAD.*/\1/p' "$T/refs" | tr -d '\0')
@@ -957,7 +960,7 @@ usual_folders() { for d in $USUAL; do [ "$d" = . ] && echo || echo "$d"; done | 
 
 # Asks everyone at once who may have the skill, keeps those that ever had this very file, and proves them by their
 # history. Leaves rows in $T/proved, $T/similar (had it, not proved), $T/lost (had it, but have no such skill now) and $T/unseen
-# (too many files to look through).
+# (nobody can look into it: too many files, or they are kept under SHA-256).
 # silent: a search gave no answer. $T/muted: a candidate gave none. 2: no answer, GitHub's limit of requests stopped it.
 search() {   # search FILE
     silent=; for f in proved similar lost unseen muted; do : > "$T/$f"; done
@@ -1084,7 +1087,7 @@ first_five() {
 born() { awk -F'\t' "$SECS"'{ print $1 + 0, secs($2), ($3 == "true") + 0, $4 }'; }
 had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 2: no answer, GitHub refuses
     # The no is certain, the yes is not: GitHub keeps a repository's files together with those of its forks.
-    : > "$T/yes"
+    : > "$T/yes"; : >> "$T/sha256"
     printf '%s\n' "$wanted" | tr '|' '\n' > "$T/hashes"
     while read -r h <&6; do
         asks_git=$(printf '0012command=fetch\n00010010no-progress\n0032want %s\n0009done\n0000' "$h")   # not in a file, as in refs
@@ -1099,14 +1102,16 @@ had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 2: n
             # Left out, as GitLab's search is; but not one that SKILL.md links to, or that is known to have the file.
             ! grep -qixF "$host $u" "$T/by.link" "$T/by.hand" || hush "$(grep -F " $host $u" "$T/found" | R=$u awk '$8 == ENVIRON["R"]')"; limit=
         done < "$T/refused"
-        # One that keeps its files under SHA-256 answers with nothing: it cannot be asked for a hash of ours. Left out, as one that is not there.
-        grep '^001' "$T/codes" | while read -r _ _ u; do ! other_format "${u%.git/*}" || echo "${u%.git/git-upload-pack}"; done > "$T/sha256"
+        # One that keeps its files under SHA-256 answers with nothing: it cannot be asked for a hash of ours. See below.
+        grep '^001' "$T/codes" | while read -r _ _ u; do other_format "${u%.git/*}"; done
         awk 'FILENAME == ARGV[1] { not_ours[$0]; next }
             FILENAME == ARGV[2] { if ($1 !~ /^[24]/) { sub(/\.git\/git-upload-pack$/, "", $3); if (!($3 in not_ours)) no[$3] = 1 } next }
             ($7 "/" $8) in no' "$T/sha256" "$T/codes" "$T/found" > "$T/still"
         while read -r row; do limit=; hush "$row"; done < "$T/still"
     done 6< "$T/hashes"
     limit=   # whoever refused and is not there, or is left out, is no reason for anything
+    # Whether one under SHA-256 has the file nobody can tell: it may be the author's.
+    awk 'FILENAME == ARGV[1] { its[$0]; next } ($7 "/" $8) in its' "$T/sha256" "$T/found" >> "$T/unseen"
     sort -u "$T/yes" | sort -k2,2nr -k8 > "$T/maybe"
 }
 # Reads the first part of the history of all of $T/maybe at once, where the skill is in a usual folder: so nothing of it is
@@ -4000,7 +4005,12 @@ speaks_for() {   # what speaks for the source in hand, one of those that were fo
     [ "${link:-0}" = 0 ] || l="$l, your copy links to it"
     echo "${l#, }"
 }
-not_seen() { while read -r row <&3; do take "$row"; note "It may also be from $(address), which has too many files to look through."; done 3< "$T/unseen"; }
+not_seen() {   # those of $T/unseen, with the reason
+    while read -r row <&3; do
+        take "$row"; if grep -qxF "$host/$repo" "$T/sha256" 2>/dev/null; then k=$OTHER_FORMAT; else k="has too many files to look through"; fi
+        note "It may also be from $(address), which $k."
+    done 3< "$T/unseen"
+}
 address() {   # of the skill's page
     case $host in gitlab.com) p=/-/tree/HEAD ;; codeberg.org) p=/src/branch/HEAD ;; *) p=/tree/HEAD ;; esac
     echo "https://$host/$repo${path:+$p/$(encode "$path")}"

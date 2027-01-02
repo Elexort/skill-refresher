@@ -105,8 +105,11 @@ place that gives up sets `doubt`, a whole sentence, for the dialogue and for the
   of them has is the person's own. Only then the lists of the others are asked for, of five at most. The honest case it refuses: somebody who has put one
   file of a fork into the author's copy.
 - **No answer is not a no.** The author's bad minute would be a copy's chance. So whoever has the file, by the quick question, leaves the
-  search only as `proved`, `similar`, `lost`, `unseen` (too many files) or silent (`hush` for one candidate, `mute` for a whole search,
+  search only as `proved`, `similar`, `lost`, `unseen` (nobody can look into it) or silent (`hush` for one candidate, `mute` for a whole search,
   after which nobody can be chosen); what the log does not tell is `untold`. Dropping a candidate in any other way lets a copy win.
+- **Nobody can look into it** (`unseen`): a repository with too many files, or one that keeps its files under SHA-256, which cannot be asked for a hash of
+  ours, so not even whether it has the file is known. If it is 30 days old or SKILL.md links to it, it may be the author's: nobody is chosen, and the
+  answer names it with the reason. The honest case it refuses: a repository under SHA-256 that only has a like name.
 - **A silent one counts only if it could change the outcome** (`in_the_way`). It is passed over if its repository is younger than 30 days, for then it
   could not be chosen even if it answered, or if it was made after the winner had both this version and the folder. Any other keeps
   everybody from being chosen, and so does one whose birthday is not known, that SKILL.md links to, or that is a fork, because its
