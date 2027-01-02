@@ -38,6 +38,7 @@ Decided on 1 January:
 
 ## Owed
 
+- **Tell the developer when the computer may be restarted** (their word of 2 January, about 12:20: «перед тем как отдать мне тексты README и затем проверки фоновая работа будет доделана, я перезагружу машину. Не тороплю»). So README's texts in Russian are handed over only when all pieces are merged, the whole suites have run, no agent is at work and nothing of ours runs in the background, here and in WSL. Say then in the first line that it may be restarted; before that see that everything needed afterwards is committed or in `local/`, not in the scratch folder.
 - **The computer** is free since 2 January, 08:50 (our agents know it): three processes each on Windows, two in WSL; while the developer plays or works, fewer in WSL, which cannot be put below normal priority. The session `read-page` writes before its next whole suites, later that day.
 - When no test is running any more: take the leftovers of broken-off tests out of the registry, the keys `HKCU\Software\sr-test-*`, each by its exact name.
 - Rename this checkout's folder to `skill-refresher` when no session works in it; correct the paths in `CLAUDE.local.md` and `local/test-in-wsl.sh`.
