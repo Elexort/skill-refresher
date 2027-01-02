@@ -40,7 +40,7 @@ world.route = answer
 CONFIG = 'config.json'
 FIRST = '{\n  "port": 1,\n  "name": "x",\n  "key": "",\n  "mode": "fast"\n}\n'
 PAGE = {'plain': 'https://github.com/maker/skills/tree/main/skills/demo', 'clone': 'https://github.com/maker/demo'}
-PROBE = '[ -z "$SR_LINES" ] || { exec 9>>"$SR_LINES"; BASH_XTRACEFD=9; PS4=\'+$LINENO \'; set -x; }'
+PROBE = '[ -z "$SR_LINES" ] || { exec 19>>"$SR_LINES"; BASH_XTRACEFD=19; PS4=\'+$LINENO \'; set -x; }'   # the script itself takes 3 to 9
 
 
 BY_LOG = True   # the wait is counted by the site's own log: a version that has lain there for days before the program first saw it waits only for the rest. None: it may come by that count or by the one from the first look
