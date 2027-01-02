@@ -3,7 +3,7 @@
 Answers from real git repositories, in the form in which the hosts were seen to answer (docs/research.md). The
 scripts reach it because the tests replace their one constant "https://" by the address of this server.
 """
-import base64, copy, datetime, http.server, json, os, re, shutil, socket, socketserver, stat, subprocess, threading, time, urllib.parse
+import base64, copy, datetime, gzip, http.server, json, os, re, shutil, socket, socketserver, stat, subprocess, threading, time, urllib.parse
 
 DAY = 86400
 BEHIND = 'http://hosts.invalid/'   # an address that nobody finds but World.proxy
@@ -29,6 +29,7 @@ class Repo:
     def __init__(self, world, host, name, number, age, stars, parent=None):
         self.world, self.host, self.name, self.id, self.stars, self.parent = world, host, name, number, stars, parent
         self.mute = False   # GitHub does not say when its branch was made
+        self.sha256 = False   # it keeps its files under SHA-256: git's questions get 200 and nothing
         self.main, self.since = 'main', 0   # the main branch, and since which entry of the log it has been that
         self.others, self.sides = [], {}   # the pushes to branches that are not the main one now: (when, commit, branch); and what each has: (files, commit)
         self.shown = None   # so many files GitHub names of a whole repository that has too many
@@ -191,6 +192,7 @@ class World:
         """Forgets all repositories; the clock goes on."""
         self.names, self.ids, self.catalogue, self.asked = {}, {}, [], []
         self.left, self.down, self.tired, self.compact, self.slow, self.hook, self.instead = 60, set(), set(), False, 0, None, None
+        self.packed = []   # what was sent compressed
 
     def keep(self, where):
         """The repositories as they are, copied into this folder, and the clock: what take_back gives again."""
@@ -246,7 +248,6 @@ class World:
                 body += h.rfile.read(size)
                 h.rfile.readline()
         if h.headers.get('Content-Encoding') == 'gzip':
-            import gzip
             body = gzip.decompress(body)
         path, _, query = h.path.lstrip('/').partition('?')
         q = {k: v[0] for k, v in urllib.parse.parse_qs(query).items()}
@@ -278,6 +279,11 @@ class World:
         except Exception as e:   # a fault of the stand-in must be seen
             code, data = 500, repr(e).encode()
             self.faults.append(f'hosts.py: {self.asked[-1]} {e!r}')
+            print('hosts.py:', self.asked[-1], repr(e))   # whatever reads no faults
+        # Compressed for whoever asks for it. Of a file whose headers alone are asked for, GitHub then tells the compressed size and a weak ETag.
+        if code == 200 and data and 'gzip' in (h.headers.get('Accept-Encoding') or '') and 'Content-Encoding' not in more:
+            data, more = gzip.compress(data), {**more, 'Content-Encoding': 'gzip', **({'ETag': 'W/' + more['ETag']} if 'ETag' in more else {})}
+            self.packed.append(self.asked[-1])
         try:
             h.send_response(code)
             for k, v in more.items():
@@ -306,6 +312,11 @@ class World:
             repo = self.names.get((host, m[1].lower()))
             if not repo or host in self.tired and h.command == 'POST':   # after too many questions, seen on GitHub
                 return 401, b'Repository not found.', {'WWW-Authenticate': 'Basic realm="x"'}
+            if repo.sha256:
+                if m[2] == 'git-upload-pack':
+                    return 200, b'', {'Content-Type': 'application/x-git-upload-pack-result'}
+                advert = b'001e# service=git-upload-pack\n0000000eversion 2\n0013ls-refs=unborn\n0012server-option\n0019object-format=sha256\n0000'
+                return 200, advert, {'Content-Type': 'application/x-git-upload-pack-advertisement'}
             v2 = {**os.environ, 'GIT_PROTOCOL': h.headers.get('Git-Protocol') or ''}
             refs = m[2] == 'info/refs'
             out = subprocess.run(['git', 'upload-pack', '--stateless-rpc', *(['--advertise-refs'] if refs else []), str(repo.dir)],
@@ -330,7 +341,9 @@ class World:
                 return None
             if repo.name.lower() != m[1].lower():
                 return 301, b'', {'Location': f'{self.web}github.com/{repo.name}/{path[len(m[1]) + 1:]}'}
-            return 200, ('<updated>2000-01-01T00:00:00Z</updated>\n' + ''.join(f'<entry><id>tag:github.com,2008:Grit::Commit/{c}</id>\n<updated>{t.replace("+00:00", "Z")}</updated></entry>\n' for c, t in commits[:20])).encode()
+            entries = ''.join(f'<entry><id>tag:github.com,2008:Grit::Commit/{c}</id>\n<updated>{t.replace("+00:00", "Z")}</updated></entry>\n' for c, t in commits[:20])
+            feed = f'<?xml version="1.0" encoding="UTF-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom">\n<updated>2000-01-01T00:00:00Z</updated>\n{entries}</feed>\n'
+            return 200, feed.encode(), {'Content-Type': 'application/atom+xml; charset=utf-8'}
         if host == 'gitlab.com':
             m = re.fullmatch(r'(.+)/-/raw/([^/]+)/(.+)', path)
             return self.raw(host, m[1], un(m[2]), un(m[3])) if m else self.gitlab(path, q, un)
@@ -342,8 +355,8 @@ class World:
         repo = self.names.get((host, name.lower()))
         data = repo and repo.file(ref, file)
         if data is None:
-            return None
-        return 200, data, {'ETag': f'"{git(repo.dir, "hash-object", "--stdin", data=data).decode().strip()}"'}
+            return (404, b'<!DOCTYPE html><title>Not Found</title>', {'Content-Type': 'text/html; charset=utf-8'}) if host == 'gitlab.com' else None
+        return 200, data, {'ETag': f'"{git(repo.dir, "hash-object", "--stdin", data=data).decode().strip()}"', 'Content-Type': 'text/plain; charset=utf-8'}
 
     def github(self, path, q, un):
         if path == 'search/repositories':
@@ -432,11 +445,17 @@ class World:
                                                   parent=repo.parent and dict(id=repo.parent.id, owner=dict(id=3, full_name='Y'), full_name=repo.parent.name, fork=False, stars_count=1,
                                                                               created_at=iso(repo.parent.created))))
         if rest.startswith('git/trees/'):
+            if '/' in rest[10:]:   # a folder below the first level is found only with its slashes escaped
+                return 404, b'404 page not found\n', {'Content-Type': 'text/plain; charset=utf-8'}
             ref, _, folder = un(rest[10:]).partition(':')
             rows = repo.tree(ref, folder)
-            return rows and self.json('codeberg.org', dict(sha=ref, tree=[dict(path=p, mode=m, type=t, size=1, sha=s, url='u') for m, t, s, p in rows], truncated=False))
+            if rows is None:
+                return 400, json.dumps({'message': f'sha not found [{un(rest[10:])}]'}).encode(), {'Content-Type': 'application/json;charset=utf-8'}
+            return self.json('codeberg.org', dict(sha=ref, tree=[dict(path=p, mode=m, type=t, size=1, sha=s, url='u') for m, t, s, p in rows], truncated=False))
         if rest == 'commits':
             commits = repo.changes(q['sha'], q.get('path', ''))
+            if commits == [] and q.get('path'):
+                return 404, b'{"message":"FileCommitsCount","errors":[]}', {'Content-Type': 'application/json;charset=utf-8'}
             n, k = int(q['limit']), int(q.get('page', 1)) - 1
             return commits is not None and self.json('codeberg.org', [
                 dict(url='u', sha=c, html_url='h', commit=dict(url='u', author=dict(name='x', date='2001-01-01T00:00:00Z'), committer=dict(name='x', date=t), tree=dict(sha='0' * 40, url='u')),

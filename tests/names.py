@@ -45,14 +45,16 @@ enable_many sort_unclear stopped_by
 enable_many take_up skill
 exchange go_on by
 find_given moved there
-find_sources from_record elsewhere gone_from limit
-find_sources from_search gone_from limit
-find_sources judge limit
+find_sources from_record elsewhere gone_from
+find_sources from_search gone_from
+find_sources went_silent silent_at silent_why
 finish can why
 go_on clear_beside at
 go_on move_away at why
 go_on write_note at
 go_on_all go_on came
+had_it hush limit
+had_it many limit
 in_place make_known lines_in
 learn find_now commit entry
 learn lain commit
@@ -63,6 +65,7 @@ name_new enabled_there skill
 name_new moved there
 name_new moved_to_it skill
 name_new under_another_name path
+moment list fetched
 pull go_to again why
 renew current commit
 renew lain commit
@@ -245,22 +248,23 @@ def overwritten(text):
 
 def rewritten(text):
     """The same for the files of $T. A function writes one by > or >>, as the goal of mv, cp or curl, or by naming it to another where that one writes
-    to what it is told."""
+    to what it is told, under the name $1 or under one that it has given to it."""
     whole, outer, *_ = read(text)
     bodies = {m[1]: m.span(2) for m in re.finditer(FUNCTION, outer)}
     calls = {f: sorted((m.start(1), m[1]) for one in (CALL, INNER) for m in re.compile(one).finditer(whole, *span) if m[1] in bodies and m[1] != f)
              for f, span in bodies.items()}
     loops = {f: around(outer, span) for f, span in bodies.items()}
     name = r'\$T/(\w+)(?![\w.$/])'   # a name that has more to it, by a value, is one file for each: not looked at
-    goal = rf'(?<![<0-9&])>\s*"?TO|\b(?:mv|cp)(?: -\w+)* [^\n;&|]*? "?TO"? *(?=$|[;&|\n)}}>])|-o "?TO'
+    goal = rf'(?<![<0-9&])>\s*"?TO|\b(?:mv|cp)(?: -\w+)* [^\n;&|]*? "?TO"? *(?=$|[;&|\n)}}>])|-[oD] "?TO'
     told = {}   # for each function the arguments that it writes to: {which: is what was there lost?}
     for f, span in bodies.items():
         told[f] = {}
-        goals = [m for m in re.compile(goal.replace('TO', r'\$(\d)'), re.M).finditer(whole, *span)]
-        for m in goals:
-            n = next(n for n in m.groups() if n)
-            first = re.compile(rf'\${n}\b').search(whole, *span)   # lost, if that is where it is written over
-            told[f][int(n)] = m.start() <= first.start() < m.end() and not whole[:m.start()].endswith('>') or told[f].get(int(n), False)
+        of = {m[1]: m[2] for m in re.compile(r'(?<![\w$])([a-z]\w*)=\$(\d)(?!\w)').finditer(whole, *span)}   # under what name it has an argument
+        for m in re.compile(goal.replace('TO', r'\$(\d|(?:%s)\b)' % '|'.join(of or ['(?!)'])), re.M).finditer(whole, *span):
+            to = next(n for n in m.groups() if n)
+            n = int(of.get(to, to))
+            first = re.compile(rf'\${to}\b').search(whole, *span)   # lost, if that is where it is written over
+            told[f][n] = m.start() <= first.start() < m.end() and not whole[:m.start()].endswith('>') or told[f].get(n, False)
     writes, anew = {}, set()   # anew: where a file is named to be written from its beginning
     for f, span in bodies.items():
         writes[f] = []

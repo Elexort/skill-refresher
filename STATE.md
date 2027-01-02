@@ -11,7 +11,7 @@ GitHub's run 53103209068 on all systems, README's commands with Windows Defender
 
 - **`critics`**: closed, all findings that could be tried here have been seen on both systems (`work/critics/report.md`; the whole of it, with what could be used against somebody, only in `local/critics/`): 12 of weight 1 and 58 of weight 2. Each can be brought about again by `local/critics/tools/check.py local/critics/checks/wave1.py|wave23.py NAME`,
   on the worktree `skr-critics` (`critics`, 0.8.1 before `--for-all`), which stays until the mending is done.
-- **The mending** (since 2 January, 01:08): which finding goes where stands in `work/critics/mending/plan.md`, how it is done in `common.md` beside it, what is decided about the findings with S in `local/critics/mending-security.md`. At work, each in a worktree `~/source/repos/skr-<name>` on a branch `mend-<name>`: `memory`, `drift`, `source` (Opus), `hosts` and, since 02:31, `tests` (Sonnet).
+- **The mending** (since 2 January, 01:08): which finding goes where stands in `work/critics/mending/plan.md`, how it is done in `common.md` beside it, what is decided about the findings with S in `local/critics/mending-security.md`. At work, each in a worktree `~/source/repos/skr-<name>` on a branch `mend-<name>`: `memory`, `drift`, `source` (Opus) and, since 02:31, `tests` (Sonnet). `hosts` is merged into `next` since 05:16; its worktree and branch are gone.
   Each has its own reviewer and a whole run on GitHub's machines, then the lead merges; of `tests` the first two commits (A-4, A-15) at once, for the others to use. `computer` after the developer's word on the scheduler; then `answers`, `documents`.
 - **What macOS shows when skills are enabled**: found out (`work/critics/macos-messages/report.md`): a message for each, 20 for 20 skills, and they do not go away by themselves.
 - The week's allowance of the developer's subscription stood at 58% on 2 January, 01:07, and at 59% at 02:31 with five agents at work; it begins anew on 7 January, 09:00: look at it (`get_usage`) before starting more, and do what weighs most first.
@@ -39,7 +39,7 @@ Decided before, on 1 January: 0.9 is not begun before they say so; what is mende
 
 ## Owed
 
-- **Four questions stand before the developer** since 2 January, 03:15 («Делаем все четыре так, как советую?»); what I advise:
+- **Four questions stand before the developer** since 2 January, 03:12 («Делаем все четыре так, как советую?»); what I advise:
   1. One daily start for all skills in place of one for each (they had wanted one for each, so that one skill can be switched off in the system's scheduler, by its name; there was no interactive mode then). If yes: the piece `computer` begins, with its brief.
   2. A skill that the person has pinned to a version in another installer (`gh skill install --pin`, `npx skills add …#v1.0`): `enable --all` and "Choose all" leave it out and say why; named or chosen by itself it is enabled, and the answer says that it was pinned. If yes: a message to the mender of `source` (N-6).
   3. A folder of skills that is as a whole a link into the person's own git repository (dotfiles): its skills are updated like any others; left alone only if that repository is the skill's own source. Today they are left alone with an untrue reason (N-5).
