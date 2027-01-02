@@ -1408,9 +1408,9 @@ def to_another_disk():
             if then == ['stuck']:
                 (by / 'old').rename(by / 'gone')
                 give_back = no_deleting(h, by / 'gone')
-                h.daily()
-                check('killed then, and the half of it cannot be deleted: ours comes, and the same check says what is left', h.has(AGENTS, {**ours, 'login.txt': None}) and (by / 'gone').is_dir()
-                      and f'.{NAME}.demo cannot be deleted' in h.do('status') and h.note(AGENTS).count('is now in') == 1, (h.out, h.note(AGENTS)))
+                h.do('enable', 'demo')
+                check('killed then, and the half of it cannot be deleted: ours comes, that is said, and what is left too', h.has(AGENTS, {**ours, 'login.txt': None}) and (by / 'gone').is_dir()
+                      and 'What had been broken off is finished' in h.out and f'.{NAME}.demo cannot be deleted' in h.out and f'.{NAME}.demo cannot be deleted' in h.do('status') and h.note(AGENTS).count('is now in') == 1, (h.out, h.note(AGENTS)))
                 give_back(by / 'gone')
                 h.daily()
                 check('and deletes it when it can', [x.name for x in d.parent.iterdir()] == ['demo'] and 'cannot be deleted' not in h.do('status'), (h.out, list(d.parent.iterdir())))
@@ -5562,6 +5562,8 @@ def what_was_broken_off_is_told():
     h.do('disable', 'thing')
     h.do('enable', 'https://github.com/other/things/tree/main/skills/thing')
     check('nothing there had been changed yet, nor is it now: nothing is said', h.code == 1 and 'thing is in no folder of a known program' in h.out and 'broken off' not in h.out and h.has(CLAUDE, FOREIGN), h.out)
+    h.do('enable', 'demo')
+    check('the exchange is made by the next command: what gave way is named, and nothing else is said to be finished', h.code == 0 and h.has(CLAUDE, LATER) and 'Now in ' in h.out and f'{FINISHED}:' not in h.out, h.out)
     h = home()
     (h.root / 'demo/state').rename(h.root / 'demo/leaving')
     h.do('status')
@@ -9346,6 +9348,26 @@ def only_what_we_have_written_ourselves():
             h.do('install', PAGE, 'universal')
         check(f'and it is made whole, {how}', h.has(AGENTS, {**now, 'gone.txt': None, f'.{NAME}': None}) and 'up to date' in h.do('status') and not h.moved(), (h.out, h.moved(), h.state()))
 
+    # Somebody had edited it, so it was moved away first. Then the start was killed, and at the next one another edited file cannot go.
+    for how in 'run', 'enable', 'disable':
+        h = on()
+        h.do('enable', PAGE)
+        broken_off(h, AGENTS, before, now, [])
+        h.path(AGENTS, 'demo/SKILL.md').unlink()
+        mine = h.put(AGENTS, {'a.txt': 'mine'}) / 'a.txt'
+        h.away.mkdir(exist_ok=True)
+        h.away.chmod(0o555)
+        with open(mine) if WINDOWS else contextlib.nullcontext():   # open in another program
+            h.daily() if how == 'run' else h.do(how, 'demo')
+            said = h.out if how == 'disable' else h.do('status')
+        h.away.chmod(0o755)
+        if how == 'disable':
+            check('no SKILL.md, and the rest is hindered: disable says so', 'its SKILL.md is not there, so no program sees the skill' in said and said.endswith('are disabled. What is there of it is not whole.\n') and h.has(AGENTS, {'a.txt': 'mine'}), said)
+            continue
+        check(f'no SKILL.md, and the rest is hindered: the folder is not forgotten, {how}', 'not finished, it will be tried again by itself' in said and h.has(AGENTS, {'a.txt': 'mine', 'SKILL.md': None}), (h.out, said))
+        h.daily()
+        check('the next start brings all of it', h.has(AGENTS, {**now, 'gone.txt': None, f'.{NAME}': None}) and h.moved(AGENTS) == {'a.txt': 'mine'} and 'up to date' in h.do('status'), (h.out, h.moved()))
+
     h = on()
     h.do('enable', PAGE)
     broken_off(h, AGENTS, before, now, ['gone.txt', 'a.txt'])
@@ -9954,6 +9976,8 @@ def both_scripts():
     check('and that check finds one', all(plainly(line) for line in (r'[IO.File]::ReadAllLines("$Root\$($X.Skill)\state")', r'[IO.File]::WriteAllLines("$Itself\folders", $was)', '[IO.File]::Move("$file.new", $file)')))
     check('in the .ps1 no function has a variable of its own with the name of a constant', not list(names.hidden(ps)), list(names.hidden(ps)))
     check('and that check finds one', list(names.hidden(ps.replace('\nfunction Get-Unbroken($Text)', '\nfunction Get-Unbroken($own)'))) == ['Get-Unbroken hides $own'])
+    check('in the .ps1 no -and stands behind an -or without brackets: there the two are of one rank', not list(names.mixed(ps)), list(names.mixed(ps)))
+    check('and that check finds one', [len(list(names.mixed(s))) for s in ('if ($a -or -not $b -and $c) { }', 'if ($a -or ($b -and $c)) { $c -and $d }', '$a -or $b\n$a -and $b')] == [1, 0, 0])
     check('no function has the name of another', not names.twice(sh) + names.twice(ps), names.twice(sh) + names.twice(ps))
     check('and that check finds one', names.twice(f'{sh}\nstill_there() {{ :; }}') == ['still_there'] and names.twice(f'{ps}\nfunction get-outcome {{ }}') == ['get-outcome'])
     long = [*names.wide(sh), *names.wide(ps)]

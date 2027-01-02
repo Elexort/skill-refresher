@@ -193,6 +193,8 @@ update git takes back, to be made anew (`mend`, below): what was begun is finish
   lost, and goes after a day; what lies there without a number 0.8.1 or an earlier version has left, and goes at once (`clear_stages`).
   The state says that the folder is not finished, so its version is downloaded anew; if SKILL.md was on its way just then, the folder becomes one where
   the skill is still to be put (`add`), or it would pass for one whose owner has deleted the skill.
+- Something may be in the way when the next start goes on with such a list: then the list is given up, and made anew when the folder is brought to the version. If an
+  edited SKILL.md had been moved away by then, it is `add` too, with the version from before, so that other edited files still give way by it.
 - A file may also go from the working folder while we are at it: a program against viruses takes it away. Then the rest comes all the same, the reason names the
   file, and the next check tries it again. Where a folder gives way as a whole, the former one stays until ours is whole.
 - `disable` asks no host, so there a folder may stay with files of two versions in these two cases (`mixed`): it says so, and how to have it whole.

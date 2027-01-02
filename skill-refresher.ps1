@@ -2188,7 +2188,10 @@ function Get-Ready($List, $Commit, $At, [switch]$New) {   # the same without wri
         if ($d.Was -eq 'out' -or ($New -and $d.Was -eq 'ok')) { continue }
         if ($d.Was -eq 'in') { if (-not (Test-GivesWay $d.Path $d.With)) { continue }; $d.Plan = Get-Plan "$($X.Folder)\nothing" $List '-' }
         else {
-            $base = switch ($d.Was) { 'ok' { $X.version } 'add' { '0' } 'yes' { '-' } default { $d.With } }
+            # add: if it had a version, an update of it was given up half way
+            $base = switch ($d.Was) {
+                'ok' { $X.version } 'yes' { '-' } 'add' { if ($d.With -match '^[0-9a-f]+$') { $d.With } else { '0' } } default { $d.With }
+            }
             if ((Test-Unlooked $d) -or (Test-Path -LiteralPath "$($d.Path)\.git")) { continue }
             $d.Plan = Get-Plan $d.Path $List $base $d.Was
         }
@@ -2984,7 +2987,8 @@ function Add-MovedBefore($Folder) {
 }
 # have any files of it been touched since that was last told?
 function Test-WasDone($Skill) { [bool]@($G.Did | Where-Object { [IO.Path]::GetFileName($_) -eq $Skill }) }
-function Set-AllTold($Skill) { $G.Did = @($G.Did | Where-Object { [IO.Path]::GetFileName($_) -ne $Skill }) }
+# of this one no more is to be said, nor of what an exchange has put together beside its place
+function Set-AllTold($Skill) { $G.Did = @($G.Did | Where-Object { [IO.Path]::GetFileName($_) -ne $Skill -and -not $_.EndsWith("\.$Name.$Skill\part") }) }
 function Get-DoneBefore {   # of which other skills was that finished, and what had to give way there? To be said whatever comes of the command itself
     $its = @(@($G.Did | ForEach-Object { [IO.Path]::GetFileName($_) }) + @($G.ToldThen | ForEach-Object { $_.Skill }) | Select-Object -Unique); $G.Did = @()
     if ($its) { "What had been broken off is finished: $($its -join ', ')."; Get-ToldThen }
@@ -2994,7 +2998,7 @@ function Resume-All {   # whatever was broken off comes to its end; no host is a
         if ($d.Was -in $Giving) {
             $by = Get-Beside $d.Path; $begun = (Test-There "$by\old") -or (Test-There "$by\gone")   # else nothing there had been changed yet
             $why = Resume-Switch $d.Path; $come = $G.HasCome
-            if (-not $why -and ($come -or $begun -and -not (Test-There "$by\gone"))) { $G.Did += $d.Path; if ($come) { Add-MovedBefore $d.Path } }
+            if (-not $why -and ($come -or ($begun -and -not (Test-There "$by\gone")))) { $G.Did += $d.Path; if ($come) { Add-MovedBefore $d.Path } }
         }
         elseif (Test-Path -LiteralPath "$($d.Path)\.git") { $come = $false; $why = Restore-Clone $d.Path }
         else {
@@ -3006,10 +3010,12 @@ function Resume-All {   # whatever was broken off comes to its end; no host is a
             $former = Test-File "$($d.Path)\.$Name\plan"   # what version 0.8.1 or one before it has left is not gone on with, but begun anew
             $why = Complete-Broken $d.Path
             if ($G.Incomplete -eq 'none') { $come = $false }
-            if ($former -and -not $why) { $G.Mixed += $d.Path }
+            # something is in the way, and the list is given up
+            $undone = $why -and $come -and -not (Test-File "$($d.Path)\SKILL.md") -and -not $(try { Get-Planned $d.Path } catch { $true })
+            if (($former -and -not $why) -or $undone) { $G.Mixed += $d.Path }
             # Without its SKILL.md it would pass for one whose owner has deleted the skill: it is still to be put there.
-            if (-not $why -and ($former -or $G.Incomplete -eq 'some') -and -not (Test-File "$($d.Path)\SKILL.md")) {
-                $d.Was = 'add'; $d.With = '-'; $come = $false
+            if ($undone -or (-not $why -and ($former -or $G.Incomplete -eq 'some') -and -not (Test-File "$($d.Path)\SKILL.md"))) {
+                $d.Was = 'add'; if (-not $undone) { $d.With = '-' }; $come = $false
             }
         }
         # What a person changes there from now on is an edit of this version. If the state was lost nobody knows which it is.

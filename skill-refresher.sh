@@ -2050,7 +2050,7 @@ ready() {   # the same, with the same answers, without writing anything down. Wh
             out) continue ;;
             in) ! gives_way "$d" "$with" || plan "$T/nothing" "$1" - > "$T/plan.$list_no"; continue ;;
             ok) [ "$3" = all ] || continue; with=$version ;;
-            add) with=0 ;;
+            add) case $with in *[!0-9a-f]*) with=0 ;; esac ;;   # else it had that version, and an update of it was given up half way
             yes) with=- ;;
         esac
         [ -e "$d/.git" ] || unlooked || plan "$d" "$1" "$with" "$was" > "$T/plan.$list_no"
@@ -2799,7 +2799,8 @@ moved_before() {
     done
 }
 was_done() { grep -q "/$1\$" "$T/did"; }   # was_done SKILL: have any files of it been touched since that was last told?
-all_told() { grep -v "/$1\$" "$T/did" > "$T/part"; mv "$T/part" "$T/did"; }   # all_told SKILL
+# all_told SKILL: of this one no more is to be said, nor of what an exchange has put together beside its place
+all_told() { grep -v -e "/$1\$" -e "/\.$NAME\.$1/part\$" "$T/did" > "$T/part"; mv "$T/part" "$T/did"; }
 # of which other skills was that finished, and what had to give way there? To be said whatever comes of the command itself
 done_before() {
     [ -s "$T/did" ] || [ -s "$T/told_then" ] || return 0
@@ -2819,12 +2820,14 @@ go_on_all() {   # whatever was broken off comes to its end; no host is asked. Wh
                 else   # a note that is not older than the list of what is to be done was written for it
                     ! planned "$d" || ! begun_there || { came=1; [ ! -f "$d/$NOTE" ] || [ "$todo" -nt "$d/$NOTE" ] || moved_before "$d"; }
                     left_by=; [ ! -f "$d/.$NAME/plan" ] || left_by=1   # what version 0.8.1 or one before it has left is not gone on with, but begun anew
-                    finish "$d" && {
+                    # Without its SKILL.md it would pass for one whose owner has deleted the skill: it is still to be put there.
+                    if finish "$d"; then
                         [ "$incomplete" != none ] || came=
                         [ -z "$left_by" ] || echo "$d" >> "$T/mixed"
-                        # Without its SKILL.md it would pass for one whose owner has deleted the skill: it is still to be put there.
                         [ -z "$left_by" ] && [ "$incomplete" != some ] || [ -f "$d/SKILL.md" ] || was=add with=- came=
-                    }
+                    else   # something is in the way, and the list is given up
+                        [ -z "$came" ] || [ -f "$d/SKILL.md" ] || planned "$d" || { was=add; echo "$d" >> "$T/mixed"; }; false
+                    fi
                 fi ;;
         esac || { came=; note "$(echo "$d" | whole): $why." >> "$T/stuck"; }
         ! left_over "$d" || note "$(echo "$d" | whole): $why." >> "$T/stuck"
