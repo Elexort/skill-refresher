@@ -17,6 +17,12 @@ the same parts.
   a command that we show nowhere.
 - **`enable --all`** (`enable_all`) goes from skill to skill. One that was not found is looked for once more at the end, for it may lie in a
   repository that was read for another (`look_again`). At GitHub's limit it stops, and the same command goes on from there.
+- **A skill that the person has pinned to a version in another installer** (`pinned`) is left out where all are meant, by `enable --all` and by "Choose
+  all": the answer says to which version, and how to enable it after all. Named in a command, or chosen by its number, it is enabled, and the answer says
+  once that it was pinned. A pin is what `gh skill install --pin` writes (`github-pinned`), or the `ref` that `npx skills add owner/repo#v1.0.0` writes down.
+  But that one writes the branch too that stands in the address of a page, and a branch is no pin: git is asked which it is (`branch_or_tag`), which is
+  not counted. Where nobody can tell it, it "may have been pinned", and is left out as well: who wanted a version would lose it, who wanted none loses nothing.
+  Of a skill that is enabled already none of this is looked at.
 - **`status`, `disable`, `uninstall`** ask no host. How `disable` goes on after a break: `folders.md`, "What was broken off"; what
   `uninstall` takes out: `program.md`.
 

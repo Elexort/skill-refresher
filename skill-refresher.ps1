@@ -189,6 +189,7 @@ $G = @{ Limit = $null; Code = 0; Cannot = ''; Lock = $null; Exit = 0; Asking = $
     Drawn = @(); Notices = @(); BlankFirst = $false; FromMenu = $false
     Untold = ''; Repos = @{}; BranchBorn = @{}; Trees = @{}; TreeAt = @{}; Past = @{}; Before = @{}
     Big = @{}; Main = @{}; Sha256 = @{}; Pushes = @{}; Now = 0L; Silent = $null
+    NamedRefs = (New-Object Collections.Hashtable ([StringComparer]::Ordinal)); Pin = $null; LeftPinned = [ordered]@{}
     Lists = (New-Object Collections.Hashtable ([StringComparer]::Ordinal)); ListsOf = @{}; Fetched = $false }
 $X = @{}                                      # the skill in hand: see "State"
 
@@ -554,7 +555,7 @@ function Test-Shape($Address, $Type, $Method, $Bytes) {   # is this what was ask
     if ($Type -like 'text/html*') { return $false }
     if ($Method -eq 'HEAD') { return $true }
     $form = switch -Wildcard ($Address) {
-        '*.git/git-upload-pack' { 'PACK| HEAD|not our ref|^0000'; break }
+        '*.git/git-upload-pack' { '(?m)PACK| HEAD|not our ref|^0000'; break }
         'skills.sh/*' { '"skills" *:'; break }
         'api.github.com/search/*' { '"items" *:'; break }
         'api.github.com/*/git/trees/*' { '"truncated" *:'; break }
@@ -685,6 +686,18 @@ function Get-Refs {   # sets Commit, the latest one, Branch, the main one, and H
         -not $r.Headers['Date']) { return $false }
     $X.Commit = $Matches[1]; $X.Branch = $Matches[2]
     $true
+}
+# What has this name in the repository in hand? git itself is asked, which is not limited, and once in a start: 'branch', be there a tag too, 'tag', or ''
+# for neither; $null: no answer
+function Get-BranchOrTag($Ref) {
+    $key = "$($X.host)/$($X.repo) $Ref"; if ($G.NamedRefs.ContainsKey($key)) { return $G.NamedRefs[$key] }
+    $asks = "0014command=ls-refs`n0001" + (-join @('heads', 'tags' | ForEach-Object {
+        $line = "ref-prefix refs/$_/$Ref`n"; '{0:x4}{1}' -f ([Text.Encoding]::UTF8.GetByteCount($line) + 4), $line })) + '0000'
+    $r = Send-Many "$($X.host)/$($X.repo).git/git-upload-pack" -Seconds 120 -Body ([Text.Encoding]::UTF8.GetBytes($asks))
+    if ($r.Code -ne 200) { return $null }
+    $there = @([Text.Encoding]::UTF8.GetString($r.Bytes) -split "`n" | ForEach-Object { $_ -replace '^\S+ ' })
+    $G.NamedRefs[$key] = if ($there -ccontains "refs/heads/$Ref") { 'branch' } elseif ($there -ccontains "refs/tags/$Ref") { 'tag' } else { '' }
+    $G.NamedRefs[$key]
 }
 function Get-About([switch]$Known) {   # sets id, repo, its present name, Created, and on GitHub Forked; -Known: what was asked before will do
     $key = "$($X.host)/$($X.repo)"
@@ -1112,6 +1125,28 @@ function Get-Record($Folder, $Key) {
     try { $head = ([IO.File]::ReadAllText("$Folder\SKILL.md") -split '(?m)^---\s*$', 3)[1] } catch { return }
     if ($head -match "(?m)^ *${Key}: *(.*?)\s*$") { $Matches[1].Trim("'", '"') }
 }
+
+# Has the person pinned the skill in hand to a version, in the program that installed it into one of these folders? gh skill writes that into the head
+# (--pin). npx skills writes down what stood behind the # of an address, but the branch in the address of a page too, and a branch is no pin.
+# Pin and, if nobody can tell which of the two it is, Unsure; $null: it was not pinned
+function Get-Pin($Folders) {
+    $pin = $null
+    foreach ($d in $Folders) {
+        $is = 'tag'
+        if (Get-Record $d 'github-repo') { $ref = Get-Record $d 'github-pinned' }
+        elseif ((Test-Path -LiteralPath "$d\.git") -or -not (Test-File "$d\SKILL.md")) { continue }
+        else {
+            $ref = Get-InstallerSays 'ref'; if (-not $ref) { continue }
+            # what is from none of the three hosts cannot be updated anyway
+            $was = $X.Clone(); $is = if (Get-Recorded $d) { Get-BranchOrTag $ref } else { 'branch' }
+            foreach ($k in 'host', 'repo', 'path', 'Ref', 'FromGh', 'Elsewhere') { $X[$k] = $was[$k] }
+        }
+        if (-not $ref -or $is -eq 'branch') { continue }
+        $pin = @{ Pin = "$ref"; Unsure = $is -ne 'tag' }; if (-not $pin.Unsure) { break }
+    }
+    $pin
+}
+function Get-PinTold($Pin) { "it $(if ($Pin.Unsure) { 'may have been' } else { 'was' }) pinned to $(Get-Shown $Pin.Pin) when it was installed" }
 
 # ---- The search ----
 # where skills mostly are
@@ -3761,6 +3796,8 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
             if ($wasEnabled -and -not $X.Unasked) { $X.days = $days; Save-State }   # so that status does not call it up to date
             Stop-NoneThere
         }
+        # of one that has been updated so far nobody has to be told that
+        $G.Pin = if (-not $G.DaysBefore) { Get-Pin @($X.dir | Where-Object { $_.Was -in $Holds } | ForEach-Object { $_.Path }) }
         if ($X.waiting -and ($G.Fresh -or $X.waiting -eq $had -or (Test-Due))) { $X.seen = 0 }   # had: it was installed before, from another folder
         # All that the network is needed for comes before anything is written down: so far a Ctrl+C changes nothing.
         Show-Busy "$($X.Skill): downloading the latest version"
@@ -4145,7 +4182,9 @@ function Get-WhatHappened([switch]$Many) {
     $from = "$from$(if ($X.there -ne $X.Given) { ", now in $(if (-not $X.there) { 'the ' })$(Get-FolderAt $X.there)" })"
     $nothing = $false
     if ($X.UntilNow) { $s = @("It is updated from $from now, and no more from $($X.UntilNow).") + $s }
-    elseif (-not $X.WasEnabled) { $s = @("Automatic updates are enabled now, from $from.") + $s }
+    elseif (-not $X.WasEnabled) {
+        $s = @("Automatic updates are enabled now, from $from."; if ($G.Pin) { "$(Get-Capital (Get-PinTold $G.Pin)); from now on it gets new versions." }) + $s
+    }
     elseif ($G.Woken) { $s = @("Automatic updates are enabled again, from $($from): their task had been disabled in the system's scheduler, or was gone.") + $s }
     elseif (-not $s -and -not $G.AnyMoved -and -not $waits -and -not $G.Did -and -not @($G.WasThere | Where-Object { $_.Led })) {
         $nothing = $true; $s = @("Nothing was changed: automatic updates had been enabled before, from $from.")
@@ -5082,6 +5121,10 @@ function Enable-All {
     foreach ($s in $skills) {
         if (-not (Test-Name $s)) { Write-Out "$($s): left out, its name has characters that are not allowed."; continue }
         if ((Test-Enabled $s) -and (Test-AsItWas $s)) { Write-Answer -Many; continue }
+        Start-Skill $s
+        if (-not (Test-Enabled $s) -and ($pin = Get-Pin @(Get-Copies $s -Straight))) {
+            Write-Out "$($s): left out, $(Get-PinTold $pin). To enable its updates all the same: $(Get-HowAgain enable $s)"; continue
+        }
         $a = Start-OneOf $s
         if ($a -eq 'yes') { Enable-OneOfAll } elseif ($a -eq 'limit') { $stopped = "$($s): $(Get-WhyNot). The same command will go on from here."; break }
         if ($a -ne 'no') { continue }
@@ -5687,14 +5730,25 @@ function Start-OneOfMany {   # $false: GitHub's limit has come
     elseif ($G.Refusal -and (Test-Hourly $G.Refusal.Host $G.Refusal.Limit)) { $G.StoppedBy = @{ Limit = $G.Refusal.Limit }; return $false }
     $true
 }
-function Select-Everyone($Mine) {   # all skills, but as Enable-All does: without those that are nothing but links to where somebody develops them
-    foreach ($s in $Mine) { if ((Test-Enabled $s) -or (Get-Copy $s -Straight)) { $s } }
+# all skills, but as Enable-All does: without those that are nothing but links to where somebody develops them, and without those that are pinned to a
+# version, which go into $G.LeftPinned with what is to be said of them
+function Select-Everyone($Mine) {
+    foreach ($s in $Mine) {
+        Show-Busy "$($s): looking at what is there"
+        if (Test-Enabled $s) { $s; continue }
+        $copies = @(Get-Copies $s -Straight); if (-not $copies) { continue }
+        $X.Skill = $s; $pin = Get-Pin $copies; if ($pin) { $G.LeftPinned[$s] = Get-PinTold $pin } else { $s }
+    }
+    $X.Skill = ''
 }
-function Get-LeftOut($Mine, $Picked) {
-    $out = @($Mine | Where-Object { $_ -cnotin $Picked })
-    if (-not $out) { return '' }
-    if ($out.Count -eq 1) { "Left out: $out, a link to where somebody develops it." }
-    else { "Left out: $($out -join ', '), links to where somebody develops them." }
+function Get-LeftOut($Mine, $Picked) {   # what is to be said of those that were not chosen by their number either
+    $out = @($Mine | Where-Object { $_ -cnotin $Picked }); $pinned = @($out | Where-Object { $G.LeftPinned[$_] })
+    $out = @($out | Where-Object { $_ -cnotin $pinned })
+    @(if ($out.Count -eq 1) { "Left out: $out, a link to where somebody develops it." }
+        elseif ($out) { "Left out: $($out -join ', '), links to where somebody develops them." }
+        if ($pinned) {
+            "Left out: $(@($pinned | ForEach-Object { "$_ ($($G.LeftPinned[$_]))" }) -join ', '). To enable the updates of a pinned one all the same, choose it by its number."
+        }) -join ' '
 }
 function Edit-Many {   # what to do with the skills of $G.Picked, which are more than one. $false: back
     $on = @($G.Picked | Where-Object { Test-Enabled $_ }); $note = @(if ($G.LeftOut) { $G.LeftOut }); New-Skill ''
@@ -5728,7 +5782,7 @@ function Start-Talk {
     $first = -not @(Get-Enabled); $all = $false
     while ($true) {
         $G.BlankFirst = $true; Show-Busy 'Looking for installed skills'; New-Skill ''; $G.LeftOut = ''; $G.Days = $null
-        $G.Patient = $false; $G.AllMeant = $false; $G.Found = @{}; $G.Asked = @{}; $G.Unlike = @{}
+        $G.Patient = $false; $G.AllMeant = $false; $G.Found = @{}; $G.Asked = @{}; $G.Unlike = @{}; $G.LeftPinned = [ordered]@{}
         Find-WhereTheyLie; $on = @(Get-Enabled); $G.Picked = @(); $G.GoesTo = @()
         $mine = [string[]]@($G.Lie.Keys | Where-Object { @($G.Lie[$_] | Where-Object { $_.Word -ne 'comes' }) })
         [Array]::Sort($mine, [StringComparer]::OrdinalIgnoreCase); $G.Mine = $mine

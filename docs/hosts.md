@@ -10,7 +10,7 @@ After a change run the parts of `tests/paths.py` on the wait and on hosts that d
 ## A question
 
 - **What differs between the three.** `api` and `raw` make the addresses, `understand` reads one that a person gives, `address` writes one
-  for a person. The rest is in the functions that ask: `refs`, `about`, `list`, `history`, `versions`, `logged`, `pushed`, `branch_born`,
+  for a person. The rest is in the functions that ask: `refs`, `branch_or_tag`, `about`, `list`, `history`, `versions`, `logged`, `pushed`, `branch_born`,
   `touch_of`, `lain`, and in the search and the choice. Look for `$host` (`$X.host`) before you add a host: what names no host there is
   taken for Codeberg's kind (`api`, `raw`, the page sizes in `list` and `history`), and `address` for GitHub's. The links that a SKILL.md
   has (`candidates`) and the addresses that the dialogue takes name the three hosts themselves, and `shaped` the form of each answer. Every

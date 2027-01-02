@@ -668,6 +668,19 @@ refs() {   # sets commit, the latest one, branch, the main one, and host_now; no
     branch=$(sed -n 's/.* HEAD symref-target:refs\/heads\/\([^ ]*\).*/\1/p' "$T/refs")
     [ -n "$commit" ] && [ -n "$host_now" ] || return 2
 }
+# branch_or_tag NAME: what has this name in the repository in hand? git itself is asked, which is not limited, and once in a start. 0: a branch, be there
+# a tag too, 1: only a tag, 2: neither, or no answer
+branch_or_tag() {
+    told_of_ref=$T/ref.$(echo "$host/$repo $1" | $SHA1 | cut -c1-40)
+    [ ! -s "$told_of_ref" ] || return "$(cat "$told_of_ref")"
+    asks_git=$(printf '0014command=ls-refs\n0001'
+        for k in heads tags; do k="ref-prefix refs/$k/$1"; printf '%04x%s\n' $(($(printf %s "$k" | wc -c) + 5)) "$k"; done; printf 0000)
+    web "$T/named_ref" "$host/$repo.git/git-upload-pack" -H 'Git-Protocol: version=2' \
+        -H 'Content-Type: application/x-git-upload-pack-request' --data-binary "$asks_git" || return 2
+    N=$1 awk '{ sub(/^[^ ]* /, ""); has[$0] } END { n = ENVIRON["N"]; print (("refs/heads/" n) in has) ? 0 : (("refs/tags/" n) in has) ? 1 : 2 }' \
+        "$T/named_ref" > "$told_of_ref"
+    return "$(cat "$told_of_ref")"
+}
 # about [KNOWN]: sets id, repo, its present name, created, and on GitHub forked, true or false; KNOWN: what was asked before will do.
 # 1: there is no such repository, 2: no answer
 about() {
@@ -1022,6 +1035,25 @@ installer_says() {   # installer_says KEY: what npx skills has written down of t
     json "@ $1" 2>/dev/null < "$HOME/.agents/.skill-lock.json" | awk -F'\t' -v n="$skill" '$1 == n && !found++ { print $2 }'
 }
 record() { sed -n "2,/^---/s/^ *$2: *//p" "$1/SKILL.md" 2>/dev/null | tr -d "\r\"'" | first_line; }
+# pinned FILE: has the person pinned the skill in hand to a version, in the program that installed it into one of these folders? gh skill writes that into
+# the head (--pin). npx skills writes down what stood behind the # of an address, but the branch in the address of a page too, and a branch is no pin.
+# Sets pin, and unsure if nobody can tell which of the two it is
+pinned() {
+    pin= unsure=
+    while IFS= read -r d <&8; do
+        if [ -n "$(record "$d" github-repo)" ]; then named_ref=$(record "$d" github-pinned) ref_is=1
+        elif [ -e "$d/.git" ] || [ ! -f "$d/SKILL.md" ]; then continue
+        else
+            named_ref=$(installer_says ref); [ -n "$named_ref" ] || continue
+            (recorded "$d" || exit 0; branch_or_tag "$named_ref"); ref_is=$?   # what is from none of the three hosts cannot be updated anyway
+        fi
+        [ -n "$named_ref" ] && [ $ref_is != 0 ] || continue
+        pin=$named_ref unsure=; [ $ref_is = 1 ] || unsure=1
+        [ -n "$unsure" ] || break
+    done 8< "$1"
+    [ -n "$pin" ]
+}
+pin_told() { echo "it $([ -n "$unsure" ] && echo "may have been" || echo was) pinned to $(shown "$pin") when it was installed"; }
 
 # ---- The search. A row: "later installs stars born fork link host repo folder": later, 1 if it is asked only when nobody
 # of the first is proved; born, the birthday in seconds, 0 if not known; link, 1 if SKILL.md itself links to it. ----
@@ -3513,6 +3545,8 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
         [ -z "$was_enabled" ] || [ -n "$unasked" ] || { days=$was_days; save; }   # so that status does not call it up to date
         none_from_there
     fi
+    those "$HOLDS" "$T/dir" | folders_of > "$T/held_now"
+    [ -z "$days_before" ] || : > "$T/held_now"; pinned "$T/held_now"   # of one that has been updated so far nobody has to be told that
     # installed: it was installed before, from another folder
     if [ -n "$waiting" ] && { [ -n "$fresh" ] || [ "$waiting" = "$installed" ] || due; }; then seen=0; fi
     # All that the network is needed for comes before anything is written down: so far a Ctrl+C changes nothing.
@@ -3942,7 +3976,7 @@ what_happened() {
     k=$(label); case $until_now in "$k,"*) k=$(source_in_full) ;; esac   # another folder of the same repository
     k="$k$(alike_names "$there" "$new_path" || echo ", now in $([ -n "$there" ] || echo "the ")$(folder_at "$there")")"
     if [ -n "$until_now" ]; then s=" It is updated from $k now, and no more from $until_now.$s"
-    elif [ -z "$was_enabled" ]; then s=" Automatic updates are enabled now, from $k.$s"
+    elif [ -z "$was_enabled" ]; then s=" Automatic updates are enabled now, from $k.$([ -z "$pin" ] || echo " $(capital "$(pin_told)"); from now on it gets new versions.")$s"
     elif [ -n "$woken" ]; then s=" Automatic updates are enabled again, from $k: their task had been disabled in the system's scheduler, or was gone.$s"
     elif [ -z "$s$any_moved$waits_now" ] && [ ! -s "$T/did" ] && ! grep -q '^link' "$T/before"; then
         s=" Nothing was changed: automatic updates had been enabled before, from $k." did_nothing=1
@@ -4897,6 +4931,10 @@ enable_all() {
     while read -r skill <&4; do
         named "$skill" || { say "$skill: left out, its name has characters that are not allowed."; continue; }
         if is_enabled "$skill" && as_it_was "$skill"; then tell_it "    "; continue; fi
+        copies_of "$skill" own > "$T/own_copies"
+        if ! is_enabled "$skill" && pinned "$T/own_copies"; then
+            say "$skill: left out, $(pin_told). To enable its updates all the same: $(how_again enable "$skill")"; continue
+        fi
         one_of_many "$skill"; result=$?
         case $result in 0) enable_for_all; continue ;; 3) continue ;; 4) stopped="$skill: $(why_not). The same command will go on from here."; break ;; esac
         text=$(why_left $result); [ -n "$text" ] || text=$(unknown)
@@ -5460,14 +5498,25 @@ enable_one_of_many() {   # 1: GitHub's limit has come
     elif [ -s "$T/refusal" ]; then IFS=: read -r host limit < "$T/refusal"; ! hourly || { stopped_by=$(when_over); return 1; }; fi
     return 0
 }
-everyone() {   # all skills into $T/picked, but as enable --all does: without those that are only links to where somebody develops them, which go into $T/left
-    while read -r skill; do
-        if is_enabled "$skill" || [ -n "$(copy_of "$skill" own)" ]; then echo "$skill" >> "$T/picked"; else echo "$skill" >> "$T/left"; fi
-    done < "$T/mine"
+# all skills into $T/picked, but as enable --all does: without those that are only links to where somebody develops them, which go into $T/left, and without
+# those that are pinned to a version, which go into $T/left_pinned, "skill<TAB>what is to be said of it"
+everyone() {
+    while read -r skill <&4; do
+        busy "$skill: looking at what is there"
+        copies_of "$skill" own > "$T/own_copies"
+        if is_enabled "$skill"; then echo "$skill" >> "$T/picked"
+        elif [ ! -s "$T/own_copies" ]; then echo "$skill" >> "$T/left"
+        elif pinned "$T/own_copies"; then printf '%s\t%s\n' "$skill" "$(pin_told)" >> "$T/left_pinned"
+        else echo "$skill" >> "$T/picked"; fi
+    done 4< "$T/mine"
 }
-name_left() { while read -r n; do grep -qxF "$n" "$T/picked" || echo "$n"; done < "$T/left" > "$T/part"; left_out=
-    [ -s "$T/part" ] || return 0
-    left_out="Left out: $(listed_in "$T/part"), $(several "$T/part" && echo links || echo a link) to where somebody develops $(several "$T/part" && echo them || echo it)."
+name_left() {   # sets left_out, what is to be said of those that were not chosen by their number either
+    left_out=; while read -r n; do grep -qxF "$n" "$T/picked" || echo "$n"; done < "$T/left" > "$T/part"
+    [ ! -s "$T/part" ] ||
+        left_out="Left out: $(listed_in "$T/part"), $(several "$T/part" && echo links || echo a link) to where somebody develops $(several "$T/part" && echo them || echo it)."
+    awk -F'\t' 'FILENAME == ARGV[1] { chosen[$0]; next } !($1 in chosen) { printf "%s%s (%s)", any++ ? ", " : "", $1, $2 }' \
+        "$T/picked" "$T/left_pinned" > "$T/part"
+    [ ! -s "$T/part" ] || left_out="$left_out${left_out:+ }Left out: $(cat "$T/part"). To enable the updates of a pinned one all the same, choose it by its number."
 }
 several_picked() {   # what to do with the skills of $T/picked, which are more than one. 1: back
     skill=; : > "$T/on"; while read -r n; do ! is_enabled "$n" || echo "$n" >> "$T/on"; done < "$T/picked"
@@ -5503,7 +5552,7 @@ talk() {
     first_time=1 all_shown=; [ -z "$(enabled_ones)" ] || first_time=
     while :; do
         blank_first=1; busy "Looking for installed skills"; skill= left_out= want_days= patient= all_meant=
-        rm -rf "${T:?}"/found.* "${T:?}"/asked.* "${T:?}"/way.*; for k in picked left wanted; do : > "$T/$k"; done
+        rm -rf "${T:?}"/found.* "${T:?}"/asked.* "${T:?}"/way.*; for k in picked left left_pinned wanted; do : > "$T/$k"; done
         where_they_lie; awk -F'\t' '$2 != "." && $3 != "comes" { print $1 }' "$T/lie" | sort -fu > "$T/mine"; count=$(wc -l < "$T/mine" | tr -d ' ')
         [ "$count" -gt 0 ] || { say "No skills were found in the folders of known programs. $ONLY_HOME Install a skill first, then start this again."; return 0; }
         if [ "$count" -gt 20 ] && [ -z "$all_shown" ]; then

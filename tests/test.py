@@ -8512,6 +8512,79 @@ def dialogue_and_all_of_them():
 
 
 @scenario
+def the_choice_and_a_pinned_version():
+    """In the program that installed a skill the person has pinned it to a version: gh skill install --pin, npx skills add owner/repo#v1.0.0."""
+    OLD, NEW = {'SKILL.md': md('x', 'one')}, {'SKILL.md': md('x', 'one', 'two')}
+    of = lambda n, files: {k: v.replace('name: x\ndescription: about x', f'name: {n}\ndescription: about {n}') for k, v in files.items()}
+    WAS, MAY, NOW_ON = 'pinned to v1.0.0 when it was installed', 'may have been pinned to gone when it was installed', '; from now on it gets new versions.'
+
+    def pinned_ones():
+        """by-gh, by-npx: to a version; no-tag: to what nobody knows any more; on-main: the address named the main branch; plain: nothing is written down"""
+        world.fresh()
+        h, locks = Home(), {}
+        for n in 'by-gh', 'by-npx', 'no-tag', 'on-main', 'plain':
+            r = world.repo(f'maker/{n}', under(f'skills/{n}', of(n, OLD)), age=90)
+            hosts.git(r.dir, 'tag', 'v1.0.0', r.head)
+            tree = hosts.git(r.dir, 'rev-parse', f'HEAD:skills/{n}').decode().strip()
+            r.push(under(f'skills/{n}', of(n, NEW)), ago=20)
+            world.catalogue.append((n, f'maker/{n}', 300))
+            files = of(n, OLD)
+            if n == 'by-gh':
+                files['SKILL.md'] = by_gh(files['SKILL.md'], f'maker/{n}', f'skills/{n}', tree).replace('    github-ref: refs/heads/main', '    github-pinned: v1.0.0\n    github-ref: refs/tags/v1.0.0')
+            elif n != 'plain':
+                locks[n] = {'source': f'maker/{n}', 'sourceType': 'github', 'sourceUrl': f'https://github.com/maker/{n}.git', 'skillPath': f'skills/{n}/SKILL.md',
+                            'ref': {'by-npx': 'v1.0.0', 'no-tag': 'gone', 'on-main': 'main'}[n]}
+            h.put(AGENTS, files, n)
+        h.path('.agents/.skill-lock.json').write_text(json.dumps({'version': 3, 'skills': locks}))
+        h.before = {n: h.path(AGENTS, n, 'SKILL.md').read_bytes() for n in ('by-gh', 'by-npx', 'no-tag')}
+        return h
+
+    def untouched(h, *names):
+        return all(not h.state(n) and h.path(AGENTS, n, 'SKILL.md').read_bytes() == h.before[n] for n in names)
+
+    def lifted(h, *names):
+        return all(h.state(n) and h.has(AGENTS, of(n, NEW), n) for n in names)
+    h = pinned_ones(); out = h.do('enable', '--all')
+    for n, why in ('by-gh', f'was {WAS}'), ('by-npx', f'was {WAS}'), ('no-tag', MAY):
+        check(f'enable --all leaves {n} out, and says why and what enables it', f'\n{n}: left out, it {why}. To enable its updates all the same: ' in f'\n{out}'
+              and re.search(rf'all the same: [^\n]* enable {n}\b', out), out)
+    check('their files stay as they are, and the rest is enabled: a branch that an address named is no pin', h.code == 0 and untouched(h, 'by-gh', 'by-npx', 'no-tag')
+          and lifted(h, 'on-main', 'plain') and 'Not enabled, for the reasons above: by-gh, by-npx, no-tag.' in out and out.count('pinned') == 3, out)
+    counted = [a for a in world.asked if a.startswith('api.github.com/') and re.search('by-gh|by-npx|no-tag', a)]
+    check('whether it is a pin costs no question that GitHub counts', not counted, counted)
+    for n, why in ('by-gh', f'It was {WAS}'), ('by-npx', f'It was {WAS}'), ('no-tag', f'It {MAY}'):
+        out = h.do('enable', n)
+        check(f'enable {n} enables it, and says that it was pinned', h.code == 0 and lifted(h, n) and f' from GitHub: maker/{n}. {why}{NOW_ON} ' in out, out)
+        out = h.do('enable', n)
+        check('and says it once', 'pinned' not in out and 'Nothing was changed' in out, out)
+    h = pinned_ones(); world.instead = lambda a: 'silent' if 'by-npx.git' in a else None
+    out = h.do('enable', '--all'); world.instead = None
+    check('no answer is not a no: it may have been pinned', untouched(h, 'by-npx') and 'by-npx: left out, it may have been pinned to v1.0.0 when it was installed.' in out, out)
+    h = pinned_ones(); world.repo('maker/fresh', {'SKILL.md': md('by-npx', 'another')}, age=90)
+    for n in 'by-npx', 'no-tag':
+        wipe(h.path(AGENTS, n))
+    out = h.do('install', 'https://github.com/maker/by-npx/tree/main/skills/by-npx', 'universal')
+    check('of one that is no longer there nothing is said: what was written down of it says nothing of the new one', h.code == 0 and lifted(h, 'by-npx') and 'pinned' not in out, out)
+
+    h = pinned_ones(); out = h.talk(row('Choose all'), '2')
+    said = f'\nLeft out: by-gh (it was {WAS}), by-npx (it was {WAS}), no-tag (it {MAY}). To enable the updates of a pinned one all the same, choose it by its number.\n'
+    check('"Choose all" leaves them out, and says why and what enables them', said in out and '\nEnabling automatic updates: on-main, plain.\n' in out
+          and untouched(h, 'by-gh', 'by-npx', 'no-tag') and lifted(h, 'on-main', 'plain'), out)
+    out = h.talk(row('by-gh'), '2')
+    check('chosen by itself it is enabled, and the answer says that it was pinned', lifted(h, 'by-gh') and untouched(h, 'by-npx', 'no-tag') and f'It was {WAS}{NOW_ON}' in out, out)
+    out = h.talk(row('by-npx', 'no-tag'), '2')
+    check('and so among several', lifted(h, 'by-npx', 'no-tag') and f'It was {WAS}{NOW_ON}' in out and f'It {MAY}{NOW_ON}' in out and 'Left out' not in out, out)
+    h = pinned_ones(); out = h.talk(row('Choose all', 'by-npx'), '2')
+    check('chosen by its number beside "Choose all" it is meant', lifted(h, 'by-npx', 'on-main', 'plain') and untouched(h, 'by-gh', 'no-tag')
+          and f'\nLeft out: by-gh (it was {WAS}), no-tag (it {MAY}). ' in out, out)
+    h = pinned_ones()
+    for n in 'on-main', 'plain':
+        wipe(h.path(AGENTS, n))
+    out = h.talk(row('Choose all'))
+    check('where there is no other skill that is all that is said', said in out and not h.tasks() and untouched(h, 'by-gh', 'by-npx', 'no-tag'), out)
+
+
+@scenario
 def dialogue_with_very_many_skills():
     h, r = Home(), two_versions(5)
     names = [f's{i:02}' for i in range(1, 21)]
