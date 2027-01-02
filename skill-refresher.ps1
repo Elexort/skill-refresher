@@ -2194,27 +2194,31 @@ function Get-WhatLies($Folder, [switch]$Quick) {
 function Get-Lying($Lies, $Kinds) { @($Lies.Rows | Where-Object { $_.Kind -in $Kinds }) }
 # A folder that has the version: is it not as it was left? Something else works on the same folders: git, a backup, an installer, a second computer.
 # Returns the version that lies there now. Only a text that is not known here is asked about, once for each version that is installed; without an
-# answer it counts as an edit until tomorrow. Nothing: nothing is to be done
+# answer it counts as an edit until tomorrow, and a file of an earlier version beside it waits too: both may be of the same one, and the folder is not to have
+# a bit of each. Nothing: nothing is to be done
 function Find-Strayed($Folder, [switch]$Careful) {
     $c = @{
         Folder = $Folder; Texts = @(); Careful = $Careful; Its = @{}; Names = @()
         Best = -1; Fits = @(); Lists = 0; Asked = @{}; Spans = @(@{ From = $X.version_at; Folder = $X.path }); AllRead = $true
     }
     if ($X.moved_from) { $from, $in = $X.moved_from -split ' ', 2; $c.Spans += @{ From = $from; Folder = $in; Moved = $true } }
-    do {   # with one text a whole version may have become known, and with it the others
+    $silent = $false
+    do {   # with one text a whole version may have become known, and with it the others; some of it even where an answer is missing
         $lies = Get-WhatLies $Folder -Quick:(-not $X.Adding); $whose = ''
         foreach ($file in $lies.Large) { $X.EditsHere["large $file"] = 1 }   # not read: whatever is known of it stays
-        foreach ($one in Get-Lying $lies 'strange' | Where-Object { -not $c.Asked["$($_.Hash) $($_.File)"] }) {
+        foreach ($one in Get-Lying $lies 'strange' | Where-Object { -not $silent -and -not $c.Asked["$($_.Hash) $($_.File)"] }) {
             Show-Busy "$($X.Skill): comparing your copy with what is published"
             $c.Asked["$($one.Hash) $($one.File)"] = 1; $whose = Find-Whose $c $one
             if ($whose -in 'known', 'silent') { break }
             Add-NeverHad $(if ($whose -eq 'never') { $X.version } else { "+$($X.waiting)" }) $one
         }
-    } while ($whose -eq 'known')
+        if ($whose -eq 'silent') { $silent = $true }
+    } while ($whose -in 'known', 'silent')
     foreach ($e in Get-Lying $lies 'edit', 'later') { $X.EditsHere["$($e.Hash) $($e.File)"] = 1 }
-    # What only a later version has goes with this check, so that version has to be known until then.
-    if (-not $Careful -and (Get-Lying $lies 'later')) { foreach ($e in $X.had) { if ($e.Version[0] -eq '+') { $X.InUse[$e.Version] = 1 } } }
+    # As long as something of a later version lies there, that version has to be known, or nobody could tell what it is.
+    if (Get-Lying $lies 'later') { foreach ($e in $X.had) { if ($e.Version[0] -eq '+') { $X.InUse[$e.Version] = 1 } } }
     if ($lies.Fit[0] -eq '+') { $X.InUse[$lies.Fit] = 1 } elseif ($lies.Fit -eq $X.version) {
+        if ($silent -and (Get-Lying $lies 'old', 'later')) { return }
         if (-not (Get-Lying $lies $(if ($Careful) { 'bad', 'old' } else { 'bad', 'old', 'later' }))) { return }
     }
     $lies.Fit

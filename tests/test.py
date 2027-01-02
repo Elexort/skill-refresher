@@ -2137,6 +2137,40 @@ def what_lies_there_is_of_which_version():
         check(f'the version that waited is taken back, and conf was edited from {edited}: the edit stays, what only that version had goes',
               h.has(AGENTS, {**first, 'conf': f'{edited}\nmine\n', 'new.txt': None}) and not h.moved(), (h.out, h.moved(), h.state()))
 
+    # Something has brought one file of the version that waits, and the next version comes out before its time.
+    h, r = on(first)
+    r.push(under('skills/demo', {**first, 'a.py': 'a2\n', 'new.txt': 'new\n'}))
+    h.daily(.1)
+    h.put(AGENTS, {'a.py': 'a2\n'})
+    h.daily(.1)
+    r.push({'skills/demo/a.py': 'a3\n', 'skills/demo/new.txt': None})
+    h.daily(.1)
+    h.daily(.1)
+    out = h.do('status')
+    h.daily(2.1)
+    check('a file of a version that waited and was overtaken is still known: it is no edit, and is replaced', 'are from a later version than the installed one, for something else has put them there: a.py.' in out
+          and 'edited or damaged' not in out and h.has(AGENTS, {**first, 'a.py': 'a3\n'}) and not h.moved(), (out, h.moved(), h.state()))
+    h.daily()
+    check('and that version is forgotten when nothing of it lies there any more', not any(l.startswith('+') for l in h.state()['had']), h.state()['had'])
+
+    # The version that somebody has put back is not known here, and one of the questions about it gets no answer: no bit of each.
+    older = {'SKILL.md': md('demo', 'x', 'y'), 'a.py': 'a\n', 'b.py': 'b\n'}
+    for what, part in ('of the files of that version', '/git/trees/'), ('of the history of a file', 'a.py'):
+        h = Home()
+        r = world.repo('maker/skills', under('skills/demo', older), age=100)
+        newest = {'SKILL.md': md('demo', 'x', 'z'), 'a.py': 'a2\n', 'b.py': 'b2\n'}
+        r.push(under('skills/demo', newest), ago=50)
+        h.put(AGENTS, newest)
+        h.do('enable', PAGE)
+        h.put(AGENTS, older)
+        silent = []
+        world.instead = lambda q: silent.append(q) or 'silent' if part in q else None
+        h.daily(.1)
+        world.instead = None
+        then = h.has(AGENTS, older)
+        h.daily()
+        check(f'an unknown version was put back, and there is no word {what}: it stays whole, and is brought up a day later', silent and then and h.has(AGENTS, newest) and not h.moved(), (then, silent, h.out, h.moved(), h.state()))
+
     # A large file is not read at a check: that the later version has one of that name is no sign of it.
     h, r = on(first)
     r.push(under('skills/demo', {**first, 'conf': 'c2\n', 'big.bin': 'b' * 1500000}))

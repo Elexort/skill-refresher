@@ -1800,7 +1800,7 @@ class Folders(Case):
         self.steps.append('(day)')
         if self.snapshot() != was:
             self.note('the day after that changes the folders once more')
-        if calm(self.seen[-1]['status']) != calm(seen):
+        if not paths.still_true(calm(seen), calm(self.seen[-1]['status'])):
             self.note(f'the day after that says something else: {seen} >> {self.seen[-1]["status"]}')
         for place, was in self.now_seen.items():
             n = self.told(place, was)[2]
@@ -1961,6 +1961,8 @@ def together_silent(whole, silent):
     at that start a folder stays as it was or comes to the same, and nothing is said to be so that nobody has answered; in the end all is the same."""
     odd, never = {}, {plainly(q) for q in whole['asked']}
     whole_said = lambda row: re.split(r' \| |(?<=\.) ', re.sub('did not answer, or there is no network', 'did not answer', row['said'] + ' | ' + row['status']))
+    edited = lambda x: (lambda m: (m[1], set(m[2].split(', '))) if m else ('', set()))(re.fullmatch(r'(In .* edited or damaged): (.*)\.', x))
+    part_of = lambda x, them: any(edited(x)[1] and edited(x)[0] == edited(o)[0] and edited(x)[1] < edited(o)[1] for o in them)   # about these files there was an answer
     for r in silent:
         n, notes = int(re.findall(r' (?:silent|refused|cut off) at (\d+)', r['chain'])[-1]), list(r['odd'])
         never -= {plainly(q) for q in r['unanswered']}
@@ -1968,9 +1970,10 @@ def together_silent(whole, silent):
         if i is not None and len(whole['seen']) > i:
             s, w = r['seen'][i], whole['seen'][i]
             for p, v in s['places'].items():
-                if v['sums'][1] not in w['places'][p]['sums']:
+                only_missing = v['now'][:3] == v['was'][:3] and set(v['was'][3]) < set(v['now'][3])   # what was missing comes whatever else is there
+                if v['sums'][1] not in w['places'][p]['sums'] and not only_missing:
                     notes.append(f'{s["step"]}: {p} is neither as it was nor as with an answer: {v["now"]}')
-            notes += [f'{s["step"]}: says so without an answer: {x}' for x in whole_said(s) if NOT_SO.search(x) and x not in whole_said(w) + (whole_said(whole['seen'][i - 1]) if i else [])]   # or it was so before
+            notes += [f'{s["step"]}: says so without an answer: {x}' for x in whole_said(s) if NOT_SO.search(x) and not part_of(x, whole_said(w)) and x not in whole_said(w) + (whole_said(whole['seen'][i - 1]) if i else [])]   # or it was so before
             if any(k not in w['says_new'] or any(v['was'][:3] == v['now'][:3] != w['places'][p]['now'][:3] for p, v in s['places'].items() if (p == 'second') == (k == 'second')) for k in s['says_new']):   # it has looked today, it says, and yet a folder has not what it has with all answers
                 notes.append(f'{s["step"]}: says "up to date" without an answer: {s["status"][:200]}')
             a, b = r['seen'][-1], whole['seen'][-1]
@@ -2239,6 +2242,7 @@ BROKEN['elsewhere-git'] = begun({x: PUT_BACK + AHEAD + ['on, old put back, no gi
 BROKEN['broken-elsewhere'] = begun({'old with own': ['on, old put back, day broken anywhere, day', 'on, edits, old put back, day broken anywhere, old put back, day', 'on, new version, comes broken anywhere, old put back, day', 'on, new version, day, newest from elsewhere, wait broken anywhere, day']})
 BROKEN['broken-elsewhere-git'] = begun({'its clone with own': ['on, old put back, day broken anywhere, day', 'on, new version, comes broken anywhere, old put back, day', 'on, new version, day, newest from elsewhere, wait broken anywhere, day']})
 SILENT += begun({'old': ['on, old put back, day silent anywhere, day', 'on, edits, old put back, day silent anywhere, day', 'on, new version, day, newest from elsewhere, edits, day silent anywhere, wait', 'on, new version, day, newest from elsewhere, withdrawn, day silent anywhere, wait'],
+    'old edited with own': ['install, old put back, on silent anywhere, day', 'install, edits, old put back, day silent anywhere, day'],   # a version that is not known from before
     'old by gh': ['on silent anywhere, again'], 'its clone with own': ['on, old put back, day silent anywhere, day', 'on, new version, day, newest from elsewhere, day silent anywhere, wait']})
 for name, chains in (('silent', SILENT), ('refused', [c.replace(' silent ', ' refused ') for c in SILENT]), ('cut-off', [c.replace(' silent ', ' cut off ') for c in SILENT])):
     BROKEN[name], BROKEN[name + '-git'] = [c for c in chains if 'clone' not in c and 'fork' not in c], [c for c in chains if 'clone' in c or 'fork' in c]

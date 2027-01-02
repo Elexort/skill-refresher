@@ -118,6 +118,16 @@ class Place(Home):
         return e
 
 
+def still_true(said, then):
+    """Does status say the same, or only more exactly now whose a file is? One of the person's own, whose name the author has brought, or an edit beside a new version: the
+    host is asked about it by the next check, and until then it is only said that it is not as in the version."""
+    unasked, edited = (rf'In [^|]*? these files are not as {x}: (.*?)\. {y}[^|]*' for x, y in (('in the installed version', 'The next check brings'), ('the author has them, edited or damaged', 'They stay')))
+    if said == then or not re.search(unasked, said):
+        return said == then
+    plain = lambda t: ([x.strip() for x in re.sub(f'{unasked}|{edited}', '', t).split('|') if x.strip()], sorted(f for x in re.findall(f'{unasked}|{edited}', t) for f in (x[0] or x[1]).split(', ')))
+    return plain(said) == plain(then)
+
+
 def measured():
     """The script writes down its own lines: put into its second line, a comment, so that the numbers stay. bash takes the place of sh."""
     was = test.patched
@@ -1189,7 +1199,7 @@ class Case:
         self.h.do('status')
         if before != {c: self.tree(c) for c in self.copies}:
             self.note('the next day changes the folder although nothing has happened')
-        elif same(self.clean(self.h.out)) != same(said):
+        elif not still_true(same(said), same(self.clean(self.h.out))):
             self.note(f'the next day says something else: {said} >> {self.clean(self.h.out)}')
         for c, kind in self.copies.items():
             if kind == 'clone' and c.exists():
@@ -1214,6 +1224,8 @@ class Case:
                 b, newest = self.base(c), self.versions[-1]
                 left = list(self.edits(c, self.tree(c), self.had(c, b) if b == newest[0] else {k: data(v) for k, v in self.all[b].items()})) if b else ['all']
                 extra = [k for k in self.tree(c) if b and k not in self.all[b]]
+                if kind == 'clone' and 'withdrawn' in self.steps and not left and 'git has a later version than the installed one' in out:   # a clone never goes back, and that is said
+                    continue
                 if self.all.get(b) != newest[1] or left or 'up to date;' not in out:
                     self.note(f'once all is taken back, the next day should have brought version {self.number(newest[0])} but it is {self.number(b)}, {left}; {out}')
                 elif extra:

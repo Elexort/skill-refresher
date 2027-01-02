@@ -2034,26 +2034,33 @@ what_lies() {
 lying() { sed -n "s/^$1 //p" "$T/lies"; }   # lying KIND: what was found last
 # strayed FOLDER: one that has the version: is it not as it was left? Something else works on the same folders: git, a backup, an installer, a second
 # computer. Then its_base is the version that lies there now. Only a text that is not known here is asked about, once for each version that is installed;
-# without an answer it counts as an edit until tomorrow. 1: nothing is to be done
+# without an answer it counts as an edit until tomorrow, and a file of an earlier version beside it waits too: both may be of the same one, and the folder is
+# not to have a bit of each. 1: nothing is to be done
 strayed() {
-    it=$1 lists=0 all_read=1; { echo "$version_at $path"; [ -z "$moved_from" ] || echo "$moved_from"; } > "$T/spans"; : > "$T/asked_of"
+    it=$1 lists=0 all_read=1 part_unasked=; { echo "$version_at $path"; [ -z "$moved_from" ] || echo "$moved_from"; } > "$T/spans"; : > "$T/asked_of"
     how_far=quick one_known=1; [ -z "$adding" ] || how_far=
-    while [ -n "$one_known" ]; do   # with one text a whole version may have become known, and with it the others
+    while [ -n "$one_known" ]; do   # with one text a whole version may have become known, and with it the others; some of it even where an answer is missing
         one_known=; what_lies "$it" $how_far; lying strange | grep -vxF -f "$T/asked_of" > "$T/unknown"
         grep '^large ' "$T/large" >> "$T/edits_here"   # not read: whatever is known of it stays
-        while [ -z "$one_known" ] && IFS= read -r one_text <&7; do
+        while [ -z "$one_known$part_unasked" ] && IFS= read -r one_text <&7; do
             busy "$skill: comparing your copy with what is published"
             echo "$one_text" >> "$T/asked_of"
-            whose "$one_text"; case $? in 0) one_known=1 ;; 1) never_had "$version $one_text" ;; 2) break ;; 3) never_had "+$waiting $one_text" ;; esac
+            whose "$one_text"; case $? in
+                0) one_known=1 ;;
+                1) never_had "$version $one_text" ;;
+                2) one_known=1 part_unasked=1 ;;
+                3) never_had "+$waiting $one_text" ;;
+            esac
         done 7< "$T/unknown"
     done
     { lying edit; lying later; } >> "$T/edits_here"
     its_base=$(lying fit)
-    # What only a later version has goes with this check, so that version has to be known until then.
-    [ -n "$careful" ] || ! grep -q '^later ' "$T/lies" || sed -n 's/^\([+][^ ]*\) .*/\1/p' "$T/had" >> "$T/in_use"
+    # As long as something of a later version lies there, that version has to be known, or nobody could tell what it is.
+    ! grep -q '^later ' "$T/lies" || sed -n 's/^\([+][^ ]*\) .*/\1/p' "$T/had" >> "$T/in_use"
     case $its_base in
         "+"*) echo "$its_base" >> "$T/in_use" ;;
-        "$version") grep -q -e '^bad ' -e '^old ' "$T/lies" || { [ -z "$careful" ] && grep -q '^later ' "$T/lies"; } || return 1 ;;
+        "$version") [ -z "$part_unasked" ] || ! grep -q -e '^old ' -e '^later ' "$T/lies" || return 1
+            grep -q -e '^bad ' -e '^old ' "$T/lies" || { [ -z "$careful" ] && grep -q '^later ' "$T/lies"; } || return 1 ;;
     esac
 }
 never_had() { echo "$1" >> "$T/edit"; echo "${1#* }" >> "$T/edits_here"; }   # never_had "VERSION HASH FILE", a line of edit
