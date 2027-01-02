@@ -271,7 +271,8 @@ version.
 - At every check it is asked whether the clone still has the version (`has_version`), of `HEAD` alone and without the network: a tool may have put it back. Then it is
   brought on as at an update, and by the same rules: one that the person has put on an older commit, or on a branch without commits of
   their own, too. What is only in the files and not in `HEAD` is git's and the person's business; `status` names it. Where git gives no answer or may not be asked (below) the clone stays as it stands in the state.
-- Git is called through `clone_git` only, which writes nothing into the index while it only looks, and for the network through
+- Git is called through `clone_git` only, but for the few questions that are asked before the clone's settings are known, or where nothing else
+  may be asked (`just_git`); what holds for every call stands in `its_own_git`. `clone_git` writes nothing into the index while it only looks, and for the network it is called through
   `from_remote`: no question, no window for a login.
 - **Git starts nothing there that the clone or a version of it names**, for a folder of skills may have come from anywhere, with its
   `.git`: no hook, no monitor, no filter, no tidying up, no program for the network other than https and ssh, and it goes into no submodule by itself. Nor does
