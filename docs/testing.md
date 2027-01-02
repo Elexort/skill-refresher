@@ -54,7 +54,8 @@ suite, nor does it run on GitHub: run it after a change to updates, clones, `ena
   branches; `--unique FILE` then prints the list for `CHAINS` in `paths.py` (the one in `paths_folders.py` is kept by hand: add the chain that reaches the new branch), `--unreached FILE FUNCTION ...` the lines that no chain comes to.
 
 A push runs everything on GitHub on the three systems (`.github/workflows/test.yml`), unless it changes only documents or its
-last commit says `[skip ci]`. macOS can be tried only there. A job of its own, `defender`, tries `--only-real` on Windows Server and on a
+last commit says `[skip ci]`. macOS can be tried only there. The real hosts and the real scheduler are jobs of their own (`--only-real`): where GitHub's limit for the
+machine's address leaves something out, such a job fails, and `gh run rerun <run> --failed` gives it another machine. A job of its own, `defender`, tries `--only-real` on Windows Server and on a
 real Windows 11 with Windows Defender at its strictest: see "Guards". A job of its own, `old-curl`, runs the scenarios about the hosts with the curl of AlmaLinux 8,
 which is too old to ask several questions at once as we need it. The scenario `a_proxy_of_windows` runs only on GitHub, for it changes the
 user's settings of Windows. For a public repository the runs are free. A macOS job that is
