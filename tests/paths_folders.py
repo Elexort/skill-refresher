@@ -1344,7 +1344,8 @@ class Folders(Case):
             b, a = before[place], after[place]
             tb, ta = self.told(place, b), self.now_told.setdefault(place, self.told(place, a))
             skill = 'second' if place == 'second' else 'demo'
-            row['places'][place] = dict(was=list(tb), now=list(ta), changed=a != b, files=sorted(a[-1]) if ta[1] is None else [], sums=[digest(b), digest(a)])
+            row['places'][place] = dict(was=list(tb), now=list(ta), changed=a != b, files=sorted(a[-1]) if ta[1] is None else [], sums=[digest(b), digest(a)],
+                                        only_more=a != b and a[0] == b[0] == 'folder' and all(a[-1].get(k) == v for k, v in b[-1].items()))
             if broken:
                 self.half_way(name, args, place, b, a, tb, ta, was_on)
                 self.at_kill[place] = a
@@ -1970,8 +1971,7 @@ def together_silent(whole, silent):
         if i is not None and len(whole['seen']) > i:
             s, w = r['seen'][i], whole['seen'][i]
             for p, v in s['places'].items():
-                only_missing = v['now'][:3] == v['was'][:3] and set(v['was'][3]) < set(v['now'][3])   # what was missing comes whatever else is there
-                if v['sums'][1] not in w['places'][p]['sums'] and not only_missing:
+                if v['sums'][1] not in w['places'][p]['sums'] and not v['only_more']:   # what was missing comes whatever else is there
                     notes.append(f'{s["step"]}: {p} is neither as it was nor as with an answer: {v["now"]}')
             notes += [f'{s["step"]}: says so without an answer: {x}' for x in whole_said(s) if NOT_SO.search(x) and not part_of(x, whole_said(w)) and x not in whole_said(w) + (whole_said(whole['seen'][i - 1]) if i else [])]   # or it was so before
             if any(k not in w['says_new'] or any(v['was'][:3] == v['now'][:3] != w['places'][p]['now'][:3] for p, v in s['places'].items() if (p == 'second') == (k == 'second')) for k in s['says_new']):   # it has looked today, it says, and yet a folder has not what it has with all answers

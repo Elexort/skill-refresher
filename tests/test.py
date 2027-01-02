@@ -2171,6 +2171,39 @@ def what_lies_there_is_of_which_version():
         h.daily()
         check(f'an unknown version was put back, and there is no word {what}: it stays whole, and is brought up a day later', silent and then and h.has(AGENTS, newest) and not h.moved(), (then, silent, h.out, h.moved(), h.state()))
 
+    # The same where the version before the installed one has most in common with it, by a command too; and the answer that is missing may be the second of two.
+    texts = lambda s, a, b, c: {'SKILL.md': md('demo', 'x', s), 'a.py': f'{a}\n', 'b.py': f'{b}\n', 'c.py': f'{c}\n'}
+    oldest, middle, newest = {**texts('s0', 'a0', 'b1', 'c1'), 'z.txt': 'z\n'}, {**texts('s1', 'a1', 'b1', 'c1'), 'z.txt': None}, {**texts('s1', 'a1', 'b2', 'c2'), 'z.txt': None}
+    for how in 'day', 'enable':
+        for what, part in ('of the files of that version', '/git/trees/'), ('of the history of a file', 'SKILL.md'):
+            h = Home()
+            r = world.repo('maker/skills', under('skills/demo', oldest), age=100)
+            r.push(under('skills/demo', middle), ago=50)
+            h.put(AGENTS, {k: v for k, v in middle.items() if v})
+            h.do('enable', PAGE)
+            r.push(under('skills/demo', newest))
+            later(h)
+            h.put(AGENTS, oldest)
+            silent = []
+            world.instead = lambda q: silent.append(q) or 'silent' if part in q and not re.search('/HEAD:', q) else None   # the list of the latest version comes
+            h.daily() if how == 'day' else h.do('enable', 'demo')
+            world.instead = None
+            out, then, day = h.out, h.has(AGENTS, oldest), h.state()['day']
+            tried = h.do('status')
+            h.daily()
+            check(f'the version before the former one was put back, no word {what}, {how}: it stays whole, the check does not count, and a day later all is new', silent and then and h.has(AGENTS, newest) and not h.moved()
+                  and 'did not answer' in tried and (how == 'day' or 'did not answer' in out), (then, day, silent, out, tried, h.moved(), h.state()))
+
+    # An edit that was made on the version that waits, and no answer about it at the very check at which its time has come.
+    h, r = on(texts('s1', 'a1', 'b1', 'c1'))
+    r.push(under('skills/demo', texts('s2', 'a2', 'b2', 'c2')))
+    h.daily(.1)
+    h.put(AGENTS, {**texts('s2', 'a2', 'b2', 'c2'), 'c.py': 'c2\nmine\n'})
+    world.instead = lambda q: 'silent' if 'c.py' in q else None
+    h.daily(2.1)
+    world.instead = None
+    check('no word about an edit made on the version that is installed now: the edit stays', h.has(AGENTS, {**texts('s2', 'a2', 'b2', 'c2'), 'c.py': 'c2\nmine\n'}) and not h.moved() and h.state()['waiting'] == '', (h.moved(), h.state()))
+
     # A large file is not read at a check: that the later version has one of that name is no sign of it.
     h, r = on(first)
     r.push(under('skills/demo', {**first, 'conf': 'c2\n', 'big.bin': 'b' * 1500000}))

@@ -99,9 +99,9 @@ stays when that is installed.
 
 - A text that is not known here is asked about (`whose`), and only such a text: as long as nothing differs the check costs no question. What the author never had is
   an edit, and stands in the state (`edit`), so that an edited file costs one question for each version that is installed and not one a day. Why asked again with the
-  next one: where a later version waits the host's history has it too, and nobody can tell then. Without an answer it counts as an edit until the next check,
-  and if the folder fits the installed version best, what is as in an earlier one waits too: both may be of the same version, and a new SKILL.md beside old scripts is worse than an
-  old skill for one day more. Only what is missing is brought.
+  next one: where a later version waits the host's history has it too, and nobody can tell then.
+- Without an answer nothing is taken down of what was half told, the check does not count as made, and what is as in another version stays too: both may be of the
+  same one, and a new SKILL.md beside old scripts is worse than an old skill for some hours more. Only what is missing is brought. But a version that is due is installed.
 - `had` keeps the version before the installed one for good (`former`), or what a copy had when the skill was enabled: it is what is put back most often, and then
   nobody has to be asked. Of any other the host tells, in the folder where the skill is now and in the one where it was before its author moved it (`moved_from`).
 - Whatever the person has agreed to, and a folder on its way to the version, is not looked at: that goes on as it was begun.

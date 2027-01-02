@@ -124,7 +124,10 @@ def still_true(said, then):
     unasked, edited = (rf'In [^|]*? these files are not as {x}: (.*?)\. {y}[^|]*' for x, y in (('in the installed version', 'The next check brings'), ('the author has them, edited or damaged', 'They stay')))
     if said == then or not re.search(unasked, said):
         return said == then
-    plain = lambda t: ([x.strip() for x in re.sub(f'{unasked}|{edited}', '', t).split('|') if x.strip()], sorted(f for x in re.findall(f'{unasked}|{edited}', t) for f in (x[0] or x[1]).split(', ')))
+    named = lambda x, t: {(m[0].split(' these files')[0].strip(), f) for m in re.finditer(x, t) for f in m[1].split(', ')}
+    if not named(edited, said) <= named(edited, then) or named(unasked, said) | named(edited, said) != named(unasked, then) | named(edited, then):
+        return False
+    plain = lambda t: [x.strip() for x in re.sub(f'{unasked}|{edited}', '', t).split('|') if x.strip()]
     return plain(said) == plain(then)
 
 
@@ -316,6 +319,7 @@ class Case:
     def withdrawn(self):
         """main is set back by force to the commit before"""
         self.back = self.versions.pop()
+        self.taken_back = getattr(self, 'taken_back', set()) | {self.back[0]}
         c, files, _ = self.versions[-1]
         self.versions[-1] = c, files, world.now()   # it is there anew, and waits anew
         self.noted.pop(c, None)
@@ -1224,7 +1228,7 @@ class Case:
                 b, newest = self.base(c), self.versions[-1]
                 left = list(self.edits(c, self.tree(c), self.had(c, b) if b == newest[0] else {k: data(v) for k, v in self.all[b].items()})) if b else ['all']
                 extra = [k for k in self.tree(c) if b and k not in self.all[b]]
-                if kind == 'clone' and 'withdrawn' in self.steps and not left and 'git has a later version than the installed one' in out:   # a clone never goes back, and that is said
+                if kind == 'clone' and b in getattr(self, 'taken_back', ()) and not left and 'git has a later version than the installed one' in out:   # a clone never goes back, and that is said
                     continue
                 if self.all.get(b) != newest[1] or left or 'up to date;' not in out:
                     self.note(f'once all is taken back, the next day should have brought version {self.number(newest[0])} but it is {self.number(b)}, {left}; {out}')
