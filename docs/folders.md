@@ -83,9 +83,9 @@ is one that the author never had there):
 Git, a tool for dotfiles, a backup, another installer, a second computer work on the same folders. So the folder tells what lies there, and the
 state only what was put there: a folder that is `ok` is held at every check against all versions that are known here (`strayed`), with what is on
 the disk alone. Files over 1 MB are not read for that, only by `enable` and `status`. `what_lies` finds the version that the folder fits best, and that is its
-base from then on. Only names that the installed version has too are counted, and of equals it is the installed one, unless another is there exactly: neither a file
-that is missing nor one that the author has dropped and somebody has put back is a sign of another version, and with a wrong base an edit of the person's would give
-way.
+base from then on. Of an earlier version only names that the installed one has too are counted, and of equals it is the installed one, unless another is there
+exactly: neither a file that is missing nor one that the author has dropped and somebody has put back is a sign of another version, and with a wrong base an edit of
+the person's would give way. A file that only a later version has is a sign of that one.
 
 | The folder fits best | What is done |
 |---|---|

@@ -1987,6 +1987,15 @@ def what_lies_there_is_of_which_version():
     h.daily(2.1)
     check('and when it comes the edit gives way, as always', h.has(AGENTS, now) and h.moved() == {'conf': 'c1\nmine\n'}, (h.out, h.moved()))
 
+    h, r = on(first)
+    now = {**first, 'conf': 'c2\n', 'new.txt': 'new\n'}
+    r.push(under('skills/demo', now))
+    h.daily(.1)
+    h.put(AGENTS, {**now, 'conf': 'c2\nmine\n'})
+    h.daily(.1)
+    h.daily(2.1)
+    check('the version that waits comes from elsewhere and is edited: the edit stays when its time has come', h.has(AGENTS, {**now, 'conf': 'c2\nmine\n'}) and not h.moved(), (h.out, h.moved(), h.state()))
+
     # With the line ends of Windows.
     h = Home()
     had = [{'SKILL.md': md('demo', f'x{i}', 'y'), 'a.py': f'a\n{i}\n', 'b.py': f'b\n{i}\n'} for i in range(3)]
@@ -2197,17 +2206,19 @@ name: demo
     check('a comment that the person has written into the head stays', h.has(AGENTS, {**first, 'SKILL.md': its}) and 'edited or damaged: SKILL.md.' in h.do('status'), (h.out, h.state()))
     # A text of several lines: what is in it is no comment, and the order of its lines counts.
     lines = ['name: demo', 'description: |-', '    # first', '    second', '', '    third: 3', 'license: MIT']
-    for moved, by_two in (False, False), (False, True), (True, False):   # gh sets them in by four, whatever the author does
+    for moved, by_two in (False, False), (False, True), (1, False), (2, False):   # gh sets them in by four, whatever the author does
         block = {'SKILL.md': '\n'.join(['---', *[x[2:] if by_two and x[:1] == ' ' else x for x in lines], '---', '', 'x', ''])}
         h = Home()
         r = world.repo('maker/skills', under('skills/demo', block), age=60)
         now = by(hosts.git(r.dir, 'rev-parse', 'HEAD:skills/demo').decode().strip(), 'x\n').splitlines()
         its = [*lines[1:6], 'license: MIT', *[x for x in now if x.startswith(('metadata', '    github-'))], 'name: demo']
-        if moved:
+        if moved == 1:
             its[1], its[2] = its[2], its[1]
+        elif moved:
+            its[2] = '  ' + its[2]
         h.put(AGENTS, {'SKILL.md': '\n'.join(['---', *its, '---', 'x', ''])})
         h.do('enable', 'demo')
-        check(f'a text of several lines in the head{", two of them changed about" if moved else ", set in by two" if by_two else ""}', ('edited or damaged: SKILL.md.' in h.do('status')) == moved and h.has(AGENTS, block) != moved, (h.out, h.state()))
+        check(f'a text of several lines in the head{", two of them changed about" if moved == 1 else ", one of them set in further" if moved else ", set in by two" if by_two else ""}', ('edited or damaged: SKILL.md.' in h.do('status')) == bool(moved) and h.has(AGENTS, block) != bool(moved), (h.out, h.state()))
     # Afterwards: gh update puts another version there, or the same one once more.
     h = Home()
     r = world.repo('maker/skills', under('skills/demo', first), age=60)
@@ -8697,6 +8708,8 @@ def both_scripts():
     check('in $( ) every pattern of case has its opening bracket: the sh of macOS needs it', not list(names.unopened(sh)), list(names.unopened(sh)))
     check('and that check finds one', list(names.unopened(sh.replace('(2) label=$elsewhere', '2) label=$elsewhere')))[0].endswith(': 2)'), list(names.unopened(sh.replace('(2) label=$elsewhere', '2) label=$elsewhere'))))
     check('in awk a print has its comparisons in brackets: the awk of macOS needs it', not list(names.compared(sh)), list(names.compared(sh)))
+    check('in awk no ++ stands between two names', not list(names.joined(sh)), list(names.joined(sh)))
+    check('and that check finds one', len(list(names.joined("""awk '{ print a ++b; print "a" ++b, c++ }'"""))) == 1)
     check('and that check finds one', len(list(names.compared("""awk '{ print $1 == 2 ? 3 : 4 }'\nawk '{ print ($1 == 2), "a == b" > "x" }'"""))) == 1)
     plainly = lambda t: re.findall(r'.*\[IO\.File\]::(?:ReadAll|Open|Replace|Move|WriteAll)\w*\(.*(?:\\(?:state|leaving|folders)|\$file)\b.*', t)
     check('in the .ps1 what another start may be reading or replacing is read by Read-Lines and replaced by Move-Over, by nothing else', not plainly(ps), plainly(ps))

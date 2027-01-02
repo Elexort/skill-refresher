@@ -1980,8 +1980,8 @@ spoilt() {   # spoilt FILE HASH: is it empty, or nothing but zero bytes, as a su
     [ "$2" != e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 ] && [ -r "$1" ] && [ "$(tr -d '\0' < "$1" | wc -c)" -eq 0 ]
 }
 # what_lies FOLDER [quick]: what lies there is held against the versions that are known here; no host is asked. Into $T/lies a line for each thing:
-#   fit VERSION        which of them has most files in common with the folder, of those that the installed one has too: another file says nothing of them.
-#                      Of equals the installed one, unless another is there exactly
+#   fit VERSION        which of them has most files in common with the folder. Of an earlier one only those count that the installed one has too: one that
+#                      the author has dropped says nothing of the others. Of equals the installed one, unless another is there exactly
 #   same NUMBER        how many those are
 #   bad - FILE         a file of the installed version is missing or empty, or nothing but zeros. The others are not as in it:
 #   old HASH FILE      as the author once had it there
@@ -2010,13 +2010,13 @@ what_lies() {
         {
             if (/^[+]/) later[$2, f]; else old[$2, f]
             if (/^-/ || (($1, f) in text)) next
-            text[$1, f] = $2; if (!($1 in same)) { same[$1] = in_both[$1] = 0; list[++lists] = $1 }
+            text[$1, f] = $2; if (!($1 in same)) { same[$1] = counts[$1] = 0; list[++lists] = $1 }
             if ($1 == v) { name[++names] = f; has[f] }
-            of[$1]++; if ((f in is) && (is[f] == $2 || is[f] == "large")) { same[$1]++; if (f in has) in_both[$1]++ }
+            of[$1]++; if ((f in is) && (is[f] == $2 || is[f] == "large")) { same[$1]++; if ((f in has) || /^[+]/) counts[$1]++ }
         }
         END {
             fit = v; for (i = 1; i <= lists; i++) {
-                l = list[i]; if (in_both[l] > in_both[fit] || (in_both[l] == in_both[fit] && same[l] == of[l] && same[fit] < of[fit])) fit = l
+                l = list[i]; if (counts[l] > counts[fit] || (counts[l] == counts[fit] && same[l] == of[l] && same[fit] < of[fit])) fit = l
             }
             print "fit " fit; print "same " same[fit] + 0
             for (i = 1; i <= names; i++) {
@@ -2192,12 +2192,13 @@ plain_head() {
         {
             match($0, /^ */); at = RLENGTH; t = substr($0, at + 1)
             if (block && at > block_at) {   # a text of several lines
-                if (!row) margin = at; print block ++row ": " substr($0, (at < margin ? at : margin) + 1); next
+                if (!row) margin = at
+                row++; print block row ": " substr($0, (at < margin ? at : margin) + 1); next
             }
             block = ""; if (author && t ~ /^#/) next
             if (t ~ /^- /) { while (deep && column[deep] > at) deep--; entry(path[deep] "[" ++items[path[deep]] "]: ", substr(t, 3)); next }
             while (deep && column[deep] >= at) deep--
-            if (!match(t, /^[A-Za-z0-9_-]+:( |$)/)) { print "?" key ++other ": " $0; next }
+            if (!match(t, /^[A-Za-z0-9_-]+:( |$)/)) { other++; print "?" key other ": " $0; next }
             other = 0; key = (deep ? path[deep] "." : "") substr(t, 1, index(t, ":") - 1); t = substr(t, RLENGTH + 1)
             if (t ~ /^[|>][-+0-9]* *$/) { block = key; block_at = at; row = 0 }
             if (t == "") { deep++; column[deep] = at; path[deep] = key }

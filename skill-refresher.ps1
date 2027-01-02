@@ -2144,7 +2144,8 @@ function Test-Spoilt($File, $Hash) {   # is it empty, or nothing but zero bytes,
     finally { $f.Dispose() }
 }
 # What lies there is held against the versions that are known here; no host is asked. Returns Fit, the one of them that has most files in common with
-# the folder, of those that the installed one has too: another file says nothing of them. Of equals the installed one, unless another is there exactly.
+# the folder. Of an earlier one only those count that the installed one has too: one that the author has dropped says nothing of the others. Of equals the
+# installed one, unless another is there exactly.
 # Same, how many files Fit has in common with it; Large, what was not read; and Rows, for each thing Hash, File and Kind:
 #   bad       a file of the installed version is missing or empty, or nothing but zeros. The others are not as in it:
 #   old       as the author once had it there
@@ -2153,7 +2154,7 @@ function Test-Spoilt($File, $Hash) {   # is it empty, or nothing but zero bytes,
 #   strange   nobody has asked about it yet
 # Quick: into large files it is not looked.
 function Get-WhatLies($Folder, [switch]$Quick) {
-    $text = [ordered]@{ "$($X.version)" = @{} }; $old = @{}; $later = @{}; $asked = @{}; $is = [ordered]@{}; $same = @{}; $inBoth = @{}; $its = [ordered]@{}
+    $text = [ordered]@{ "$($X.version)" = @{} }; $old = @{}; $later = @{}; $asked = @{}; $is = [ordered]@{}; $same = @{}; $counts = @{}; $its = [ordered]@{}
     foreach ($e in $X.file) { $text[0][$e.File] = $e.Hash; $its[$e.File] = 1; $old["$($e.Hash) $($e.File)"] = 1 }
     foreach ($e in @($X.now | ForEach-Object { @{ Version = "+$($X.waiting)"; Hash = $_.Hash; File = $_.File } }) + $X.had) {
         if (-not $e -or $e.Version[0] -eq '~') { continue }
@@ -2170,13 +2171,15 @@ function Get-WhatLies($Folder, [switch]$Quick) {
         $is[$file] = if ($known) { $known[0] } elseif (Test-Spoilt $p) { 'bad' } else { $hashes[0] }
     }
     foreach ($v in $text.Keys) {
-        $same[$v] = 0; $inBoth[$v] = 0
-        foreach ($file in $text[$v].Keys) { if ($is[$file] -and $is[$file] -in $text[$v][$file], 'large') { $same[$v]++; if ($its[$file]) { $inBoth[$v]++ } } }
+        $same[$v] = 0; $counts[$v] = 0
+        foreach ($file in $text[$v].Keys) {
+            if ($is[$file] -and $is[$file] -in $text[$v][$file], 'large') { $same[$v]++; if ($its[$file] -or "$v"[0] -eq '+') { $counts[$v]++ } }
+        }
     }
     $fit = "$($X.version)"
     foreach ($v in $text.Keys) {
-        if ($inBoth[$v] -gt $inBoth[$fit] -or
-            ($inBoth[$v] -eq $inBoth[$fit] -and $same[$v] -eq $text[$v].Count -and $same[$fit] -lt $text[$fit].Count)) { $fit = $v }
+        if ($counts[$v] -gt $counts[$fit] -or
+            ($counts[$v] -eq $counts[$fit] -and $same[$v] -eq $text[$v].Count -and $same[$fit] -lt $text[$fit].Count)) { $fit = $v }
     }
     $rows = @(foreach ($file in @($its.Keys) + @($is.Keys | Where-Object { -not $its[$_] })) {
         $hash = $is[$file]

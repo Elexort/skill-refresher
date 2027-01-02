@@ -10,6 +10,7 @@ takes an apostrophe inside double quotes for the beginning of a string, so what 
 
 The sh of macOS, bash 3.2, takes the ) of a pattern of case for the end of $( ), unless the pattern has its opening bracket too. unopened finds those.
 Its awk takes no comparison in a print but between brackets, for there a > is where to print to. compared finds those.
+And every awk takes a ++ between two names for the first one's: print n ++i is n++ i. joined finds those.
 
 wide finds the lines that are too long to be read.
 
@@ -182,6 +183,14 @@ def compared(text):
                     break
 
 
+def joined(text):
+    for start, end in read(text)[3]:
+        awk = re.sub(r'"(?:[^"\\]|\\.)*"', lambda m: '"' * len(m[0]), text[start:end])
+        for m in re.finditer(r'[\w\])] +\+\+[A-Za-z_]', awk):
+            n = text.count('\n', 0, start + m.start()) + 1
+            yield f'line {n}: {text.split(chr(10))[n - 1].strip()[:120]}'
+
+
 def wide(text):
     """Lines of more letters than that. A text to people is one line, however long: it is known by four plain words in a row. A comment is none, it
     belongs above the line."""
@@ -261,4 +270,4 @@ if __name__ == '__main__':
     import sys
     for script in sys.argv[1:]:
         text = open(script, encoding='utf-8').read()
-        print('\n'.join([*(hidden(text) if script.endswith('.ps1') else [*overwritten(text), *kept(text), *unopened(text), *compared(text)]), *wide(text), *past(text)]))
+        print('\n'.join([*(hidden(text) if script.endswith('.ps1') else [*overwritten(text), *kept(text), *unopened(text), *compared(text), *joined(text)]), *wide(text), *past(text)]))
