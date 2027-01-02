@@ -5,9 +5,8 @@ GitHub's run 53103209068 on all systems, README's commands with Windows Defender
 
 **In progress** (0.8.1; the branch `next`, in this checkout):
 - **The mending of what the critics have found** (since 2 January, 01:08): which finding goes where, what is merged and what each piece leaves for others: `work/critics/mending/plan.md`; how it is done: `common.md` beside it; what is decided about the findings with S: `local/critics/mending-security.md`. Each piece has a worktree `~/source/repos/skr-<name>` on a branch `mend-<name>`, its own reviewer and a whole run on GitHub's machines; then the lead merges.
-  - Merged into `next`: `hosts` (05:16), `tests` (07:01), `memory` (08:33), `drift` (11:38). The worktrees and reports of the last two stay until what follows is done, and until `answers` and `documents` have used the reports.
+  - Merged into `next`: `hosts` (05:16), `tests` (07:01), `memory` (08:33), `drift` (11:38, and its last word on folders without a SKILL.md at 13:41). The worktrees and reports of the last two stay until what follows is done, and until `answers` and `documents` have used the reports.
   - At work since 10:19: the mender of `memory`, on 20 chains with a broken-off update that were odd on `next` (GitHub's run 53248883657; the jobs were green, for `paths.py` ends with 0 whatever it finds). It runs all `broken-…` groups again on the trial branch `probe-broken`, makes `paths.py` end with 1 for an odd chain, then a whole run that counts for `drift` too.
-  - At work since 11:39: the mender of `drift`, taking C-16 back (a folder without its SKILL.md: the person has taken the skill, or switched it off; nothing is put back). Decided by the lead: it is what 0.8.1 does. When it is pushed: merge `mend-drift`, tell `memory` to merge `next` before its whole run.
   - At work: `source` (Opus): all mended and reviewed; it solves the conflicts with `drift`, takes in N-6 (pinned skills) and runs once more as a whole.
   - At work since 11:59: `computer` (Opus), worktree `~/source/repos/skr-computer`.
   - On GitHub the real hosts are jobs of their own since 11:38 (`--only-real`, `test.yml`): not seen running yet.
