@@ -4,7 +4,7 @@ By the lead, 2 January 2027. Every finding of the critics stands in one line her
 
 | Piece | Findings | When |
 |---|---|---|
-| ~~`memory`~~ | T-1, T-2 (S-T1), T-5, T-6, T-10, O-1, O-3, O-6, O-7, W-3, A-2, A-9, A-12, D-2, D-5, N-2, N-3, L-5, L-6, S-1, S-2, S-3, S-5, C-12 | merged on 2 January (GitHub's run 53239794987); the chains `broken-…` run on GitHub since (53248883657) |
+| ~~`memory`~~ | T-1, T-2 (S-T1), T-5, T-6, T-10, O-1, O-3, O-6, O-7, W-3, A-2, A-9, A-12, D-2, D-5, N-2, N-3, L-5, L-6, S-1, S-2, S-3, S-5, C-12 | merged on 2 January (GitHub's run 53239794987); 20 of the chains `broken-…` are odd since: being mended |
 | `drift` | N-1, N-4, N-9, F-3, C-16, A-7 | begun |
 | `source` | S-4, O-12 (S-O1), R-1, R-2 (S-R1), R-7, R-8, R-9, H-11, G-1, A-1, A-3, W-1, W-2, W-4, C-3, C-6, C-7, C-8, N-12; N-6 after the developer's word | begun |
 | ~~`hosts`~~ | O-2, O-8, H-3, H-8, R-3, R-4, R-5, R-6, R-10, E-2, E-8, C-14, A-5, D-3, D-11 | merged on 2 January (GitHub's run 53218213089) |
