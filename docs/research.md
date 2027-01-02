@@ -25,7 +25,15 @@ it (488 bytes for a skill of one file). The hash is sha1 of `blob <size>\0<conte
 
 In place of the commit all three take `HEAD`, and `HEAD^` or `{commit}^` for the one before. GitLab answers 404 for a
 folder that is not there, an empty list never. GitHub cuts a very large list and says `"truncated": true`; the list of one
-folder in it (`{commit}:{path}`) comes whole.
+folder in it (`{commit}:{path}`) comes whole. Codeberg takes `{commit}:{path}` only with the slashes of the path escaped (`%2F`; with
+them as they are 404 "page not found"), and answers 400 "sha not found" for a folder that is not there; its page beyond the last one is
+`"tree": null`, and of a path that has no commits its list of commits is 404 (1 January 2027).
+
+**A repository that keeps its files under SHA-256** (there are some on GitHub and Codeberg) answers `ls-refs` and `fetch` with 200 and
+nothing; `info/refs` says `object-format=sha256` (1 January 2027).
+
+**No host gives a file or an answer of its API as a web page**: a `.html` file in a repository comes as `text/plain` from all three
+(1 January 2027). So a 200 with `text/html` is not from the host. GitLab's 404 for a missing file is a web page.
 
 **By number.** `api.github.com/repositories/{id}/…` and `gitlab.com/api/v4/projects/{id}/…` go on after the repository is
 renamed. Ask by number with `HEAD:{path}`, not with a commit found by name: GitHub shows commits of a fork under the
