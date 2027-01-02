@@ -9,7 +9,9 @@ copy must never win: it would then replace the user's skill in silence. So whate
 ## Which copy
 
 A skill may lie in several programs, and different ones under one name (`find_sources`). So the way below is gone for every copy that is no
-version of a source found already, in the order of the folders, each text once.
+version of a source found already, each text once: first those that say by themselves where they are from (a clone, a file with gh's lines), then the
+others, both in the order of the folders. For what comes of the first ones holds for all: a repository that one of them calls another one is
+chosen for none (`$T/others_known`).
 
 - A source that is found is held against all copies (`judge`): what is from there needs no search of its own.
 - What has no source cannot be updated anyway. So if all copies are from one source, or only one of them has any, nobody is asked, and
@@ -34,7 +36,7 @@ version of a source found already, in the order of the folders, each text once.
      SKILL.md; for gh, which writes no date, of the earliest of the files that it has put there, for a person may have changed one since; for a clone
      that of the first line in its journal, or, where git has cleared that, of a file that git writes at the beginning only. An hour is left for this
      computer's clock. If not, the answer says so (`other_one`), and the search goes on as if nothing were written down, but this very repository
-     is not chosen by it: it has not become the author by standing there for long. What nobody can tell is no reason against it: a log that
+     is not chosen by it, nor for another copy: it has not become the author by standing there for long. What nobody can tell is no reason against it: a log that
      is silent about that time, a clone to which the person has given another remote since.
    - **Has it ever had this text?** (`proved`, and `other_folders`, for the skill may lie in several) gh changes the file, so its text is that
      of the tree that it has noted; that of a clone is what it has from its remote (`texts_noted`). If the author has rewritten the history since, the
@@ -43,6 +45,7 @@ version of a source found already, in the order of the folders, each text once.
    - **For a clone nobody else is searched for** (`by_remote`): it can only be updated from its remote.
 
    What this refuses though it is honest: a repository that was deleted and made anew, or whose main branch was, after the skill was installed.
+   So is one that was begun on this computer and published later, once git has cleared the clone's journal.
    A person is asked then, once: `enable <address>` takes it. A clone whose remote is not
    public goes on to `enable_it`, which says so.
 2. **Candidates** (`candidates`): the first five of the catalogue by installs, by stars and by the repository's birthday, the first
@@ -90,9 +93,12 @@ place that gives up sets `doubt`, a whole sentence, for the dialogue and for the
   another repository. Whether the winner is that author nobody can tell, so nobody is chosen, nor if the log does not say which of the two was
   first. Those that had the file by the quick question and are not proved are looked at, also if they have another skill of this name now: in the usual
   folders and those of the proved ones, which at GitHub is not counted, else by the list of files of the time when the winner got the version
-  (`unusual_places`: three counted requests at most, forks last). A parent that has removed the skill is one of them. If more than three are left,
-  nobody is chosen, unless the rest are forks: the quick question says of a fork what its relatives have. Where nobody would be chosen anyway, whoever
-  had it before all the proved ones is looked for too (`had_first`), only to be named. The honest case it refuses: an author who has moved the skill to another owner's repository. Within one owner's it does not count.
+  (`unusual_places`: three counted requests at most, forks last). A parent that has removed the skill is one of them. Whoever was made after the winner
+  had this version is not asked. If more than three are left, nobody is chosen, unless the rest are forks: the quick question says yes for a fork if
+  a relative has the file. It says so for a collection whose fork has it as well, but that cannot be told apart from one that had it; of 202 cases
+  none was refused for this. Where nobody would be chosen anyway, whoever had it before all the proved ones is looked for too (`had_first`), only to be
+  named, so without a counted question. **What is not seen**: who had it in an unusual folder and had removed it before the winner got it. The list
+  of that time does not show it, and nothing tells at what time to ask. The honest case it refuses: an author who has moved the skill to another owner's repository. Within one owner's it does not count.
 - **The other files** (`other_files`): the rule goes by SKILL.md alone. So if the copy has another file that the winner has never had so (`what_it_has`
   finds that out), and that one of the other proved ones has just so, now or when it had this text, the copy is from there, and nobody is chosen. A file that none
   of them has is the person's own. Only then the lists of the others are asked for, of five at most. The honest case it refuses: somebody who has put one

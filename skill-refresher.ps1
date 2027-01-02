@@ -290,8 +290,8 @@ function ConvertTo-Address($Path) {
 }
 function Test-File($Path) { [IO.File]::Exists($Path) }
 function Test-Folder($Path) { [IO.Directory]::Exists($Path) }
-# Rows in the order of By, a text for each, byte by byte. Both as [Array]: of an array of objects PowerShell else hands over a copy, and the rows
-# stay as they were
+# Rows in the order of By, a text for each, by the numbers of its letters in every language. Both as [Array]: of an array of objects PowerShell else
+# hands over a copy, and the rows stay as they were
 function Get-Ordered($Rows, $By) {
     $sorted = @($Rows); $texts = [string[]]@($By)
     if ($sorted.Count) { [Array]::Sort([Array]$texts, [Array]$sorted, [StringComparer]::Ordinal) }
@@ -1329,18 +1329,22 @@ function Set-UntoldByLog { $G.Doubt = "The site's own log does not tell who was 
 # Nobody is chosen. If somebody had this version before all of them and has it no more, that is what a person has to know first
 function Find-HadFirst {
     if (-not $G.Proved -or -not $G.Now) { return }
-    $doubt = $G.Doubt; if ((Test-GoneBefore @($G.Proved) 0) -ne 'yes') { $G.Doubt = $doubt; $G.Limit = $null }
+    $doubt = $G.Doubt; if ((Test-GoneBefore @($G.Proved)) -ne 'yes') { $G.Doubt = $doubt; $G.Limit = $null }
 }
 # Had somebody else this very version before Those: the one that would be chosen, or all that are proved, and has it no more? Its author may have removed
 # the skill or moved it to another repository, and whoever has it now may be anybody: then a person chooses. Asked are those that had the file by the
 # quick question but are not proved, in the folders where skills mostly are and in those of the proved ones, which is not counted. Minutes: for so long the
-# chosen one has had the version, 0 if that was not asked. 'no', 'yes', 'silent': no answer, 'unsure': nobody can tell. $G.Doubt says it
+# chosen one has had the version, 0 if that was not asked; without it, if nobody is chosen, no counted question is asked only to name somebody. 'no',
+# 'yes', 'silent': no answer, 'unsure': nobody can tell. $G.Doubt says it
 function Test-GoneBefore($Those, $Minutes) {
     $whose = @($Those | ForEach-Object { Get-Owner $_ }); $there = @(); $G.NotAsked = $false
-    $all = @($G.Lost + $G.Similar | Where-Object {
-        (Get-Owner $_) -notin $whose -and (-not $Minutes -or -not $_.Born -or ($G.Now - $_.Born) / 60 -gt $Minutes)
-    })
+    $all = @($G.Lost + $G.Similar | Where-Object { (Get-Owner $_) -notin $whose }); $had = [long]$Minutes
     if (-not $all) { return 'no' }
+    if ($null -ne $Minutes -and -not $Minutes) {
+        # whoever was made later was not before it
+        $first = Find-First $Those @(0) 'version'; $had = if ($first) { [long]$first.Since } else { 0L }; $G.Untold = $false; $G.Limit = $null
+    }
+    $all = @($all | Where-Object { -not $had -or -not $_.Born -or ($G.Now - $_.Born) / 60 -gt $had }); if (-not $all) { return 'no' }
     $gone = @(Get-FirstFive $all); if (@($all | Where-Object { -not $_.Fork -and $_ -notin $gone })) { $G.NotAsked = $true }
     $folders = @(@(Get-UsualFolders) + @($G.Proved | ForEach-Object { "$($_.path)" }) | Select-Object -Unique)
     $rows = @(foreach ($c in $gone) { foreach ($d in $folders) { $r = $c.PSObject.Copy(); $r.path = $d; $r } })
@@ -1352,8 +1356,10 @@ function Test-GoneBefore($Those, $Minutes) {
     }
     $joint = Join-Gone @($Those) $there; if ($null -eq $joint) { return 'silent' }
     $in = @($joint | ForEach-Object { "$($_.host) $($_.repo)" })
-    $more = Get-UnusualPlaces $Those @($gone | Where-Object { "$($_.host) $($_.repo)" -notin $in }); if ($null -eq $more) { return 'silent' }
-    $joint = Join-Gone $joint $more; if ($null -eq $joint) { return 'silent' }
+    if ($null -ne $Minutes) {
+        $more = Get-UnusualPlaces $Those @($gone | Where-Object { "$($_.host) $($_.repo)" -notin $in }); if ($null -eq $more) { return 'silent' }
+        $joint = Join-Gone $joint $more; if ($null -eq $joint) { return 'silent' }
+    }
     $joint = Get-Settled $joint; if ($null -eq $joint) { return 'silent' }
     $of = @($Those).Count
     if ($joint.Count -gt $of) {
@@ -1367,7 +1373,7 @@ function Test-GoneBefore($Those, $Minutes) {
         if ($first.Of -ge $of) { $G.Doubt = "$(Get-Label $joint[$first.Of]) was the first to publish this version, but does not have it any more."; return 'yes' }
     }
     if (-not $G.NotAsked) { return 'no' }
-    $G.Doubt = 'Many others may have published this version before and have no such skill any more: they could not all be asked.'; 'unsure'
+    $G.Doubt = 'Many others may have published this version before: they could not all be asked.'; 'unsure'
 }
 function Join-Gone($Joint, $Gone) {   # and those of Gone that had it there, each repository once. $null: no answer
     foreach ($r in $Gone) {
@@ -4081,7 +4087,7 @@ function Get-Unknown {   # why no source was chosen, and what to do: all that a 
         "not certain where it is from.$before This one has published this very version; look whether it is the author's:"
         Get-RowsToEnable
     } elseif ($G.NoText) {
-        "$(Get-WithoutText). To install it anew: $(Get-HowAgain install '<address of its page>')"
+        "$(Get-WithoutText).$before To install it anew: $(Get-HowAgain install $(if ($G.NoTextAt) { $G.NoTextAt } else { '<address of its page>' }))"
     } elseif ($G.AsWritten) {
         $its = "$($G.AsWritten.path)"; if (-not $its) { $its = $G.AsWritten.repo }
         $again = if ($G.AgainBy -eq 'enable') { 'To update it from there all the same' }
@@ -4133,10 +4139,13 @@ function Get-AsGiven { if ($target -match '^[A-Za-z0-9._/:-]+$') { $target } els
 # chosen; GoneFrom; OtherOne; AsWritten, the source of that last kind; NoText: no copy has a text to go by
 function Find-Source([switch]$Asked) {
     $G.Written = $false; $G.Conflict = $false; $G.AsWritten = $null; $silent = $null; $one = $null; $last = $null; $gone = ''; $elsewhere = ''
-    $other = ''; $doubt = ''; $G.Unshown = $false; $G.NoTextOf = ''
+    $other = ''; $doubt = ''; $G.Unshown = $false; $G.NoTextOf = ''; $G.NoTextAt = ''
     $texts = @{}; $settled = @{}; $from = @(); $rows = @(); $kept = @{ Similar = @(); Lost = @(); Unseen = @() }; $copies = @(Get-Copies $X.Skill)
     $G.NoText = -not @($copies | Where-Object { -not (Test-Textless "$_\SKILL.md") }).Count
     # the text of a clone counts for nothing: its remote says where it is from
+    # first those that say by themselves where they are from: what comes of it holds for all
+    $G.OthersKnown = @(); $say = @($copies | Where-Object { (Test-Path -LiteralPath "$_\.git") -or (Get-Record $_ 'github-repo') })
+    $copies = $say + @($copies | Where-Object { $_ -notin $say })
     foreach ($c in $copies) { $texts[$c] = if (Test-Path -LiteralPath "$c\.git") { $c } else { try { @(Get-Hashes "$c\SKILL.md")[0] } catch { '-' } } }
     $differ = @($texts.Values | Select-Object -Unique).Count -gt 1
     foreach ($copy in $copies) {
@@ -4212,7 +4221,7 @@ function Find-Recorded($Copy) {
     $G.GoneFrom = ''; $clone = Test-Path -LiteralPath "$Copy\.git"; $G.ByRemote = $false
     if (-not (Get-Recorded $Copy)) { return 'no' }
     if ($clone) { $G.ByRemote = $true; $r = Invoke-Git $Copy 'cat-file blob HEAD:SKILL.md'; if (-not $r.Code -and (Test-Textless '' $r.Out)) { return 'no' } }
-    elseif (Test-Textless "$Copy\SKILL.md") { $G.NoTextOf = Get-Label; return 'no' }
+    elseif (Test-Textless "$Copy\SKILL.md") { $G.NoTextOf = Get-Label; $G.NoTextAt = Get-Page (Get-SourceRow); return 'no' }
     $all = Get-TextsNoted $Copy; if ($null -eq $all) { return 'silent' }
     $G.Code = 0; $hint = "$($X.path)"
     if ($clone) {
@@ -4226,7 +4235,7 @@ function Find-Recorded($Copy) {
     $proof = Find-Proof $all; if ($proof -eq $false -and $all.Count -and -not $clone) { $proof = Find-InOtherFolders $all }
     if ($null -eq $proof) { return 'silent' }
     $held = Test-HeldThen $Copy $hint
-    if ($null -eq $held) { return 'silent' } elseif (-not $held) { $G.OtherOne = Get-Label; return 'no' }
+    if ($null -eq $held) { return 'silent' } elseif (-not $held) { $G.OtherOne = Get-Label; $G.OthersKnown += $G.OtherIs; return 'no' }
     if ($proof -or $G.HadThis) { 'yes' } else { if (-not $all.Count) { $G.Unshown = $true }; 'unlike' }
 }
 # The texts by which the copy shows that it is from the source in hand, as Find-Proof takes them. gh has written into the file, so its text is
@@ -4312,8 +4321,8 @@ function Find-Searched($Copy, $Same) {   # the chosen one of those who are prove
     $chosen = Select-Proved
     if ($null -eq $chosen) { return $null }
     if ($chosen) {
-        if (-not $G.OtherOne -or "$($X.host) $($X.repo)" -ne $G.OtherIs) { return Test-OtherFiles $Same }
-        # the one that was just called another one than the one written down has not become its author by standing there for long
+        if ("$($X.host) $($X.repo)" -notin $G.OthersKnown) { return Test-OtherFiles $Same }
+        # one that was called another one than the one written down has not become its author by standing there for long
         $G.Doubt = ''; return $false
     }
     $lost = @($G.Lost | Where-Object { -not $_.Fork })   # a fork passes for having had it if a relative has
@@ -4769,7 +4778,7 @@ function Add-OwnSkill {   # the program's own skill for agents. It may be asked 
         'Bring', 'GoesTo', 'Woken', 'Lie', 'State', 'Instead', 'Offered', 'Lines', 'HasIt', 'Looked', 'EnabledIn', 'Conflict', 'LieIn',
         'Former', 'GaveWay', 'Did', 'ToDo', 'StateWas', 'DaysBefore', 'Finished', 'AnyMoved', 'Something', 'Written', 'AsWritten',
         'Unseen', 'Lost', 'GoneFrom', 'Patient', 'Replacing', 'Repair', 'Placing', 'FromThere', 'Everywhere', 'Latest', 'Gives', 'WasThere', 'Copies',
-        'BlankFirst', 'NoText', 'NoTextOf', 'Unshown', 'Doubt', 'OtherOne', 'AgainBy'
+        'BlankFirst', 'NoText', 'NoTextOf', 'NoTextAt', 'Unshown', 'Doubt', 'OtherOne', 'AgainBy'
     foreach ($k in $of) { $kept[$k] = $G[$k] }
     try {
         Show-Busy 'Installing the skill for agents'

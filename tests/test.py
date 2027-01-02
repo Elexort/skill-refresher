@@ -3298,7 +3298,7 @@ def where_from_when_it_is_not_plain():
     check('a name of two words is no folder\'s: the name of the folder is taken, and another skill by the first word stays', h.code == 0 and bool(h.state('code-review'))
           and h.path(AGENTS, 'code-review/SKILL.md').exists() and not h.moved() and not h.state('Code'), h.out)
     for line, name in ('name: "other"', 'other'), ("name: 'other'  # the name", 'other'), ('name:   other   ', 'other'), ('name: other # short', 'other'), ('name: "Code Review"', 'code-review'), ('name: other: more', 'code-review'), \
-            ('name: "other # more"', 'code-review'), ('name:', 'code-review'), ('title: x', 'code-review'):
+            ('name: "other # more"', 'code-review'), ("name: 'other' more", 'code-review'), ('name:', 'code-review'), ('title: x', 'code-review'):
         h = called(line)
         check(f'{line}: {name}', h.code == 0 and bool(h.state(name)) and h.path(AGENTS, name, 'SKILL.md').exists(), h.out)
 
@@ -3338,7 +3338,7 @@ def where_from_when_it_is_not_plain():
     check('but the folder in the address is the one that is meant', 'It fits: GitHub: maker/demo-tool, folder .claude/skills/demo\n' in out, out)
 
     # Several folders, the best of them not the first in the list.
-    for folder, others in ('skills/demo', {**under('plugins/of/skills/demo', V1), **under('a/demo', {'SKILL.md': md('demo', 'quite', 'another')})}), ('z/other', {}):
+    for folder, others in ('z/demo', under('a/long/way/demo', V1)), ('z/demo', under('a/demo', {'SKILL.md': md('demo', 'quite', 'another')})), ('z/other', {}):
         h = Home()
         world.repo('maker/skills', {**under('a/first', {'SKILL.md': md('first', 'x')}), **others, **under(folder, V1)})
         world.catalogue = [('demo', 'maker/skills', 300)]
@@ -5018,9 +5018,10 @@ def the_choice_leaves_it_to_a_person():
     r.push(under('skills/demo', V1), ago=50)
     c = world.repo('contributor/skills', under('skills/demo', {'SKILL.md': md('demo', 'an earlier one')}), age=60)
     c.push(under('skills/demo', V1), ago=51)
-    world.catalogue += [('demo', r.name, 300), ('demo', c.name, 3)]
+    world.catalogue += [('demo', c.name, 3), ('demo', r.name, 300)]
     picks(h, None, 'a contributor had it a day before the author, in a younger folder: nobody is chosen', 'not certain', 'https://github.com/maker/skills/tree/HEAD/skills/demo', 'https://github.com/contributor/skills/tree/HEAD/skills/demo')
     why = 'GitHub: contributor/skills was the first to publish this version, but GitHub: maker/skills has had the skill the longest.'
+    check('the one with more installs stands first, as in the dialogue', h.out.index('/maker/skills/') < h.out.index('/contributor/skills/'), h.out)
     check('and the command says why, and what speaks for each', f'not certain where it is from. {why} These have published this very version' in h.out and re.search(r'(?m)^    300 installs, 5 stars, since \d{4}-\w{3}: .*maker/skills', h.out)
           and re.search(r'(?m)^    3 installs, 5 stars, since \d{4}-\w{3}: .*contributor/skills', h.out), h.out)
     check('and nothing is left', not h.root.exists() or not h.tasks())
@@ -5483,7 +5484,16 @@ def the_choice_and_the_first_who_has_it_no_more():
         r.push(under(f'deep/of/{i}/demo', {k: None for k in V1}), ago=30)
         world.catalogue.append(('demo', name, 100 - i))
     author(age=100, name='vendor/agent')
-    picks(h, None, 'more have removed it from unusual folders than are asked', 'not certain where it is from. Many others may have published this version before and have no such skill any more: they could not all be asked.')
+    picks(h, None, 'more have removed it from unusual folders than are asked', 'not certain where it is from. Many others may have published this version before: they could not all be asked.')
+    # Whoever was made later was not before it, and a collection whose fork has it is asked about the time of the winner's version.
+    for came, who in (60, 'vendor/agent'), (130, None):
+        h = world_of()
+        for i in range(4):
+            r = world.repo(f'later{i}/skills', under(f'deep/of/{i}/demo', V1), age=came)
+            r.push(under(f'deep/of/{i}/demo', {k: None for k in V1}), ago=30)
+            world.catalogue.append(('demo', r.name, 100 - i))
+        author(age=100, name='vendor/agent')
+        picks(h, who, f'four have removed it that are {came} days old, and the one that has it is of 100 days')
     h = gone()
     world.names['github.com', 'vendor/agent'].created = world.now() - 20 * hosts.DAY
     world.names['github.com', 'vendor/agent'].log[0] = (world.now() - 20 * hosts.DAY, world.names['github.com', 'vendor/agent'].log[0][1])
@@ -5593,7 +5603,8 @@ def a_skill_without_a_text_of_its_own():
     two_versions(5)
     h.path('.agents/.skill-lock.json').write_text('{"skills": {"demo": {"sourceUrl": "https://github.com/maker/skills.git", "skillPath": "skills/demo/SKILL.md"}}}')
     picks(h, None, 'what an installer has written down is said',
-          'it was installed from GitHub: maker/skills, but its SKILL.md has no text of its own, so nobody can tell whether it is still from there. To install it anew: ')
+          'it was installed from GitHub: maker/skills, but its SKILL.md has no text of its own, so nobody can tell whether it is still from there. To install it anew: ',
+          ' install https://github.com/maker/skills/tree/HEAD/skills/demo')
     # A second copy has a text, and what an installer has written down is of this one.
     h = world_of({'SKILL.md': ''})
     two_versions(5)
@@ -5713,6 +5724,20 @@ def what_is_written_down_must_have_been_so():
     world.delete(r); world.repo('maker/demo', {'SKILL.md': md('demo', 'quite', 'another')}, age=300)
     picks(h, None, 'a clone: the repository of this name never had this text', f'it was installed from GitHub: maker/demo, {UNLIKE}',
           'To update it from there all the same: ', ' enable https://github.com/maker/demo')
+    # A second copy beside it says nothing of where it is from: what the first one says holds for both, whichever is looked at first.
+    for how in 'gh', 'a clone':
+        for first in AGENTS, CLAUDE:
+            if how == 'gh':
+                h = world_of(); r = world.repo('maker/skills', under('skills/demo', V1), age=40); by_gh(r)
+            else:
+                h, r, git = cloned(); world.delete(r); r = world.repo('maker/demo', V1, age=40)
+            if first == CLAUDE:
+                h.path(CLAUDE).mkdir(parents=True); h.path(AGENTS, 'demo').rename(h.path(CLAUDE, 'demo'))
+            h.put(CLAUDE if first == AGENTS else AGENTS, V1)
+            r.push({('skills/demo/' if how == 'gh' else '') + 'tool.sh': 'theirs\n'}, ago=3)
+            world.catalogue.append(('demo', r.name, 3))
+            picks(h, None, f'{how} in {first}, and a copy beside it: the repository of this name is another one', other('GitHub: ' + r.name))
+            check('and neither has changed', not h.path(AGENTS, 'demo/tool.sh').exists() and not h.path(CLAUDE, 'demo/tool.sh').exists(), h.out)
     # A clone can be updated from its remote alone: nobody else is searched for.
     for name, folder in ('maker/demo', ''), ('vendor/demo', ''), ('vendor/skills', 'skills/demo'):
         h, r, git = cloned()
@@ -5738,6 +5763,9 @@ def what_is_written_down_must_have_been_so():
     h, r, git = cloned()
     h.put(AGENTS, {'SKILL.md': '\0' * 200})
     believed(h, 'a clone whose SKILL.md was emptied: git has the text', 'maker/demo')
+    h, r, git = cloned()
+    h.put(AGENTS, {'SKILL.md': '\0' * 200}); world.delete(r); world.repo('maker/demo', V1, age=20)
+    picks(h, None, 'the same, but the repository of this name is another one', 'nobody can tell where it is from. ' + other('GitHub: maker/demo') + ' To install it anew: ')
     h, r, git = cloned({'SKILL.md': ''})
     picks(h, None, 'a clone of a skill without a text', 'its SKILL.md has no text of its own')
     h = world_of(); r = world.repo('maker/demo', V1, age=100); r.push({'SKILL.md': md('demo', 'of', 'the', 'branch')}, ago=80, to='dev')

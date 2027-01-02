@@ -1199,19 +1199,24 @@ named_in() { (take "$(sed -n "${1}p" "$T/pool")"; label); }   # named_in NUMBER,
 # Nobody is chosen. If somebody had this version before all of them and has it no more, that is what a person has to know first
 had_first() {
     [ -s "$T/proved" ] && [ -n "$now" ] || return 0
-    doubt_before=$doubt; gone_before "$T/proved" 0; [ $? = 1 ] || doubt=$doubt_before limit=
+    doubt_before=$doubt; gone_before "$T/proved"; [ $? = 1 ] || doubt=$doubt_before limit=
 }
-# gone_before ROWS MINUTES: had somebody else this very version before those of ROWS, a file: the one that would be chosen, or all that are proved, and
+# gone_before ROWS [MINUTES]: had somebody else this very version before those of ROWS, a file: the one that would be chosen, or all that are proved, and
 # has it no more? Its author may have removed the skill or moved it to another repository, and whoever has it now may be anybody: then a person chooses.
 # Asked are those that had the file by the quick question but are not proved, in the folders where skills mostly are and in those of the proved ones,
-# which is not counted. MINUTES: for so long the chosen one has had the version, 0 if that was not asked. 1: yes, 2: no answer, 3: nobody can tell.
-# doubt says it
+# which is not counted. MINUTES: for so long the chosen one has had the version, 0 if that was not asked; without it, if nobody is chosen, no counted
+# question is asked only to name somebody. 1: yes, 2: no answer, 3: nobody can tell. doubt says it
 gone_before() {
-    owners < "$1" > "$T/its_owner"; those=$(wc -l < "$1") not_asked=
-    cut -d' ' -f1-8 "$T/lost" "$T/similar" | awk -v s="$2" -v now="$now" 'FILENAME == ARGV[1] { its[$0]; next }
-        { o = $8; sub(/\/.*/, "", o) } !(tolower($7 "/" o) in its) && (!s || !$4 || (now - $4) / 60 > s)' "$T/its_owner" - > "$T/gone.all"
+    owners < "$1" > "$T/its_owner"; those=$(wc -l < "$1") not_asked= has_had=${2:-0}
+    cut -d' ' -f1-8 "$T/lost" "$T/similar" | awk 'FILENAME == ARGV[1] { its[$0]; next }
+        { o = $8; sub(/\/.*/, "", o) } !(tolower($7 "/" o) in its)' "$T/its_owner" - > "$T/gone.all"
     [ -s "$T/gone.all" ] || return 0
-    first_five < "$T/gone.all" > "$T/gone"; grep -vxF -f "$T/gone" "$T/gone.all" | any_line -v '^[^ ]* [^ ]* [^ ]* [^ ]* 1 ' && not_asked=1
+    if [ "$2" = 0 ]; then   # whoever was made later was not before it
+        cp "$1" "$T/pool"; echo 1 > "$T/month"; first_of version && has_had=$since || has_had=0; untold= limit=
+    fi
+    awk -v s="$has_had" -v now="$now" '!s || !$4 || (now - $4) / 60 > s' "$T/gone.all" > "$T/part"; mv "$T/part" "$T/gone.all"
+    [ -s "$T/gone.all" ] || return 0
+    first_five < "$T/gone.all" > "$T/gone"; ! more_than "$T/gone" "$T/gone.all" || not_asked=1
     { usual_folders; cut -d' ' -f9- "$T/proved"; } | awk '!was[$0]++' > "$T/usual"
     n=100000; rm -f "${T:?}"/v1*; : > "$T/map"
     while read -r row <&3; do
@@ -1225,7 +1230,8 @@ gone_before() {
     fi
     while read -r v row; do ! has_changes "$T/$v" || echo "$row"; done < "$T/map" > "$T/gone_from"
     cat "$1" > "$T/joint"
-    join_gone && unusual_places "$1" && join_gone || return 2
+    join_gone || return 2
+    [ -z "$2" ] || { unusual_places "$1" && join_gone; } || return 2
     settled "$T/joint" || return 2
     if [ "$(wc -l < "$T/joint")" -gt "$those" ]; then
         cp "$T/joint" "$T/pool"; seq_of "$T/pool" > "$T/month"
@@ -1236,7 +1242,10 @@ gone_before() {
             return 3 ;; esac
     fi
     [ -n "$not_asked" ] || return 0
-    doubt="Many others may have published this version before and have no such skill any more: they could not all be asked."; return 3
+    doubt="Many others may have published this version before: they could not all be asked."; return 3
+}
+more_than() {   # more_than FILE FILE of rows: has the second one more, that is no fork?
+    awk 'FILENAME == ARGV[1] { in_it[$0]; next } !($0 in in_it) && !$5 { yes = 1 } END { exit !yes }' "$1" "$2"
 }
 join_gone() {   # those of $T/gone_from that had it there, to $T/joint, each repository once. 2: no answer
     while read -r row <&3; do
@@ -1259,7 +1268,7 @@ unusual_places() {
     cp "$1" "$T/pool"; minutes_then=$(seq_of "$T/pool" | claims version | cut -d' ' -f2 | sort -rn | first_line)
     awk 'FILENAME == ARGV[1] { had[$7, $8]; next } !(($7, $8) in had)' "$T/joint" "$T/gone" > "$T/part"
     { awk '$7 == "github.com" && !$5' "$T/part"; awk '$7 == "github.com" && $5' "$T/part"; } | first_line 3 > "$T/elsewhere"
-    grep -vxF -f "$T/elsewhere" "$T/part" | any_line -v '^[^ ]* [^ ]* [^ ]* [^ ]* 1 ' && not_asked=1
+    ! more_than "$T/elsewhere" "$T/part" || not_asked=1
     while read -r row <&3; do
         take "$row"; web "$T/feed" "github.com/$repo/commits/HEAD%40%7B${minutes_then:-0}.minutes.ago%7D.atom" || { [ "$code" = 404 ] && continue; return 2; }
         commit_then=$(first_commit "$T/feed"); [ -n "$commit_then" ] || continue
@@ -3842,7 +3851,7 @@ unknown() {   # why no source was chosen, and what to do: all that a person in t
         note "not certain where it is from.$before_it This one has published this very version; look whether it is the author's:"
         rows_to_enable
     elif [ -n "$no_text" ]; then
-        note "$(without_text). To install it anew: $(how_again install "<address of its page>")"
+        note "$(without_text).$before_it To install it anew: $(how_again install "${no_text_at:-<address of its page>}")"
     elif [ -n "$as_written" ]; then
         take "$as_written"
         k=${path##*/}; if [ "$again_by" = enable ]; then k="To update it from there all the same"
@@ -3893,14 +3902,19 @@ as_given() { case $target in *[!A-Za-z0-9._/:-]*) address ;; *) echo "$target" ;
 # none but one that was written down and never had this very text. What is to be told of it: doubt, why none of $T/proved was chosen; gone_from; other_one;
 # as_written, the source of that last kind; no_text: no copy has a text to go by
 find_sources() {   # find_sources [asked]
-    written= conflict= as_written= unshown= no_text_of= silent_at= first_gone= first_elsewhere= first_other= first_doubt= sure_one= at_hand_now= no_text=1
+    written= conflict= as_written= unshown= no_text_of= no_text_at= silent_at=
+    first_gone= first_elsewhere= first_other= first_doubt= sure_one= at_hand_now= no_text=1
     for k in similar lost unseen; do : > "$T/$k.all"; done; : > "$T/sources"; : > "$T/source_rows"; : > "$T/settled"
     # the text of a clone counts for nothing: its remote says where it is from
     copies_of "$skill" > "$T/own_copies"
+    : > "$T/others_known"; : > "$T/texts"; : > "$T/texts.plain"   # first those that say by themselves where they are from: what comes of it holds for all
     while IFS= read -r copy; do
         textless "$copy/SKILL.md" || no_text=
-        k=$copy; [ -e "$copy/.git" ] || k=$(hashes "$copy/SKILL.md" | first_line); printf '%s\t%s\n' "${k:--}" "$copy"
-    done < "$T/own_copies" > "$T/texts"
+        k=$copy; [ -e "$copy/.git" ] || k=$(hashes "$copy/SKILL.md" | first_line)
+        f=$T/texts; [ -e "$copy/.git" ] || [ -n "$(record "$copy" github-repo)" ] || f=$T/texts.plain
+        printf '%s\t%s\n' "${k:--}" "$copy" >> "$f"
+    done < "$T/own_copies"
+    cat "$T/texts.plain" >> "$T/texts"
     [ "$(cut -f1 "$T/texts" | sort -u | wc -l)" -gt 1 ] && differ=1 || differ=
     while IFS='	' read -r its_text copy <&9; do
         ! grep -qxF "$copy" "$T/settled" || continue
@@ -3982,7 +3996,7 @@ lies_in() {   # the programs in which the copies lie that are from the source in
 from_record() {
     by_remote=; recorded "$copy" || return 1
     if [ -e "$copy/.git" ]; then by_remote=1; clone_git "$copy" cat-file blob HEAD:SKILL.md > "$T/its_text" && textless "$T/its_text" && return 1
-    elif textless "$copy/SKILL.md"; then no_text_of=$(label); return 1; fi
+    elif textless "$copy/SKILL.md"; then no_text_of=$(label) no_text_at=$(address); return 1; fi
     texts_noted || return 2
     hint=$path; if [ -e "$copy/.git" ]; then refs; else locate "$all" "$hint"; fi
     case $? in
@@ -3996,7 +4010,7 @@ from_record() {
     proved "$all"; proof_is=$?
     [ $proof_is != 1 ] || [ "$all" = none ] || [ -e "$copy/.git" ] || { other_folders "$all"; proof_is=$?; }
     [ $proof_is != 2 ] || return 2
-    held_then; case $? in 1) other_one=$(label); return 1 ;; 2) return 2 ;; esac
+    held_then; case $? in 1) other_one=$(label); echo "$other_is" >> "$T/others_known"; return 1 ;; 2) return 2 ;; esac
     [ $proof_is = 0 ] || [ -n "$had_this" ] || return 5
 }
 # Sets all, the texts by which the copy shows that it is from the source in hand, as proved takes them. gh has written into the file, so its text is
@@ -4071,8 +4085,8 @@ from_search() {   # the chosen one of those who are proved. 1: none, 2: no answe
     [ -z "$elsewhere$by_remote" ] || return 1
     limit=; search "$copy/SKILL.md" || return 2
     choose; case $? in
-        0)  # the one that was just called another one than the one written down has not become its author by standing there for long
-            [ -n "$other_one" ] && alike_names "$host $repo" "$other_is" || { other_files; return; }
+        0)  # one that was called another one than the one written down has not become its author by standing there for long
+            [ -s "$T/others_known" ] && echo "$host $repo" | any_line -ixFf "$T/others_known" || { other_files; return; }
             doubt=; return 1 ;;
         2) return 2 ;;
     esac
