@@ -3,7 +3,7 @@
 Answers from real git repositories, in the form in which the hosts were seen to answer (docs/research.md). The
 scripts reach it because the tests replace their one constant "https://" by the address of this server.
 """
-import base64, datetime, gzip, http.server, json, os, re, shutil, socket, socketserver, stat, subprocess, threading, time, urllib.parse
+import base64, copy, datetime, gzip, http.server, json, os, re, shutil, socket, socketserver, stat, subprocess, threading, time, urllib.parse
 
 DAY = 86400
 BEHIND = 'http://hosts.invalid/'   # an address that nobody finds but World.proxy
@@ -146,7 +146,7 @@ class World:
     def __init__(self, root):
         self.root = root
         root.mkdir(parents=True)
-        self.shift = 0
+        self.shift, self.faults = 0, []   # faults: questions at which the stand-in itself has failed
         self.fresh()
         world = self
 
@@ -194,6 +194,26 @@ class World:
         self.left, self.down, self.tired, self.compact, self.slow, self.hook, self.instead = 60, set(), set(), False, 0, None, None
         self.packed = []   # what was sent compressed
 
+    def keep(self, where):
+        """The repositories as they are, copied into this folder, and the clock: what take_back gives again."""
+        repos = list({id(r): r for r in [*self.names.values(), *self.ids.values()]}.values())
+        for r in repos:
+            shutil.copytree(r.dir, where / r.dir.name)
+        where_is = lambda d: {k: repos.index(r) for k, r in d.items()}
+        fields = [{k: v for k, v in r.__dict__.items() if k != 'world'} for r in repos]
+        return where, self.shift, copy.deepcopy((fields, where_is(self.names), where_is(self.ids), self.catalogue))
+
+    def take_back(self, kept):
+        where, self.shift, state = kept
+        fields, names, ids, self.catalogue = copy.deepcopy(state)
+        repos = []
+        for of_one in fields:
+            r = Repo.__new__(Repo)
+            r.__dict__.update(of_one, world=self, dir=self.root / f'{len(os.listdir(self.root))}.git')
+            shutil.copytree(where / of_one['dir'].name, r.dir)
+            repos.append(r)
+        self.names, self.ids = ({k: repos[i] for k, i in d.items()} for d in (names, ids))
+
     def now(self):
         return time.time() + self.shift
 
@@ -234,18 +254,18 @@ class World:
         host, _, path = path.partition('/')
         self.asked.append(f'{host}/{urllib.parse.unquote(path)}{"?" + query if query else ""}'
                           + (' fetch' if b'command=fetch' in body else '') + (' HEAD' if h.command == 'HEAD' else ''))
-        if self.hook:
-            self.hook(self.asked[-1])
-        code, data, more = 404, b'Not Found', {}
-        other = self.instead and self.instead(self.asked[-1])   # (code, body) or (code, body, headers), 'half': the connection breaks off, or 'silent': no answer at all
-        if other == 'silent':
-            h.close_connection = True
-            try:
-                h.connection.shutdown(socket.SHUT_RDWR)
-            except OSError:   # the client has gone already
-                pass
-            return
+        code, data, more, other = 404, b'Not Found', {}, None
         try:
+            if self.hook:
+                self.hook(self.asked[-1])
+            other = self.instead and self.instead(self.asked[-1])   # (code, body) or (code, body, headers), 'half': the connection breaks off, or 'silent': no answer at all
+            if other == 'silent':
+                h.close_connection = True
+                try:
+                    h.connection.shutdown(socket.SHUT_RDWR)
+                except OSError:   # the client has gone already
+                    pass
+                return
             if other and other != 'half':
                 code, data, *rest = other
                 more = rest[0] if rest else {}
@@ -258,7 +278,8 @@ class World:
                     more = rest[0] if rest else {}
         except Exception as e:   # a fault of the stand-in must be seen
             code, data = 500, repr(e).encode()
-            print('hosts.py:', self.asked[-1], repr(e))
+            self.faults.append(f'hosts.py: {self.asked[-1]} {e!r}')
+            print('hosts.py:', self.asked[-1], repr(e))   # whatever reads no faults
         # Compressed for whoever asks for it. Of a file whose headers alone are asked for, GitHub then tells the compressed size and a weak ETag.
         if code == 200 and data and 'gzip' in (h.headers.get('Accept-Encoding') or '') and 'Content-Encoding' not in more:
             data, more = gzip.compress(data), {**more, 'Content-Encoding': 'gzip', **({'ETag': 'W/' + more['ETag']} if 'ETag' in more else {})}

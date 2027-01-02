@@ -478,9 +478,9 @@ refusal_of() {   # refusal_of CODE RETRY-AFTER X-RATELIMIT-RESET DATE
     else limit=0; fi
 }
 web() {   # web FILE ADDRESS [OPTION…]: sets code; true if it is 200. No answer, or an error of the host's: once more
-    f=$1 u=$2 nth=0 unheard=0; shift 2
-    while once_more $nth $unheard; do
-        nth=$((nth + 1)); : > "$f"
+    f=$1 u=$2 attempt=0 unheard=0; shift 2
+    while once_more $attempt $unheard; do
+        attempt=$((attempt + 1)); : > "$f"
         got=$(fetch --max-time 120 -D "$T/headers" -o "$f" -w '%{http_code}|%{content_type}' "$@" "$WEB$u" 2>/dev/null); broke=$?
         code=${got%%|*}
         case $broke in   # half an answer is none
@@ -518,12 +518,12 @@ asked_for() {   # asked_for AT_ONCE [OPTION…]: takes them into $T
 many() {
     n=$1; shift; sed 's/^/000 /' "$T/get" > "$T/codes"
     [ ! -s "$T/codes" ] || { limit= cannot=; : > "$T/limits"; }
-    nth=0
+    attempt=0
     while   # as in web, whatever has got no answer is asked for once more
         awk '/^(00|5)/ { print $3, $2 }' "$T/codes" > "$T/list"
-        [ -s "$T/list" ] && once_more $nth "$(grep -c '^00' "$T/codes")"
+        [ -s "$T/list" ] && once_more $attempt "$(grep -c '^00' "$T/codes")"
     do
-        nth=$((nth + 1))
+        attempt=$((attempt + 1))
         asked_for "$n" "$@" > "$T/part"
         awk -v limits="$T/limits" 'FILENAME == ARGV[1] { split($0, a, "|")
                 code[a[2]] = a[7] == 0 ? a[1] : a[7] == 63 ? 413 : "000"; type[a[2]] = a[3]
