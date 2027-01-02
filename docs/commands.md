@@ -70,7 +70,7 @@ the same parts.
   or apart if it was another one (`done_before`, in `die`).
 - What was done for the program's own name is said once, when the first skill is enabled (`new_name`).
 - **When no source was chosen** `unknown` tells an agent what the dialogue tells a person (`offers`): why not, and for each that comes into question what
-  speaks for it or against it. The sentences that both need have one place each: `speaks_for`, `had_it_once`, `not_then`, `without_text`, `ONLY_SIMILAR`, and `doubt`, which the
+  speaks for it or against it. The sentences that both need have one place each: `speaks_for`, `had_it_once`, `not_then`, `without_text`, `unlike_it`, `ONLY_SIMILAR`, and `doubt`, which the
   choice has set (`choice.md`). Every row of a proved one ends with its command; those that are only similar have their address alone,
   for only `install` takes such a one, and that replaces the copy. Before it comes `why_left`: what keeps the skill from being updated whatever one types.
 
