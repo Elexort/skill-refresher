@@ -112,7 +112,7 @@ class Place(Home):
                 for d in reversed(os.environ['PATH'].split(':')):
                     if d.startswith(('/usr', '/bin')) and os.path.isdir(d):
                         for f in os.listdir(d):
-                            if not f.startswith('git') and not (bare / f).exists():
+                            if not f.startswith('git') and not os.path.lexists(bare / f):   # a link may lead nowhere
                                 (bare / f).symlink_to(os.path.join(d, f))
             e['PATH'] = f'{WORK / "bin"}:{bare}'
         return e
