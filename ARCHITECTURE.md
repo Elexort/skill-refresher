@@ -102,7 +102,8 @@ The scheduler starts `run <skill>` at login and at noon.
   know asks these. Whether a copy is this very skill: `ours`, `edited`. Whether it is left alone because somebody develops it there: `lies_apart`, for a
   whole folder of skills `of_the_source`; links and `.git` are not looked at for this anywhere else.
 - **Names and git**: whether a name may be used in a skill's folder is said by `odd_names` alone; the program git is called for a clone by `clone_git`
-  alone, which starts nothing that the clone names (`just_git` asks only what that would be).
+  alone, which starts nothing that the clone names (`just_git` asks what that would be, and whether an update of ours was broken off there). What holds for
+  every call stands in `its_own_git`.
 - **Enabling and installing** (`enable_it`): one way for all commands and the dialogue. It goes through the steps of a run from `learn` to `settle` itself, so
   a change there is one of the commands too; mostly in a subshell, out of which no variable comes back. `enable` makes no new places and replaces nothing;
   `install` puts the skill where it was told to, and what has the name there gives way. Whether a skill is enabled from this very source is
