@@ -186,7 +186,8 @@ class Home:
             v = v[1] if run else v
             (d / f).parent.mkdir(parents=True, exist_ok=True)
             (d / f).write_bytes(v if isinstance(v, bytes) else (v.replace('\n', eol) if eol else v).encode())
-            os.utime(d / f, (world.now(),) * 2)   # by the clock of the hosts
+            if world.shift:   # else the time of the disk stays: one that is set is rounded, and may come before that of a file written just before
+                os.utime(d / f, (world.now(),) * 2)   # by the clock of the hosts
             if run:
                 (d / f).chmod(0o755)
         return d
