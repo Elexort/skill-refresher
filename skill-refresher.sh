@@ -1557,9 +1557,9 @@ match() {
 }
 # the same place without the links above the home folder
 straight() { case $1 in "$HOME"/*) echo "$(cd "$HOME" && pwd -P)${1#"$HOME"}" ;; *) echo "$1" ;; esac; }
-in_git() {   # is it inside a git checkout?
-    p=$1
-    while [ -n "$p" ] && [ "$p" != / ]; do [ ! -e "$p/.git" ] || return 0; p=$(dirname "$p"); done
+in_git() {   # is it inside a git checkout? Into git_top, in which
+    git_top=$1
+    while [ -n "$git_top" ] && [ "$git_top" != / ]; do [ ! -e "$git_top/.git" ] || return 0; git_top=$(dirname "$git_top"); done
     return 1
 }
 real_path() {   # follows links; the last parts may be missing
@@ -1571,8 +1571,21 @@ real_path() {   # follows links; the last parts may be missing
     r=$(cd "$(dirname "$p")" 2>/dev/null && pwd -P) || r=$(real_path "$(dirname "$p")")
     echo "${r%/}/$(basename "$p")"
 }
-by_link() {   # is it in a checkout behind a link, or is its SKILL.md a link? Somebody develops the skill there
-    [ -L "$1/SKILL.md" ] || { [ "$1" != "$2" ] && [ ! -e "$1/.git" ] && in_git "$1"; }
+# of_the_source FOLDER_OF_SKILLS: does it lead, by a link, into a checkout of the very repository that the skill in hand is from? Into apart: source, or unsure
+# if git does not tell. Any other repository there is the person's own, and the folder is one like all others
+of_the_source() {
+    it_is=$(real_path "$1"); [ "$it_is" != "$(straight "$1")" ] && [ -n "$host" ] && in_git "$it_is" || return 1
+    apart=source; git_works && clone_git "$git_top" remote > /dev/null || { apart=unsure; return 0; }
+    [ -n "$(remotes_there "$git_top")" ]
+}
+# lies_apart REAL_FOLDER SKILL [FOLDER_OF_SKILLS]: is it left alone, for somebody develops the skill there? Into apart, why: link if it is a link out of
+# the folders of skills into a checkout, or its SKILL.md is one; else as of_the_source. FOLDER_OF_SKILLS: where it was found
+lies_apart() {
+    apart=link; [ ! -L "$1/SKILL.md" ] || return 0
+    [ ! -e "$1/.git" ] && in_git "$1" || return 1
+    lies_in_one=$({ if [ -n "$3" ] && [ ! -L "$3/$2" ]; then echo "$3"; else folders; fi; } | while IFS= read -r d; do
+        [ "$(real_path "$d")/$2" != "$1" ] || echo "$d"; done | first_line)
+    [ -z "$lies_in_one" ] || of_the_source "$lies_in_one"
 }
 skills() {   # the names of all skills in the folders
     folders | while IFS= read -r d; do
@@ -1582,11 +1595,11 @@ skills() {   # the names of all skills in the folders
 # copies_of SKILL [own] [first]: its copies, in the order of the folders. One that somebody develops behind a link only if there is no other, and never with own
 copies_of() {
     folders | {
-        linked_one= any_own=
+        linked_one= any_own= host=   # where the skill is from is another question: look asks it
         while IFS= read -r d; do
             [ "$3$any_own" != first1 ] && [ -f "$d/$1/SKILL.md" ] || continue
             r=$(real_path "$d/$1")
-            if by_link "$r" "$(straight "$d")/$1"; then linked_one=${linked_one:-$r}
+            if lies_apart "$r" "$1" "$d"; then linked_one=${linked_one:-$r}
             else echo "$r"; any_own=1; fi
         done
         [ -n "$any_own" ] || [ -z "$linked_one" ] || [ "$2" = own ] || echo "$linked_one"
@@ -1659,7 +1672,7 @@ where_they_lie() {
         mkdir -p "$T/aside"
         while IFS='	' read -r s name word place real <&6; do
             if [ "$name$place" = ".?" ]; then place=$(T=$T/aside skill=$s; load "$ROOT/$s"; all_unlike > "$T/odd"; outcome)
-            elif [ "$word" = unseen ] && ! lies_apart "$real" "$s"; then
+            elif [ "$word" = unseen ] && ! (host=$(noted "$s" host) repo=$(noted "$s" repo); lies_apart "$real" "$s"); then
                 N=$s awk -F'\t' '$1 == ENVIRON["N"] && $3 == "updated" { print $5 }' "$T/lie" > "$T/aside/like"
                 while IFS= read -r k; do ! cmp -s "$k/SKILL.md" "$real/SKILL.md" || word=updated; done < "$T/aside/like"
             fi
@@ -1668,6 +1681,11 @@ where_they_lie() {
     }
 }
 ANOTHER="another skill of this name or one changed by hand" DEVELOPED="a link to where somebody develops it"
+AT_SOURCE="in a git checkout of the very repository that the skill comes from"
+UNSURE="in a git repository, and git does not tell whether the skill is developed there"
+why_apart() {   # by the word in a record of other
+    case $1 in link) echo "$DEVELOPED" ;; source) echo "$AT_SOURCE" ;; unsure) echo "$UNSURE" ;; *) return 1 ;; esac
+}
 # rows_of [short|updated]: every skill that comes in as a person sees it everywhere, by $T/lie: with the programs in whose folders it is updated.
 # What else lies under its name is not said here. short: of more than ten programs nine are named; updated: for a sentence that says itself that it is
 rows_of() {
@@ -1696,12 +1714,6 @@ row_of() { echo "$1" | rows_of; }   # row_of SKILL
 row_tells() { grep -q "^$skill$TAB[.]$TAB[a-z]*$TAB[^$TAB]" "$T/lie"; }   # has the row of the skill in hand said how it stands with it?
 standing_too() { row_tells || echo " $(standing)"; }
 
-# lies_apart REAL_FOLDER SKILL: does it lie where somebody develops it, seen from every folder of skills? As by_link for one of them
-lies_apart() {
-    [ ! -L "$1/SKILL.md" ] || return 0
-    [ ! -e "$1/.git" ] && in_git "$1" && ! folders | while IFS= read -r d; do [ "$(straight "$d")/$2" != "$1" ] || echo 1; done | any_line 1
-}
-
 # Goes over the folders: drops those that are gone, takes new ones with this very skill, leaves others alone.
 look() {   # sets unasked, if there was no answer about a new one: it is asked about the next time
     unasked=; : > "$T/other.new"; folders > "$T/folders"
@@ -1719,7 +1731,7 @@ look() {   # sets unasked, if there was no answer about a new one: it is asked a
 $(record_of "$T/dir" "$real")
 END
         [ -f "$t/SKILL.md" ] || [ "$was" = add ] || { [ -n "$was" ] && is_a_copy "$real"; } || continue
-        if by_link "$real" "$(straight "$d")/$skill"; then echo "link $real" >> "$T/other.new"; continue; fi
+        if lies_apart "$real" "$skill" "$d"; then echo "$apart $real" >> "$T/other.new"; continue; fi
         ! is "$was" "$AGREED" && { [ "$was" != add ] || [ ! -f "$t/SKILL.md" ]; } || was=   # something else than what was agreed to
         [ -n "$was" ] || with=
         ours "$real"; case $? in
@@ -1768,8 +1780,7 @@ alike() {   # alike OUR_LAST_SKILL.MD FILE: is more than half of it there? What 
 room() {   # room FOLDER_OF_SKILLS: can the skill be put into it? If not, says why
     p=$1; while [ ! -e "$p" ] && [ ! -L "$p" ]; do p=$(dirname "$p"); done
     if [ ! -d "$p" ] || [ ! -w "$p" ]; then echo "$(short "$1") cannot be written to, so $skill is not there."
-    elif by_link "$(real_path "$1/$skill")" "$(straight "$1")/$skill"; then
-        echo "$(short "$1") is a link into a git checkout, so it is left alone and $skill is not there."
+    elif of_the_source "$1"; then echo "$(short "$1") is $(why_apart $apart), so it is left alone and $skill is not there."
     else return 0; fi
     return 1
 }
@@ -3353,6 +3364,7 @@ none_from_there() {   # none of the copies is from the source: says whose they a
     while read -r h d; do
         k=$(echo "$d" | whole)
         if [ "$h" = link ]; then say "$k is a link to where somebody develops the skill."
+        elif why_apart "$h" > "$T/part"; then echo "$d" >> "$T/held"; say "$k is $(cat "$T/part"), so it is left alone."
         elif held_by_git "$d"; then echo "$d" >> "$T/held"; say "$k: $why."
         elif [ -n "$until_now" ] && grep -qxF "$d" "$T/former"; then say "$k is the skill from $until_now, and stays so."
         else say "$k is another skill of the same name, or somebody has changed it by hand: its SKILL.md was never published there."; fi
@@ -3623,9 +3635,17 @@ in_place() {   # the first skill is enabled: the program stays, and gets its nam
     elif [ -n "$k" ]; then k="$k It cannot be called by its name, for no link to it could be put into $link_at."; fi
     [ -z "$k" ] || note "${k# }" > "$T/new_name"
 }
-new_name() {   # said once, when the first skill has been enabled
-    [ -f "$T/new_name" ] || return 0
-    k=$(cat "$T/new_name"); rm -f "$T/new_name"; say "$k"
+new_name() {   # said once, when the first skill has been enabled; and of the repositories of git_shows
+    for f in "$T/git_shows" "$T/new_name"; do [ ! -s "$f" ] || { say_all < "$f"; rm -f "$f"; }; done
+}
+# A skill that is new in a folder within a repository of the person's: what an update changes there git shows as a change. Into $T/git_shows, a line for each
+# repository. Not where git is told to pass the folder over
+git_shows() {
+    touch "$T/git_shows"; those "$HOLDS yes $TO_COME" "$T/dir" | folders_of | while IFS= read -r d; do
+        [ ! -e "$d/.git" ] && in_git "$d" && ! sed -n 's/^dir [^ ]* [^ ]* //p' "$T/state.was" 2>/dev/null | any_line -xF "$d" || continue
+        ! { git_works && clone_git "$git_top" check-ignore -q "$d/SKILL.md"; } || continue
+        note "Skills that are updated now lie in the git repository $(short "$git_top"): git will show there what an update changes."
+    done | while IFS= read -r line; do grep -qxF "$line" "$T/git_shows" || echo "$line" >> "$T/git_shows"; done
 }
 shell_file() {   # the file that the person's shell reads in every new window; nothing for a shell that is not known
     case ${SHELL##*/}:$OS in
@@ -3864,9 +3884,21 @@ ended() { sed -n "s/^$1$TAB//p" "$T/ends" | programs_with > "$T/names"; these=$(
 tell_it() {
     did_nothing=; where_they_lie "$skill"; say "$(row_of "$skill")" "$1$(what_happened "$1")"
     [ -z "$until_now" ] || tell_change "$1"
-    to_come "$1"; tell_links "$1"; tell_stays "$1"
+    to_come "$1"; tell_links "$1"; tell_stays "$1"; tell_deeper "$1"; git_shows
     cat "$T/notes" "$T/odd" | while IFS= read -r line; do say "$1$line"; done
     [ -n "$asking" ] || left_alone "$1"
+}
+# tell_deeper INDENT: some programs look for skills one folder deeper too. Where this command has put the skill and one of its name lies there already, a
+# person has to know; nobody else looks there
+tell_deeper() {
+    grep -v '^all ' "$T/gives" | folders_of | while IFS= read -r d; do   # all: it was there before
+        in_dir "$d" && ! is "${its_record%% *}" "$TO_COME" && [ -f "$d/SKILL.md" ] || continue
+        for f in "${d%/*}"/*/"$skill"/SKILL.md "${d%/*}"/.[!.]*/"$skill"/SKILL.md; do
+            [ -f "$f" ] || continue
+            k=${f#"${d%/*}"/}; case ${k%%/*} in .git|".$NAME"*|"$skill") continue ;; esac   # within the skill: its author's
+            say "$1A skill of this name lies one folder deeper too, in $(short "${f%/SKILL.md}"). A program that looks there as well may show it twice or refuse both, so one of the two should go."
+        done
+    done
 }
 went_there() {   # 1: it was to go into other programs and is in none of them, nor will it be as soon as its version has waited
     [ ! -s "$T/named_for" ] || placed || { [ -n "$waiting" ] && [ -z "$refused" ] && all_well && unfinished; }
@@ -3901,8 +3933,9 @@ held_by_git() { [ -e "$1/.git" ] && { [ -n "$replacing" ] || ! git_works || [ -n
 left_alone() {
     while read -r h d; do
         [ -z "$until_now" ] || ! grep -qxF "$d" "$T/former" || continue   # that has been said (tell_change)
-        if [ "$h" != link ] && held_by_git "$d"; then say "$1Left alone: $(short "$d"). $(capital "$why")."
-        elif [ -z "$2" ]; then say "$1Left alone: $(short "$d"), $(if [ "$h" = link ]; then echo "$DEVELOPED"; else echo "$ANOTHER"; fi)."; fi
+        if k=$(why_apart "$h"); then [ -n "$2" ] && [ "$h" = link ] || say "$1Left alone: $(short "$d"), $k."
+        elif held_by_git "$d"; then say "$1Left alone: $(short "$d"). $(capital "$why")."
+        elif [ -z "$2" ]; then say "$1Left alone: $(short "$d"), $ANOTHER."; fi
     done < "$T/other"
 }
 
@@ -4227,7 +4260,7 @@ take_up() {   # take_up SKILL
 # edited FOLDER: is it this very skill, with changes of somebody's in SKILL.md? It is held against the version that is to come, the copies
 # from there and the one that was installed last. Any other gives way as a whole. A clone is not looked at so: git tells what it is
 edited() {
-    ! grep -qxF "link $1" "$T/other" && [ ! -e "$1/.git" ] && [ -f "$1/SKILL.md" ] || return 1
+    ! grep -qxF -e "link $1" -e "source $1" -e "unsure $1" "$T/other" && [ ! -e "$1/.git" ] && [ -f "$1/SKILL.md" ] || return 1
     for k in "$T"/skill.md*; do ! alike "$k" "$1/SKILL.md" || return 0; done
     enabled_from_here && alike "$ROOT/$skill/SKILL.md" "$1/SKILL.md"
 }
@@ -4278,12 +4311,11 @@ deleted() (
 source_apart() { if same_repository && ! enabled_from_here; then source_in_full; else label; fi; }
 yields() {   # yields in|out FOLDER_OF_SKILLS: may the other skill there be put out of the way? Into $T/gives, or into $T/taken why not
     its_at=$2/$skill real=$(real_path "$its_at") at=$(real_path "$2")/$skill
-    if [ "$(real_path "$2")" != "$(straight "$2")" ] && in_git "$(real_path "$2")"; then
-        note "$(short "$2") leads into a git checkout: left alone." >> "$T/taken"; return 1
+    if of_the_source "$2"; then note "$(short "$2") is $(why_apart $apart): left alone." >> "$T/taken"; return 1
     # the link goes, what it leads to is not touched
     elif [ -L "$its_at" ] && { [ "$1" = out ] || [ ! -e "$real" ] || ! grep -qxF "$real" "$T/meant_at"; }; then what="link $at"
-    elif grep -qxF "link $real" "$T/other" && [ ! -L "$real/SKILL.md" ]; then
-        note "$(short "$2") leads into a git checkout: left alone." >> "$T/taken"; return 1
+    elif [ -L "$its_at" ] && ! [ -L "$real/SKILL.md" ] && grep -qxF -e "link $real" -e "source $real" -e "unsure $real" "$T/other"; then
+        note "$(short "$its_at") leads into a git checkout: left alone." >> "$T/taken"; return 1
     elif [ -e "$real/.git" ] && unsent "$real"; then note "$(short "$its_at"): $why." >> "$T/taken"; return 1
     else what="$(hashes "$real/SKILL.md" | first_line) $real"; fi
     [ "$1" = in ] || ! grep -qxF "in $what" "$T/gives" || return 0   # one folder of two programs: ours comes in its place
@@ -4559,10 +4591,14 @@ one_of_many() {
     [ -n "$(copy_of "$skill" own)" ] || { say "$skill: left out, it is a link to where somebody develops it."; return 3; }
     busy "$skill: looking for where to update it from${nth:+, $nth of $of}"
     find_sources; result=$?; [ $result = 0 ] || ! hourly || return 4
+    [ $result != 0 ] || ! all_apart || { say "$skill: left out, it is $(why_apart $apart)."; return 3; }
     return $result
 }
+all_apart() {   # do all copies of the skill in hand lie in checkouts of its source, which is in hand too?
+    copies_of "$skill" own > "$T/part"; while IFS= read -r d <&8; do lies_apart "$d" "$skill" || return 1; done 8< "$T/part"
+}
 as_it_was() {   # as_it_was SKILL: one that is enabled, in hand as if it had been enabled anew and nothing had been done. 1: that would do something
-    take_up "$1"; load "$ROOT/$1" || return 1
+    take_up "$1"; load "$ROOT/$1" && cp "$ROOT/$1/state" "$T/state.was" || return 1
     was_enabled=1 days_before=$days new_path=$there until_now= woken= finished= any_moved=; all_unlike > "$T/odd"
     [ -z "$want_days" ] && [ -z "$(asleep "$1")" ] && [ ! -f "$T/to_mend" ] || return 1
     ! unfinished || { [ -n "$waiting" ] && [ "$seen" != 0 ]; } || return 1   # else it was broken off
@@ -5045,6 +5081,7 @@ one() {   # one skill, which is not enabled. 1: back
     if [ -z "$(copy_of "$skill" own)" ]; then say "$skill is a link to where somebody develops it, so it is left alone."; return 1; fi
     while :; do
         set_source || return 1
+        ! all_apart || { say "$skill is $(why_apart $apart), so it is left alone."; return 1; }
         ! where_and_days || break
         [ -n "$asked_source" ] || return 1   # there was no question before
     done

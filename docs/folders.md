@@ -35,8 +35,16 @@ Above all else:
   so that it is asked about again and does not pass for another skill for good.
 - A folder without a SKILL.md of its own is not touched, for other skills may lie in it. One that is updated drops out of the list then, unless another file
   lies there as the author has it (`is_a_copy`): then SKILL.md comes again, as any missing file does. If nothing of the author's is left, the person has deleted the skill.
-- Behind a link into a checkout (`by_link`) somebody develops skills. A skill's own link goes when `install` is to put the skill
-  there (`leads_out`); if the whole folder of skills leads into a checkout, it is left alone then too.
+- **Links into a git checkout** (`lies_apart`). Two things that look alike are told apart:
+  - A link of the skill's own, out of the folders of skills into a checkout: somebody develops the skill there, and it is left alone. Only the link goes, when `install` is to put the skill
+    there (`leads_out`).
+  - A folder of skills that is a link into a repository, as a whole or with the folder above it: many people keep their settings in a repository of their own ("dotfiles"). It is a folder like any other. Git shows there what an update changes, and the answer
+    says so once (`git_shows`), for the person may wonder where the changes come from. By the developer's word (January 2027) only one thing makes a difference: if one of the remotes of that repository is the skill's own source, the
+    skill is developed or cloned there, and is left alone, as `git pull` is what updates it (`of_the_source`). Git is asked for that; where it gives no answer the folder is left alone too, with that reason. Where no link leads there nobody asks:
+    then it is a folder within a repository, and has always been updated.
+  - The same folder may be reached in both ways, from one program by a link of the skill's own and from another by its folder of skills: then the second counts.
+  - The reason stands in the record of the folder, in place of a hash: `other link|source|unsure FOLDER`.
+- One folder deeper, in `skills/group/demo`, nothing is searched, updated or listed, though some programs (Hermes) find skills there. Only where `install` has just put a skill does it look whether one of the name lies there already, and says so (`tell_deeper`).
 
 ## What is the person's in it: the base
 

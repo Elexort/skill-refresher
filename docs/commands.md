@@ -69,6 +69,9 @@ the same parts.
 - What had been broken off before is said too, by whatever command has finished it, a refusal included: with its own skill (`tell_moved`),
   or apart if it was another one (`done_before`, in `die`).
 - What was done for the program's own name is said once, when the first skill is enabled (`new_name`).
+- With it, at the very end and once for each repository, goes that git will show what an update changes (`git_shows`).
+- After the last skill was disabled the answer says that the program itself is still there, and how to delete it (`still_here`).
+- Where `install` has put a skill, one of its name a folder deeper is named (`tell_deeper`; `folders.md`).
 
 ## Texts
 

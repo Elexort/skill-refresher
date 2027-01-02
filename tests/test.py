@@ -3580,6 +3580,99 @@ def clones_and_what_stands_in_the_way():
         check(f'a file {what} where the person has {files[0]}: it is refused, nothing has gone or changed', git('rev-parse', 'HEAD') == was and {k: v for k, v in now.items() if not k.startswith('.git/')} == {k: v for k, v in before.items() if not k.startswith('.git/')} and not h.moved() and 'not finished' in h.do('status'), (h.out, now.keys() ^ before.keys()))
 
 
+AT_SOURCE = 'in a git checkout of the very repository that the skill comes from'
+
+
+@scenario
+def folders_that_lead_into_a_repository():
+    """Many keep their settings in a repository of their own, and the folder of skills, or the one above it, is a link into that. Its skills are updated like all others; git will show that, and it is said."""
+    def begin(linked, skills, remote='https://github.com/me/dotfiles.git', **more):
+        h, r = Home(), two_versions(5)
+        h.put(skills, V1)
+        git = lambda *a: subprocess.run(['git', '-C', str(h.path('dotfiles')), '-c', 'user.name=t', '-c', 'user.email=t@t', *a], capture_output=True, text=True, check=True).stdout
+        git('init', '-q'); git('remote', 'add', 'origin', remote)
+        for f, text in more.items():
+            h.path('dotfiles', f'.{f}').write_text(text)
+        git('add', '-A'); git('commit', '-qm', 'x')
+        h.path(linked).parent.mkdir(exist_ok=True); link(h.path(linked), h.path('dotfiles/claude' if linked == '.claude' else skills))
+        world.catalogue = [('demo', 'maker/skills', 300)]
+        return h, r, git
+    SHOWS = f'Skills that are updated now lie in the git repository ~{os.sep}dotfiles: git will show there what an update changes.'
+    for linked in '.claude', CLAUDE:
+        h, r, git = begin(linked, 'dotfiles/claude/skills')
+        h.do('enable', 'demo')
+        check(f'{linked} leads into it: the skill is enabled and updated', h.code == 0 and h.state() and h.has('dotfiles/claude/skills', LATER) and h.out.startswith('demo (Claude Code) ENABLED\n') and 'Left alone' not in h.out, h.out)
+        check('that git will show it is said once', h.out.count(SHOWS) == 1 and 'tool.sh' in git('status', '--porcelain'), (h.out, git('status', '--porcelain')))
+        r.push({'skills/demo/more.txt': 'more'}); h.daily(); h.daily(2.1)
+        check('and the next version comes too', h.has('dotfiles/claude/skills', {'more.txt': 'more'}), h.state())
+        h.do('enable', 'demo', '--safe-days', '3')
+        check('of one that is enabled already it is not said again', SHOWS not in h.out and h.code == 0, h.out)
+        world.repo('maker/other', {'SKILL.md': md('other', 'x')})
+        h.do('install', 'https://github.com/maker/other', 'Claude', 'Code')
+        check('a skill is installed there too', h.code == 0 and h.path('dotfiles/claude/skills/other/SKILL.md').exists() and h.out.count(SHOWS) == 1, h.out)
+        other = h.put('dotfiles/claude/skills', {'SKILL.md': md('third', 'mine')}, 'third'); world.repo('maker/third', {'SKILL.md': md('third', 'quite', 'another')})
+        h.do('install', 'https://github.com/maker/third', 'Claude', 'Code')
+        check('and in the place of another one of the name, which is moved away', h.code == 0 and 'another' in (other / 'SKILL.md').read_text() and h.moved('dotfiles/claude/skills', 'third') or h.moved(CLAUDE, 'third'), (h.out, h.moved()))
+    h, r, git = begin('.claude', 'dotfiles/claude/skills', gitignore='claude/skills/\n')
+    h.do('enable', 'demo')
+    check('git is told to pass the folder over: nothing is said of it', h.code == 0 and h.has('dotfiles/claude/skills', LATER) and 'git' not in h.out.lower().replace('github', ''), h.out)
+    # The repository is the skill's own source: it is developed there, or cloned
+    for remote in 'https://github.com/maker/skills.git', 'git@github.com:Maker/Skills':
+        h, r, git = begin(CLAUDE, 'dotfiles/skills', remote)
+        h.do('enable', 'demo')
+        check('a checkout of its source: it is left alone, with the reason', h.code == 1 and not h.state() and h.has('dotfiles/skills', {**V1, 'tool.sh': None}) and f'{os.sep}dotfiles{os.sep}skills{os.sep}demo is {AT_SOURCE}, so it is left alone.' in h.out and 'install' not in h.out, h.out)
+        h.do('enable', '--all')
+        check('enable --all leaves it out', not h.state() and f'demo: left out, it is {AT_SOURCE}.' in h.out, h.out)
+        out = h.talk('1', '1', some_unasked=True)
+        check('and so does the dialogue', f'demo is {AT_SOURCE}, so it is left alone.' in out and not h.state(), out)
+        h.put(AGENTS, V1)
+        h.do('enable', 'demo')
+        check('with a copy elsewhere that one is updated', h.code == 0 and h.has(AGENTS, LATER) and h.has('dotfiles/skills', {**V1, 'tool.sh': None}) and f'Left alone: ~{os.sep}dotfiles{os.sep}skills{os.sep}demo, {AT_SOURCE}.' in h.out, h.out)
+        out = h.do('status')
+        check('status says it too', f'Left alone: ~{os.sep}dotfiles{os.sep}skills{os.sep}demo, {AT_SOURCE}.' in out, out)
+        h.do('install', PAGE, 'Claude', 'Code')
+        check('install does not put it there either', f'{AT_SOURCE}: left alone.' in h.out and h.has('dotfiles/skills', {**V1, 'tool.sh': None}), h.out)
+        wipe(h.path('dotfiles/skills/demo'))
+        h.do('install', PAGE, 'Claude', 'Code')
+        check('nor if nothing is there', f'is {AT_SOURCE}, so it is left alone and demo is not there.' in h.out and not h.path('dotfiles/skills/demo').exists(), h.out)
+    # A folder of skills that is a link, and in another one a link to a skill in it
+    h, r, git = begin(CODEX, 'dotfiles/claude/skills')
+    h.path(CLAUDE).mkdir(parents=True); link(h.path(CLAUDE, 'demo'), h.path('dotfiles/claude/skills/demo'))
+    h.do('enable', 'demo')
+    check('the same folder reached by a link of the skill\'s own and by its folder of skills: it is updated, once', h.code == 0 and h.has('dotfiles/claude/skills', LATER) and len(h.state()['dir']) == 1 and not h.state()['other'] and '(Claude Code, Codex) ENABLED' in h.out, (h.out, h.state()))
+    if not WINDOWS:
+        h, r, git = begin(CLAUDE, 'dotfiles/claude/skills')
+        without_git(h); h.do('enable', 'demo')
+        check('without git nobody can tell whose it is: it is left alone, and that is said', h.code == 1 and not h.state() and 'in a git repository, and git does not tell whether the skill is developed there, so it is left alone' in h.out, h.out)
+
+
+@scenario
+def one_folder_deeper():
+    """Some programs find skills one folder deeper too, and with one of the same name there may show it twice or refuse both. Where install has put a skill, such a one is named; nothing else changes."""
+    h, r = Home(), two_versions(5)
+    SAYS = lambda *at: f'A skill of this name lies one folder deeper too, in ~{os.sep}{os.path.join(*at)}. '
+    TWICE = 'A program that looks there as well may show it twice or refuse both, so one of the two should go.'
+    HERMES = '.hermes/skills'
+    h.put(f'{HERMES}/mlops', V1); h.put(f'{HERMES}/.git', V1); h.put(f'{HERMES}/.{NAME}.x', V1); h.put(f'{HERMES}/two/deep', V1); h.put(f'{HERMES}/empty/demo', {'x': 'x'}, '')
+    name = next(line.split(' ', 1)[1] for line in re.search(r'(?msi)^\$?OWN ?= ?[@"\']+\n(.*?)^["\']', SCRIPT.read_text(encoding='utf-8'))[1].splitlines() if line.startswith(HERMES + ' '))
+    h.do('install', PAGE, *name.split())
+    says = SAYS('.hermes', 'skills', 'mlops', 'demo') + TWICE
+    check('install names the one that lies there', h.code == 0 and h.has(HERMES, LATER) and h.out.count('one folder deeper') == 1 and says in h.out, h.out)
+    check('and leaves it alone', h.has(f'{HERMES}/mlops', V1))
+    h.do('status'); out = h.out; h.do('enable', 'demo')
+    check('status and enable know nothing of it', 'deeper' not in out + h.out and 'mlops' not in out + h.out, out + h.out)
+    h.put(AGENTS, V1); h.put(f'{AGENTS}/.system', V1)
+    h.do('install', PAGE, 'Universal', *name.split())
+    check('where it was before nothing was put, so nothing is said', h.code == 0 and 'deeper' not in h.out, h.out)
+    h.do('disable', 'demo'); wipe(h.path(HERMES, 'demo'))
+    world.catalogue = [('demo', 'maker/skills', 300)]
+    out = h.talk('1', '1', row(name), '2', some_unasked=True)
+    check('the dialogue says it too, where it installs into more programs', h.has(HERMES, LATER) and says in out, out)
+    h, r = Home(), world.repo('maker/skills', under('skills/demo', {**V1, 'demo/SKILL.md': md('demo', 'within')}))
+    h.do('install', PAGE, 'Universal')
+    check('what the author has within the skill itself is none', h.code == 0 and h.path(AGENTS, 'demo/demo/SKILL.md').exists() and 'deeper' not in h.out, h.out)
+
+
 @scenario
 def links_and_clones():
     h, r = Home(), two_versions(5)
@@ -3588,6 +3681,7 @@ def links_and_clones():
     link(h.path(CODEX), h.path(CLAUDE))
     h.put('work/repo', V1)
     subprocess.run(['git', 'init', '-q', str(h.path('work/repo'))], check=True)
+    subprocess.run(['git', '-C', str(h.path('work/repo')), 'remote', 'add', 'origin', 'git@github.com:maker/skills.git'], check=True)
     link(h.path(CURSOR), h.path('work/repo'))
     h.do('install', PAGE, 'claude-code')
     check('install: a link that leads elsewhere goes, a folder comes in its place, and it is said', h.has('elsewhere', {**V1, 'tool.sh': None}) and h.has(CLAUDE, LATER) and h.path(CLAUDE, 'demo').resolve() == h.path(CLAUDE).resolve() / 'demo' and len(h.state()['dir']) == 1
@@ -3604,7 +3698,7 @@ def links_and_clones():
     h.do('enable', 'demo')
     check('behind links the real folder is updated, once', h.has('elsewhere', LATER) and len(h.state()['dir']) == 1, h.out)
     check('a link stays a link', h.path(CLAUDE, 'demo').resolve() == h.path('elsewhere/demo').resolve() and (h.path(CLAUDE, 'demo').is_symlink() or WINDOWS))
-    check('a checkout behind a link is left alone', h.has('work/repo', V1) and 'develops' in h.out, h.out)
+    check('a folder of skills that leads into a checkout of the very source is left alone', h.has('work/repo', V1) and f'Left alone: ~{os.sep}work{os.sep}repo{os.sep}demo, {AT_SOURCE}.' in h.out, h.out)
 
     h = Home()
     r = world.repo('maker/demo', V1)
@@ -8841,9 +8935,10 @@ def install_where_it_cannot_be():
     world.down.clear()
     h.path('dotfiles/skills').mkdir(parents=True)
     subprocess.run(['git', 'init', '-q', str(h.path('dotfiles'))], check=True)
+    subprocess.run(['git', '-C', str(h.path('dotfiles')), 'remote', 'add', 'origin', 'https://github.com/maker/skills'], check=True)
     link(h.path('.kode/skills'), h.path('dotfiles/skills'))
     out = h.do('install', PAGE, 'kode', 'universal')
-    check('a folder of skills that is a link into a checkout is left alone, and it is said', h.code == 0 and h.has(AGENTS, LATER) and not h.path('dotfiles/skills/demo').exists() and 'is a link into a git checkout' in out, out)
+    check('a folder of skills that is a link into a checkout of the source is left alone, and it is said', h.code == 0 and h.has(AGENTS, LATER) and not h.path('dotfiles/skills/demo').exists() and f'.kode{os.sep}skills is {AT_SOURCE}, so it is left alone and demo is not there.' in out, out)
     h.do('uninstall')
     if WINDOWS or os.getuid():
         closed = h.path('.adal/skills')
@@ -9950,7 +10045,7 @@ ONLY_PS = {'In WSL install the one for Linux', 'Automatic updates of the agent s
            'by its name', 'two small starters were put into', 'was added to the PATH variable of your account'}
 # What no script has as it is written here, though an answer could: put together there from parts, or said by somebody else.
 NOT_IN_ONE_PIECE = {'1) Yes', 'will be enabled where', ' install https://', 'enable demo', 'alpha: not', 'Kode has no', 'Claude Code has no', 'Codex reads',
-                    'denied', 'ermission', 'Terminate', '\x1b', 'SECRET', 's3cret', 'xxx', 'demo', 'fake/demo', 'a-folder',
+                    'denied', 'ermission', 'Terminate', '\x1b', 'SECRET', 's3cret', 'xxx', 'mlops', 'demo', 'fake/demo', 'a-folder',
                     'Codex: ', 'The latest version is installed', 'Readme.md', 'mine.txt', 'more.txt'}
 WIDE = ['return "@(goto) 2>nul', '\'exec "$SYSTEMROOT', '[void]$G.Mover.AddScript(']   # a line of the .cmd, one of the starter for Git Bash, and a program in a string: a line end would be a part of it
 

@@ -185,7 +185,7 @@ $Latin = [Text.Encoding]::GetEncoding(28591)  # a letter for a byte
 $Me = $MyInvocation.MyCommand.ScriptBlock.File # empty when it came from the web
 $G = @{ Limit = $null; Code = 0; Cannot = ''; Lock = $null; Exit = 0; Asking = $false; Days = $null; Into = @(); Broken = $false
     Found = @{}; Kept = @{}; ARun = $false; NoLock = ''; Starts = $null
-    Held = 0; Moving = $null; Waiting = $false; Asked = @{}; ToAsk = @(); Nowhere = @(); NewName = ''
+    Held = 0; Moving = $null; Waiting = $false; Asked = @{}; ToAsk = @(); Nowhere = @(); NewName = ''; GitShows = @(); StateWas = @()
     ToldThen = @(); MovedHere = @{}; NowCut = $false; Ended = $false
     Did = @(); Mixed = @(); Incomplete = ''; ToDo = @(); Former = @(); GaveWay = @(); Finished = $false; AnyMoved = $false; Something = $false
     AllMeant = $false; Replacing = $false; Everywhere = $false; Gives = @(); Copies = @(); WasThere = @(); Notes = @()
@@ -1631,9 +1631,8 @@ function Get-Shown($File) {
     $f = ($File -replace '[^ -~]+', '?').Replace('"', "'"); if ($f.Length -gt 120) { $f = "$($f.Substring(0, 80))...$($f.Substring($f.Length - 37))" }
     Get-Unbroken $(if ($f -match '^[A-Za-z0-9._/@+~:\\-]*$') { $f } else { "`"$f`"" })
 }
-function Test-InGit($Path) {   # is it inside a git checkout?
-    for ($p = $Path; $p; $p = [IO.Path]::GetDirectoryName($p)) { if (Test-Path -LiteralPath (Join-Path $p '.git')) { return $true } }
-    $false
+function Get-GitTop($Path) {   # the git checkout that it is in; nothing if it is in none
+    for ($p = $Path; $p; $p = [IO.Path]::GetDirectoryName($p)) { if (Test-Path -LiteralPath (Join-Path $p '.git')) { return $p } }
 }
 # by type: files kept in a cloud folder have the reparse attribute too
 function Test-Link($Item) { $Item.Attributes -band [IO.FileAttributes]::ReparsePoint -and $Item.LinkType -in 'Junction', 'SymbolicLink' }
@@ -1708,18 +1707,23 @@ function Get-Folders {   # every folder that skills may be in
     foreach ($d in @("$Shared ") + $Own + $Also) { $d = ($d -split ' ')[0]; if ($d -ne '-') { "$UserHome\$($d -replace '/', '\')" } }
     Get-Moved | ForEach-Object { ($_ -split ' ', 3)[2] }
 }
-function Get-Places($Skill) {   # where the skill is or could be: At, and Straight, the same without links above the home folder
-    $straight = Get-RealPath $UserHome
-    foreach ($d in Get-Folders) {
-        @{ At = "$d\$Skill"; Straight = "$(if ($d.StartsWith("$UserHome\")) { $straight + $d.Substring($UserHome.Length) } else { $d })\$Skill" }
-    }
+# the same place without the links above the home folder
+function Get-Straight($Path) { if ($Path.StartsWith("$UserHome\")) { "$(Get-RealPath $UserHome)$($Path.Substring($UserHome.Length))" } else { $Path } }
+# Does this folder of skills lead, by a link, into a checkout of the very repository that the skill in hand is from? 'source'; 'unsure' if git does not tell;
+# nothing if not: any other repository there is the person's own, and the folder is one like all others
+function Get-OfTheSource($Folder) {
+    $is = Get-RealPath $Folder; if (-not $is -or -not $X.host -or $is -eq (Get-Straight $Folder)) { return }
+    $top = Get-GitTop $is; if (-not $top) { return }
+    if (-not (Test-Git) -or (Invoke-Git $top 'remote').Code) { 'unsure' } elseif (@(Get-RemotesThere $top)) { 'source' }
 }
-function Test-ByLink($Real, $Straight) {   # is it in a checkout behind a link, or is its SKILL.md a link? Somebody develops the skill there
-    (Test-LinkAt "$Real\SKILL.md") -or ($Real -ne $Straight -and -not (Test-Path -LiteralPath "$Real\.git") -and (Test-InGit $Real))
-}
-function Test-LiesApart($Real, $Skill) {   # does it lie where somebody develops it, seen from every folder of skills? As Test-ByLink for one of them
-    if (Test-LinkAt "$Real\SKILL.md") { return $true }
-    -not (Test-Path -LiteralPath "$Real\.git") -and (Test-InGit $Real) -and $Real -notin @(Get-Places $Skill | ForEach-Object { $_.Straight })
+# Is it left alone, for somebody develops the skill there? Returns why: 'link' if it is a link out of the folders of skills into a checkout, or its SKILL.md is
+# one; else as Get-OfTheSource, but not with AnySource. Folder: the folder of skills where it was found
+function Get-Apart($Real, $Skill, $Folder, [switch]$AnySource) {
+    if (Test-LinkAt "$Real\SKILL.md") { return 'link' }
+    if ((Test-Path -LiteralPath "$Real\.git") -or -not (Get-GitTop $Real)) { return }
+    $in = @(if ($Folder -and -not (Test-LinkAt "$Folder\$Skill")) { $Folder } else { Get-Folders }) |
+        Where-Object { "$(Get-RealPath $_)\$Skill" -eq $Real } | Select-Object -First 1
+    if (-not $in) { 'link' } elseif (-not $AnySource) { Get-OfTheSource $in }
 }
 function Get-Skills {   # the names of all skills in the folders
     $names = @{}
@@ -1739,11 +1743,12 @@ function Get-Skills {   # the names of all skills in the folders
 # its copies, in the order of the folders. One that somebody develops behind a link only if there is no other, and never with Straight
 function Get-Copies($Skill, [switch]$Straight) {
     $linked = $null; $was = @{}
-    foreach ($p in Get-Places $Skill) {
-        if (-not (Test-File "$($p.At)\SKILL.md")) { continue }
-        $r = Get-RealPath $p.At
+    foreach ($d in Get-Folders) {
+        if (-not (Test-File "$d\$Skill\SKILL.md")) { continue }
+        $r = Get-RealPath "$d\$Skill"
         if (-not $r -or $was[$r]) { continue }
-        if (-not (Test-ByLink $r $p.Straight)) { $was[$r] = 1; $r } elseif (-not $linked) { $linked = $r }
+        # where the skill is from is another question: Update-Folders asks it
+        if (-not (Get-Apart $r $Skill $d -AnySource)) { $was[$r] = 1; $r } elseif (-not $linked) { $linked = $r }
     }
     if ($linked -and -not $was.Count -and -not $Straight) { $linked }
 }
@@ -1789,7 +1794,9 @@ function Find-WhereTheyLie($Skill) {
         $good = @($G.Lie[$s] | Where-Object { $_.Word -eq 'updated' })
         # Somebody has copied the folder of one that is updated: the next check takes it in.
         foreach ($c in @($G.Lie[$s] | Where-Object { $_.Word -eq 'unseen' })) {
-            if (Test-LiesApart $c.Real $s) { continue }
+            $keep = $X.Clone()
+            try { [void](Read-State "$Root\$s"); $apart = Get-Apart $c.Real $s } finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }
+            if ($apart) { continue }
             try {
                 $text = @(Get-Hashes "$($c.Real)\SKILL.md")[0]
                 if (@($good | Where-Object { @(Get-Hashes "$($_.Real)\SKILL.md")[0] -eq $text })) { $c.Word = 'updated' }
@@ -1802,6 +1809,8 @@ function Find-WhereTheyLie($Skill) {
     }
 }
 $Another = 'another skill of this name or one changed by hand'; $Developed = 'a link to where somebody develops it'
+$WhyApart = @{ link = $Developed; source = 'in a git checkout of the very repository that the skill comes from'   # by the word in a record of other
+    unsure = 'in a git repository, and git does not tell whether the skill is developed there' }
 # each of the skills as a person sees it everywhere, by $G.Lie: with the programs in whose folders it is updated. What else lies under its name is not said
 # here. Short: of more than ten programs nine are named; Updated: for a sentence that says itself that it is
 function Get-Rows($Skills, [switch]$Short, [switch]$Updated) {
@@ -1833,14 +1842,14 @@ function Update-Folders {   # sets Unasked, if there was no answer about a new o
         else { continue }
         $seen[$d.Path] = 1
     }
-    foreach ($p in Get-Places $X.Skill) {
-        if (-not $adding -and -not (Test-There $p.At)) { continue }
-        $real = Get-RealPath $p.At
-        if (-not $real -or $seen[$real] -or $seen["$(Get-RealPath ([IO.Path]::GetDirectoryName($p.At)))\$($X.Skill)"]) { continue }
+    foreach ($folder in Get-Folders) {
+        $at = "$folder\$($X.Skill)"; if (-not $adding -and -not (Test-There $at)) { continue }
+        $real = Get-RealPath $at
+        if (-not $real -or $seen[$real] -or $seen["$(Get-RealPath $folder)\$($X.Skill)"]) { continue }
         $was = @($X.dir | Where-Object { $_.Path -eq $real })[0]; $text = Test-File "$real\SKILL.md"
         if (-not $text -and $was.Was -ne 'add' -and -not ($was -and (Test-IsCopy $real))) { continue }
         $seen[$real] = 1
-        if (Test-ByLink $real $p.Straight) { $other += @{ Was = 'link'; Path = $real }; continue }
+        $why = Get-Apart $real $X.Skill $folder; if ($why) { $other += @{ Was = $why; Path = $real }; continue }
         if ($was.Was -in $Agreed -or ($was.Was -eq 'add' -and $text)) { $was = $null }   # something else than what was agreed to
         $mine = Test-Ours $real $was
         if ($null -eq $mine) { $X.Unasked = $true; continue }
@@ -1901,10 +1910,7 @@ function Get-NoRoom($Skills) {   # why the skill cannot be put into this folder 
     # Windows does not tell in any other way whether one may write there
     if ($p -and (Test-Folder $p)) { try { $probe = [IO.Directory]::CreateDirectory("$p\.$Name-$PID"); $can = $true; $probe.Delete() } catch { } }
     if (-not $can) { return "$(Get-Short $Skills) cannot be written to, so $($X.Skill) is not there." }
-    $t = @(Get-Places $X.Skill | Where-Object { $_.At -eq "$Skills\$($X.Skill)" })[0]
-    if ($t -and (Test-ByLink (Get-RealPath $t.At) $t.Straight)) {
-        "$(Get-Short $Skills) is a link into a git checkout, so it is left alone and $($X.Skill) is not there."
-    }
+    $why = Get-OfTheSource $Skills; if ($why) { "$(Get-Short $Skills) is $($WhyApart[$why]), so it is left alone and $($X.Skill) is not there." }
 }
 function Test-There($Path) { (Test-File $Path) -or (Test-Folder $Path) -or (Test-LinkAt $Path) }
 # is there nothing, or an empty folder? What is ours does not count: the note, and the working folder of a start that was killed
@@ -3566,10 +3572,10 @@ function Get-GoesOver($Folder) {
 # it is one of the known folders, or a link leads there from one: it gives way as a whole, but of a link only
 # the link goes, and that is told
 function Get-LetsGo($Folder) {
-    foreach ($p in Get-Places $X.Skill) {
-        if ((Get-RealPath $p.At) -ne $Folder) { continue }
-        if (-not (Test-LinkAt $p.At)) { New-Dir 'in' @(Get-Hashes "$Folder\SKILL.md")[0] $Folder; continue }
-        $at = "$(Get-RealPath ([IO.Path]::GetDirectoryName($p.At)))\$($X.Skill)"
+    foreach ($d in Get-Folders) {
+        $at = "$d\$($X.Skill)"; if ((Get-RealPath $at) -ne $Folder) { continue }
+        if (-not (Test-LinkAt $at)) { New-Dir 'in' @(Get-Hashes "$Folder\SKILL.md")[0] $Folder; continue }
+        $at = "$(Get-RealPath $d)\$($X.Skill)"
         if (-not @($G.WasThere | Where-Object { $_.Led -and $_.Folder -eq $at })) { $G.WasThere += @{ Folder = $at; Led = $Folder } }
         New-Dir 'in' 'link' $at
     }
@@ -3577,8 +3583,10 @@ function Get-LetsGo($Folder) {
 function Stop-NoneThere {   # none of the copies is from the source: says whose they are, and ends
     $held = @()
     foreach ($o in $X.other) {
-        $at = Get-Unbroken $o.Path; $why = if ($o.Was -ne 'link') { Get-HeldByGit $o.Path }; if ($why) { $held += $o.Path }
-        Write-Out -Bad $(if ($o.Was -eq 'link') { "$at is a link to where somebody develops the skill." } elseif ($why) { "$($at): $why." }
+        $at = Get-Unbroken $o.Path; $apart = $WhyApart[$o.Was]; $why = if (-not $apart) { Get-HeldByGit $o.Path }
+        if ($why -or ($apart -and $o.Was -ne 'link')) { $held += $o.Path }
+        Write-Out -Bad $(if ($o.Was -eq 'link') { "$at is a link to where somebody develops the skill." }
+            elseif ($apart) { "$at is $apart, so it is left alone." } elseif ($why) { "$($at): $why." }
             elseif ($X.UntilNow -and $o.Path -in $G.Former) { "$at is the skill from $($X.UntilNow), and stays so." }
             else { "$at is another skill of the same name, or somebody has changed it by hand: its SKILL.md was never published there." })
     }
@@ -3812,7 +3820,20 @@ function Set-InPlace {   # the first skill is enabled: the program stays, and ge
     $called = if ((Get-How) -eq $Name) { "$(Get-Capital $it) is called" } else { "In a new terminal window $it is called" }
     $G.NewName = "$(if ($first) { "$($G.NewName) " })$called by its name, $($Name): for that $did"
 }
-function Write-NewName { if ($G.NewName) { Write-Out $G.NewName }; $G.NewName = '' }   # said once, when the first skill has been enabled
+function Write-NewName {   # said once, when the first skill has been enabled; and of the repositories of Add-GitShows
+    Write-Out $G.GitShows; $G.GitShows = @(); if ($G.NewName) { Write-Out $G.NewName }; $G.NewName = ''
+}
+# A skill that is new in a folder within a repository of the person's: what an update changes there git shows as a change. Into $G.GitShows, a line for each
+# repository. Not where git is told to pass the folder over
+function Add-GitShows {
+    $were = @($G.StateWas -cmatch '^dir ' -replace '^dir \S* \S* ')
+    foreach ($d in $X.dir | Where-Object { $_.Was -ne 'out' -and $_.Path -notin $were }) {
+        $top = if (-not (Test-Path -LiteralPath "$($d.Path)\.git")) { Get-GitTop $d.Path }; if (-not $top) { continue }
+        if ((Test-Git) -and -not (Invoke-Git $top "check-ignore -q $(Join-Arguments "$($d.Path)\SKILL.md")").Code) { continue }
+        $line = "Skills that are updated now lie in the git repository $(Get-Short $top): git will show there what an update changes."
+        if ($line -notin $G.GitShows) { $G.GitShows += $line }
+    }
+}
 # the text of ours; if it is ever changed, Test-Starter has to know the earlier one too, and $Task to go up. "(goto)" ends the file before the program
 # starts, so it may be deleted meanwhile. Both name the home folder: where they lie themselves cmd does not know if their name was typed in quotes, and
 # Git Bash follows a link before it goes up
@@ -3896,7 +3917,8 @@ function Stop-NotInstalled($Skill, $Address, $Into) {
 }
 # as its folder has it
 function Get-WrittenName($Skill) {
-    [IO.Path]::GetFileName((Get-Item -LiteralPath (Get-Places $Skill | Where-Object { Test-File "$($_.At)\SKILL.md" } | Select-Object -First 1).At).FullName)
+    $at = Get-Folders | ForEach-Object { "$_\$Skill" } | Where-Object { Test-File "$_\SKILL.md" } | Select-Object -First 1
+    [IO.Path]::GetFileName((Get-Item -LiteralPath $at).FullName)
 }
 function Find-OtherName($Now) {   # a skill may be installed under another name than its folder has: looks for the same file, now or ever. Sets Skill
     foreach ($s in Get-Skills) {
@@ -4046,8 +4068,20 @@ function Get-WhatHappened([switch]$Many) {
 # the whole answer about the skill in hand. Many: it is one of many. What was only there to be chosen is not said to a person
 function Write-Answer([switch]$Many) {
     $in = if ($Many) { '    ' }; Find-WhereTheyLie $X.Skill; Write-Out (Get-Rows $X.Skill), "$in$(Get-WhatHappened -Many:$Many)"
-    $more = @(Get-Change) + @(Get-ToCome) + @(Get-LinksGone) + @(Get-StillThere) + $G.Notes + $G.Odd + @(if (-not $G.Asking) { Get-LeftAlone })
-    Write-Out @($more | Where-Object { $_ } | ForEach-Object { "$in$_" })
+    $more = @(Get-Change) + @(Get-ToCome) + @(Get-LinksGone) + @(Get-StillThere) + @(Get-Deeper) + $G.Notes + $G.Odd + @(if (-not $G.Asking) { Get-LeftAlone })
+    Write-Out @($more | Where-Object { $_ } | ForEach-Object { "$in$_" }); Add-GitShows
+}
+# Some programs look for skills one folder deeper too. Where this command has put the skill and one of its name lies there already, a person has to know;
+# nobody else looks there
+function Get-Deeper {
+    foreach ($one in $G.Gives | Where-Object { $_.Was -ne 'all' }) {   # all: it was there before
+        if (-not (Test-File "$($one.Path)\SKILL.md") -or -not @($X.dir | Where-Object { $_.Path -eq $one.Path -and $_.Was -in $Holds })) { continue }
+        foreach ($d in [IO.Directory]::GetDirectories([IO.Path]::GetDirectoryName($one.Path))) {
+            $n = [IO.Path]::GetFileName($d); if ($n -eq '.git' -or $n -like ".$Name*" -or $n -eq $X.Skill) { continue }   # within the skill: its author's
+            if (-not (Test-File "$d\$($X.Skill)\SKILL.md")) { continue }
+            "A skill of this name lies one folder deeper too, in $(Get-Short "$d\$($X.Skill)"). A program that looks there as well may show it twice or refuse both, so one of the two should go."
+        }
+    }
 }
 function Test-WentThere {   # $false: it was to go into other programs and is in none of them, nor will it be as soon as its version has waited
     -not $G.NamedFor -or @(Get-Placed).Count -gt 0 -or
@@ -4082,9 +4116,9 @@ function Get-HeldByGit($Folder) {
 function Get-LeftAlone([switch]$Held) {
     foreach ($o in $X.other) {
         if ($X.UntilNow -and $o.Path -in $G.Former) { continue }   # that has been said (Get-Change)
-        $why = if ($o.Was -ne 'link') { Get-HeldByGit $o.Path }
-        if ($why) { "Left alone: $(Get-Short $o.Path). $(Get-Capital $why)." }
-        elseif (-not $Held) { "Left alone: $(Get-Short $o.Path), $(if ($o.Was -eq 'link') { $Developed } else { $Another })." }
+        if ($WhyApart[$o.Was]) { if (-not $Held -or $o.Was -ne 'link') { "Left alone: $(Get-Short $o.Path), $($WhyApart[$o.Was])." }; continue }
+        $why = Get-HeldByGit $o.Path
+        if ($why) { "Left alone: $(Get-Short $o.Path). $(Get-Capital $why)." } elseif (-not $Held) { "Left alone: $(Get-Short $o.Path), $Another." }
     }
 }
 
@@ -4319,7 +4353,7 @@ function Test-Targets {
         [void](Read-State $folder); $G.EnabledIn = @($X.dir | ForEach-Object { $_.Path }); if (-not $here) { [void](Read-State "$folder\none") }
         foreach ($k in 'Skill', 'host', 'repo', 'path', 'id', 'Now') { $X[$k] = $keep[$k] }
         $X.Adding = $true; Update-Folders
-        $dir = @($X.dir); $links = @($X.other | Where-Object { $_.Was -eq 'link' } | ForEach-Object { $_.Path }); $silent = $X.Unasked
+        $dir = @($X.dir); $links = @($X.other | Where-Object { $WhyApart[$_.Was] } | ForEach-Object { $_.Path }); $silent = $X.Unasked
     } finally { $X.Clear(); foreach ($k in @($keep.Keys)) { $X[$k] = $keep[$k] } }
     if ($silent) { return $false }
     $G.Looked = $dir; $G.Free = @(); $G.Taken = @(); $G.Odd = @(); $G.Gives = @(); $ours = @($dir | Where-Object { $_.Was -in $Holds + 'add' })
@@ -4387,20 +4421,17 @@ function Test-Targets {
     $G.WasThere = @(Get-WhatWasThere)
     $true
 }
-# may the other skill in this folder of skills be put out of the way? Into $G.Gives, or into $G.Taken why not. Links: those that lead into a
-# checkout; Meant: where ours is to come
+# may the other skill in this folder of skills be put out of the way? Into $G.Gives, or into $G.Taken why not. Links: those where somebody
+# develops it; Meant: where ours is to come
 function Add-Way($To, $Folder, $Links, $Meant) {
     $t = "$Folder\$($X.Skill)"; $real = Get-RealPath $t
-    $straightOne = @(Get-Places $X.Skill | Where-Object { $_.At -eq $t } | ForEach-Object { [IO.Path]::GetDirectoryName($_.Straight) })[0]
-    if ((Get-RealPath $Folder) -ne $straightOne -and (Test-InGit (Get-RealPath $Folder))) {
-        $G.Taken += "$(Get-Short $Folder) leads into a git checkout: left alone."; return $false
-    }
+    $why = Get-OfTheSource $Folder; if ($why) { $G.Taken += "$(Get-Short $Folder) is $($WhyApart[$why]): left alone."; return $false }
     # the link goes, what it leads to is not touched
     if ((Test-LinkAt $t) -and ($To -eq 'out' -or $real -notin $Meant -or -not (Test-Path -LiteralPath $real))) {
         $w = New-Dir $To 'link' "$(Get-RealPath $Folder)\$($X.Skill)"
     }
-    elseif ($real -in $Links -and -not (Test-LinkAt "$real\SKILL.md")) {
-        $G.Taken += "$(Get-Short $Folder) leads into a git checkout: left alone."; return $false
+    elseif ((Test-LinkAt $t) -and $real -in $Links -and -not (Test-LinkAt "$real\SKILL.md")) {
+        $G.Taken += "$(Get-Short $t) leads into a git checkout: left alone."; return $false
     }
     else {
         $why = if (Test-Path -LiteralPath "$real\.git") { Get-Unsent $real }; if ($why) { $G.Taken += "$(Get-Short $t): $why."; return $false }
@@ -4711,11 +4742,16 @@ function Start-OneOf($Skill, $Nth) {
     if (-not (Get-Copy $Skill -Straight)) { Write-Out "$($Skill): left out, it is a link to where somebody develops it."; return 'link' }
     Show-Busy "$($Skill): looking for where to update it from$Nth"
     $G.Source = Find-Source
+    $why = if ($G.Source) { Get-AllApart }; if ($why) { Write-Out "$($Skill): left out, it is $($WhyApart[$why])."; return 'link' }
     if ($G.Source) { 'yes' } elseif (Test-Hourly $X.host $G.Limit) { 'limit' } else { 'no' }
+}
+function Get-AllApart {   # do all copies of the skill in hand lie in checkouts of its source, which is in hand too? Returns why they are left alone
+    $why = ''; foreach ($d in @(Get-Copies $X.Skill -Straight)) { $why = Get-Apart $d $X.Skill; if (-not $why) { return } }; $why
 }
 # one that is enabled, in hand as if it had been enabled anew and nothing had been done. $false: that would do something
 function Test-AsItWas($Skill) {
     Start-Skill $Skill; if (-not (Read-State "$Root\$Skill")) { return $false }
+    $G.StateWas = @(Read-Lines "$Root\$Skill\state")
     $X.WasEnabled = $true; $X.Given = $X.there; $G.DaysBefore = ''; $G.Woken = $false; $G.Finished = $false; $G.AnyMoved = $false
     $G.Odd = @(Get-AllUnlike)
     if ("$($G.Days)" -or $X.ToMend -or (Test-Asleep $Skill)) { return $false }
@@ -5250,6 +5286,7 @@ function Set-One {   # one skill, which is not enabled. $false: back
     if (-not (Get-Copy $X.Skill -Straight)) { Write-Out "$($X.Skill) is a link to where somebody develops it, so it is left alone."; return $false }
     while ($true) {
         if ((Select-Source) -ne 'yes') { return $false }
+        $why = Get-AllApart; if ($why) { Write-Out "$($X.Skill) is $($WhyApart[$why]), so it is left alone."; return $false }
         if (Read-WhereAndDays) { break }
         if (-not $G.AskedSource) { return $false }   # there was no question before
     }
