@@ -17,6 +17,14 @@ the same parts.
   a command that we show nowhere.
 - **`enable --all`** (`enable_all`) goes from skill to skill. One that was not found is looked for once more at the end, for it may lie in a
   repository that was read for another (`look_again`). At GitHub's limit it stops, and the same command goes on from there.
+- **A skill that the person has pinned to a version in another installer** (`pinned`) is left out where all are meant, by `enable --all` and by "Choose
+  all": the answer says to which version, and how to enable it after all. Named in a command, or chosen by its number, it is enabled, and the answer says
+  once that it was pinned. A pin is what `gh skill install --pin` writes (`github-pinned`), or the `ref` that `npx skills add owner/repo#v1.0.0` writes down.
+  But that one writes the branch too that stands in the address of a page, and a branch is no pin: git is asked which it is (`branch_or_tag`), which is
+  not counted. If it is neither any more it "may have been pinned", and is left out as well; so it is, with the reason, where the host gave no answer, for which
+  it is asked only once, or where the repository is not there or cannot be read: who wanted a version would lose it, who wanted none loses nothing. Of a skill that is enabled already none of this is looked at.
+  The record of npx goes by the skill's name alone and outlives its folder. So whoever enables a skill is told of a pin only if the record is of the repository that
+  it is updated from now; `enable --all` has to believe it, for there the source is not known yet, and after `disable --all` it leaves such a skill out again.
 - **`status`, `disable`, `uninstall`** ask no host. How `disable` goes on after a break: `folders.md`, "What was broken off"; what
   `uninstall` takes out: `program.md`.
 
@@ -69,6 +77,10 @@ the same parts.
 - What had been broken off before is said too, by whatever command has finished it, a refusal included: with its own skill (`tell_moved`),
   or apart if it was another one (`done_before`, in `die`).
 - What was done for the program's own name is said once, when the first skill is enabled (`new_name`).
+- **When no source was chosen** `unknown` tells an agent what the dialogue tells a person (`offers`): why not, and for each that comes into question what
+  speaks for it or against it. The sentences that both need have one place each: `speaks_for`, `had_it_once`, `not_then`, `without_text`, `unlike_it`, `ONLY_SIMILAR`, and `doubt`, which the
+  choice has set (`choice.md`). Every row of a proved one ends with its command; those that are only similar have their address alone,
+  for only `install` takes such a one, and that replaces the copy. Before it comes `why_left`: what keeps the skill from being updated whatever one types.
 
 ## Texts
 

@@ -120,7 +120,7 @@ Searching by a file's content needs a login on all three.
 
 - `npx skills` writes the origin into `~/.agents/.skill-lock.json` (`sourceUrl`, `skillPath`; `sourceType` `well-known`
   is an ordinary website); `gh skill` into the head of SKILL.md, under `metadata:`: `github-repo`, `github-path`,
-  `github-ref`, `github-tree-sha`, the last one being the exact list of files that was installed; it makes the whole head anew: keys sorted, other
+  `github-ref`, `github-tree-sha`, the last one being the exact list of files that was installed, and with `--pin` `github-pinned`; it makes the whole head anew: keys sorted, other
   quotes, a list on lines of its own, no comments, no blank line after it (gh 2.102.0, 2 January 2027). A clone has its remote.
 - A clone is no sign that somebody works on the skill: in GitHub's code search 71,552 READMEs have "git clone" together with
   ".claude/skills", 63,360 have "npx skills add" (28 December 2026).
