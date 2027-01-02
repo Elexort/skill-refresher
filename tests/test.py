@@ -698,7 +698,8 @@ def the_skill_is_gone():
     h.daily()
     world.asked.clear()
     h.daily()
-    check('and it costs one request a day', len([a for a in world.asked if NAME not in a]) == 1, world.asked)
+    # its SKILL.md is looked at besides, by its headers: a look that was wrong must not stand until the next push
+    check('and it costs one counted request a day', len([a for a in world.asked if NAME not in a and not a.endswith('SKILL.md HEAD')]) == 1, world.asked)
     r.push(under('skills/demo', {**LATER, 'back.txt': 'b'}))
     h.daily()
     h.daily(2.1)
@@ -920,17 +921,17 @@ def clones():
         check(f'{what}, and a rewritten history: it is left as it is, and said', (clone / 'same.txt').read_text() == 'mine' and (OWN if what == 'a commit' else 'you have changed same.txt in this folder') in h.do('status') and 'by itself' not in h.out, h.out)
 
 
-def without_git(h):
-    """From now on this home has all the programs but git; returns how to give it back."""
+def without_git(h, but='git'):
+    """From now on this home has all the programs but git, or another one; returns how to give it back."""
     with_it = h.env
     if WINDOWS:
         path = os.pathsep.join(p for p in os.environ['PATH'].split(os.pathsep) if not os.path.exists(os.path.join(p, 'git.exe')))
     else:
-        bare = h.path('no-git')
+        bare = h.path(f'no-{but}')
         bare.mkdir(exist_ok=True)
         for d in reversed(os.environ['PATH'].split(':')):
             for f in os.listdir(d) if d.startswith(('/usr', '/bin')) and os.path.isdir(d) else ():
-                if not f.startswith('git') and not (bare / f).is_symlink():
+                if not f.startswith(but) and not (bare / f).is_symlink():
                     (bare / f).symlink_to(os.path.join(d, f))
         path = f'{WORK / "bin"}:{bare}'
     h.env = lambda: {**with_it(), 'PATH': path, 'SR_PATH': ''}
@@ -5112,6 +5113,11 @@ def the_choice_no_answer():
     world.instead = refuse
     out = h.talk('1')
     check('what was left out does not pass for a refusal of GitHub', h.code == 0 and 'asks to wait' not in out and 'It was not found' in out, out)
+    h = world_of({'SKILL.md': md('demo', 'of my own')})
+    world.repo('some/demo', {'README.md': 'x'}, age=100)
+    world.instead = lambda what: (429, b'') if what.startswith('gitlab.com/api/v4/projects?search') else None
+    out = h.talk('1')
+    check('nor does the search of GitLab that is refused', h.code == 0 and 'asks to wait' not in out and 'It was not found' in out, out)
     world.instead = None
 
 
@@ -5136,6 +5142,7 @@ def the_choice_and_silent_candidates():
     h = world_of(); author(); silent(age=150)
     world.instead = refusing(lab)
     picks(h, None, 'made before: it may be the author', asks)
+    check('those that are proved are shown all the same, with their commands', 'These have published this very version, but not all could be asked' in h.out and 'enable https://github.com/maker/skills/tree/HEAD/skills/demo' in h.out, h.out)
     h = world_of(); author(); copies(2, 50); silent(age=150); silent('third/demo', 45)
     world.instead = refusing(lab, 'gitlab.com/third/demo')
     picks(h, None, 'one before and one after', asks)
@@ -5396,6 +5403,260 @@ def news(h, r):
     return h.has(AGENTS, LATER) and 'up to date' in h.do('status')
 
 
+# ---- What the hosts answer, and what that is taken for ----
+PAGE_OF_A_NETWORK = (200, b'<!DOCTYPE html>\n<html><body>Log in to use this network</body></html>\n', {'Content-Type': 'text/html; charset=utf-8'})
+NOTHING_MEANT = (200, b'{}', {'Content-Type': 'application/json; charset=utf-8'})
+NO_WORD = 'did not answer', 'asks to wait'
+
+
+def said_no(out):
+    """Words that only a host's "no" would allow."""
+    return [w for w in ('there is no folder', 'no such', 'was not found', 'has removed', 'no longer there', 'Invalid JSON') if w in out]
+
+
+def enabled_at_v1():
+    h, r = Home(), two_versions(None)
+    h.put(AGENTS, V1)
+    h.do('enable', PAGE)
+    return h, r
+
+
+@scenario
+def a_page_in_place_of_an_answer():
+    for name, answer, which in ('the login page of a network', PAGE_OF_A_NETWORK, ''), ('an answer that holds nothing of what was asked', NOTHING_MEANT, 'api.github.com/'):
+        h, r = enabled_at_v1()
+        r.push(under('skills/demo', V2), ago=5)
+        world.instead = lambda a: answer if a.startswith(which) else None
+        h.daily()
+        s = h.state()
+        check(f'{name}: the daily start takes it for no answer', h.has(AGENTS, {'SKILL.md': V1['SKILL.md']}) and not s['gone'] and 'did not answer' in s['error'], (h.out, s))
+        world.instead = None
+        h.daily()
+        h.daily(2)
+        check(f'{name}: and brings the version when the host answers again', h.has(AGENTS, LATER), (h.out, h.state()))
+        for how in ('enable', PAGE), ('install', PAGE, 'Codex'), ('enable', 'demo'):
+            h = world_of(); author()
+            world.instead = lambda a: answer if a.startswith(which) else None
+            h.do(*how)
+            check(f'{name}: {how[0]}{" by name" if how[1] == "demo" else ""} says that the host did not answer', h.code == 1 and 'did not answer' in h.out and not said_no(h.out) and not h.state() and h.has(AGENTS, V1), h.out)
+
+
+@scenario
+def any_question_may_get_no_answer():
+    """Whatever is not answered, nothing is taken for a "no": neither by install beside a folder of another skill's, nor by enable with an edited copy."""
+    kind = lambda a: re.sub(r'\d+', 'N', re.sub(r'[0-9a-f]{40}', 'H', a.split('?')[0]))
+
+    def home(edited):
+        h = world_of({**V1, 'same.txt': 'mine'} if edited else V1); author(); copies(2, 60)
+        if not edited:
+            h.put(CLAUDE, {'SKILL.md': md('demo', 'of my own'), 'mine.txt': 'mine'})
+        return h
+
+    for how, edited in (('install', PAGE, 'Claude Code'), False), (('enable', 'demo'), True):
+        h = home(edited)
+        world.asked.clear()
+        h.do(*how)
+        check(f'({how[0]}, with every answer)', h.code == 0 and (h.state() or {}).get('repo') == 'maker/skills', h.out)
+        kinds = list(dict.fromkeys(kind(a) for a in world.asked))
+        for lost in kinds:
+            h = home(edited)
+            world.instead = lambda a: (503, b'') if kind(a) == lost else None
+            h.do(*how)
+            done = (h.state() or {}).get('repo')
+            untouched = edited or done or h.has(CLAUDE, {'SKILL.md': md('demo', 'of my own'), 'mine.txt': 'mine'})
+            check(f'{how[0]} without {lost}: the right source or none, and it is said that a host was silent',
+                  done in ('maker/skills', None) and untouched and (done or any(w in h.out for w in NO_WORD)) and not (done is None and said_no(h.out)), h.out)
+    world.instead = None
+
+
+@scenario
+def a_skill_that_is_there_after_all():
+    h, r = enabled_at_v1()
+    r.push({'skills/demo/new.txt': 'n'}, ago=5)
+    world.instead = lambda a: (200, b'{"sha":"%s","url":"u","tree":[],"truncated":false}' % r.head.encode(), {'Content-Type': 'application/json; charset=utf-8'}) if '/git/trees/' in a else None
+    h.daily()
+    check('a list of a folder with nothing in it is no answer', not h.state()['gone'] and 'did not answer' in h.state()['error'], h.state())
+    world.instead = lambda a: (404, b'{"message": "Not Found"}', {'Content-Type': 'application/json; charset=utf-8'}) if '/git/trees/' in a else None
+    h.daily()
+    check('(a host that says for once that the folder is not there is believed)', 'removed' in h.state()['gone'], h.state())
+    world.instead = None
+    h.daily()
+    check('the next day it is looked at again, though nothing was pushed', not h.state()['gone'] and h.has(AGENTS, {'new.txt': 'n'}), (h.out, h.state()))
+    r.push({f'skills/demo/{f}': None for f in [*V1, 'new.txt']})
+    h.daily()
+    check('(removed)', 'removed' in h.state()['gone'], h.state())
+    world.instead = lambda a: (503, b'') if a.startswith('raw.githubusercontent.com/maker/') else None
+    h.daily()
+    check('no answer to the look at a removed skill is said, and the day is not done', 'did not answer' in h.state()['error'], h.state())
+    world.instead = None
+    world.asked.clear()
+    h.daily()
+    asked = [a for a in world.asked if NAME not in a]
+    check('a removed skill costs no counted question on a day without news', not any(a.startswith('api.github.com') for a in asked) and any(a.endswith('/skills/demo/SKILL.md HEAD') for a in asked), asked)
+
+
+@scenario
+def codeberg_below_the_first_level():
+    h, r = Home(), two_versions(None, host='codeberg.org')
+    h.put(AGENTS, V1)
+    h.do('enable', 'https://codeberg.org/maker/skills/src/branch/main/skills/demo')
+    check('a folder below the first level is found', h.code == 0 and h.state(), h.out)
+    r.push(under('skills/demo', V2), ago=5)
+    h.daily()
+    check('and updated', h.has(AGENTS, LATER), (h.out, h.state()))
+    r.push({f'skills/demo/{f}': None for f in [*V1, *V2]})
+    h.daily()
+    check('one that has been removed is said to be removed', 'removed' in h.state()['gone'] and not h.state()['error'], h.state())
+
+
+@scenario
+def a_repository_with_sha_256():
+    said = 'GitHub: maker/skills is a SHA-256 repository, and those are not supported'
+    for how in ('enable', PAGE), ('install', PAGE, 'Codex'):
+        h, r = Home(), two_versions(None)
+        h.put(AGENTS, V1)
+        r.sha256 = True
+        h.do(*how)
+        check(f'{how[0]} says so, and nothing of the network', h.code == 1 and said in h.out and 'did not answer' not in h.out and not h.state(), h.out)
+    h, r = enabled_at_v1()
+    r.sha256 = True
+    h.daily()
+    check('so does the daily start, of one that has become such', h.state()['error'] == said, h.state())
+    h = world_of(); author(); copies(1, 60)
+    world.names['github.com', 'thief0/skills'].sha256 = True
+    picks(h, 'maker/skills', 'one that is found by name holds nobody up')
+
+
+@scenario
+def a_refusal_among_many_questions():
+    wait = (429, b'', {'Retry-After': '600'})
+    # a curl before 7.83 tells no headers of many questions, so how long it is, is not known there
+    old = not WINDOWS and tuple(map(int, subprocess.run(['curl', '--version'], capture_output=True, text=True).stdout.split()[1].split('.')[:2])) < (7, 83)
+    told = 'GitHub asks to wait' if old else 'GitHub asks to wait until '
+    h, r = enabled_at_v1()
+    r.push(under('skills/demo', V2), ago=5)
+    world.instead = lambda a: wait if a.startswith('raw.') else None
+    h.daily()
+    check('the daily start notes that the host asks to wait, and until when', told in h.state()['error'], h.state())
+    h, r = Home(), two_versions(None)
+    world.instead = lambda a: wait if a.startswith('raw.') else None
+    h.do('install', PAGE, 'Codex')
+    check('and install says it', h.code == 1 and told in h.out and 'did not answer' not in h.out, h.out)
+    world.instead = None
+
+
+@scenario
+def a_file_that_is_not_what_it_should_be():
+    tool = lambda a: a.startswith('raw.githubusercontent.com/') and a.endswith('/tool.sh')
+    h, r = Home(), two_versions(5)
+    h.put(AGENTS, V1)
+    world.instead = lambda a: (200, b'other bytes') if tool(a) else None
+    h.do('install', PAGE, 'Codex')
+    check('one with another checksum is said to be that', h.code == 1 and 'a file that came from GitHub is not what its checksum says, tool.sh' in h.out and 'did not answer' not in h.out, h.out)
+    h, r = enabled_at_v1()
+    r.push(under('skills/demo', V2), ago=5)
+    world.instead = lambda a: (200, bytes(100_000_001)) if tool(a) else None
+    h.daily()
+    h.do('status')
+    check('one that is too large is said to be that, and nothing of the version is installed', 'it has a file of more than 100 MB, tool.sh' in h.out and h.has(AGENTS, {'SKILL.md': V1['SKILL.md']}), (h.out, h.state()))
+    world.instead = None
+
+
+@scenario
+def what_is_asked_for_comes_compressed():
+    h = world_of(); author(); copies(2, 60)
+    world.asked.clear()
+    h.do('enable', 'demo')
+    lists = [a for a in world.asked if '/git/trees/' in a]
+    check('lists of files come compressed', h.code == 0 and lists and all(a in world.packed for a in lists), (h.out, world.packed))
+    check('and none is asked for twice', len(lists) == len(set(lists)), collections.Counter(lists))
+    r = world.names['github.com', 'maker/skills']
+    r.push(under('skills/demo', V2), ago=5)
+    world.asked.clear()
+    world.packed.clear()
+    h.daily()
+    check('a file that is to be installed comes as it lies there', h.has(AGENTS, LATER) and not any(a.startswith('raw.') and a.endswith('/tool.sh') for a in world.packed), (h.out, world.packed))
+
+
+def old_curl(folder):
+    """A curl in this folder that says it is of 2019, and does not know -Z."""
+    (folder / 'curl').write_text('#!/bin/sh\n[ "$1" != --version ] || { printf "curl 7.61.1 (x) libcurl/7.61.1\\nFeatures: libz\\n"; exit 0; }\n'
+                                 f'case " $* " in *" -Z "*) exit 2 ;; esac\nexec {shlex.quote(shutil.which("curl"))} "$@"\n')
+    (folder / 'curl').chmod(0o755)
+
+
+@scenario
+def curl_is_missing():
+    if WINDOWS:
+        return
+    h = Home(); two_versions(None)
+    h.put(AGENTS, V1)
+    without_git(h, 'curl')
+    h.do('enable', PAGE)
+    check('the one sentence about it, and no complaint of the shell', h.code == 1 and h.out.strip() == f"{NAME}: 'curl' is missing. Nothing was installed.", h.out)
+
+
+@scenario
+def an_old_curl():
+    """Before 7.75 curl does not say which of several questions broke off: with it they go one after another."""
+    if WINDOWS:
+        return
+    h = world_of(); author(); copies(3, 60)
+    old = h.path('old-curl')
+    old.mkdir()
+    old_curl(old)
+    h.also = {'PATH': f'{old}:{WORK / "bin"}:{PATH}'}
+    world.instead = lambda a: 'silent' if a.startswith('raw.githubusercontent.com/thief1/') else None
+    h.do('enable', 'demo')
+    check('one that is silent among many questions spoils no other', h.code == 0 and (h.state() or {}).get('repo') == 'maker/skills', h.out)
+    world.instead = None
+    world.names['github.com', 'maker/skills'].push(under('skills/demo', V2), ago=5)
+    h.daily()
+    check('and the version comes', h.has(AGENTS, LATER), (h.out, h.state()))
+    # A host that cannot be reached: with one question after another, each would wait for itself
+    h = world_of(); author().push(under('skills/demo', {f'f{i}.txt': str(i) for i in range(12)}), ago=50)
+    old = h.path('old-curl')
+    old.mkdir()
+    old_curl(old)
+    log = h.path('raw')
+    (old / 'curl').write_text((old / 'curl').read_text().replace('case " $* " in', f'case " $* " in *raw.githubusercontent.com/*/f*.txt*) echo x >> {shlex.quote(str(log))}; exit 7 ;;', 1))
+    h.also = {'PATH': f'{old}:{WORK / "bin"}:{PATH}'}
+    h.do('enable', PAGE)
+    tried = len(log.read_text().split()) if log.exists() else 0
+    check(f'a host that cannot be reached is not waited for with every question ({tried})', h.code == 1 and 'did not answer' in h.out and 0 < tried <= 6 and h.has(AGENTS, V1), h.out)
+
+
+@scenario
+def a_proxy_of_windows():
+    """.NET goes by the proxy of the system's settings, so nothing of a terminal is needed. Only on GitHub's machines: it is the user's own setting that is changed."""
+    if not WINDOWS or not os.environ.get('GITHUB_ACTIONS'):
+        return
+    import winreg
+    script = WORK / 'behind' / SCRIPT.name
+    script.parent.mkdir(exist_ok=True)
+    script.write_text(patched(web=hosts.BEHIND), encoding='utf-8')
+    h, r, proxy = Home(), two_versions(None), world.proxy()
+    h.put(AGENTS, V1)
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Internet Settings', 0, winreg.KEY_ALL_ACCESS) as key:
+        was = {}
+        for name in 'ProxyEnable', 'ProxyServer':
+            try:
+                was[name] = winreg.QueryValueEx(key, name)
+            except FileNotFoundError:
+                was[name] = None
+        try:
+            winreg.SetValueEx(key, 'ProxyEnable', 0, winreg.REG_DWORD, 1)
+            winreg.SetValueEx(key, 'ProxyServer', 0, winreg.REG_SZ, proxy.address)
+            h.do('enable', PAGE, script=script)
+            check('by the proxy of the system\'s settings', h.code == 0 and h.state() and proxy.through, h.out)
+        finally:
+            for name, value in was.items():
+                if value:
+                    winreg.SetValueEx(key, name, 0, value[1], value[0])
+                else:
+                    winreg.DeleteValue(key, name)
+
+
 @scenario
 def nobody_complains_of_a_broken_pipe():
     """Where SIGPIPE is ignored, as by GitHub's runner and by Python, whoever writes to one that has left is told so, and says it."""
@@ -5407,7 +5668,10 @@ def nobody_complains_of_a_broken_pipe():
     for what, code, out in ('slowly | any_line 1', 0, ''), ('slowly | any_line 4', 1, ''), ('slowly | any_line -xF -f none', 1, ''), (': | any_line 1', 1, ''), ('slowly | any_line -v 1', 0, ''), ('slowly | first_line', 0, '1\n'), \
             ('slowly | first_line 2', 0, '1\n2\n'), ('slowly | grep -q 1', 0, None):
         p = subprocess.run(['sh', '-c', ours + what], env=Home().env(), cwd=WORK, capture_output=True, text=True, restore_signals=False)
-        check(f'{what}: ' + ('the right answer, and no complaint' if out is not None else 'here there is one'), (p.returncode, p.stdout, p.stderr) == (code, out, '') if out is not None else p.stderr != '', p)
+        if out is None and not p.stderr:
+            print('skip  the sh here says nothing of a broken pipe', flush=True)   # bash 4.4, of AlmaLinux 8
+            continue
+        check(f'{what}: ' + ('the right answer, and no complaint' if out is not None else 'here there is one'), (p.returncode, p.stdout, p.stderr) == (code, out, '') if out is not None else True, p)
     h, r = Home(), two_versions(None)
     for folder in AGENTS, CLAUDE, '.trae/skills', '.qoderwork/skills', '.openclaw/skills':
         h.put(folder, V1)
@@ -5641,15 +5905,10 @@ def half_answers_and_refusals():
         for answer in 'half', (503, b''), (429, b''):
             h = world_of(); author(); copies(1, 60)
             world.instead = lambda what: answer if what.startswith('raw.githubusercontent.com/maker/skills/') else None
-            picks(h, None, f"nor of the author's files: {answer}", 'did not answer')
+            picks(h, None, f"nor of the author's files: {answer}", 'asks to wait' if answer == (429, b'') else 'did not answer')
     half()
     if not WINDOWS:   # a curl of 2019: one file after the other, and it does not say which of them broke off
-        old = WORK / 'bin/curl'
-        old.write_text(f'''#!/bin/sh
-for a in "$@"; do shift; case $a in -Z) exit 2 ;; *exitcode*) a='%{{http_code}} %{{filename_effective}}\\n' ;; esac; set -- "$@" "$a"; done
-exec {shutil.which('curl')} "$@"
-'''); old.chmod(0o755)
-        half(); old.unlink()
+        old_curl(WORK / 'bin'); half(); (WORK / 'bin/curl').unlink()
     h = world_of(); author(); copies(1, 60)
     world.instead = lambda what: (200, b'<html>Down for a minute</html>') if what.startswith('skills.sh/') else None
     picks(h, None, 'a page that is no answer', 'skills.sh did not answer')
@@ -6441,6 +6700,17 @@ def from_the_web():
             h.do('uninstall')
         p = subprocess.run([*POWERSHELL, f'& ([scriptblock]::Create((irm {address}))) enable no-such'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
         check('a refusal gives a code without -Command too', p.returncode == 1, p)
+        # The program is downloaded a second time, to be put into its folder: that question is asked like any other
+        for lost, what, good in (lambda n: n == 2, 'gets no answer once: asked once more, and all goes on', True), (lambda n: n > 1, 'gets none at all: it is said', False):
+            h, got = Home(), []
+            two_versions(5)
+            world.repo(f'Elexort/{NAME}', {SCRIPT.name: program().read_bytes()}, id=OWN_ID)
+            h.put(AGENTS, V1)
+            world.instead = lambda a: (503, b'') if a.endswith(f'main/{SCRIPT.name}') and (got.append(a) or lost(len(got))) else None
+            p = subprocess.run([*POWERSHELL, f'& ([scriptblock]::Create((irm {address}))) enable {PAGE}'], env=h.env(), cwd=WORK, stdin=subprocess.DEVNULL, capture_output=True)
+            out = (p.stdout + p.stderr).decode('utf-8', 'replace')
+            check(f'the second download {what}', (h.state() is not None and p.returncode == 0) if good else (not h.state() and 'could not be downloaded once more. Nothing was installed.' in out), out)
+            world.instead = None
     else:
         text = program().read_text()
         for part in (0.3, 0.8, 0.999):

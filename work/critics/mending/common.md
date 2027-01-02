@@ -42,7 +42,7 @@ asks, unless your brief says so: ask. A narrow sign by which the program would d
   machines work at once for all of us: one whole run when your part is finished, another after the review's mends, not one for each commit. `gh run view <id> -R Elexort/skill-refresher --json status,conclusion,jobs`; a job's log by
   `gh api --allow-escape-sequences "repos/Elexort/skill-refresher/actions/jobs/<id>/logs"`. Look how many checks passed (`ok`), failed (`FAIL`) and were left out (`skip`), not only at the colour.
 - With the sh script also once with the shell and the awk of macOS (`local/bash-3.2`, `local/original-awk`; `CLAUDE.local.md` has the command).
-- Temporary files in a folder of your own, deleted at the end by exact paths. What lies elsewhere and is not yours stays.
+- Temporary files in a new folder whose name begins with your part's name (`scratchpad/<name>-…`), your reviewer's too; look first that it is not there yet. Delete at the end only what you have made, by exact paths: a folder with a common name (`review/`) was shared by two without their knowing, and one deleted the other's.
 
 ## Git, and what must not be in it
 

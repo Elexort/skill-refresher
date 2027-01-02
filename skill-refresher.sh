@@ -154,9 +154,12 @@ OS=$(uname -sn) HOST=${OS#* } OS=${OS%% *}   # the system, and the computer's na
 NUMBERS=$HOST$(readlink /proc/self/ns/pid 2>/dev/null) ME=$$@$NUMBERS
 MONTH=2592000
 if command -v sha1sum >/dev/null; then SHA1=sha1sum; elif command -v openssl >/dev/null; then SHA1='openssl sha1 -r'; else SHA1=shasum; fi
-if curl -Z --version >/dev/null 2>&1; then TOGETHER='-Z --parallel-max'; else TOGETHER=; fi   # not before 7.66
+# Several questions at once only from curl 7.75 on: an older one does not say which of them broke off, so with it they go one after another.
+curl_is=$(curl --version 2>/dev/null)
+case $curl_is in ''|'curl '[0-6].*|'curl 7.'[0-9].*|'curl 7.'[0-6][0-9].*|'curl 7.7'[0-4].*) TOGETHER= ;; *) TOGETHER='-Z --parallel-max' ;; esac
 # The curl of macOS hangs over HTTP/2 when it asks for many files at once: on some machines every time.
-case $(curl --version) in 'curl 8.6.'*|'curl 8.7.'*) TOGETHER="--http1.1 $TOGETHER" ;; esac
+case $curl_is in 'curl 8.6.'*|'curl 8.7.'*) TOGETHER="--http1.1 $TOGETHER" ;; esac
+case $curl_is in *' libz'*) PACKED=--compressed ;; *) PACKED= ;; esac
 
 # Whatever is told is written as whole paragraphs: only show breaks a line, and only on a screen, between words, where the window ends.
 # note: a text that is still to be told, for a file or a variable. In a process whose words are told by another one (inner), say is the same.
@@ -491,43 +494,97 @@ end_shell() {
     { kill -HUP $began -$began $all_of_it; sleep 1; kill -KILL $began -$began $all_of_it; wait "$began"; } 2>/dev/null
     rm -f "${TOP:?}/asks"   # not before: if this is broken off, leave does it again
 }
-fetch() (   # fetch OPTION…: what is silent for half a minute is given up
+fetch() (   # fetch OPTION…: what is silent for half a minute is given up. What is asked for comes compressed where curl and the host can
     by_proxy
+    case " $* " in *' -I '*) ;; *) set -- $PACKED "$@" ;; esac   # without the file, the headers say its size and hash as it lies there
     exec curl -sL --proto "=${WEB%%:*}" --proto-redir "=${WEB%%:*}" \
         --connect-timeout 20 --speed-limit 1 --speed-time 30 --max-filesize 100000000 -A "$NAME" "$@"
 )
+# A 200 that holds another thing than was asked for is no answer: the login page of a network, say. No host gives a file or an answer as a
+# web page, and each answer but a file has a form of its own, also where there is nothing to tell.
+shaped() {   # shaped ADDRESS TYPE FILE: is this what was asked for?
+    case $2 in text/html*) return 1 ;; esac
+    case $1 in
+        */repository/files/*) ;;   # asked for the headers alone
+        *.git/git-upload-pack) grep -aq -e PACK -e ' HEAD' -e 'not our ref' -e '^0000' "$3" ;;
+        skills.sh/*) grep -q '"skills" *:' "$3" ;;
+        api.github.com/search/*) grep -q '"items" *:' "$3" ;;
+        api.github.com/*/git/trees/*|codeberg.org/api/*/git/trees/*) grep -q '"truncated" *:' "$3" ;;
+        api.github.com/*\?*|gitlab.com/api/v4/*\?*|codeberg.org/api/*\?*) [ "$(head -c 1 "$3")" = '[' ] ;;
+        api.github.com/*|gitlab.com/api/v4/*|codeberg.org/api/*) grep -q -e '"full_name" *:' -e '"path_with_namespace" *:' "$3" ;;
+        github.com/*.atom) grep -q '<feed' "$3" ;;
+    esac
+}
+# The one place that notes a refusal for too many questions. Of a 403 or 429, sets limit: until when, by this machine's clock, for a person
+# looks at that one, right or wrong; 0 if the host does not say.
+refusal_of() {   # refusal_of CODE RETRY-AFTER X-RATELIMIT-RESET DATE
+    case $1 in 403|429) ;; *) return ;; esac
+    told_wait=$2 told_until=$3
+    case $told_wait in *[!0-9]*) told_wait= ;; esac
+    case $told_until in *[!0-9]*) told_until= ;; esac
+    if [ -n "$told_wait" ]; then limit=$(($(date +%s) + told_wait))
+    elif [ -n "$told_until" ]; then told_at=$(seconds_of "$4"); limit=$((told_until - ${told_at:-$(date +%s)} + $(date +%s)))
+    else limit=0; fi
+}
 web() {   # web FILE ADDRESS [OPTION…]: sets code; true if it is 200. No answer, or an error of the host's: once more
-    f=$1 u=$WEB$2 nth=0 unheard=0; shift 2
+    f=$1 u=$2 nth=0 unheard=0; shift 2
     while once_more $nth $unheard; do
         nth=$((nth + 1)); : > "$f"
-        code=$(fetch --max-time 120 -D "$T/headers" -o "$f" -w '%{http_code}' "$@" "$u" 2>/dev/null) || code=000   # half an answer is none
-        case $code in 000) unheard=1 ;; 5??) unheard=0 ;; *) break ;; esac
+        got=$(fetch --max-time 120 -D "$T/headers" -o "$f" -w '%{http_code}|%{content_type}' "$@" "$WEB$u" 2>/dev/null); broke=$?
+        code=${got%%|*}
+        case $broke in   # half an answer is none
+            0) [ "$code" != 200 ] || shaped "$u" "${got#*|}" "$f" || code=001 ;;
+            63) code=413 ;;
+            *) code=000 ;;
+        esac
+        case $code in 00?) unheard=1 ;; 5??) unheard=0 ;; *) break ;; esac
     done
-    limit=
-    # told by this machine's clock: a person looks at that one, right or wrong
-    case $code in 403|429) limit=$(header x-ratelimit-reset) answered=$(seconds_of "$(header date)")
-        limit=$((${limit:-0} ? ${limit:-0} - ${answered:-$(date +%s)} + $(date +%s) : 0)) ;; esac
+    limit= cannot=
+    case $code in 403|429) refusal_of "$code" "$(header retry-after)" "$(header x-ratelimit-reset)" "$(header date)" ;; esac
     [ "$code" = 200 ]
 }
 header() { tr -d '\r' < "$T/headers" | awk -v h="$1:" 'tolower($1) == h { sub(/^[^ ]* */, ""); v = $0 } END { print v }'; }
-# many AT_ONCE [OPTION…]: takes every "FILE ADDRESS" of $T/get into $T, and into $T/codes "code FILE ADDRESS", 000 for no answer or half of
-# one. Files are left only of code 200
+# for each "ADDRESS FILE" of $T/list: "code|FILE|type|retry-after|x-ratelimit-reset|date|curl's result". A curl before 7.83 gives no headers
+ANSWER='%{http_code}|%{filename_effective}|%{content_type}|%header{retry-after}|%header{x-ratelimit-reset}|%header{date}|'
+asked_for() {   # asked_for AT_ONCE [OPTION…]: takes them into $T
+    at_once=$1; shift
+    if [ -n "$TOGETHER" ]; then
+        awk -v w="$WEB" '{ printf "url = \"%s%s\"\noutput = \"%s\"\n", w, $1, $2 }' "$T/list" > "$T/config"
+        (cd "$T" && fetch --max-time 300 $TOGETHER "$at_once" "$@" -w "$ANSWER%{exitcode}\n" -K config 2>/dev/null)
+    else
+        # A host that has let three in a row go unmet (6, 7: not found, refused; 28: too long) is not waited for with the rest of them.
+        (cd "$T" && unmet=0 met_at= && while read -r ask_at ask_into <&9; do
+            [ "${ask_at%%/*}" = "$met_at" ] || unmet=0 met_at=${ask_at%%/*}
+            [ $unmet -lt 3 ] || { echo "000|$ask_into|||||7"; continue; }
+            said=$(fetch --max-time 300 "$@" -o "$ask_into" -w "$ANSWER" "$WEB$ask_at" 2>/dev/null); broke=$?
+            case $broke in 6|7|28) unmet=$((unmet + 1)) ;; *) unmet=0 ;; esac
+            echo "$said$broke"
+        done 9< list)
+    fi
+}
+# many AT_ONCE [OPTION…]: takes every "FILE ADDRESS" of $T/get into $T, and into $T/codes "code FILE ADDRESS": 000 for no answer or half of
+# one, 001 for an answer with another thing than was asked for, 413 for a file that is too large. Files are left only of code 200. Sets limit
 many() {
     n=$1; shift; sed 's/^/000 /' "$T/get" > "$T/codes"
-    # One by one, curl's own result is that of the last file, unless it stops at the first that breaks off.
-    if [ -n "$TOGETHER" ]; then set -- $TOGETHER "$n" "$@"; else set -- --fail-early "$@"; fi
+    [ ! -s "$T/codes" ] || { limit= cannot=; : > "$T/limits"; }
     nth=0
     while   # as in web, whatever has got no answer is asked for once more
-        awk -v w="$WEB" '/^(000|5)/ { printf "url = \"%s%s\"\noutput = \"%s\"\n", w, $3, $2 }' "$T/codes" > "$T/list"
-        [ -s "$T/list" ] && once_more $nth "$(grep -c '^000' "$T/codes")"
+        awk '/^(00|5)/ { print $3, $2 }' "$T/codes" > "$T/list"
+        [ -s "$T/list" ] && once_more $nth "$(grep -c '^00' "$T/codes")"
     do
         nth=$((nth + 1))
-        (cd "$T" && fetch --max-time 300 "$@" -w '%{http_code} %{filename_effective} %{exitcode}\n' -K list 2>/dev/null) > "$T/part"; broken=$?
-        # A curl before 7.75 does not say which of them broke off: then none counts.
-        awk -v broken=$broken 'FILENAME == ARGV[1] { if ((NF > 2 ? $3 : broken) == 0) code[$2] = $1; next }
-            /^(000|5)/ { print (($2 in code) ? code[$2] : "000") substr($0, 4); next } { print }' "$T/part" "$T/codes" > "$T/answered"
-        mv "$T/answered" "$T/codes"
+        asked_for "$n" "$@" > "$T/part"
+        awk -v limits="$T/limits" 'FILENAME == ARGV[1] { split($0, a, "|")
+                code[a[2]] = a[7] == 0 ? a[1] : a[7] == 63 ? 413 : "000"; type[a[2]] = a[3]
+                if (a[1] == 403 || a[1] == 429) print a[4] "|" a[5] "|" a[6] >> limits; next }
+            /^(00|5)/ { f = $2; $0 = ((f in code) ? code[f] : "000") substr($0, 4) " " type[f] } { print }' "$T/part" "$T/codes" > "$T/answered"
+        while read -r answer_code answer_file answer_at answer_type; do
+            [ "$answer_code" != 200 ] || shaped "$answer_at" "$answer_type" "$T/$answer_file" || answer_code=001
+            echo "$answer_code $answer_file $answer_at"
+        done < "$T/answered" > "$T/codes"
     done
+    [ ! -s "$T/codes" ] || [ ! -s "$T/limits" ] || {
+        IFS='|' read -r first_wait first_until first_date < "$T/limits"; refusal_of 429 "$first_wait" "$first_until" "$first_date"; }
     (cd "$T" && awk '$1 != 200 { print $2 }' codes | xargs rm -f)
 }
 unanswered() { awk '$1 != 200 && $1 != 404' "$T/codes"; }
@@ -540,7 +597,8 @@ nor_by_proxy() {   # what is to be said if the proxy did not help either; a name
     if [ -n "$proxy_now" ]; then echo "; through the proxy $begins${proxy_now##*@} it did not answer either"
     else echo "; your terminal had a proxy with a password, which is not noted, and your shell, asked for it, did not name it"; fi
 }
-why_not() {   # why did the host not answer?
+why_not() {   # why did the host not answer? Or cannot, if it did and that is of no use: a sentence
+    [ -z "$cannot" ] || { echo "$cannot"; return; }
     case $limit in
         '') echo "$(site) did not answer, or there is no network$(nor_by_proxy)" ;;
         0) echo "$(site) asks to wait: too many requests from this internet address; try again in an hour" ;;
@@ -551,20 +609,24 @@ api() {   # by the repository's number where the host can: a renamed one goes on
     case $host in
         github.com) if [ -n "$id" ]; then echo "api.github.com/repositories/$id"; else echo "api.github.com/repos/$repo"; fi ;;
         gitlab.com) echo "gitlab.com/api/v4/projects/${id:-$(printf %s "$repo" | sed 's,/,%2F,g')}" ;;
-        *) echo "codeberg.org/api/v1/repos/$repo" ;;
+        *) echo "$host/api/v1/repos/$repo" ;;
     esac
 }
 raw() {   # raw COMMIT FILE: the address of one file
     case $host in
         github.com) echo "raw.githubusercontent.com/$repo/$1/$(encode "$2")" ;;
         gitlab.com) echo "gitlab.com/$repo/-/raw/$1/$(encode "$2")" ;;
-        *) echo "codeberg.org/$repo/raw/commit/$1/$(encode "$2")" ;;
+        *) echo "$host/$repo/raw/commit/$1/$(encode "$2")" ;;
     esac
 }
 no_repository() {   # no_repository HOST/REPOSITORY: is it so? After too many questions GitHub says 401 to all of them, but not to this one
     case $(fetch --max-time 60 -H 'Git-Protocol: version=2' -o "$T/no" -w '%{http_code}' "$WEB$1.git/info/refs?service=git-upload-pack") in
         401|404|451) ;; 403) grep -qi disabled "$T/no" ;; *) return 1 ;;   # any other 403 is a refusal
     esac
+}
+other_format() {   # other_format HOST/REPOSITORY: does it keep its files under SHA-256? git says so itself
+    fetch --max-time 60 -H 'Git-Protocol: version=2' -o "$T/format" "$WEB$1.git/info/refs?service=git-upload-pack" 2>/dev/null &&
+        grep -aq 'object-format=sha256' "$T/format"
 }
 refs() {   # sets commit, the latest one, branch, the main one, and host_now; not limited. 1: there is no such repository, 2: no answer
     # The question stands in curl's command and not in a file: for guards of a computer "--data-binary @FILE" is a file that is being sent away. It
@@ -573,7 +635,13 @@ refs() {   # sets commit, the latest one, branch, the main one, and host_now; no
     web "$T/refs" "$host/$repo.git/git-upload-pack" -H 'Git-Protocol: version=2' \
         -H 'Content-Type: application/x-git-upload-pack-request' --data-binary "$asks_git"
     host_now=$(seconds_of "$(header date)")
-    case $code in 200) ;; 401|404) ! no_repository "$host/$repo" || return 1; code=429 limit=0; return 2 ;; *) return 2 ;; esac
+    case $code in
+        200) ;;
+        401|404) ! no_repository "$host/$repo" || return 1; code=429 limit=0; return 2 ;;
+        # such a repository answers with nothing
+        001) ! other_format "$host/$repo" || cannot="$(label) is a SHA-256 repository, and those are not supported"; return 2 ;;
+        *) return 2 ;;
+    esac
     commit=$(sed -n 's/^....\([0-9a-f]\{40\}\) HEAD.*/\1/p' "$T/refs" | tr -d '\0')
     branch=$(sed -n 's/.* HEAD symref-target:refs\/heads\/\([^ ]*\).*/\1/p' "$T/refs")
     [ -n "$commit" ] && [ -n "$host_now" ] || return 2
@@ -602,19 +670,24 @@ renamed() { was=$repo; about && [ "$repo" != "$was" ]; }
 # cut_short: GitHub had too many files to name them all, those in FILE are only a part; it returns 2 then.
 list() {   # list COMMIT FOLDER FILE
     cut_short= whole=$T/tree.$(printf %s "$host/$repo@$1" | tr / _)
+    # What has been asked for in this start is not asked for again: a list may have tens of megabytes. Those of HEAD: see moment.
+    list_cache=$whole; [ -z "$2" ] || list_cache=$whole.in.$(printf %s "$2" | $SHA1 | cut -c1-40)
     if [ -s "$whole" ]; then
         awk -v d="$2" '{ p = substr($0, 49) } d == "" { print; next } index(p, d "/") == 1 { print substr($0, 1, 48) substr(p, length(d) + 2) }' "$whole" > "$3"
         [ -s "$3" ]; return $?
     fi
-    page=1; : > "$T/parts"
+    [ ! -f "$list_cache.cut" ] || { cp "$list_cache.cut" "$3"; cut_short=1; return 2; }
+    [ ! -f "$list_cache" ] || { cp "$list_cache" "$3"; [ -s "$3" ]; return $?; }
+    fetched=1 page=1; : > "$T/parts"
     while :; do
         d=$(encode "$2") k=sha per=0
         case $host in
             github.com) u="git/trees/$1${2:+:$d}?recursive=1" ;;
             gitlab.com) k=id per=100; u="repository/tree?path=$d&ref=$1&recursive=true&per_page=100&page=$page" ;;
-            *) per=1000; u="git/trees/$1${2:+:$d}?recursive=true&per_page=1000&page=$page" ;;
+            # Codeberg takes a folder below the first level only with its slashes escaped, and says 400 of one that is not there.
+            *) per=1000 d=$(echo "$d" | sed 's,/,%2F,g'); u="git/trees/$1${2:+:$d}?recursive=true&per_page=1000&page=$page" ;;
         esac
-        web "$T/page" "$(api)/$u" || { case $code in 404|422) return 1 ;; esac; return 2; }
+        web "$T/page" "$(api)/$u" || { case $host/$code in */404|*/422|codeberg.org/400) : > "$list_cache"; : > "$3"; return 1 ;; esac; return 2; }
         json "mode type $k path" < "$T/page" > "$T/part"; cat "$T/part" >> "$T/parts"
         [ $per -gt 0 ] && [ "$(wc -l < "$T/part")" -ge $per ] || break
         page=$((page + 1)); [ $page -lt 40 ] || return 2
@@ -622,25 +695,27 @@ list() {   # list COMMIT FOLDER FILE
     [ "$host" != github.com ] || ! grep -q '"truncated": *true' "$T/page" || cut_short=1
     cut="$2/"; [ "$host" = gitlab.com ] && [ -n "$2" ] || cut=
     awk -F'\t' -v cut="${#cut}" '$2 != "tree" { print $1, $3, substr($4, cut + 1) }' "$T/parts" | sort -k3 > "$3"
-    [ -z "$cut_short" ] || return 2
-    [ -s "$3" ] || return 1
-    [ -n "$2" ] || cp "$3" "$whole"
+    [ -z "$cut_short" ] || { cp "$3" "$list_cache.cut"; return 2; }
+    [ -s "$3" ] || [ -z "$2" ] || return 2   # a folder that is there has files, and of one that is not the host says so
+    cp "$3" "$list_cache"
+    [ -s "$3" ]
 }
 # What the main branch has now, as one moment: the author may push between two requests. Sets commit and host_now.
 moment() {   # moment FOLDER FILE; answers as list does
     cut_short=   # it may be left from another repository
     for try in 1 2 3; do
         refs || return $?
-        at=$commit tree=$T/tree.$(printf %s "$host/$repo@HEAD" | tr / _)
-        if [ -s "$tree" ] && [ "$(cut -d' ' -f1 "$tree.at" 2>/dev/null)" = "$at" ]; then list HEAD "$1" "$2"; return $?; fi
-        rm -f "${tree:?}"
+        at=$commit tree=$T/tree.$(printf %s "$host/$repo@HEAD" | tr / _) fetched=
+        # What was listed when HEAD was another commit is thrown away.
+        [ "$(cat "$tree.of" 2>/dev/null)" = "$at" ] || { rm -f "${tree:?}" "${tree:?}".*; echo "$at" > "$tree.of"; }
         # For many skills at once the whole repository is asked for: one request serves all that it has.
-        [ -z "$patient" ] || [ "$host" != github.com ] || [ -z "$1" ] || [ -f "$tree.big" ] || list HEAD '' "$T/all" || : > "$tree.big"
+        [ -z "$patient" ] || [ "$host" != github.com ] || [ -z "$1" ] || [ -f "$tree.big" ] || [ -s "$tree" ] || list HEAD '' "$T/all" || : > "$tree.big"
         list HEAD "$1" "$2"; listed=$?
-        [ $listed != 2 ] && refs || return 2
+        # Was the author pushing while it was asked for?
+        [ -z "$fetched" ] || { [ $listed != 2 ] && refs || return 2; }
         [ "$commit" != "$at" ] || { [ ! -s "$tree" ] || echo "$at $host $repo" > "$tree.at"; return $listed; }
     done
-    rm -f "${tree:?}"; return 2
+    rm -f "${tree:?}" "${tree:?}".*; return 2
 }
 current() {   # the same of the very repository that was chosen, whatever its name is now. 3: it is gone
     about known; case $? in 1) return 3 ;; 2) return 2 ;; esac
@@ -665,7 +740,8 @@ history() {
             gitlab.com) k='short_id id' u="repository/commits?ref_name=$1&path=$f&per_page=100&page=$page" ;;
             *) k='html_url sha' per=50 u="commits?sha=$1&path=$f&limit=50&page=$page&stat=false&files=false&verification=false" ;;
         esac
-        web "$T/page" "$(api)/$u" || return 2
+        # Of a file that has no commits Codeberg says 404, and says why: that is an empty history.
+        web "$T/page" "$(api)/$u" || { [ "$host/$code" = codeberg.org/404 ] && grep -q FileCommitsCount "$T/page" && return 0; return 2; }
         json "$k" < "$T/page" | cut -f2 > "$T/part"
         if [ "$host" = gitlab.com ]; then json committed_date < "$T/page"; else json '@ date' < "$T/page" | sed -n 's/^committer	//p'; fi |
             awk "$SECS"'{ print secs($0) }' | paste -d' ' "$T/part" - >> "$T/changes"
@@ -874,7 +950,7 @@ by_name() {   # by_name [free]: those folders of $T/all into $T/both whose SKILL
     : > "$T/both"; before "$1" || return 2; [ -n "$old" ] || return 0
     grep -E '[ /]SKILL\.md$' "$T/all" | cut -c49- > "$T/names"
     n=100000; rm -f "${T:?}"/v1*; while read -r p; do n=$((n + 1)); echo "v$n $(raw "$old" "$p")"; done < "$T/names" > "$T/get"
-    many 20; [ -z "$(unanswered)" ] || { limit=; return 2; }
+    many 20; [ -z "$(unanswered)" ] || return 2
     n=100000
     while read -r p; do n=$((n + 1)); [ "$(inner_name "$T/v$n")" != "$skill" ] || { p=${p%SKILL.md}; printf '%s\n' "${p%/}"; }; done < "$T/names" > "$T/both"
 }
@@ -968,14 +1044,15 @@ gl gitlab.com/api/v4/projects?search=$skill&per_page=30&order_by=star_count" > "
         many 3 -m 20; grep -v ' gl ' "$T/codes" | any_line -e '^403' -e '^429' && [ -n "$patient" ] && [ $try = 1 ] || break
         sleep 61
     done
+    limit=   # whose refusal counts is said below: that of GitLab, which is left out, does not
     for f in cat gh gl codes; do [ ! -f "$T/$f" ] || cp "$T/$f" "$asked/$f"; done
     [ -f "$T/gl" ] || : > "$T/gl"
-    while read -r f key host until; do
-        ! grep -q "\"$key\"" "$T/$f" 2>/dev/null || continue
+    while read -r f host until; do
+        [ ! -f "$T/$f" ] || continue
         : > "$T/$f"; limit=; ! grep " $f " "$T/codes" | any_line -e '^403' -e '^429' || limit=$until; mute
     done <<END
-cat skills skills.sh 0
-gh items github.com $(($(date +%s) + 60))
+cat skills.sh 0
+gh github.com $(($(date +%s) + 60))
 END
     json 'name installs source' < "$T/cat" | awk -F'\t' -v n="$skill" 'tolower($1) == tolower(n) { print $2 + 0, $3 }' | sort -k1,1nr > "$T/by.cat"
     json 'stargazers_count created_at fork full_name' < "$T/gh" | born > "$T/by.gh"
@@ -1056,15 +1133,18 @@ had_it() {   # which of $T/found have a file that is wanted? Into $T/maybe. 2: n
         while read -r _ _ _ _ _ _ host repo; do n=$((n + 1)); echo "v$n $host/$repo.git/git-upload-pack"; done < "$T/found" > "$T/get"
         many 20 -m 30 -H 'Git-Protocol: version=2' -H 'Content-Type: application/x-git-upload-pack-request' --data-binary "$asks_git"
         n=100000; while read -r row; do n=$((n + 1)); head -c 64 "$T/v$n" 2>/dev/null | any_line -a PACK && echo "$row"; done < "$T/found" >> "$T/yes"
-        grep '^4' "$T/codes" > "$T/refused"
+        grep '^4' "$T/codes" > "$T/refused"; told_there=${limit:-0}
         while read -r code _ u; do
             u=${u%.git/*}; [ "$code" = 429 ] || ! no_repository "$u" || continue
-            host=${u%%/*} limit=0; u=${u#*/}; [ "$host" != github.com ] || return 2
+            host=${u%%/*} limit=$told_there; u=${u#*/}; [ "$host" != github.com ] || return 2
             # Left out, as GitLab's search is; but not one that SKILL.md links to, or that is known to have the file.
             ! grep -qixF "$host $u" "$T/by.link" "$T/by.hand" || hush "$(grep -F " $host $u" "$T/found" | R=$u awk '$8 == ENVIRON["R"]')"; limit=
         done < "$T/refused"
-        awk 'FILENAME == ARGV[1] { if ($1 !~ /^[24]/) { sub(/\.git\/git-upload-pack$/, "", $3); no[$3] = 1 } next }
-            ($7 "/" $8) in no' "$T/codes" "$T/found" > "$T/still"
+        # One that keeps its files under SHA-256 answers with nothing: it cannot be asked for a hash of ours. Left out, as one that is not there.
+        grep '^001' "$T/codes" | while read -r _ _ u; do ! other_format "${u%.git/*}" || echo "${u%.git/git-upload-pack}"; done > "$T/sha256"
+        awk 'FILENAME == ARGV[1] { not_ours[$0]; next }
+            FILENAME == ARGV[2] { if ($1 !~ /^[24]/) { sub(/\.git\/git-upload-pack$/, "", $3); if (!($3 in not_ours)) no[$3] = 1 } next }
+            ($7 "/" $8) in no' "$T/sha256" "$T/codes" "$T/found" > "$T/still"
         while read -r row; do limit=; hush "$row"; done < "$T/still"
     done 6< "$T/hashes"
     sort -u "$T/yes" | sort -k2,2nr -k8 > "$T/maybe"
@@ -1114,6 +1194,7 @@ read_ahead() {
         tail -n 1 "$past" > "$past.first"
         [ "$(wc -l < "$past")" -lt 20 ] || echo "more $(tail -n 1 "$past" | cut -d' ' -f2) $path" > "$past.next"
     done < "$T/ahead"
+    limit=   # whoever was refused here is asked again one by one
 }
 sift() {   # proves those of $T/maybe. 2: no answer, GitHub's limit of requests stopped it; that of another host silences the one that was asked
     while read -r row <&3; do
@@ -1333,7 +1414,6 @@ had_then() {
     rm -f "${T:?}"/v1*; cp "$T/wish" "$T/get"; many 20 -m 30
     bad=$(unanswered | first_line)
     if [ -n "$bad" ]; then
-        limit=; case $bad in 4*) limit=0 ;; esac
         u=${bad##* }; host=${u%%/*}
         case $host in raw.*) host=github.com ;; *) shy=$(echo "$bad" | awk 'NR == FNR { v = $2; next } $1 == v { print $2 }' - "$T/map") ;; esac
         return 2
@@ -1747,9 +1827,9 @@ newcomers() {
     # A host that has dropped the commit says 404 to everything.
     elif web "$T/page" "$(raw "$seen_at" "${seen_in:+$seen_in/}SKILL.md")" -I; then
         while IFS= read -r d; do
-            web "$T/page" "$(raw "$seen_at" "${d:+$d/}SKILL.md")" -I || { [ "$code" = 404 ] || { limit=; return 2; }; printf '%s\n' "$d" >> "$T/part"; }
+            web "$T/page" "$(raw "$seen_at" "${d:+$d/}SKILL.md")" -I || { [ "$code" = 404 ] || return 2; printf '%s\n' "$d" >> "$T/part"; }
         done < "$T/both"
-    else [ "$code" = 404 ] || { limit=; return 2; }; fi
+    else [ "$code" = 404 ] || return 2; fi
     mv "$T/part" "$T/both"
 }
 moved() {   # to where has its author moved the skill? Sets there and $T/now. 1: nowhere, or it may be any of several, 2: no answer
@@ -1776,13 +1856,21 @@ find_now() {   # where is the skill of the state at hand now? Sets there, $T/now
         3) gone="the repository is no longer there" commit= ;;
     esac
 }
+# It was gone at the last look and nothing new has been pushed: is its SKILL.md there after all? A look that was wrong must not stand until
+# the next push. Asking for a file's headers is not counted.
+back() {   # 0: it is, 1: it is not, or there is nothing to look for, 2: no answer
+    [ -n "$gone" ] && [ -n "$commit" ] && [ "$commit" = "$head" ] || return 1
+    web "$T/page" "$(raw "$commit" "${there:+$there/}SKILL.md")" -I && return 0
+    case $code in 0*|5??|403|429) return 2 ;; *) return 1 ;; esac
+}
 learn() {   # asks what is new. 2: no answer
     error=; : > "$T/wrong"
     refs; case $? in 1) commit= ;; 2) return 2 ;; esac
+    back; behind=$?; [ $behind != 2 ] || return 2
     entry=$touched at_first=$commit; [ "$commit" = "$head" ] || touch_of
     if [ -n "$entry" ] && [ "$entry" = "$touched" ] && ! due; then   # whatever was pushed, it was not this skill
         head=$commit; if [ -n "$waiting" ]; then waiting_at=$commit; else version_at=$commit; fi
-    elif [ -z "$commit" ] || [ "$commit" != "$head" ] || due; then
+    elif [ -z "$commit" ] || [ "$commit" != "$head" ] || due || [ $behind = 0 ]; then
         find_now || return 2
         head=$commit touched=
         [ -n "$gone" ] || [ "$commit" != "$at_first" ] || touched=$entry
@@ -1897,8 +1985,11 @@ settle() {   # brings the folders to the version whose time has come. 2: no answ
 }
 prepare() {   # prepare LIST COMMIT all|new FOLDER_AT_THE_HOST: compares the folders with the list and downloads what differs. 2: no answer, 3: unfit
     ready "$@"; case $? in 0) return 0 ;; 3) return 3 ;; esac
-    # Not what the list says: perhaps the repository has another name now, and a stranger has taken the old one.
-    limit=; ! renamed || { head=; save; }; return 2
+    # Not what the list says: perhaps the repository has another name now, and a stranger has taken the old one. What is wrong with the
+    # download is still to be told after that question.
+    limit_then=$limit cannot_then=$cannot
+    ! renamed || { head=; save; }
+    limit=$limit_then cannot=$cannot_then; return 2
 }
 # no_pointer HASH: a Git LFS pointer that the folder's version had already does not come: the real file lies there, or the person has
 # deleted it. 1: it is new in one of them
@@ -1940,9 +2031,13 @@ ready() {   # the same, with the same answers, without writing anything down. Wh
         # An empty file: some versions of curl make none.
         if [ $hash = e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 ]; then : > "$T/got/$hash"; else echo "got/$hash $(raw "$2" "${4:+$4/}$file")"; fi
     done < "$T/need" > "$T/get"
-    many 20
+    many 20 --no-compressed   # as they lie there: one that is too large is known by its size before it comes
     while read -r hash file; do
-        [ -f "$T/got/$hash" ] && [ "$(blob "$T/got/$hash")" = "$hash" ] || { rm -f "${T:?}/got/$hash"; return 2; }
+        ! grep -q "^413 got/$hash " "$T/codes" 2>/dev/null || { refused="it has a file of more than 100 MB, $(shown "$file")"; return 3; }
+        [ -f "$T/got/$hash" ] && [ "$(blob "$T/got/$hash")" = "$hash" ] || {
+            [ ! -f "$T/got/$hash" ] || cannot="a file that came from $(site) is not what its checksum says, $(shown "$file")"
+            rm -f "${T:?}/got/$hash"; return 2
+        }
         ! head -c 42 "$T/got/$hash" | any_line '^version https://git-lfs' || no_pointer "$hash" ||
             { refused="it has a Git LFS pointer in place of a file, $(shown "$file")"; return 3; }
     done < "$T/need"
@@ -3329,7 +3424,7 @@ in_branch() {   # the folder that the address names, into path. 1: it cannot be 
         *) wrong="this address is of another branch or of one commit, and only the main branch, $branch, is followed"; return 1 ;; esac
     path=/$path; path=${path%/SKILL.md}; while [ "$path" != "${path#/}" ]; do path=${path#/}; done
 }
-not_told() { kind=later wrong=$(why_not); return 1; }
+not_told() { kind=later wrong=$(why_not); [ -z "$cannot" ] || kind=other; return 1; }   # trying later would not help
 too_many() { kind=folder wrong="$(label) has too many files to look through: give the address of the skill's own folder"; }
 # not_installed NAME ADDRESS [PROGRAMS]
 not_installed() { die "$1 is in no folder of a known program. Nothing was changed. To install it and enable its automatic updates: $(shift; how_again install "$@")"; }
@@ -3398,7 +3493,10 @@ enable_one() {   # enable_one ADDRESS|NAME
             fi
             if is_enabled "$skill"; then load "$ROOT/$skill"
             else find_sources; case $? in 1) [ -z "$elsewhere" ] || die "$(foreign), so it cannot be updated. Nothing was changed."; die "$(unknown)
-Nothing was changed." ;; 2) die "$(why_not). Nothing was changed." ;; esac; fi ;;
+Nothing was changed." ;; 2) more=$(proved_anyway) after=' Nothing was changed.'; [ -z "$more" ] || after="
+$more
+Nothing was changed."
+                die "$(why_not).$after" ;; esac; fi ;;
     esac
     (enable_it; report; all_well || [ -n "$(ok_ones)" ]) || { done_before; new_name; exit 1; }   # as with install
     done_before; say "To see how it goes: $(how status)"; new_name
@@ -3991,12 +4089,13 @@ placed() {   # the programs of $T/named_for that have the skill now, into $T/nam
     [ -s "$T/names" ]
 }
 foreign() { echo "it was installed from $elsewhere, which is not on GitHub, GitLab or Codeberg"; }
-unknown() {   # what to do when no source was chosen
+unknown() {   # unknown [partly]: what to do when no source was chosen. partly: some host could not be asked
     if [ -n "$conflict" ]; then
         note "different skills lie under this name, and only one of them can be updated. Look which one is meant:"
         while read -r row <&3; do take "$row"; note "    in $(lies_in): $(how_again enable "$(address)")"; done 3< "$T/proved"
     elif [ -s "$T/proved" ]; then
-        note "not certain where it is from. These have published this very version; look which one is the author's:"
+        if [ -z "$1" ]; then note "not certain where it is from. These have published this very version; look which one is the author's:"
+        else note "these have published this very version, but not all could be asked, so the author's may not be among them:"; fi
         while read -r row <&3; do take "$row"; note "    $(how_again enable "$(address)")"; done 3< "$T/proved"
     else note "not found where it is from. If you know it: $(how_again enable "<address of its page>")"; fi
     not_seen
@@ -4014,7 +4113,7 @@ as_given() { case $target in *[!A-Za-z0-9._/:-]*) address ;; *) echo "$target" ;
 # conflict: they are of different skills (lies_in). 2: no answer, about one of the copies at least. 5, only with "asked", that is if a person is asked next:
 # none but one that was written down and never had this very text
 find_sources() {   # find_sources [asked]
-    written= conflict= as_written= silent_at= first_gone= first_elsewhere= sure_one= at_hand_now=
+    written= conflict= as_written= silent_at= silent_why= first_gone= first_elsewhere= sure_one= at_hand_now=
     for k in similar lost unseen; do : > "$T/$k.all"; done; : > "$T/sources"; : > "$T/source_rows"; : > "$T/settled"
     # the text of a clone counts for nothing: its remote says where it is from
     copies_of "$skill" > "$T/own_copies"
@@ -4030,11 +4129,11 @@ find_sources() {   # find_sources [asked]
         from_record; result=$?
         case $result in
             0) noted=1 ;;
-            2) [ -n "$1" ] && ! hourly && { silent_at=${silent_at:-$host:$limit}; from_search; result=$?; } ;;
+            2) [ -n "$1" ] && ! hourly && { went_silent; from_search; result=$?; } ;;
             5) as_written="0 0 0 0 0 0 $host $repo $path"; [ -z "$1" ] || [ -n "$differ" ] || return 5; from_search; result=$? ;;
             *) from_search; result=$? ;;
         esac
-        [ $result != 2 ] || silent_at=${silent_at:-$host:$limit}
+        [ $result != 2 ] || went_silent
         if [ $result = 0 ]; then
             its_row="0 0 0 0 0 0 $host $repo $path"
             [ -n "$noted" ] || { k=$(R="$host $repo" awk '$7 " " $8 == ENVIRON["R"]' "$T/proved" | first_line); its_row=${k:-$its_row}; }
@@ -4043,7 +4142,7 @@ find_sources() {   # find_sources [asked]
             }
             echo "$its_row" >> "$T/source_rows"
             if [ -n "$differ" ]; then
-                judge; [ $? != 2 ] || silent_at=${silent_at:-$host:$limit}
+                judge; [ $? != 2 ] || went_silent
                 { echo "$copy"; folders_of "$T/dir"; } | awk '!was[$0]++' > "$T/same_text"; cat "$T/same_text" >> "$T/settled"
             fi
             K=$(source_key) awk '{ print "sure\t" $0 "\t" ENVIRON["K"] }' "$T/same_text" >> "$T/sources"
@@ -4081,11 +4180,12 @@ find_sources() {   # find_sources [asked]
     esac
     [ "$verdict" = none ] || as_written=
     if [ "$verdict" = none ] && [ -n "$as_written" ] && [ -n "$1" ]; then take "$as_written"; return 5; fi
-    [ -z "$silent_at" ] || { host=${silent_at%:*} limit=${silent_at##*:}; return 2; }
+    [ -z "$silent_at" ] || { host=${silent_at%:*} limit=${silent_at##*:} cannot=$silent_why; return 2; }
     [ "$verdict" = one ] || return 1
     [ -n "$at_hand_now" ] || take "$sure_one"
     reason=$sure_reason gone_from=$sure_gone; [ -n "$written" ] || cp "$T/proved.sure" "$T/proved"
 }
+went_silent() { [ -n "$silent_at" ] || silent_at=$host:$limit silent_why=$cannot; }   # of find_sources: the first that did not answer
 source_key() { k="$host $repo $path"; echo "${k% }"; }
 lies_in() {   # the programs in which the copies lie that are from the source in hand
     K=$(source_key) awk -F'\t' '$1 == ENVIRON["K"] { print $2 }' "$T/lie_in" | programs_with > "$T/names"; ten_of "$T/names" ours
@@ -4121,8 +4221,13 @@ look_again() {
 why_left() {   # why_left RESULT_OF_find_sources: why one without a proved source cannot be updated; nothing if it was only not found
     if [ -n "$elsewhere" ]; then note "$(foreign), so it cannot be updated."
     elif [ -n "$gone_from" ]; then note "$gone_from had it, but has no such skill now. Your copy stays as it is."
-    elif [ "$1" = 2 ] || [ -n "$limit" ]; then note "$(why_not).$([ -n "$limit" ] || echo " Try again later.")"; fi
+    elif [ "$1" = 2 ] || [ -n "$limit" ]; then
+        note "$(why_not).$([ -n "$limit$cannot" ] || echo " Try again later.")"
+        [ "$1" != 2 ] || proved_anyway
+    fi
 }
+# Where a host's silence keeps the program from choosing, those that are proved are shown all the same, with their commands.
+proved_anyway() { [ ! -s "$T/proved" ] || capital "$(unknown partly)"; }
 enable_for_all() {
     (
         enable_it; tell_it "    "
