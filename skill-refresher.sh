@@ -314,15 +314,15 @@ json() {
 # change of the author's. Kept while a folder is not ok, or has a version with +; that of the former version always.
 # edit: "version hash file", a text that lies somewhere and that the author never had, as the host said when this version was the installed one; with + before
 # the version: nobody can tell while that one waits.
-# other: a folder left alone, with the hash of its SKILL.md, or "link".
+# other: a folder left alone, with the hash of its SKILL.md, or with why somebody develops the skill there: "link", "source", "unsure" (why_apart).
 # wrong: why a folder has not got the version yet, "word folder<TAB>why". The word: again, if trying again may help, else self: only the person can put it
 # right. Without a folder it holds for all of them.
 LISTS="dir other file now had edit wrong"
-# id: the repository's number at the host, by which one that was renamed is known again. days: how long a version waits. task: the form of the scheduler's
-# task that this skill has. head: the latest commit when we last asked. refused: why the version that waits cannot be installed. gone: why there is none any
-# more. missing: since when the skill is in no folder, in seconds of the host's clock; after a month its updates are disabled. error: why the host gave no
-# answer. checked: when we last got one.
-KEYS="host repo id path there moved_from touched days task day main head version version_at waiting waiting_at seen refused former gone missing error changed checked"
+# id: the repository's number at the host, by which one that was renamed is known again. renamed_from: its former names, as far as we have seen. days: how
+# long a version waits. task: the form of the scheduler's task that this skill has. head: the latest commit when we last asked. refused: why the version that
+# waits cannot be installed. gone: why there is none any more. missing: since when the skill is in no folder, in seconds of the host's clock; after a month
+# its updates are disabled. error: why the host gave no answer. checked: when we last got one.
+KEYS="host repo id renamed_from path there moved_from touched days task day main head version version_at waiting waiting_at seen refused former gone missing error changed checked"
 # Is it a state as save writes it, from the first line to the last? The power may have gone while it was written. Whoever reads one without load looks for
 # its last line too.
 whole_state() { awk 'NR == 1 { form = $0 } { last = $0 } END { exit !(form == "2" && last == "end") }' "$1" 2>/dev/null; }
@@ -663,7 +663,7 @@ refs() {   # sets commit, the latest one, branch, the main one, and host_now; no
 # about [KNOWN]: sets id, repo, its present name, created, and on GitHub forked, true or false; KNOWN: what was asked before will do.
 # 1: there is no such repository, 2: no answer
 about() {
-    number=$id
+    number=$id name_then=$repo
     told_before=$T/repo.$(printf %s "$host/$repo" | tr / _ | tr A-Z a-z)
     if [ -z "$1" ] || [ ! -s "$told_before" ]; then
         web "$T/about" "$(api)" || { [ "$code" = 404 ] && return 1; return 2; }
@@ -677,6 +677,7 @@ about() {
     read -r id repo created forked < "$told_before"
     # Codeberg cannot be asked by number: another repository may stand under the name by now.
     [ -z "$number" ] || [ "$id" = "$number" ] || { id=$number code=404; return 1; }
+    [ -z "$number" ] || alike_names "$name_then" "$repo" || is "$name_then" "$renamed_from" || renamed_from="${renamed_from:+$renamed_from }$name_then"
 }
 renamed() { was=$repo; about && [ "$repo" != "$was" ]; }
 
@@ -1575,8 +1576,15 @@ real_path() {   # follows links; the last parts may be missing
 # if git does not tell. Any other repository there is the person's own, and the folder is one like all others
 of_the_source() {
     it_is=$(real_path "$1"); [ "$it_is" != "$(straight "$1")" ] && [ -n "$host" ] && in_git "$it_is" || return 1
-    apart=source; git_works && clone_git "$git_top" remote > /dev/null || { apart=unsure; return 0; }
-    [ -n "$(remotes_there "$git_top")" ]
+    apart=source; git_works && clone_git "$git_top" remote -v > "$T/remotes" || { apart=unsure; return 0; }
+    # Whatever the host is called there: with two accounts people give it other names in the settings of ssh.
+    awk -v names="$repo $renamed_from" '
+        BEGIN { n = split(tolower(names), name, " ") }
+        { sub(/^[^\t]*\t/, ""); sub(/ \((fetch|push)\).*$/, ""); sub(/\/+$/, ""); sub(/\.git$/, ""); url = tolower($0)
+          for (i = 1; i <= n; i++) {
+              at = length(url) - length(name[i]); if (at > 0 && substr(url, at) ~ /^[\/:]/ && substr(url, at + 1) == name[i]) found = 1
+          } }
+        END { exit !found }' "$T/remotes"
 }
 # lies_apart REAL_FOLDER SKILL [FOLDER_OF_SKILLS]: is it left alone, for somebody develops the skill there? Into apart, why: link if it is a link out of
 # the folders of skills into a checkout, or its SKILL.md is one; else as of_the_source. FOLDER_OF_SKILLS: where it was found
@@ -1683,8 +1691,9 @@ where_they_lie() {
 ANOTHER="another skill of this name or one changed by hand" DEVELOPED="a link to where somebody develops it"
 AT_SOURCE="in a git checkout of the very repository that the skill comes from"
 UNSURE="in a git repository, and git does not tell whether the skill is developed there"
+NO_GIT="in a git repository, and git is not installed, so nobody can tell whether the skill is developed there"
 why_apart() {   # by the word in a record of other
-    case $1 in link) echo "$DEVELOPED" ;; source) echo "$AT_SOURCE" ;; unsure) echo "$UNSURE" ;; *) return 1 ;; esac
+    case $1 in link) echo "$DEVELOPED" ;; source) echo "$AT_SOURCE" ;; unsure) if git_works; then echo "$UNSURE"; else echo "$NO_GIT"; fi ;; *) return 1 ;; esac
 }
 # rows_of [short|updated]: every skill that comes in as a person sees it everywhere, by $T/lie: with the programs in whose folders it is updated.
 # What else lies under its name is not said here. short: of more than ten programs nine are named; updated: for a sentence that says itself that it is
@@ -1731,7 +1740,8 @@ look() {   # sets unasked, if there was no answer about a new one: it is asked a
 $(record_of "$T/dir" "$real")
 END
         [ -f "$t/SKILL.md" ] || [ "$was" = add ] || { [ -n "$was" ] && is_a_copy "$real"; } || continue
-        if lies_apart "$real" "$skill" "$d"; then echo "$apart $real" >> "$T/other.new"; continue; fi
+        # one that is updated already stays so while git is silent
+        if lies_apart "$real" "$skill" "$d" && { [ "$apart" != unsure ] || [ -z "$was" ]; }; then echo "$apart $real" >> "$T/other.new"; continue; fi
         ! is "$was" "$AGREED" && { [ "$was" != add ] || [ ! -f "$t/SKILL.md" ]; } || was=   # something else than what was agreed to
         [ -n "$was" ] || with=
         ours "$real"; case $? in
@@ -3215,7 +3225,8 @@ schedule() {   # schedule [quiet]: at login and at noon
 END
         cmp -s "$T/plist" "$plist" || { cat "$T/plist" > "$plist" || return 1; rewritten=1; }
         [ -z "$1" ] || return 0   # to load it anew would end this very run; the next login does it
-        [ -z "$rewritten$(asleep "$skill")" ] || {
+        # over ssh asleep may claim nothing
+        [ -z "$rewritten$(asleep "$skill")" ] && launchctl list "$unit" >/dev/null 2>&1 || {
             off_launchd
             launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null || launchctl load -w "$plist" 2>/dev/null
         }
@@ -3624,8 +3635,9 @@ in_place() {   # the first skill is enabled: the program stays, and gets its nam
     k= it="this program" link_at=$(short "${LINK%/*}") lines_in=
     [ ! -d "$ITSELF/fresh" ] || k="This program is installed now, in $(short "$ROOT"): once a day it looks for new versions, by a task in the system's scheduler for each skill." it=it
     rm -rf "${ITSELF:?}/fresh"
-    if [ -e "$LINK" ] || { [ -L "$LINK" ] && ! our_link; }; then
-        [ -z "$k" ] || our_link || k="$k It cannot be called by its name, for something else is there under it: $(short "$LINK")."
+    theirs=$(command -v "$NAME") && [ ! "$theirs" -ef "$SELF" ] || { theirs=; our_link || ! there "$LINK" || theirs=$LINK; }
+    if [ -n "$theirs" ]; then [ -z "$k" ] || k="$k It cannot be called by its name, for something else is there under it: $(short "$theirs")."
+    elif [ -e "$LINK" ]; then :
     elif put_link 2>/dev/null; then
         case :$PATH: in *":${LINK%/*}:"*|*":${LINK%/*}/:"*) k="$k $(capital "$it") is called by its name, $NAME: for that a link to it was put into $link_at." ;;
             *) if make_known; then
@@ -3644,7 +3656,7 @@ git_shows() {
     touch "$T/git_shows"; those "$HOLDS yes $TO_COME" "$T/dir" | folders_of | while IFS= read -r d; do
         [ ! -e "$d/.git" ] && in_git "$d" && ! sed -n 's/^dir [^ ]* [^ ]* //p' "$T/state.was" 2>/dev/null | any_line -xF "$d" || continue
         ! { git_works && clone_git "$git_top" check-ignore -q "$d/SKILL.md"; } || continue
-        note "Skills that are updated now lie in the git repository $(short "$git_top"): git will show there what an update changes."
+        note "Updates will change files in the git repository $(short "$git_top"), and git will show them as changed."
     done | while IFS= read -r line; do grep -qxF "$line" "$T/git_shows" || echo "$line" >> "$T/git_shows"; done
 }
 shell_file() {   # the file that the person's shell reads in every new window; nothing for a shell that is not known
@@ -4753,18 +4765,21 @@ disable_all() {
 # The program's own skill for agents goes with it where it is still as this program has put it there, file by file. Where it went from into
 # $T/own_gone, where it still is into $T/own_left
 take_own_skill() {
-    skill=$NAME host= repo=; : > "$T/own_gone"; : > "$T/own_left"
+    skill=$NAME host= repo=; : > "$T/own_gone"; : > "$T/own_left"; : > "$T/own_unknown"; : > "$T/own_note"
     sed -n 's/^file //p' "$ITSELF/own_skill" 2>/dev/null > "$T/file"; cut -d' ' -f3- "$T/file" | sort > "$T/its_names"
     copies_of "$NAME" own | while IFS= read -r d; do
-        if grep -qxF "dir $d" "$ITSELF/own_skill" 2>/dev/null && as_put_there "$d"; then
+        if ! grep -qxF "dir $d" "$ITSELF/own_skill" 2>/dev/null; then echo "$d" >> "$T/own_unknown"; continue; fi
+        if as_put_there "$d"; then
+            note_over "$d"   # else it stays there alone, for it says where files of the person's are
             while IFS= read -r f; do rm -f "${d:?}/${f:?}"; done < "$T/its_names"
             find "$d" -depth -type d -exec rmdir {} \; 2>/dev/null
+            [ ! -f "$d/$NOTE" ] || [ -f "$d/SKILL.md" ] || echo "$d/$NOTE" >> "$T/own_note"
         fi
-        if there "$d"; then echo "$d" >> "$T/own_left"; else echo "$d" >> "$T/own_gone"; fi
+        if there "$d/SKILL.md"; then echo "$d" >> "$T/own_left"; else echo "$d" >> "$T/own_gone"; fi
     done
 }
-as_put_there() {   # as_put_there FOLDER: has it all the files of $T/file, as they are there, and no other?
-    (cd "$1" && find . ! -type d -print) 2>/dev/null | sed 's,^\./,,' | sort > "$T/its_own"; cmp -s "$T/its_own" "$T/its_names" || return 1
+as_put_there() {   # as_put_there FOLDER: has it all the files of $T/file, as they are there, and no other but our note?
+    (cd "$1" && find . ! -type d -print) 2>/dev/null | sed 's,^\./,,' | grep -vxF "$NOTE" | sort > "$T/its_own"; cmp -s "$T/its_own" "$T/its_names" || return 1
     k=$(while read -r _ h f; do [ ! -L "$1/$f" ] && same "$1/$f" "$h" || echo 1; done < "$T/file"); [ -z "$k" ]
 }
 NOT_HERE="the program is not installed, so automatic updates are not enabled for any skill. Nothing was changed."
@@ -4781,9 +4796,14 @@ uninstall() {   # of all that may be there, whatever of it is missing: many peop
     take_own_skill; stay="The skills stay where they are."
     [ ! -s "$T/own_gone" ] || {
         went_too="$went_too, its skill for agents in $(programs_with < "$T/own_gone" | listed_in -)" stay="The other skills stay where they are."; }
+    still_read=" If it is the skill about this program, agents still read there of a program that is gone; delete it by hand then."
     while IFS= read -r d; do
-        say "$(short "$d") was left: it is not as this program has put it there. If it is the skill about this program, agents still read there of a program that is gone; delete it by hand then."
+        say "$(short "$d") was left: it is not as this program has put it there.$still_read"
     done < "$T/own_left"
+    while IFS= read -r d; do
+        say "$(short "$d") was left: nothing tells any more whether this program has put it there.$still_read"
+    done < "$T/own_unknown"
+    while IFS= read -r d; do say "$(short "$d") was left: it says where your former files are."; done < "$T/own_note"
     rm -rf "${ROOT:?}" 2>/dev/null
     [ ! -e "$ROOT" ] || die "not all of this program could be deleted: $(short "$ROOT") is still there, for nothing may be written in it${went_too:+. Gone are:${went_too#,}}. $stay"
     say "The program is gone${went_too:+, and with it:${went_too#,}}. $stay"

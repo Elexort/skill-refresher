@@ -89,6 +89,7 @@ shift; case $1 in
 esac
 ''',
     'launchctl': '''#!/bin/sh
+[ ! -e "$HOME/over-ssh" ] || case $1 in print|bootstrap|bootout) exit 1 ;; esac   # nobody is logged in at the screen
 case $1 in
     bootstrap|load) [ ! -e "$HOME/no-tasks" ] || exit 1; [ ! -e "$HOME/slow-tasks" ] || { : > "$HOME/now"; /bin/sleep 1.5; }; mkdir -p "$HOME/.tasks"; [ ! -e "$HOME/loads" ] || echo "$3" >> "$HOME/loads"; n=${3##*/}; cp "$3" "$HOME/.tasks/${n%.plist}"; rm -f "$HOME/.tasks-off/${n%.plist}" ;;
     bootout) [ ! -e "$HOME/slow-tasks" ] || { : > "$HOME/now"; /bin/sleep 1.5; }; rm -f "$HOME/.tasks/${2##*/}" ;;
@@ -3597,7 +3598,7 @@ def folders_that_lead_into_a_repository():
         h.path(linked).parent.mkdir(exist_ok=True); link(h.path(linked), h.path('dotfiles/claude' if linked == '.claude' else skills))
         world.catalogue = [('demo', 'maker/skills', 300)]
         return h, r, git
-    SHOWS = f'Skills that are updated now lie in the git repository ~{os.sep}dotfiles: git will show there what an update changes.'
+    SHOWS = f'Updates will change files in the git repository ~{os.sep}dotfiles, and git will show them as changed.'
     for linked in '.claude', CLAUDE:
         h, r, git = begin(linked, 'dotfiles/claude/skills')
         h.do('enable', 'demo')
@@ -3617,8 +3618,9 @@ def folders_that_lead_into_a_repository():
     h.do('enable', 'demo')
     check('git is told to pass the folder over: nothing is said of it', h.code == 0 and h.has('dotfiles/claude/skills', LATER) and 'git' not in h.out.lower().replace('github', ''), h.out)
     # The repository is the skill's own source: it is developed there, or cloned
-    for remote in 'https://github.com/maker/skills.git', 'git@github.com:Maker/Skills':
+    for remote in 'https://github.com/maker/skills.git', 'git@github.com-work:Maker/Skills', 'short:skills':
         h, r, git = begin(CLAUDE, 'dotfiles/skills', remote)
+        git('config', 'url.https://github.com/maker/.insteadOf', 'short:')
         h.do('enable', 'demo')
         check('a checkout of its source: it is left alone, with the reason', h.code == 1 and not h.state() and h.has('dotfiles/skills', {**V1, 'tool.sh': None}) and f'{os.sep}dotfiles{os.sep}skills{os.sep}demo is {AT_SOURCE}, so it is left alone.' in h.out and 'install' not in h.out, h.out)
         h.do('enable', '--all')
@@ -3640,10 +3642,18 @@ def folders_that_lead_into_a_repository():
     h.path(CLAUDE).mkdir(parents=True); link(h.path(CLAUDE, 'demo'), h.path('dotfiles/claude/skills/demo'))
     h.do('enable', 'demo')
     check('the same folder reached by a link of the skill\'s own and by its folder of skills: it is updated, once', h.code == 0 and h.has('dotfiles/claude/skills', LATER) and len(h.state()['dir']) == 1 and not h.state()['other'] and '(Claude Code, Codex) ENABLED' in h.out, (h.out, h.state()))
-    if not WINDOWS:
-        h, r, git = begin(CLAUDE, 'dotfiles/claude/skills')
-        without_git(h); h.do('enable', 'demo')
-        check('without git nobody can tell whose it is: it is left alone, and that is said', h.code == 1 and not h.state() and 'in a git repository, and git does not tell whether the skill is developed there, so it is left alone' in h.out, h.out)
+    h, r, git = begin(CLAUDE, 'dotfiles/claude/skills')
+    back = without_git(h); h.do('enable', 'demo')
+    check('without git nobody can tell whose it is: it is left alone, and that is said', h.code == 1 and not h.state() and 'in a git repository, and git is not installed, so nobody can tell whether the skill is developed there, so it is left alone' in h.out, h.out)
+    back(); h.do('enable', 'demo'); without_git(h)
+    r.push({'skills/demo/more.txt': 'more'}); h.daily(); h.daily(2.1)
+    check('once it is updated, it stays so when git is gone', h.has('dotfiles/claude/skills', {'more.txt': 'more'}) and len(h.state()['dir']) == 1 and not h.state()['missing'], h.state())
+    # The author gives the repository another name: the checkout has the former one
+    h, r, git = begin(CLAUDE, 'dotfiles/skills', 'https://github.com/maker/skills.git')
+    h.put(AGENTS, V1); h.do('enable', 'demo')
+    world.rename(r, 'maker/better'); r.push({'skills/demo/more.txt': 'more'}); h.daily(); h.daily(2.1); h.do('enable', 'demo')
+    check('a checkout of its source under a former name is left alone too', h.has(AGENTS, {'more.txt': 'more'}) and h.state()['repo'] == 'maker/better' and h.has('dotfiles/skills', {**V1, 'tool.sh': None, 'more.txt': None}) and
+          f'Left alone: ~{os.sep}dotfiles{os.sep}skills{os.sep}demo, {AT_SOURCE}.' in h.out, (h.out, h.state()))
 
 
 @scenario
@@ -7007,6 +7017,10 @@ def the_name_by_a_file_of_the_shell():
     h = Home(); two_versions(5); h.put(AGENTS, V1); world.catalogue = [('demo', 'maker/skills', 3)]
     out = h.talk('1', '1', '2', '2', env={'SHELL': shell})
     check('in the dialogue it is said after the first skill, once', out.count(NEW_NAME) == 1 and re.search(rf'Done\. .*{re.escape(INSTALLED_NOW)}', out), out)
+    h = Home(); two_versions(5); h.put(AGENTS, V1)
+    tools = h.put('tools', {NAME: (1, '#!/bin/sh\necho theirs\n')}, '')
+    h.do('enable', PAGE, env={'SHELL': '/bin/bash', 'PATH': f'{tools}:{h.path(".local/bin")}:{h.env()["PATH"]}'})
+    check('the name starts something else, from a folder that comes first: it is said, and nothing is done for the name', h.code == 0 and f'It cannot be called by its name, for something else is there under it: ~/tools/{NAME}.' in h.out and 'is called by its name' not in h.out and not h.path('.local/bin', NAME).is_symlink(), h.out)
 
 
 @scenario
@@ -7120,6 +7134,11 @@ def when_it_is_started():
         for i in 4, 2, 0, 1, 3:
             h.daily(name=f's{i}')
         check('and when they are brought to the present form', all(holds(x, i) for i, x in enumerate(told())) and h.state('s4')['task'] == '3', told())
+        for i in range(12):
+            shutil.copytree(h.root / 's0', h.root / f'x{i}')
+        h.put(AGENTS, {'SKILL.md': md('s5', 'x')}, 's5'); r.push({'skills/s5/SKILL.md': md('s5', 'x')}, ago=4)
+        h.do('enable', 'https://github.com/maker/skills/tree/main/skills/s5')
+        check('nobody waits longer than five minutes: the eighteenth goes with the third', h.code == 0 and holds(h.path('.tasks', next(x for x in h.tasks() if x.startswith(f'{NAME}.s5'))).read_text(), 2), (h.out, told()))
         return
     if not MAC:
         timer = re.compile(r'\[Unit\]\n.*\n\n\[Timer\]\nOnStartupSec=1\nOnCalendar=\*-\*-\* 12:(0\d|1[0-4]):00\nPersistent=true\n\n\[Install\]\nWantedBy=timers.target\n')
@@ -7142,6 +7161,9 @@ def when_it_is_started():
     check('one that is switched off is loaded again when a person enables the skill, and not written', seen()[:2] == was[:2] and loads() == 2 and h.code == 0, (was, seen(), h.out))
     h.sleeps(); h.edit(task='0'); h.daily()
     check('a run does not switch it on', loads() == 2 and h.path('.tasks-off', f'{NAME}.demo').exists(), seen())
+    was = seen(); h.path('over-ssh').write_text(''); h.path('.tasks', f'{NAME}.demo').unlink(); h.do('enable', 'demo', '--safe-days', '2')
+    check('over ssh, where launchd does not say what runs for the screen: one that is not loaded is loaded', h.code == 0 and h.tasks() and seen()[:2] == was[:2] and h.state()['days'] == '2', (h.out, seen()))
+    h.path('over-ssh').unlink(); h.path('loads').write_text('\n' * 2)
     plist.write_text(plist.read_text().replace('Hour</key><integer>12<', 'Hour</key><integer>3<'))
     h.do('enable', 'demo')
     check('one that says something else is written and loaded', plistlib.loads(plist.read_bytes())['StartCalendarInterval'] == when and loads() == 3, plist.read_text())
@@ -7197,6 +7219,23 @@ def uninstall_of_what_is_left():
     h = two('demo')
     h.do('uninstall')
     check('only the folder of one skill is gone: its task goes too', h.code == 0 and clean(h), h.out)
+    if not WINDOWS:
+        h = two('')
+        for f in h.dir.rglob(f'{NAME}.*'):   # the units or the plists
+            if '.tasks' not in str(f):
+                f.unlink()
+        h.do('uninstall')
+        check('the files of the tasks are gone too, but the scheduler still has them: they are taken from it', h.code == 0 and clean(h), (h.out, h.tasks()))
+        # The home folder gets another name, or its disk another place
+        for link_of_before in False, True:
+            h = Home(); two_versions(5); h.also = rc; h.put(AGENTS, V1)
+            h.do('enable', PAGE); at = h.path('.local/bin', NAME)
+            if link_of_before:   # up to 0.8.1 it had the whole path
+                at.unlink(); at.symlink_to(h.installed())
+            new = h.dir.with_name(h.dir.name + ' anew'); h.dir.rename(new); h.dir, h.root, at = new, new / f'.{NAME}', new / '.local/bin' / NAME
+            check('the home folder has another name: the link still leads to the program' if not link_of_before else '(that of before leads nowhere)', at.exists() != link_of_before, os.readlink(at))
+            h.do('enable', PAGE)
+            check('and after the next enable', h.code == 0 and at.exists() and os.path.samefile(at, h.root / SCRIPT.name) and os.readlink(at).startswith('../'), (h.out, os.readlink(at)))
     h = two('')
     if WINDOWS:   # only the tasks of this user
         h.path('.tasks', f'{NAME}.demo.Somebody').write_text('x\nuser=S-1-5-21-1-2-3-4'); h.path('.tasks', f'{NAME}.demo.Nobody').write_text('x\nuser=NO\\such one')
@@ -7262,9 +7301,23 @@ def its_own_skill_goes_with_it():
     check('disable --all says it once', h.out.count(STILL_HERE) == 1, h.out)
     h.do('disable', '--all')
     check('and not where nothing was changed', STILL_HERE not in h.out and 'Nothing was changed' in h.out, h.out)
+    unknown = f'{NAME} was left: nothing tells any more whether this program has put it there. If it is'
     h = Home(); two_versions(5); h.put(AGENTS, V1); h.put(AGENTS, {'SKILL.md': md(NAME, 'somebody else\'s')}, NAME)
     h.do('enable', PAGE); h.do('uninstall')
-    check('one that this program has never put there stays', h.code == 0 and h.path(AGENTS, NAME, 'SKILL.md').exists() and h.has(AGENTS, LATER), h.out)
+    check('one that this program has never put there stays', h.code == 0 and h.path(AGENTS, NAME, 'SKILL.md').exists() and h.has(AGENTS, LATER) and h.out.count(unknown) == 1, h.out)
+    h, r = begin()
+    shutil.rmtree(h.root); h.do('uninstall')
+    check('the folder of the program is gone, and with it what it knew: so the answer claims no edit', h.code == 0 and h.path(AGENTS, NAME, 'SKILL.md').exists() and h.out.count(unknown) == 2 and 'it is not as' not in h.out, h.out)
+    for away in True, False:
+        h, r = begin()
+        h.do('disable', NAME); wipe(h.path(CLAUDE, NAME)); mine = h.put(CLAUDE, {'SKILL.md': md(NAME, 'quite', 'another'), 'mine.txt': 'mine'}, NAME)
+        h.do('install', f'https://github.com/Elexort/{NAME}/tree/main/skills/{NAME}', 'Claude', 'Code')
+        check('(it has come in the place of another one, and the note tells of that)', h.code == 0 and sorted(f.name for f in mine.iterdir()) == ['SKILL.md', 'WHERE_ARE_MY_OLD_FILES.txt', 'more'], h.out)
+        if not away:
+            wipe(h.away)
+        h.do('uninstall')
+        check('our own note is no edit: it goes with the skill, but stays while it is of use', h.code == 0 and ', its skill for agents in Universal, Claude Code.' in h.out and [f.name for f in mine.iterdir()] == ['WHERE_ARE_MY_OLD_FILES.txt'] if away else not mine.exists(), h.out)
+        check('and that is said', h.out.count('WHERE_ARE_MY_OLD_FILES.txt was left: it says where your former files are.') == away, h.out)
     h, r = begin()
     out = h.talk(row('Choose all'), row('Disable automatic updates'), ESC)
     check('the dialogue says it too', out.count(STILL_HERE) == 1 and not h.tasks(), out)
@@ -10045,7 +10098,7 @@ ONLY_PS = {'In WSL install the one for Linux', 'Automatic updates of the agent s
            'by its name', 'two small starters were put into', 'was added to the PATH variable of your account'}
 # What no script has as it is written here, though an answer could: put together there from parts, or said by somebody else.
 NOT_IN_ONE_PIECE = {'1) Yes', 'will be enabled where', ' install https://', 'enable demo', 'alpha: not', 'Kode has no', 'Claude Code has no', 'Codex reads',
-                    'denied', 'ermission', 'Terminate', '\x1b', 'SECRET', 's3cret', 'xxx', 'mlops', 'demo', 'fake/demo', 'a-folder',
+                    'denied', 'ermission', 'Terminate', '\x1b', 'SECRET', 's3cret', 'xxx', 'mlops', '.tasks', 'demo', 'fake/demo', 'a-folder',
                     'Codex: ', 'The latest version is installed', 'Readme.md', 'mine.txt', 'more.txt'}
 WIDE = ['return "@(goto) 2>nul', '\'exec "$SYSTEMROOT', '[void]$G.Mover.AddScript(']   # a line of the .cmd, one of the starter for Git Bash, and a program in a string: a line end would be a part of it
 

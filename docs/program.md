@@ -10,14 +10,14 @@ PATH: `research.md`.
 - **Called by its name** (`in_place`, `make_known`, `take_out`): set up when a skill is enabled and the link, on Windows a starter in our own folder, is not there: with the first skill, and again if that was deleted. Whoever takes out only
   our lines or the entry in PATH does not get them back, as long as the link or the starters are there. If PATH has `~/.local/bin`, the link (the starters) there is all; else a marked block goes to the end of the
   file that the person's shell reads, on Windows a folder into the user's PATH. At the end, so that no tool of theirs is hidden by it. So where the name starts somebody else's program already, it goes on doing so: PATH is left
-  alone, and the answer says that the program cannot be called by its name (on Windows `Get-NameIn` looks through the PATH that new windows get).
+  alone, and the answer says that the program cannot be called by its name (on Windows `Get-NameIn` looks through the PATH that new windows get; it passes shares over, for one that is not there keeps a person waiting for twenty seconds, and looks once in a start).
   The link leads to the program by a path within the home folder, so that it holds when that is moved or renamed; one that leads nowhere is ours if it ends in our file (`our_link`).
   The answer that enables the first skill says that the program is installed now, and what was done for its name (`new_name`).
 - **A command to be copied** (`how`) is the name where it starts ours, else the full path. On Windows a path that needs quotes is given to `powershell … -File "…"`: PowerShell wants `&` before a quoted path, and the command prompt does not take that.
   A home folder with `$` or a backtick in its name is out of reach of any form that both read.
 - **Scheduler** (`schedule`, `unschedule`, `tasks`): launchd, a systemd user timer, Task Scheduler, without administrator rights; a task for each skill, at login and at noon. `TASK` is
   the number of the task's form: with another one every run makes its task anew, and on Windows the starters that are there too (`Update-Starters`). `asleep` tells of which skills it will not start,
-  with one question for all of them (launchd: one for each); where the scheduler cannot be asked, as over ssh, nothing is claimed. A task that a person has switched off is switched on only by a command that enables the skill.
+  with one question for all of them (launchd: one for each); where the scheduler cannot be asked, as over ssh, nothing is claimed, and `schedule` loads the task if launchd does not list it. A task that a person has switched off is switched on only by a command that enables the skill.
   - One start for all skills has been looked at and refused by the developer (January 2027). What a task for each costs is known and accepted: on Windows each run holds 55 MB, for up to eleven minutes as long as no host answers; each start leaves its
     entries in PowerShell's log; and skills of one collection ask the same questions, each for itself.
   - macOS tells the person of a new background item whenever a file in `LaunchAgents` is written, even with the same text. They are to see that once for each skill, when they enable it. So `schedule` keeps a file that says what it should, and loads only what
@@ -27,7 +27,7 @@ PATH: `research.md`.
     another hour in summer and after a journey.
 - **Taking it all off** (`uninstall`): goes by what is there, not by what we have written down: the tasks that the scheduler has under our name (on Windows those of this user: other people's have the same beginning), the link or the starters, our lines in every
   file that `shell_file` could have named, the entry in PATH. So it works when `~/.skill-refresher` was deleted by hand before, or the copy there is damaged; then the script that was started does it, also through a pipe. If nothing at all is there, it says so.
-  Those files are the person's: exactly our lines are taken out. Our own skill goes too where its files are still as we have put them there (`take_own_skill`); `disable` leaves a note for that in `.program/own_skill`, for afterwards nothing else would know it. Where it was edited, its folder is named. Every other skill stays.
+  Those files are the person's: exactly our lines are taken out. Our own skill goes too where its files are still as we have put them there (`take_own_skill`); `disable` leaves a note for that in `.program/own_skill`, for afterwards nothing else would know it. Where it was edited, or nothing is written down of it any more, its folder is named. Our note in it is no edit; it stays, alone, while files of the person's are where it says. Every other skill stays.
 - **Its own renewal** (`renew`): by the steps of a skill's update, with the hash of its one file for the version; the new script
   has to be sound and not older (`sound`) before it takes the place of the old one.
 

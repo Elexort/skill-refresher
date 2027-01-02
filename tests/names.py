@@ -296,14 +296,17 @@ def rewritten(text):
 
 def kept(text):
     """What a function has left for itself: a variable that it reads before it sets it, and that nobody else ever sets. So nobody clears it either, and
-    the second attempt of a run, in the same process, finds what the first has left."""
+    the second attempt of a run, in the same process, finds what the first has left. What belongs to the state is cleared by load, by the list of its names."""
     whole, outer, *_ = read(text)
+    state = re.search(r'^KEYS="(.*)"', text, re.M)
     bodies = {m[1]: m.span(2) for m in re.finditer(FUNCTION, outer)}
     sets = {}
     for m in re.finditer(r'(?<![\w$./{-])(?<!-v )([a-z]\w*)=|\bread -r ([\w ]+)|\bfor (\w+) in\b', whole):
         for v in (m[1] or m[2] or m[3]).split():
             sets.setdefault(v, []).append(m.start())
     for v, places in sets.items():
+        if state and v in state[1].split():
+            continue
         for f, (start, end) in bodies.items():
             if all(start < p < end for p in places) and (m := re.search(rf'\$\{{?{v}\b', whole[start:places[0]])):
                 yield f'{f}, line {text.count(chr(10), 0, start + m.start()) + 1}: ${v} is what the last call has left'
