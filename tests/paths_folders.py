@@ -2163,7 +2163,7 @@ BROKEN = {
     'broken-off': begun({
         'old': ['on, off broken anywhere, off', 'on, new version, comes broken anywhere, off', 'on, new version, comes broken anywhere, uninstall'],
         'old with own': ['on by address broken anywhere, off'],
-        'other with own': ['on by address broken anywhere, off', 'on by address broken at 25, off broken anywhere, install', 'on by address broken at 25, off broken anywhere, day'],
+        'other with own': ['on by address broken anywhere, off', 'on by address broken at 8, off broken anywhere, install', 'on by address broken at 8, off broken anywhere, day'],
         'old, claude other with own': ['on, install broken anywhere, off'],
         'other clone new file': ['install broken anywhere, off', 'install broken anywhere, uninstall'],
         'its clone with own': ['on, new version, comes broken anywhere, off'],
