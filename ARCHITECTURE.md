@@ -115,7 +115,7 @@ The scheduler starts `run <skill>` at login and at noon.
   other command ever does, not in a terminal either: agents run commands in a real one and would hang.
 - **What is told** (`say`, `note`): a text for a person goes by `say`, in a question by `notice`, `remark` and `question`; nothing else
   writes to the screen, but for the one sentence at the top of the `.ps1`, for a restricted PowerShell (`docs/program.md`). A paragraph is one line in the code; never break a text by hand. A command to be copied comes from `how`, a path
-  goes through `short` or `whole`.
+  goes through `short` or `whole`, a name that a repository has given to a file, a folder or a branch through `shown`.
 - **The end of a command** (`what_happened`, `tell_it`): one place makes the sentences about what has changed, what has not and why, for
   every command and for the dialogue. Whatever a command does besides gets its sentence there.
 - **How a skill is named** (`rows_of`) and how it stands (`outcome`, `standing`): the same words everywhere.
@@ -134,6 +134,7 @@ The scheduler starts `run <skill>` at login and at noon.
   answer, mostly `$null`: `-not` takes it for a no too, so ask `$null -eq`.
 - The sh of macOS is bash 3.2: in `$( )` a pattern of `case` needs its opening bracket, or its end passes for that of `$( )`
   (`tests/names.py`). `docs/testing.md` says how to try the script with that shell.
+- `echo` in the sh script is ours, by `printf`: that of some shells reads `\n` and `\033` in a name.
 - Behind a `|` in the sh script stands nothing that may leave before it has read all: `any_line` in place of `grep -q`, `first_line` in place of `head`. Else, where
   SIGPIPE is ignored, the shell complains on the screen (`tests/names.py`).
 - Work on another skill begins with `take_up`: it also forgets what a person has agreed to for the one before.

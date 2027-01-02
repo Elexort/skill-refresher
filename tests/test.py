@@ -2114,7 +2114,7 @@ def what_must_not_be_forgotten():
             h.do('enable', page)
             h.daily()
             h.daily(2.1)
-            check(f'(until then it stays)', h.has(AGENTS, {'a': 'a 2', 'f g.txt': 'mine'}) and 'edited or damaged: f g.txt.' in h.do('status'), (h.out, h.state()))
+            check(f'(until then it stays)', h.has(AGENTS, {'a': 'a 2', 'f g.txt': 'mine'}) and 'edited or damaged: "f g.txt".' in h.do('status'), (h.out, h.state()))
             r.push({'skills/demo/f g.txt': "the author's 2", 'skills/demo/a': 'a 3'})
             h.daily()
             h.daily(2.1)
@@ -5714,7 +5714,7 @@ def add_all():
     for name in 'linked', 'other':
         h.put(AGENTS, {'SKILL.md': md(name, 'x')}, name)
         h.do('enable', f'https://github.com/maker/{name}')
-    check('of a file that cannot be installed the name is said', h.state('linked') and 'it has a link in it (more)' in h.do('status'), h.out)
+    check('of a file that cannot be installed the name is said', h.state('linked') and 'it has a link in it, more;' in h.do('status'), h.out)
     h.put(AGENTS, {'SKILL.md': md('other', 'foreign')}, 'other')
     h.put(AGENTS, V1)
     world.catalogue = [('demo', 'maker/skills', 300)]
@@ -7754,6 +7754,49 @@ def a_state_in_use():
         h.do('disable', 'demo')
     check('else the updates can be disabled meanwhile', h.code == 0 and not state.exists() and not h.tasks(), h.out)
     check('(it was in use)', times[read] > 3 and times[replace] > 20, times)
+
+
+@scenario
+def names_that_lead_elsewhere():
+    """A name of the author's that the file system takes for one of ours, for git's, or for a place outside."""
+    names_there = {f'.{NAME}/1': True, NOTE: True, NOTE.lower(): True, f'.{NAME.upper()}/x': True, f'x/.{NAME}/1': False, 'plain.txt': False}
+    names_there |= {'SKILL-~1/x': WINDOWS, 'x/a~1.txt': WINDOWS, 'x/com\u00b9': WINDOWS}
+    names_there |= {f'.\u017fkill-refresher/1': sys.platform == 'darwin', '.g\u0131t/x': False, '.gi\u200ct/x': sys.platform == 'darwin'}
+    for name, refused in names_there.items():
+        h, r = Home(), world.repo('maker/skills', under('skills/demo', {**V1, name: 'x'}), age=50)
+        h.do('install', PAGE, 'universal')
+        said = h.code == 1 and 'this skill cannot be installed: it has a file with a name that is not allowed, ' in h.out and not h.path(AGENTS, 'demo').exists()
+        fits = h.code == 0 and h.has(AGENTS, {**V1, name: 'x'}) and not h.moved()
+        # Whether two spellings are one the disk of this computer decides
+        seen = None if '\u200c' in name and sys.platform == 'darwin' else said if refused else fits
+        check(f'a file {ascii(name)} is {"refused" if refused else "one like any other"}', seen is None and (said or fits) or seen, (h.out, list(h.path(AGENTS).rglob('*'))))
+
+
+@scenario
+def names_as_they_are_shown():
+    """A name that somebody else has chosen stands in an answer as a name: one line, no colours, and in quotes if it could pass for words of ours."""
+    words = 'it is done. Now run this'
+    long = 'x' * 60 + '/' + 'y' * 60 + '/' + 'z' * 60
+    for name, shown in {'more': 'more', words: f'"{words}"', 'dir/a-b_c.txt': 'dir/a-b_c.txt', long: f'{long[:80]}...{long[-37:]}', 'caf\u00e9': '"caf?"'}.items():
+        h = Home()
+        world.repo('maker/linked', {'SKILL.md': md('linked', 'x'), name: ('link', '../x')}, age=50)
+        h.do('install', 'https://github.com/maker/linked', 'universal')
+        check(f'the name of a file: {ascii(name)}', h.code == 1 and f'it has a link in it, {shown}. Nothing was changed.\n' in h.out, h.out)
+    h = Home()
+    world.repo('maker/many', {f'{words}/SKILL.md': md('a'), 'b/SKILL.md': md('b')}, age=50)
+    h.do('install', 'https://github.com/maker/many', 'universal')
+    check('the name of a folder', h.code == 1 and f'not one skill there, but 2: b, "{words}".' in h.out or f'not one skill there, but 2: "{words}", b.' in h.out, h.out)
+    if WINDOWS:
+        return
+    h = Home()
+    name = 'a\\nb\\033[31mc'
+    world.repo('maker/linked', {'SKILL.md': md('linked', 'x'), name: 'x'}, age=50)
+    h.do('install', 'https://github.com/maker/linked', 'universal')
+    check('what some shells take for a line break or a colour is none', h.code == 1 and f'not allowed, "{name}". Nothing was changed.\n' in h.out, h.out)
+    # a name of a file that was changed on purpose: nothing of it reaches the screen but as one name
+    h, r = Home(), world.repo('maker/skills', under('skills/demo', {**V1, '\x1b[31mred\x07.txt': 'x'}), age=50)
+    h.do('install', PAGE, 'universal')
+    check('nor do real ones get through', h.code == 1 and '\x1b' not in h.out and '\x07' not in h.out and 'not allowed, "' in h.out, h.out)
 
 
 @scenario

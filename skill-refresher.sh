@@ -159,6 +159,7 @@ case $(curl --version) in 'curl 8.6.'*|'curl 8.7.'*) TOGETHER="--http1.1 $TOGETH
 # Whatever is told is written as whole paragraphs: only show breaks a line, and only on a screen, between words, where the window ends.
 # note: a text that is still to be told, for a file or a variable. In a process whose words are told by another one (inner), say is the same.
 note() { printf '%s\n' "$@"; }
+echo() { printf '%s\n' "$*"; }   # that of some shells takes \n or \033 in a name for a break of the line or a colour
 # What stands behind a | reads to the end. grep -q and head leave before it, and where SIGPIPE is ignored, as GitHub's runner does for all that it starts,
 # whoever is still writing complains of a "Broken pipe" between our lines. So here are both, patient; tests/names.py looks for the others.
 any_line() { grep -q "$@"; any_found=$?; cat > /dev/null; return $any_found; }   # as grep -q
@@ -1442,7 +1443,14 @@ copies_of() {
 copy_of() { copies_of "$1" "${2:-any}" first; }   # copy_of SKILL [own]: the first of them
 # texts_at SKILL: the hashes of all of them, as proved takes them
 texts_at() { copies_of "$1" any | while IFS= read -r d; do hashes "$d/SKILL.md"; done | awk '!was[$0]++' | paste -sd'|' -; }
-shown() { printf %s "$1" | tr -cs ' -~' '?' | whole; }   # a name from a repository, safe for the screen
+# shown NAME: of a file, a folder or a branch. Somebody else has chosen it, so it stays one line of a sensible length without colours or the like, and one
+# that could pass for words of ours stands in quotes
+shown() {
+    printf %s "$1" | tr -cs ' -~' '?' | tr '"' "'" | awk '{
+        if (length($0) > 120) $0 = substr($0, 1, 80) "..." substr($0, length($0) - 36)
+        if ($0 !~ /^[A-Za-z0-9._\/@+~-]+$/) $0 = "\"" $0 "\""
+        print }' | whole
+}
 named() { case $1 in ''|[.-]*|*[!A-Za-z0-9._-]*) return 1 ;; esac; }
 # every_copy [SKILL]: goes over the folders once. For each copy of a skill "skill<TAB>program<TAB>folder in the program's<TAB>folder that this really is", for
 # each folder of skills ".<TAB>program<TAB>folder"
@@ -1617,19 +1625,46 @@ empty() { [ ! -e "$1" ] || { [ -d "$1" ] && [ -z "$(ls -A "$1" 2>/dev/null | gre
 filled() { [ -L "$1" ] || ! empty "$1"; }
 
 # ---- An update ----
+# odd_names: of the names that come in those that no list may use in a skill's folder, be it that of a version or one that we have written down ourselves: they
+# lead out of it, or mean what is ours there, or git's. In which spellings they do the file system says itself
+odd_names() {
+    awk -v ours=".$NAME/" -v note="$(echo "$NOTE" | tr A-Z a-z)" '
+        { l = tolower($0); q = "/" l "/" }
+        /[\\[:cntrl:]]/ || q ~ /\/\.\.?\// || q ~ /\/\// || q ~ /\/\.git\// || index(l "/", ours) == 1 || l == note || /^ | $/ { print "-" $0; next }
+        /[^ -~]/ { print "?" $0 }' | while IFS= read -r name; do
+        case $name in "?"*) means_ours "${name#?}" || continue ;; esac
+        printf '%s\n' "${name#?}"
+    done
+}
+means_ours() (   # means_ours NAME: with letters beside which the file system sees no difference
+    [ -d "$T/ours" ] || { mkdir -p "$T/ours/.$NAME" "$T/ours/.git"; : > "$T/ours/$NOTE"; }
+    set -f; IFS=/; for part in $1; do [ ! -e "$T/ours/$part" ] || exit 0; done
+    exit 1
+)
+# only_fit FIELDS: of the lines that come in those whose name, which follows so many fields, may be used
+only_fit() {
+    cat > "$T/lines_in"; cut -d' ' -f$(($1 + 1))- "$T/lines_in" | odd_names > "$T/odd_ones"
+    awk -v fields="$1" '
+        FILENAME == ARGV[1] { odd[$0]; next }
+        { f = $0; for (i = 0; i < fields; i++) sub(/^[^ ]* /, "", f) }
+        !(f in odd)' "$T/odd_ones" "$T/lines_in"
+}
 unfit() {   # unfit LIST: why this version cannot be installed; nothing if it can
     case_blind=; [ ! -d "$ROOT/.PROGRAM" ] || case_blind=1
-    awk -v blind="$case_blind" -v ours=".$NAME/" -v note="$(echo "$NOTE" | tr A-Z a-z)" '
-        { p = substr($0, 49); l = tolower(p); q = "/" l "/" }
+    awk -v blind="$case_blind" '
+        { p = substr($0, 49) }
         p == "SKILL.md" { ok = 1 }
         NR > 2000 { print "it has too many files"; exit }
-        $1 == "120000" { print "it has a link in it (" p ")"; exit }
-        $1 == "160000" { print "it has another repository in it (" p ")"; exit }
-        p ~ /[\\[:cntrl:]]/ || q ~ /\/\.\.?\// || q ~ /\/\// || q ~ /\/\.git\// || index(l, ours) == 1 || l == note || p ~ /^ | $/ {
-            print "it has a file with a name that is not allowed (" p ")"; exit
-        }
-        blind != "" && seen[l]++ { print "two of its files differ only in case (" p ")"; exit }
-        END { if (!ok) print "it has no SKILL.md" }' "$1" | first_line | tr -cs ' -~\n' '?'
+        $1 == "120000" { print "it has a link in it\t" p; exit }
+        $1 == "160000" { print "it has another repository in it\t" p; exit }
+        blind != "" && seen[tolower(p)]++ { print "two of its files differ only in case\t" p; exit }
+        END { if (!ok) print "it has no SKILL.md" }' "$1" | first_line > "$T/unfit"
+    odd_one=$(cut -c 49- "$1" | odd_names | first_line)
+    [ -z "$odd_one" ] || echo "it has a file with a name that is not allowed$TAB$odd_one" >> "$T/unfit"
+    while IFS= read -r line; do case $line in
+        *"$TAB"*) echo "${line%%"$TAB"*}, $(shown "${line#*"$TAB"}")" ;;
+        *) echo "$line" ;;
+    esac; done < "$T/unfit" | first_line
 }
 first_commit() { grep -o 'Commit/[0-9a-f]\{40\}' "$1" 2>/dev/null | first_line | cut -d/ -f2; }   # of a feed: the latest
 touch_of() {   # sets entry, the last commit that touched the folder there: GitHub's feed is not counted. Empty: it does not tell
@@ -1808,7 +1843,8 @@ no_pointer() {
     grep " $1 " "$T/had_it" > "$T/pointers"
     while read -r in_list _ its_file; do
         grep -v "^put[0-9]* $1 " "$T/plan.$in_list" > "$T/part"; mv "$T/part" "$T/plan.$in_list"
-        note "$(short "$its_file") is left as it is: its author keeps it by Git LFS, and what this program can get is only a pointer to it." > "$T/part"
+        case $its_file in "$HOME"/*) its_file="~${its_file#"$HOME"}" ;; esac
+        note "$(shown "$its_file") is left as it is: its author keeps it by Git LFS, and what this program can get is only a pointer to it." > "$T/part"
         grep -qxF -f "$T/part" "$T/odd" 2>/dev/null || cat "$T/part" >> "$T/odd"
     done < "$T/pointers"
     ! cat "$T"/plan.* | any_line "^put[0-9]* $1 "
@@ -2018,18 +2054,17 @@ plan() {
         [ $was_so != $hash ] || echo "$list_no $hash $1/$file" >> "$T/had_it"
         echo "put$mode $hash $file"
     done < "$T/rows" > "$T/puts"
-    case $3 in "~"*) sed -n "s/^$3 [^ ]* //p" "$T/had" | while IFS= read -r file; do   # with the skill of another source its edited files go too
-        case /$file/ in */../*) continue ;; esac
+    # with the skill of another source its edited files go too
+    case $3 in "~"*) sed -n "s/^$3 //p" "$T/had" | only_fit 1 | cut -d' ' -f2- | while IFS= read -r file; do
         ! there "$1/$file" || listed "$1" "$file" "$2" || authors "$1" "$file" || echo "away - $file"
     done ;; esac
     while read -r hash file; do
-        case /$file/ in */../*) continue ;; esac
         [ -f "$1/$file" ] && [ ! -L "$1/$file" ] && ! linked "$1" "$file" && ! listed "$1" "$file" "$2" && same "$1/$file" $hash && echo "drop $hash $file"
     done < "$T/known"
     grep -v '^[^ ]* [^ ]* SKILL\.md$' "$T/puts"; grep '^[^ ]* [^ ]* SKILL\.md$' "$T/puts"
 }
 # known_files [LIST]: whatever the author is known to have had
-known_files() { { cut -d' ' -f2- "$T/had"; cat "$T/file" "$@" | cut -c 8-; } | sort -u > "$T/known"; }
+known_files() { { cut -d' ' -f2- "$T/had"; cat "$T/file" "$@" | cut -c 8-; } | sort -u | only_fit 1 > "$T/known"; }
 listed() {   # is it a file of the list, perhaps in another case on a system that does not tell them apart?
     while read -r _ _ q; do [ "$1/$2" -ef "$1/$q" ] && return 0; done < "$3"
     return 1
@@ -2480,11 +2515,14 @@ go_to() {   # go_to CLONE COMMIT BRANCH: what the person has edited or added sta
         git_says=/dev/null
         while IFS= read -r f; do clone_git "$1" --literal-pathspecs reset -q -- "$f"; done < "$T/there_yet"
         # Its own words: only git knows what was in its way.
-        why="git cannot put the new version there: $(awk '
+        why="git cannot put the new version there: $(while IFS= read -r line; do case $line in
+            ("$TAB"*) echo "$TAB$(shown "${line#"$TAB"}")" ;;
+            (*) echo "$line" ;;
+        esac; done < "$T/said" | awk '
             !NF || /^Aborting/ { next } { sub(/^[a-z]*: /, "") }
             /^\t/ { sub(/^\t/, ""); if (++n < 6) all = all (n > 1 ? ", " : " ") $0; next }
             { if (n > 5) all = all " and " n - 5 " more"; all = all (n ? ". " : all == "" ? "" : " ") $0; n = 0 }
-            END { sub(/[. ]*$/, "", all); print all }' "$T/said" | tr -d '\001-\011\013-\037\177')"
+            END { sub(/[. ]*$/, "", all); print all }' | tr -d '\001-\011\013-\036\177')"
         return 1; }
     git_says=/dev/null
     # Git says that all went well even if it could not replace a file or delete it.
@@ -2816,8 +2854,9 @@ enable_it() {   # skill, host, repo, path, ref and id are set. In a process of i
 }
 none_there() {   # why there is no skill at the address in hand
     if [ -n "$gone" ]; then echo "there is no such skill at $(label)${path:+, folder $(shown "$path")}: $gone"
-    else echo "the folder $(shown "${path:-of the repository}") at $(label) has no SKILL.md, so it is no skill"; fi
+    else echo "the $(folder_at "$path") at $(label) has no SKILL.md, so it is no skill"; fi
 }
+folder_at() { if [ -n "$1" ]; then echo "folder $(shown "$1")"; else echo "root of the repository"; fi; }
 unlike() {   # unlike FOLDER: names the files there that are not as in the version. No host is asked, and whether one was edited or damaged nobody can tell
     : > "$T/names_bad"; is_a_copy "$1" || return 0
     cut -c 49- "$T/file" | hashed "$1" > "$T/is"
@@ -2832,13 +2871,14 @@ unlike() {   # unlike FOLDER: names the files there that are not as in the versi
     [ ! -s "$T/names_of_it" ] ||
         note "In $(short "$1") these files are not as the author has them, edited or damaged: $(ten_of "$T/names_of_it"). They stay until the author changes them; to have the author's now: $(how install "$(path=$there; address)" "$(echo "$1" | programs_with | first_line)")"
 }
-# ten_of FILE: the first ten names in it
+# ten_of FILE [ours]: the first ten names in it. ours: those of programs, which are not somebody else's words
 ten_of() {
     k=$(($(wc -l < "$1")))
     echo "$(
         head -n 10 "$1" | while IFS= read -r f; do echo "$(shown "$f")"; done | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }'
     )$([ $k -le 10 ] || echo " and $((k - 10)) more")"
 }
+shown_all() { while IFS= read -r f; do shown "$f"; done | listed_in -; }   # the names that come in
 # superfluous FOLDER: names what is in it and not in the version, whole folders by their own name: a file of an older version cannot be told
 # from one that the person or the skill has saved, a login for example
 superfluous() {
@@ -3090,7 +3130,7 @@ find_given() {
     [ "$best" = 3 ] || by_name || { not_told; return; }   # the folder may have another name than the skill
     [ -s "$T/both" ] || return 1
     ! several "$T/both" || {
-        kind=folder wrong="$(label) has $skill in several folders: $(whole < "$T/both" | paste -sd, - | sed 's/,/, /g'). Paste the address of one of them"
+        kind=folder wrong="$(label) has $skill in several folders: $(shown_all < "$T/both"). Paste the address of one of them"
         return 1
     }
     IFS= read -r path < "$T/both"
@@ -3149,7 +3189,7 @@ what_happened() {
     ! ended mended || s="$s The author's files were put back where they were missing or changed: $these."
     [ -z "$days_before" ] || [ "$days_before" = "$days" ] || s="$s New versions wait $days $(day_or_days) now, until now it was $days_before."
     k=$(label); case $until_now in "$k,"*) k=$(source_in_full) ;; esac   # another folder of the same repository
-    k="$k$(alike_names "$there" "$new_path" || echo ", now in ${there:+folder }$(shown "${there:-the root of the repository}")")"
+    k="$k$(alike_names "$there" "$new_path" || echo ", now in $([ -n "$there" ] || echo "the ")$(folder_at "$there")")"
     if [ -n "$until_now" ]; then s=" It is updated from $k now, and no more from $until_now.$s"
     elif [ -z "$was_enabled" ]; then s=" Automatic updates are enabled now, from $k.$s"
     elif [ -n "$woken" ]; then s=" Automatic updates are enabled again, from $k: their task had been disabled in the system's scheduler, or was gone.$s"
@@ -3271,7 +3311,7 @@ name_new() {   # the skill at the address, by one way for enable and install: se
         1) ! enabled_there || return 0   # the address of before it was moved
             skill=${path##*/} there=$path; named "$skill" && moved
             case $? in 0) ;; 2) die "$(why_not). Nothing was changed." ;; *) die "there is no folder $(shown "$path") at $(label). Nothing was changed." ;; esac
-            say "There is no folder $(shown "$path") at $(label) now. The skill $skill is in ${there:+folder }$(shown "${there:-the root of the repository}")."
+            say "There is no folder $(shown "$path") at $(label) now. The skill $skill is in $([ -n "$there" ] || echo "the ")$(folder_at "$there")."
             path=$there there= skill= ;; esac
     if ! is_skill "$T/now"; then   # the page of a whole collection, perhaps of one skill
         ! enabled_there || return 0
@@ -3282,7 +3322,7 @@ name_new() {   # the skill at the address, by one way for enable and install: se
             [ "$(wc -l < "$T/both")" -ne 1 ] || cp "$T/both" "$T/names"
         fi
         ! several "$T/names" ||
-            die "there is not one skill there, but $(wc -l < "$T/names" | tr -d ' '): $(head -n 20 "$T/names" | whole | paste -sd, - | sed 's/,/, /g'). Give the address of the skill's own folder. Nothing was changed."
+            die "there is not one skill there, but $(wc -l < "$T/names" | tr -d ' '): $(head -n 20 "$T/names" | shown_all). Give the address of the skill's own folder. Nothing was changed."
         read -r path < "$T/names"; path=${within:+$within/}$path
         list HEAD "$path" "$T/now" || die "$(why_not). Nothing was changed."
     fi
@@ -3805,7 +3845,7 @@ find_sources() {   # find_sources [asked]
 }
 source_key() { k="$host $repo $path"; echo "${k% }"; }
 lies_in() {   # the programs in which the copies lie that are from the source in hand
-    K=$(source_key) awk -F'\t' '$1 == ENVIRON["K"] { print $2 }' "$T/lie_in" | programs_with > "$T/names"; ten_of "$T/names"
+    K=$(source_key) awk -F'\t' '$1 == ENVIRON["K"] { print $2 }' "$T/lie_in" | programs_with > "$T/names"; ten_of "$T/names" ours
 }
 from_record() {   # what is written down, if the copy is from there. 1: nothing, 2: no answer, 5: the skill is there, but it never had this very text
     all=$(hashes "$copy/SKILL.md" | paste -sd'|' -)

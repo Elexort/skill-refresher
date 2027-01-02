@@ -1479,7 +1479,12 @@ function Get-Refusal($Record) {
     $e = $Record.Exception
     if ($e.WasThrownFromThrowStatement -and -not $e.InnerException) { $e.Message } else { "this could not be done. Windows says: $(Get-Said $Record)." }
 }
-function Get-Shown($File) { Get-Unbroken ($File -replace '[^ -~]+', '?') }   # a name from a repository, safe for the screen
+# of a file, a folder or a branch. Somebody else has chosen the name, so it stays one line of a sensible length without colours or the like, and one that
+# could pass for words of ours stands in quotes
+function Get-Shown($File) {
+    $f = ($File -replace '[^ -~]+', '?').Replace('"', "'"); if ($f.Length -gt 120) { $f = "$($f.Substring(0, 80))...$($f.Substring($f.Length - 37))" }
+    Get-Unbroken $(if ($f -match '^[A-Za-z0-9._/@+~:\\-]*$') { $f } else { "`"$f`"" })
+}
 function Test-InGit($Path) {   # is it inside a git checkout?
     for ($p = $Path; $p; $p = [IO.Path]::GetDirectoryName($p)) { if (Test-Path -LiteralPath (Join-Path $p '.git')) { return $true } }
     $false
@@ -1778,20 +1783,23 @@ function Remove-Folder($Path, $But = @()) {   # does not follow links, unlike Re
 }
 
 # ---- An update ----
-function Get-Unfit($List) { "$(Get-Reason $List)" -replace '[^ -~]+', '?' }   # why this version cannot be installed; nothing if it can
-function Get-Reason($List) {
+# Is it a name that no list may use in a skill's folder, be it that of a version or one that we have written down ourselves? It leads out of it, or means what
+# is ours there, or git's: in any case of the letters, with a blank or dot behind it, which Windows drops, as a stream of it, or by the short name that
+# Windows gives beside a long one
+function Test-OddName($File) {
+    $File -match '[\x00-\x1f\x7f\\<>:"|?*]' -or $File -match '^ ' -or $File -eq $NoteName -or "/$File/" -like "/.$Name/*" -or
+        "/$File/" -match '/\.\.?/|//|/\.git/|[ .]/|/(con|prn|aux|nul|(com|lpt)[\d\u00b9\u00b2\u00b3])(\.[^/]*)?/|/[^/.~]{1,6}~\d+(\.[^/.]{0,3})?/'
+}
+function Get-Unfit($List) {   # why this version cannot be installed; nothing if it can
     if ($List.Count -gt 2000) { return 'it has too many files' }
     $seen = @{}; $ok = $false
     foreach ($e in $List) {
         $f = $e.File
         if ($f -ceq 'SKILL.md') { $ok = $true }
-        if ($e.Mode -eq '120000') { return "it has a link in it ($f)" }
-        if ($e.Mode -eq '160000') { return "it has another repository in it ($f)" }
-        if ($f -match '[\x00-\x1f\x7f\\<>:"|?*]' -or "/$f/" -match '/\.\.?/|//|/\.git/|[ .]/|/(con|prn|aux|nul|com\d|lpt\d)(\.[^/]*)?/' -or
-            $f -like ".$Name/*" -or $f -eq $NoteName -or $f -match '^ ') {
-            return "it has a file with a name that is not allowed ($f)"
-        }
-        if ($seen[$f]) { return "two of its files differ only in case ($f)" }
+        if ($e.Mode -eq '120000') { return "it has a link in it, $(Get-Shown $f)" }
+        if ($e.Mode -eq '160000') { return "it has another repository in it, $(Get-Shown $f)" }
+        if (Test-OddName $f) { return "it has a file with a name that is not allowed, $(Get-Shown $f)" }
+        if ($seen[$f]) { return "two of its files differ only in case, $(Get-Shown $f)" }
         $seen[$f] = 1
     }
     if (-not $ok) { 'it has no SKILL.md' }
@@ -1998,7 +2006,7 @@ function Test-NoPointer($Hash) {
     foreach ($d in $X.dir) {
         if (-not $d.Plan -or -not $d.Plan.Had -or -not $d.Plan.Had[$Hash]) { continue }
         $d.Plan.Put = @($d.Plan.Put | Where-Object { $_.Hash -ne $Hash })
-        $told = "$(Get-Short $d.Plan.Had[$Hash]) is left as it is: its author keeps it by Git LFS, and what this program can get is only a pointer to it."
+        $told = "$(Get-Shown (Get-Short $d.Plan.Had[$Hash]).Replace([char]31, ' ')) is left as it is: its author keeps it by Git LFS, and what this program can get is only a pointer to it."
         if ($told -notin $G.Odd) { $G.Odd += $told }
     }
     -not @($X.dir | Where-Object { $_.Plan -and @($_.Plan.Put | Where-Object { $_.Hash -eq $Hash }) })
@@ -2218,18 +2226,18 @@ function Get-Plan($Folder, $List, $Base, $Was) {
     }
     $drop = @(foreach ($k in $known.Keys) {
         $hash, $file = $k -split ' ', 2; $p = Join-File $Folder $file
-        if ("/$file/" -notmatch '/\.\./' -and -not $names[$file] -and (Test-File $p) -and -not (Test-LinkAt $p) -and
+        if (-not $names[$file] -and (Test-File $p) -and -not (Test-LinkAt $p) -and
             -not (Test-Behind $Folder $file) -and (Test-Same $p $hash)) { $names[$file] = 1; @{ Hash = $hash; File = $file } }
     })
     # With the skill of another source its edited files go too.
     $away = @(if ($Base[0] -eq '~') { foreach ($e in $X.had) {
-        if ($e.Version -eq $Base -and -not $names[$e.File] -and "/$($e.File)/" -notmatch '/\.\./' -and
+        if ($e.Version -eq $Base -and -not $names[$e.File] -and -not (Test-OddName $e.File) -and
             (Test-There (Join-File $Folder $e.File)) -and -not (Test-Authors $Folder $e.File $known)) { $names[$e.File] = 1; $e.File }
     } })
     @{ Put = $put + $last; Drop = $drop; Away = $away; Had = $kept }
 }
 function Get-AuthorsFiles($List) {   # whatever the author is known to have had: "hash file"
-    $known = @{}; foreach ($e in @($X.had) + $X.file + $List) { if ($e) { $known["$($e.Hash) $($e.File)"] = 1 } }; $known
+    $known = @{}; foreach ($e in @($X.had) + $X.file + $List) { if ($e -and -not (Test-OddName $e.File)) { $known["$($e.Hash) $($e.File)"] = 1 } }; $known
 }
 # may it be deleted there? Only what is exactly as the author once had it, or empty, or nothing but zeros; a folder,
 # if there is nothing else in it
@@ -2772,11 +2780,11 @@ function Set-Commit($Clone, $At, $Branch) {
         # Its own words: only git knows what was in its way.
         $all = ''; $n = 0
         foreach ($l in $r.Said -split '\r?\n' | Where-Object { $_ -and $_ -notlike 'Aborting*' }) {
-            if ($l[0] -eq "`t") { if (++$n -lt 6) { $all += "$(if ($n -gt 1) { ', ' } else { ' ' })$($l.Substring(1))" }; continue }
+            if ($l[0] -eq "`t") { if (++$n -lt 6) { $all += "$(if ($n -gt 1) { ', ' } else { ' ' })$(Get-Shown $l.Substring(1))" }; continue }
             if ($n -gt 5) { $all += " and $($n - 5) more" }
             $all += "$(if ($n) { '. ' } elseif ($all) { ' ' })$($l -creplace '^[a-z]*: ')"; $n = 0
         }
-        return "git cannot put the new version there: $($all -replace '[\x00-\x1f\x7f]' -replace '[. ]+$')"
+        return "git cannot put the new version there: $($all -replace '[\x00-\x1e\x7f]' -replace '[. ]+$')"
     }
     # Git says that all went well even if it could not replace a file or delete it.
     if (@(Get-GitLines $Clone 'diff --name-only HEAD' | Where-Object { $_ -cin $others }) -or
@@ -3110,8 +3118,9 @@ function Enable-Skill {   # Skill, host, repo, path, Ref and id are set in $X
 }
 function Get-NoneThere {   # why there is no skill at the address in hand
     if ($X.gone) { "there is no such skill at $(Get-Label)$(if ($X.path) { ", folder $(Get-Shown $X.path)" }): $($X.gone)" }
-    else { "the folder $(if ($X.path) { Get-Shown $X.path } else { 'of the repository' }) at $(Get-Label) has no SKILL.md, so it is no skill" }
+    else { "the $(Get-FolderAt $X.path) at $(Get-Label) has no SKILL.md, so it is no skill" }
 }
+function Get-FolderAt($Path) { if ($Path) { "folder $(Get-Shown $Path)" } else { 'root of the repository' } }
 function Get-Unlike($Folder) {   # names the files there that are not as in the version. No host is asked, and whether one was edited or damaged nobody can tell
     if (-not (Test-IsCopy $Folder)) { return }
     $odd = @(); $bad = @()
@@ -3125,8 +3134,9 @@ function Get-Unlike($Folder) {   # names the files there that are not as in the 
         "In $(Get-Short $Folder) these files are not as the author has them, edited or damaged: $(Get-FirstTen $odd). They stay until the author changes them; to have the author's now: $(Get-How install (Get-Page $page) @(Get-ProgramsWith $Folder)[0])"
     }
 }
-function Get-FirstTen($Names) {
-    "$(@($Names | Select-Object -First 10 | ForEach-Object { Get-Shown $_ }) -join ', ')$(if (@($Names).Count -gt 10) { " and $(@($Names).Count - 10) more" })"
+function Get-FirstTen($Names, [switch]$Ours) {   # Ours: those of programs, which are not somebody else's words
+    $more = @($Names).Count - 10; $first = @($Names | Select-Object -First 10 | ForEach-Object { if ($Ours) { $_ } else { Get-Shown $_ } })
+    "$($first -join ', ')$(if ($more -gt 0) { " and $more more" })"
 }
 function Get-ProgramsWith($Folders) {   # the names of the programs whose copies of the skill lie, or lay, in these folders
     if (-not @($Folders).Count) { return }
@@ -3397,7 +3407,7 @@ function Get-WhatHappened([switch]$Many) {
         if ($ends.mended) { "The author's files were put back where they were missing or changed: $($ends.mended)." }
         if ($G.DaysBefore -and $G.DaysBefore -ne "$($X.days)") { "New versions wait $($X.days) $(Get-DayWord) now, until now it was $($G.DaysBefore)." })
     $from = Get-Label; if ("$($X.UntilNow)".StartsWith("$from,", 'OrdinalIgnoreCase')) { $from = Get-SourceInFull }   # another folder of the same repository
-    $from = "$from$(if ($X.there -ne $X.Given) { ", now in $(if ($X.there) { "folder $(Get-Shown $X.there)" } else { 'the root of the repository' })" })"
+    $from = "$from$(if ($X.there -ne $X.Given) { ", now in $(if (-not $X.there) { 'the ' })$(Get-FolderAt $X.there)" })"
     $nothing = $false
     if ($X.UntilNow) { $s = @("It is updated from $from now, and no more from $($X.UntilNow).") + $s }
     elseif (-not $X.WasEnabled) { $s = @("Automatic updates are enabled now, from $from.") + $s }
@@ -3519,7 +3529,7 @@ function Set-NewName {   # the skill at the address, by one way for enable and i
     if (-not $now.Count) {
         $X.there = $X.path; $X.Skill = "$(($X.path -split '/')[-1])"; $now = if (Test-Name $X.Skill) { Find-Moved } else { $false }
         if ($null -eq $now) { Stop-Unchanged (Get-WhyNot) } elseif (-not $now) { Stop-Unchanged "there is no folder $(Get-Shown $X.path) at $(Get-Label)" }
-        Write-Out "There is no folder $(Get-Shown $X.path) at $(Get-Label) now. The skill $($X.Skill) is in $(if ($X.there) { "folder $(Get-Shown $X.there)" } else { 'the root of the repository' })."
+        Write-Out "There is no folder $(Get-Shown $X.path) at $(Get-Label) now. The skill $($X.Skill) is in $(if (-not $X.there) { 'the ' })$(Get-FolderAt $X.there)."
         $X.path = $X.there; $X.there = ''; $X.Skill = ''
     }
     if (-not (Test-Skill $now)) {   # the page of a whole collection, perhaps of one skill
@@ -4022,7 +4032,7 @@ function Find-Source([switch]$Asked) {
 function Get-SourceKey($C) { "$($C.host) $($C.repo) $($C.path)".TrimEnd() }
 function Get-SourceRow { $c = New-Candidate $X.host $X.repo; $c.path = "$($X.path)"; $c }   # the source in hand as one of the candidates
 function Get-LiesIn($C) {   # the programs in which the copies lie that are from this source
-    $k = Get-SourceKey $C; Get-FirstTen @(Get-ProgramsWith @($G.LieIn | Where-Object { $_.Key -eq $k } | ForEach-Object { $_.Folder }))
+    $k = Get-SourceKey $C; Get-FirstTen -Ours @(Get-ProgramsWith @($G.LieIn | Where-Object { $_.Key -eq $k } | ForEach-Object { $_.Folder }))
 }
 # what is written down, if the copy is from there: 'yes', 'no', nothing, 'silent', no answer, 'unlike', the skill is there,
 # but it never had this very text
