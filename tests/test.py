@@ -2095,7 +2095,7 @@ def something_else_moves_a_clone():
     git('fetch', '-q', f'{world.web}github.com/maker/demo.git', 'main')
     git('merge', '-q', '--ff-only', 'FETCH_HEAD')
     git('update-ref', 'refs/remotes/origin/main', 'FETCH_HEAD')
-    check('one that nobody has heard of yet: nothing in it is called changed', 'belongs to git' not in h.do('status') and 'up to date;' in h.out, h.out)
+    check('one that nobody has heard of yet: nothing in it is called changed', 'git has a later version than the installed one. It stays until the next version is installed.' in h.do('status') and 'belongs to git' not in h.out, h.out)
     later(h)
     (clone / 'same.txt').write_text('mine')
     git(*ME, 'commit', '-q', '-a', '-m', 'mine')

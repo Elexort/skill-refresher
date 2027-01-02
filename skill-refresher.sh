@@ -3009,16 +3009,19 @@ unlike() {
     where=$(short "$1")
     if [ -e "$1/.git" ]; then
         # git itself is asked: it knows what it makes of a file when it puts it there, and what the person has committed
-        git_works || return 0
-        if ! has_version "$1"; then
+        if ! git_works; then what_lies "$1"; grep -v -e '^fit ' -e '^same ' "$T/lies" | cut -d' ' -f3- > "$T/names"
+        elif ! has_version "$1"; then
             : > "$T/not_as"; : > "$T/to_mend"
             note "In $where git has an earlier version than the installed one.$([ -n "$gone" ] || echo " The next check brings it up to date, or says here why it cannot. To do it now: $(how enable "$skill")")"; return 0
+        else
+            against=$version_at; if [ "$head_has" = "$version" ]; then against=HEAD
+            elif [ "$head_has" = "$waiting" ] || { goes_on "$1" && ! own_commits "$1"; }; then   # the author's, too; perhaps one that was withdrawn
+                against=HEAD; : > "$T/not_as"
+                note "In $where git has a later version than the installed one$([ "$head_has" != "$waiting" ] || echo ", for something else has put it there"). It stays until the next version is installed."
+            fi
+            { names_by "$1" diff -z --name-only "$against"
+              passed_over "$1" | while IFS= read -r f; do [ ! -e "$1/$f" ] || same_as "$1" "$against" "$f" || printf '%s\n' "$f"; done; } | sort -u > "$T/names"
         fi
-        against=HEAD; ! own_commits "$1" || ! goes_on "$1" || against=$version_at
-        [ -z "$waiting" ] || [ "$head_has" != "$waiting" ] || { against=HEAD; : > "$T/not_as"
-            note "In $where git has a later version than the installed one, for something else has put it there. It stays until the next version is installed."; }
-        { names_by "$1" diff -z --name-only "$against"
-          passed_over "$1" | while IFS= read -r f; do [ ! -e "$1/$f" ] || same_as "$1" "$against" "$f" || printf '%s\n' "$f"; done; } | sort -u > "$T/names"
         [ ! -s "$T/names" ] || { : > "$T/not_as"
             note "In $where these files are not as in the installed version: $(ten_of "$T/names"). This folder belongs to git, so they stay as they are."; }
         return 0

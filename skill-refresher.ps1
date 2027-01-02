@@ -3297,19 +3297,21 @@ function Get-Unlike($Folder) {
     $where = Get-Short $Folder
     if (Test-Path -LiteralPath "$Folder\.git") {
         # git itself is asked: it knows what it makes of a file when it puts it there, and what the person has committed
-        if (-not (Test-Git)) { return }
-        if (-not (Test-HasVersion $Folder)) {
+        if (-not (Test-Git)) { $names = @((Get-WhatLies $Folder).Rows | ForEach-Object { $_.File }) }
+        elseif (-not (Test-HasVersion $Folder)) {
             $X.NotAs = $true; $X.ToMend = $true
             "In $where git has an earlier version than the installed one.$(if (-not $X.gone) { " The next check brings it up to date, or says here why it cannot. To do it now: $(Get-How enable $X.Skill)" })"; return
+        } else {
+            $has = Get-VersionIn $Folder 'HEAD'; $against = $X.version_at
+            if ($has -eq $X.version) { $against = 'HEAD' }
+            elseif ($has -eq $X.waiting -or ((Test-GoesOn $Folder) -and -not (Test-OwnCommits $Folder))) {   # the author's, too; perhaps one that was withdrawn
+                $against = 'HEAD'; $X.NotAs = $true
+                "In $where git has a later version than the installed one$(if ($has -eq $X.waiting) { ', for something else has put it there' }). It stays until the next version is installed."
+            }
+            $names = @(@(Get-GitLines $Folder "diff --name-only $against") + @(Get-PassedOver $Folder | Where-Object {
+                (Test-Path -LiteralPath (Join-File $Folder $_)) -and -not (Test-SameAs $Folder $against $_)
+            }) | Where-Object { $_ } | Sort-Object -Unique)
         }
-        $against = if ((Test-OwnCommits $Folder) -and (Test-GoesOn $Folder)) { $X.version_at } else { 'HEAD' }
-        if ($X.waiting -and (Get-VersionIn $Folder 'HEAD') -eq $X.waiting) {
-            $against = 'HEAD'; $X.NotAs = $true
-            "In $where git has a later version than the installed one, for something else has put it there. It stays until the next version is installed."
-        }
-        $names = @(@(Get-GitLines $Folder "diff --name-only $against") + @(Get-PassedOver $Folder | Where-Object {
-            (Test-Path -LiteralPath (Join-File $Folder $_)) -and -not (Test-SameAs $Folder $against $_)
-        }) | Where-Object { $_ } | Sort-Object -Unique)
         if ($names) {
             $X.NotAs = $true
             "In $where these files are not as in the installed version: $(Get-FirstTen $names). This folder belongs to git, so they stay as they are."
