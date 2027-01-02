@@ -957,6 +957,20 @@ class Folders(Case):
             self.h.do('status')
             self.stands('something else', self.snapshot(), self.clean(self.h.out), '')
 
+    def switches_off(self):
+        """somebody, or a manager of skills, gives every SKILL.md another name: no program sees the skill then"""
+        for place, d in self.slots.items():
+            if place != 'second' and (d / 'SKILL.md').is_file():
+                (d / 'SKILL.md').rename(d / 'SKILL.md.disabled')
+        self.beside = self.outside()
+
+    def switches_on(self):
+        """and back"""
+        for place, d in self.slots.items():
+            if place != 'second' and (d / 'SKILL.md.disabled').is_file() and not (d / 'SKILL.md').exists():
+                (d / 'SKILL.md.disabled').rename(d / 'SKILL.md')
+        self.beside = self.outside()
+
     def stands(self, name, after, status, said):
         """The installed version by its own list: `status` calls nothing up to date that is not so, a check leaves nothing there as in an older version, and a later one stays until the wait is over"""
         state = self.h.state()
@@ -1367,6 +1381,8 @@ class Folders(Case):
             kept = row['places'][place]['kept'] = [word for word, f in self.dirs(now[skill]) if f == os.path.normcase(real)]
             # A folder is one skill, whole, or it is not finished and that is said.
             changed = a != b
+            if changed and 'SKILL.md.disabled' in b[-1] and 'SKILL.md' not in b[-1] and name != 'install' and not self.after_break:
+                self.note(f'{name}: the skill in {place} was switched off, and something was done there')
             if changed and ta[1] is None and a[0] not in ('nothing',) and not all(v in self.precious for v in a[-1].values()) and not (self.after_break and a == self.whole_before[place]) and not self.unfinished(status, said):
                 self.note(f'{name}: {place} holds neither this skill nor what was there: {sorted(a[-1])[:8]}')
             if kept and not self.muted and 'up to date;' in self.line(status, skill) and kept[0] == 'ok' and not (a[0] == 'nothing' and 'are missing or empty' in status) and not (place in self.last_seen and a == b != self.last_seen[place] and re.search(r'edited or damaged: [^|]*SKILL\.md', status)):   # the person has put something else there since the last check: until the next one all of it is named as missing or edited
@@ -2247,6 +2263,12 @@ BROKEN['elsewhere-git'] = begun({x: PUT_BACK + AHEAD + ['on, old put back, no gi
     | {x: PUT_BACK[:10] + AHEAD[:10] for x in ('its clone, claude old', 'link to its clone', 'its worktree')})
 BROKEN['broken-elsewhere'] = begun({'old with own': ['on, old put back, day broken anywhere, day', 'on, edits, old put back, day broken anywhere, old put back, day', 'on, new version, comes broken anywhere, old put back, day', 'on, new version, day, newest from elsewhere, wait broken anywhere, day']})
 BROKEN['broken-elsewhere-git'] = begun({'its clone with own': ['on, old put back, day broken anywhere, day', 'on, new version, comes broken anywhere, old put back, day', 'on, new version, day, newest from elsewhere, wait broken anywhere, day']})
+BROKEN['switched'] = begun({x: [f'on, {y}' for y in (   # the skill is switched off by another name for its SKILL.md, and on again
+    'switches off, day', 'switches off, day, switches on, day', 'switches off, switches on, day', 'switches off, on', 'switches off, on by address', 'switches off, install', 'switches off, off, switches on, on', 'switches off, uninstall',
+    'switches off, day, off', 'switches off, other by address', 'switches off, new version, comes, switches on, day', 'switches off, new version, comes, new version, comes, switches on, day', 'new version, day, switches off, wait, switches on, day',
+    'switches off, new version, comes, switches on, on', 'switches off, new version, comes, switches on, install', 'edits, switches off, new version, comes, switches on, day', 'switches off, edits, day, switches on, day', 'switches off, adds file, day, switches on, day',
+    'switches off, removes, comes, switches on, day', 'switches off, moves, comes, switches on, day', 'switches off, no network, day, network, switches on, day', 'switches off, day, old put back, day', 'new version, comes, switches off, day, switches on, old put back, day')]
+    for x in ('old', 'old with own', 'old by gh', 'old, claude old', 'its clone', 'its clone with own')})
 SILENT += begun({'old': ['on, old put back, day silent anywhere, day', 'on, edits, old put back, day silent anywhere, day', 'on, new version, day, newest from elsewhere, edits, day silent anywhere, wait', 'on, new version, day, newest from elsewhere, withdrawn, day silent anywhere, wait'],
     'old edited with own': ['install, old put back, on silent anywhere, day', 'install, edits, old put back, day silent anywhere, day'],   # a version that is not known from before
     'old by gh': ['on silent anywhere, again'], 'its clone with own': ['on, old put back, day silent anywhere, day', 'on, new version, day, newest from elsewhere, day silent anywhere, wait']})
