@@ -6,7 +6,7 @@ What it is for: the answer of a command and the dialogue are all that a person o
 
 ## Yours
 
-A-6, A-8, A-10, A-11, D-4; F-1, F-2, F-4 to F-8, F-10 to F-13; G-2 to G-5, G-8, G-9; M-1 to M-4, M-7 (the folders named by `disable`), M-8, M-9, M-11, M-12, M-14, M-16; O-5, O-10, O-11; T-3, T-4, T-7, T-8, T-9; W-5, W-6, W-7; E-9; N-5 (the small part). From the finished pieces: what `../plan.md` names under "Left over" for `answers`.
+A-6, A-8, A-10, A-11, D-4; F-1, F-2, F-4 to F-8, F-10 to F-13; G-2 to G-5, G-8, G-9; M-1 to M-4, M-7 (the folders named by `disable`), M-8, M-11, M-12, M-14, M-16; O-5, O-10, O-11; T-3, T-4, T-7, T-8, T-9; W-5, W-6, W-7; E-9. From the finished pieces: what `../plan.md` names under "Left over" for `answers`.
 
 ## The order
 
@@ -23,7 +23,8 @@ A-6, A-8, A-10, A-11, D-4; F-1, F-2, F-4 to F-8, F-10 to F-13; G-2 to G-5, G-8, 
 - **The day of the last update** is kept in the state and told by `status` and on the skill's screen (M-4, G-8), with the address of the history of the skill's own folder at its host, on all three hosts. An older state has no day: then none is told.
 - **A version held back again and again** (M-8): since when, and why: its author changes the skill before the days are over.
 - **`status`** names in one line the skills that are installed and not updated (G-3). "Not finished" is only what the program goes on with by itself; what waits for the person is told as such, with what to do (T-7).
-- **The wait** (F-4, M-3, G-2): the help at "How many days" says what 0 does. The usage text says how to have a waiting version at once. Wherever the wait became 0 by this command, the answer gives the command that sets it back.
+- **One rule for the wait, the developer's word of 2 January: `enable` always waits, `install` never does** (F-4, F-5, M-3, M-9, G-2). `enable`, and whatever the dialogue does without installing anywhere, brings the latest version only when it has lain at its host for the days of the wait, as today. `install` with an address brings it at once into all programs that have the skill from this source, enabled or not, and leaves the wait as it is set; today it lets a version wait if the skill is enabled already (`fresh` in `enable_it`, "If the updates of the skill are enabled already" in README). So this is also the way to a new version now: the usage text says it in these words, and nothing of ours advises `--safe-days 0` for it any more. No row "install now" in the dialogue, no flag, no sentence on how young a first installation is: the developer has declined all three.
+- The help at "How many days" says what 0 does, truly.
 - **The help behind `?`** (F-1, F-11): a number means there what it means in the question: the list stays in sight, and the row that installs the program as a skill comes behind its last number; where the number is itself the answer (days), that row is not there. Nothing is installed before a question that names the programs.
 - **Empty Enter does nothing**, by the developer's word; only say "Type a number" (F-12).
 - **Installing something new** stays a command: no row in the dialogue for it (the developer's word of 31 December). Where no skill is found, and in the help at the list, a sentence says that the program can install one, with the command (F-7, M-11).
@@ -34,11 +35,9 @@ A-6, A-8, A-10, A-11, D-4; F-1, F-2, F-4 to F-8, F-10 to F-13; G-2 to G-5, G-8, 
 - **The offer of our own skill** (`ROADMAP.md`, `skill-offer`; M-14): once a month, by the developer's word, against the critic's. While no program of this computer has the skill: in the dialogue as a question after something was done; to an agent as one line at the end of what `enable` and `install` answer, with the command and the request to ask the user first. The day of each of the two is in the program's own state.
 - A file list cut off by the host is told as too many files; an empty repository, and one closed by law, as what it is.
 
-## Waits for the developer's word; ask the lead when you have come there
+## Waits for the developer's word; the lead writes
 
-- M-9: a first installation says how young the repository or the version is.
-- F-5: a row "Install the new version now" on the skill's screen while one waits, which leaves the wait as it is.
-- N-5: a folder of skills that is a link into the person's own git repository. Until then only the reason is made true.
+- "Install into other programs" in the dialogue, for a skill that is enabled while a version waits: today the new place gets the version that the others have, and the newer one goes on waiting. Whether that stays, or goes by the rule for `install`.
 
 ## Where it is easy to go wrong
 
