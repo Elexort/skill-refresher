@@ -1609,6 +1609,8 @@ def main():
     for r in rows:
         if ' at 9999' in r['chain'] and 'changes' not in r:
             r['odd'] = r['odd'] or ['could not be run: the step that is to be broken off is none of the program']
+        elif not by_chance and not part and (r.get('unreached') or r.get('changes') == 0):   # it passes for one that was tried
+            r['odd'] = r['odd'] or ['could not be run: nothing was broken off, for the step came to its end before that place: ' + (', '.join(r.get('unreached', [])) or 'it changes nothing')]
     broken = {r['chain']: r for r in rows if ' at 9999' in r['chain'] and r.get('changes')}   # it came to its end, so the changes could be counted; now it is broken off before each of them
     if broken and not part:
         step = int(os.environ.get('SR_STRIDE') or 1)

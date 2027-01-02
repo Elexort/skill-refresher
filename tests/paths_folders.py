@@ -184,7 +184,7 @@ class Silence:
 
 class Folders(Case):
     git_kind, half, hand, mine, hidden = False, {}, [], None, False
-    kill_at = steps_done = None
+    kill_at = steps_done = None; unreached = ()   # unreached: steps that came to their end before the place at which they were to be broken off
     halves = False   # may git be broken off with half of a file there?
     muted, silence = False, None   # one question of the next start gets no answer
     after_break, gone = False, None   # gone: what has become of the author's
@@ -1900,6 +1900,8 @@ class Folders(Case):
             self.program('run', 'demo', name=m[1])
         else:
             getattr(self, m[1].replace(' ', '_'))()
+        if not self.broken and self.kill_at < 9999:
+            self.unreached += s,
         self.kill_at, self.after_break = None, self.broken
         self.broken = False
 
@@ -1924,7 +1926,7 @@ class Folders(Case):
         world.down, world.instead = set(), None
         self.writable()
         self.h.gone()
-        return dict(chain=self.text, rested=self.steps, ended=getattr(self, 'ended', 0), seen=self.seen, odd=self.odd, leftover=None, rest=self.read_lines(),
+        return dict(chain=self.text, unreached=self.unreached, rested=self.steps, ended=getattr(self, 'ended', 0), seen=self.seen, odd=self.odd, leftover=None, rest=self.read_lines(),
                     **({'changes': len(self.steps_done), 'last': self.step_name} if self.steps_done is not None else {}), **({'asked': self.steps_done, 'unanswered': self.unanswered} if re.search(' (silent|refused|cut off) at', self.text) else {}))
 
 
